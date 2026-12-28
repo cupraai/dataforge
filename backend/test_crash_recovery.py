@@ -1167,7 +1167,6 @@ def _restart_and_recover_in_process(
     from dataforge.app.context import initialize_database
     from dataforge.assets.changes import current_changes
     from dataforge.engine.manager import job_manager
-    from dataforge.library import fingerprint as folder_fingerprint
     from dataforge.library import watch as folder_watch
     from dataforge.library.contents import build_folder_response
     from dataforge.library.snapshots import clear_snapshots_for_tests
@@ -1196,7 +1195,6 @@ def _restart_and_recover_in_process(
         close_all_connections()
         job_manager.clear_memory_for_tests()
         folder_watch.clear_watches_for_tests()
-        folder_fingerprint.clear_remembered_signatures_for_tests()
         clear_snapshots_for_tests()
         try:
             initialize_database()
@@ -1209,7 +1207,6 @@ def _restart_and_recover_in_process(
         finally:
             job_manager.clear_memory_for_tests()
             folder_watch.clear_watches_for_tests()
-            folder_fingerprint.clear_remembered_signatures_for_tests()
             clear_snapshots_for_tests()
             close_all_connections()
     # Re-bind the parent process's test DB once patch exits.

@@ -158,7 +158,7 @@ export function AppFolderContent({
                       {!starred && (
                         <GalleryShelf
                           folderPath={folder?.path}
-                          fingerprint={folder?.fingerprint}
+                          revision={folder?.revision}
                           subfolders={subfolders}
                           models={models}
                           filteredModels={filteredModels}

@@ -24,14 +24,13 @@ from dataforge.assets.scan import (
 from dataforge.assets.stars import star_name_key
 from dataforge.assets.stat_cache import clear_caption_cache_for_tests
 from dataforge.assets.wire import FolderCoverOrder
-from dataforge.library.fingerprint import compute_folder_fingerprint
 from dataforge.library.listing import (
     FOLDER_COVER_SIZE,
     folder_cover,
     list_media_from_scan,
     summarize_folder_contents,
 )
-from dataforge.library.snapshots import clear_snapshots_for_tests
+from dataforge.library.snapshots import SnapshotService, clear_snapshots_for_tests
 from dataforge.modules.captions.files import (
     IssueSummary,
     caption_from_sidecar,
@@ -191,14 +190,18 @@ class FolderScanTests(unittest.TestCase):
                 {"album": False, "drafts": True, "old copies": True},
             )
 
-    def test_listing_a_folder_in_the_hidden_file_changes_the_fingerprint(self) -> None:
+    def test_listing_a_folder_in_the_hidden_file_changes_the_revision(self) -> None:
         with TempMediaFolder() as root:
             (root / "album").mkdir()
-            before = compute_folder_fingerprint(root)
+            service = SnapshotService()
+            before = service.refresh(root)
+            assert before is not None
 
             (root / ".hidden").write_text("album\n", encoding="utf-8")
+            after = service.refresh(root)
+            assert after is not None
 
-            self.assertNotEqual(compute_folder_fingerprint(root), before)
+            self.assertNotEqual(after.revision, before.revision)
 
     def test_flags_folders_finder_marks_hidden(self) -> None:
         import stat
@@ -254,15 +257,19 @@ class FolderScanTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(os.name == "nt", "Windows hidden attribute")
-    def test_hiding_a_folder_changes_the_fingerprint(self) -> None:
+    def test_hiding_a_folder_changes_the_revision(self) -> None:
         with TempMediaFolder() as root:
             folder = root / "album"
             folder.mkdir()
-            before = compute_folder_fingerprint(root)
+            service = SnapshotService()
+            before = service.refresh(root)
+            assert before is not None
 
             set_windows_hidden(folder)
+            after = service.refresh(root)
+            assert after is not None
 
-            self.assertNotEqual(compute_folder_fingerprint(root), before)
+            self.assertNotEqual(after.revision, before.revision)
 
     def test_returns_none_for_unreadable_folder(self) -> None:
         with TempMediaFolder() as root:

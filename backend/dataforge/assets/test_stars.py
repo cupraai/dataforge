@@ -32,7 +32,7 @@ from dataforge.library.display_settings import (
     get_gallery_display_settings,
     update_gallery_display_settings,
 )
-from dataforge.library.fingerprint import clear_remembered_signatures_for_tests
+from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.library.starred import build_starred_response
 from dataforge.platform.db import get_connection
 
@@ -51,7 +51,7 @@ def _starred(folder: Path) -> dict[str, str | None]:
 
 class StarTestCase(unittest.TestCase):
     def setUp(self) -> None:
-        clear_remembered_signatures_for_tests()
+        clear_snapshots_for_tests()
         with get_connection() as conn:
             conn.execute("DELETE FROM media_stars")
             conn.commit()
@@ -81,17 +81,17 @@ class MediaStarTests(StarTestCase):
 
             self.assertIsNotNone(_starred(root)["photo.png"])
 
-    def test_a_star_moves_the_fingerprint_and_resends_only_its_file(self) -> None:
+    def test_a_star_moves_the_revision_and_resends_only_its_file(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "a.png")
             starred = write_media(root, "b.png")
-            before = build_folder_response(root, remember_last=False).fingerprint
+            before = build_folder_response(root, remember_last=False).revision
 
             _star(starred)
             changes = build_folder_changes(root, before)
 
             self.assertFalse(changes.full)
-            self.assertNotEqual(changes.fingerprint, before)
+            self.assertNotEqual(changes.revision, before)
             self.assertEqual([item.name for item in changes.changed], ["b.png"])
             self.assertIsNotNone(changes.changed[0].starred_at)
 

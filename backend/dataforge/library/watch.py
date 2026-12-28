@@ -9,7 +9,6 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dataforge.library.fingerprint import compute_folder_fingerprint
 from dataforge.library.snapshots import current_snapshots
 from dataforge.library.wire import FolderEvent
 from dataforge.platform import events
@@ -39,8 +38,8 @@ WATCH_WORKERS = 4
 SLOW_SCAN_SECONDS = 1.0
 BACKOFF_SECONDS = 30.0
 
-#: Pushed for an unreadable folder; the client's re-read reports the error.
-UNREADABLE_FINGERPRINT = ""
+#: Distinct from ``None`` (unreadable), so a missing folder reports once on first check.
+_UNSEEN = object()
 
 _watches_lock = threading.Lock()
 _watches: OrderedDict[str, dict[str, float]] = OrderedDict()
@@ -103,12 +102,13 @@ def clear_watches_for_tests() -> None:
         _watches.clear()
 
 
-def _scan(folder: str) -> str:
-    return compute_folder_fingerprint(Path(folder)) or UNREADABLE_FINGERPRINT
+def _scan(folder: str) -> int | None:
+    snap = current_snapshots().refresh(Path(folder))
+    return None if snap is None else snap.revision
 
 
 async def run_folder_watch_feed() -> None:
-    seen: dict[str, str] = {}
+    seen: dict[str, int | object | None] = {}
     #: Each folder is paced by its own scan.
     due: dict[str, float] = {}
     scanning: dict[str, asyncio.Task[None]] = {}
@@ -120,14 +120,14 @@ async def run_folder_watch_feed() -> None:
     async def scan(folder: str) -> None:
         started = time.monotonic()
         try:
-            fingerprint = await loop.run_in_executor(executor, _scan, folder)
+            revision = await loop.run_in_executor(executor, _scan, folder)
         except Exception:
             logger.debug("Folder scan failed for %s", folder, exc_info=True)
             due[folder] = time.monotonic() + BACKOFF_SECONDS
             return
 
         elapsed = time.monotonic() - started
-        if elapsed >= SLOW_SCAN_SECONDS and fingerprint == UNREADABLE_FINGERPRINT:
+        if elapsed >= SLOW_SCAN_SECONDS and revision is None:
             pause = BACKOFF_SECONDS
         else:
             pause = min(
@@ -137,13 +137,13 @@ async def run_folder_watch_feed() -> None:
 
         # A slow scan outlives navigations and tabs.
         tab_ids = watchers_by_folder().get(folder)
-        if not tab_ids or seen.get(folder) == fingerprint:
+        if not tab_ids or seen.get(folder, _UNSEEN) == revision:
             return
 
-        seen[folder] = fingerprint
+        seen[folder] = revision
         events.publish_to_tabs(
             tab_ids,
-            FolderEvent(path=folder, fingerprint=fingerprint).model_dump(),
+            FolderEvent(path=folder, revision=revision).model_dump(),
         )
 
     def finished(folder: str, task: asyncio.Task[None]) -> None:

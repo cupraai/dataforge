@@ -13,7 +13,7 @@ from dataforge.assets.constants import (
     SYSPROMPT_FILENAME,
     WATERMARK_DIR_NAME,
 )
-from dataforge.library.fingerprint import clear_remembered_signatures_for_tests
+from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
 from testing_fixtures import (
     TempMediaFolder,
@@ -24,27 +24,25 @@ from testing_fixtures import (
 
 class FolderChangesTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_remembered_signatures_for_tests()
+        clear_snapshots_for_tests()
 
     def _listing(self, root) -> dict:
         return client.get(f"/api/folders/contents?path={quote(str(root))}").json()
 
-    def _changes(self, root, since: str) -> dict:
-        return client.get(
-            f"/api/folders/changes?path={quote(str(root))}&since={quote(since)}"
-        ).json()
+    def _changes(self, root, since: int) -> dict:
+        return client.get(f"/api/folders/changes?path={quote(str(root))}&since={since}").json()
 
     def test_an_unchanged_folder_reports_nothing(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
             listed = self._listing(root)
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual(changes["changed"], [])
             self.assertEqual(changes["removed"], [])
-            self.assertEqual(changes["fingerprint"], listed["fingerprint"])
+            self.assertEqual(changes["revision"], listed["revision"])
 
     def test_a_rewritten_caption_returns_only_that_item(self) -> None:
         """One caption changing must not cost a whole folder."""
@@ -56,7 +54,7 @@ class FolderChangesTests(unittest.TestCase):
 
             write_txt_caption(edited, "A newly written caption for this one file.")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["edited.png"])
@@ -73,7 +71,7 @@ class FolderChangesTests(unittest.TestCase):
 
             write_media(root, "second.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["second.png"])
@@ -86,7 +84,7 @@ class FolderChangesTests(unittest.TestCase):
 
             doomed.unlink()
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual(changes["changed"], [])
@@ -97,10 +95,48 @@ class FolderChangesTests(unittest.TestCase):
             write_media(root, "photo.png")
             self._listing(root)
 
-            changes = self._changes(root, "not-a-fingerprint-we-ever-issued")
+            changes = self._changes(root, 999999999)
 
             self.assertTrue(changes["full"])
-            self.assertTrue(changes["fingerprint"])
+            self.assertGreater(changes["revision"], 0)
+
+    def test_cleared_snapshots_like_a_restart_ask_for_a_full_reload(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            listed = self._listing(root)
+            clear_snapshots_for_tests()
+
+            changes = self._changes(root, listed["revision"])
+
+            self.assertTrue(changes["full"])
+            self.assertGreater(changes["revision"], listed["revision"])
+
+    def test_dropped_events_fold_multiple_steps_and_stale_subfolders(self) -> None:
+        with TempMediaFolder() as root:
+            alpha = write_media(root, "alpha.png")
+            beta = write_media(root, "beta.png")
+            (root / STAGING_DIR_NAME).mkdir()
+            listed = self._listing(root)
+
+            # Step 1: add gamma and stage candidate for alpha.
+            gamma = write_media(root, "gamma.png")
+            write_media(root / STAGING_DIR_NAME, "alpha.png")
+            step1 = self._changes(root, listed["revision"])
+            self.assertFalse(step1["full"])
+
+            # Step 2: remove gamma (cancels add) and delete beta.
+            gamma.unlink()
+            beta.unlink()
+            step2 = self._changes(root, step1["revision"])
+            self.assertFalse(step2["full"])
+
+            # Client missed step1 and asks directly from the original listing revision.
+            merged = self._changes(root, listed["revision"])
+            self.assertFalse(merged["full"])
+            self.assertEqual(merged["revision"], step2["revision"])
+            self.assertEqual([item["name"] for item in merged["changed"]], [alpha.name])
+            self.assertEqual(merged["removed"], [str(root.resolve() / "beta.png")])
+            self.assertEqual(merged["stale_subfolders"], [str(root / STAGING_DIR_NAME)])
 
     def test_no_baseline_at_all_asks_for_a_full_reload(self) -> None:
         with TempMediaFolder() as root:
@@ -120,7 +156,7 @@ class FolderChangesTests(unittest.TestCase):
 
             write_media(root / STAGING_DIR_NAME, "upscaled.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["upscaled.png"])
@@ -136,13 +172,13 @@ class FolderChangesTests(unittest.TestCase):
 
             write_media(root / STAGING_DIR_NAME, "photo.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["photo.jpg"])
             self.assertTrue(changes["changed"][0]["has_candidate"])
             self.assertEqual(changes["changed"][0]["candidate_name"], "photo.png")
-            self.assertNotEqual(changes["fingerprint"], listed["fingerprint"])
+            self.assertNotEqual(changes["revision"], listed["revision"])
 
     def test_a_new_candidate_marks_the_staging_counts_stale(self) -> None:
         """Staging's counts must be named or its card goes stale."""
@@ -150,11 +186,11 @@ class FolderChangesTests(unittest.TestCase):
             write_media(root, "upscaled.png")
             (root / STAGING_DIR_NAME).mkdir()
             listed = self._listing(root)
-            unchanged = self._changes(root, listed["fingerprint"])
+            unchanged = self._changes(root, listed["revision"])
 
             write_media(root / STAGING_DIR_NAME, "upscaled.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertEqual(unchanged["stale_subfolders"], [])
             self.assertFalse(changes["full"])
@@ -170,10 +206,10 @@ class FolderChangesTests(unittest.TestCase):
 
             write_media(root / STAGING_DIR_NAME, "orphan.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertNotEqual(changes["fingerprint"], listed["fingerprint"])
+            self.assertNotEqual(changes["revision"], listed["revision"])
             self.assertEqual(changes["changed"], [])
             self.assertEqual(changes["stale_subfolders"], [str(root / STAGING_DIR_NAME)])
 
@@ -187,7 +223,7 @@ class FolderChangesTests(unittest.TestCase):
 
             write_media(root / WATERMARK_DIR_NAME, "marked.png")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["marked.png"])
@@ -202,7 +238,7 @@ class FolderChangesTests(unittest.TestCase):
 
             (root / "album").mkdir()
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertTrue(changes["full"])
 
@@ -214,7 +250,7 @@ class FolderChangesTests(unittest.TestCase):
 
             (root / CAPTION_RULES_FILENAME).write_text("repeated_phrases: 4\n", encoding="utf-8")
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
 
             self.assertTrue(changes["full"])
 
@@ -236,7 +272,7 @@ class FolderChangesTests(unittest.TestCase):
                     listed = self._listing(child)
                     (root / name).write_text(text, encoding="utf-8")
 
-                    changes = self._changes(child, listed["fingerprint"])
+                    changes = self._changes(child, listed["revision"])
 
                     self.assertTrue(changes["full"])
 
@@ -248,9 +284,9 @@ class FolderChangesTests(unittest.TestCase):
 
             run_backup_captions_job(root)
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
             self.assertTrue(changes["full"])
-            self.assertNotEqual(changes["fingerprint"], listed["fingerprint"])
+            self.assertNotEqual(changes["revision"], listed["revision"])
             self.assertTrue(self._listing(root)["has_caption_backup"])
 
     def test_losing_the_caption_backup_asks_for_a_full_reload(self) -> None:
@@ -261,7 +297,7 @@ class FolderChangesTests(unittest.TestCase):
 
             shutil.rmtree(root / CAPTION_BACKUP_DIR_NAME)
 
-            changes = self._changes(root, listed["fingerprint"])
+            changes = self._changes(root, listed["revision"])
             self.assertTrue(changes["full"])
             self.assertFalse(self._listing(root)["has_caption_backup"])
 
@@ -275,19 +311,19 @@ class FolderChangesTests(unittest.TestCase):
 
             (root / SYSPROMPT_FILENAME).write_text("# Describe the photo.", encoding="utf-8")
 
-            changes = self._changes(album, listed["fingerprint"])
+            changes = self._changes(album, listed["revision"])
             self.assertTrue(changes["full"])
             self.assertTrue(self._listing(album)["sysprompt_applies"])
 
-    def test_the_returned_fingerprint_becomes_the_next_baseline(self) -> None:
+    def test_the_returned_revision_becomes_the_next_baseline(self) -> None:
         with TempMediaFolder() as root:
             edited = write_media(root, "photo.png")
             listed = self._listing(root)
 
             write_txt_caption(edited, "A newly written caption for this one file.")
-            first = self._changes(root, listed["fingerprint"])
+            first = self._changes(root, listed["revision"])
 
-            second = self._changes(root, first["fingerprint"])
+            second = self._changes(root, first["revision"])
 
             self.assertFalse(second["full"])
             self.assertEqual(second["changed"], [])

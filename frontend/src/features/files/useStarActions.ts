@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { folderKeys, oweStarredCoverRecounts } from "@/entities/folder/folderQuery";
+import { folderKeys, invalidateStarredCoverStats } from "@/entities/folder/folderQuery";
 import { folderKey, parentFolderPath } from "@/shared/lib/folderPath";
 import { failureMessage } from "@/entities/asset/mediaActionMessages";
 import { updateStars } from "@/entities/folder/stars";
@@ -87,7 +87,7 @@ export function useStarActions({ starredView, selectedItems }: StarActionsOption
         return [];
       } finally {
         void queryClient.invalidateQueries({ queryKey: starredKeys.listing });
-        oweStarredCoverRecounts(
+        invalidateStarredCoverStats(
           queryClient,
           items.map((item) => parentFolderPath(item.path)),
         );

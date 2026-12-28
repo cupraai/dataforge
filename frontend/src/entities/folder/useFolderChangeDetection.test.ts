@@ -3,7 +3,8 @@ import { createElement, type ReactNode } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/entities/folder/api/folderContents";
-import { folderKeys } from "@/entities/folder/folderQuery";
+import * as preferences from "@/entities/folder/folderPreferences";
+import { folderKeys, folderQueryOptions } from "@/entities/folder/folderQuery";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import { ApiError } from "@/shared/api/http";
 import type { FolderChangesResponse, FolderResponse } from "@/shared/types";
@@ -17,10 +18,10 @@ import {
 } from "./useFolderChangeDetection";
 
 const PATH = homeFolder.path;
-const held: FolderResponse = { ...homeFolder, fingerprint: "fp-v1" };
+const held: FolderResponse = { ...homeFolder, revision: 10 };
 
-function delta(fingerprint: string): FolderChangesResponse {
-  return { full: false, fingerprint, changed: [], removed: [], stale_subfolders: [] };
+function delta(revision: number): FolderChangesResponse {
+  return { full: false, revision, changed: [], removed: [], stale_subfolders: [] };
 }
 
 function renderDetection({ seed = true }: { seed?: boolean } = {}) {
@@ -35,8 +36,8 @@ function renderDetection({ seed = true }: { seed?: boolean } = {}) {
   return { ...view, client };
 }
 
-const heldFingerprint = (client: QueryClient) =>
-  client.getQueryData<FolderResponse>(folderKeys.folder(PATH))?.fingerprint;
+const heldRevision = (client: QueryClient) =>
+  client.getQueryData<FolderResponse>(folderKeys.folder(PATH))?.revision;
 
 async function flush(ms = 0) {
   await act(async () => {
@@ -57,7 +58,7 @@ describe("useFolderChangeDetection", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(delta("fp-v1"));
+    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(delta(10));
   });
 
   afterEach(() => {
@@ -65,19 +66,19 @@ describe("useFolderChangeDetection", () => {
     vi.restoreAllMocks();
   });
 
-  it("re-reads on a slow poll, asking what changed since the listing held", async () => {
-    vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta("fp-v2"));
+  it("re-reads on a slow poll, asking what changed since the revision held (dropped event)", async () => {
+    vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta(12));
     const { client } = renderDetection();
 
     await flush(VISIBLE_POLL_MS);
 
     expect(api.fetchFolderChanges).toHaveBeenCalledExactlyOnceWith(
       PATH,
-      "fp-v1",
+      10,
       expect.any(AbortSignal),
       false,
     );
-    expect(heldFingerprint(client)).toBe("fp-v2");
+    expect(heldRevision(client)).toBe(12);
   });
 
   it("checks at once when the tab becomes visible again", async () => {
@@ -91,31 +92,31 @@ describe("useFolderChangeDetection", () => {
   });
 
   describe("pushed folder events", () => {
-    it("asks for the delta against the baseline held, not the pushed one", async () => {
+    it("asks for the delta against the baseline held, not the pushed one (two tabs)", async () => {
       const stream = installFakeEventSource();
       const { client } = renderDetection();
       await connect(stream);
-      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta("fp-v2"));
+      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta(11));
 
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v2" }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 11 }));
       await flush();
 
-      // Sending the pushed fingerprint would make the server answer full every time.
+      // Sending the pushed revision would make the server answer empty/full wrongly.
       expect(api.fetchFolderChanges).toHaveBeenCalledExactlyOnceWith(
         PATH,
-        "fp-v1",
+        10,
         expect.any(AbortSignal),
         false,
       );
-      expect(heldFingerprint(client)).toBe("fp-v2");
+      expect(heldRevision(client)).toBe(11);
     });
 
-    it("asks for nothing when the pushed fingerprint is the one already held", async () => {
+    it("asks for nothing when the pushed revision is the one already held", async () => {
       const stream = installFakeEventSource();
       renderDetection();
       await connect(stream);
 
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v1" }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 10 }));
       await flush();
 
       expect(api.fetchFolderChanges).not.toHaveBeenCalled();
@@ -126,15 +127,70 @@ describe("useFolderChangeDetection", () => {
       renderDetection();
       await connect(stream);
 
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v2" }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 11 }));
       await flush();
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v3" }));
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v4" }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 12 }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 13 }));
       await flush();
       expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
 
       await flush(RELOAD_THROTTLE_MS);
       expect(api.fetchFolderChanges).toHaveBeenCalledTimes(2);
+    });
+
+    it("re-lists cleanly after a server restart resets revisions lower than held", async () => {
+      const stream = installFakeEventSource();
+      const { client } = renderDetection();
+      const preRestart: FolderResponse = {
+        ...homeFolder,
+        revision: 500,
+        subfolders: homeFolder.subfolders.map((entry) => ({
+          ...entry,
+          file_count: 7,
+          captioned_count: 4,
+          issue_count: 0,
+        })),
+      };
+      client.setQueryData(folderKeys.folder(PATH), preRestart);
+      await connect(stream);
+
+      vi.mocked(api.fetchFolderChanges).mockResolvedValue({
+        full: true,
+        revision: 1,
+        changed: [],
+        removed: [],
+        stale_subfolders: [],
+      });
+      vi.spyOn(preferences, "loadFolderContents").mockResolvedValue({
+        ...homeFolder,
+        revision: 1,
+        // Real full listings omit subfolder counts until /subfolder-stats returns.
+        subfolders: homeFolder.subfolders.map((entry) => ({
+          ...entry,
+          file_count: null,
+          captioned_count: null,
+          issue_count: null,
+        })),
+      });
+
+      act(() => stream.push({ type: "folder", path: PATH, revision: 1 }));
+      await flush();
+
+      const updated = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
+      expect(updated?.revision).toBe(1);
+      // Old subfolder counts stay visible until the fresh stats query answers.
+      expect(updated?.subfolders[0].file_count).toBe(7);
+    });
+
+    it("refreshes when a pushed folder event signals unreadable (revision: null)", async () => {
+      const stream = installFakeEventSource();
+      renderDetection();
+      await connect(stream);
+
+      act(() => stream.push({ type: "folder", path: PATH, revision: null }));
+      await flush();
+
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
     });
 
     it("checks a change pushed during the first listing once that listing lands", async () => {
@@ -144,7 +200,7 @@ describe("useFolderChangeDetection", () => {
       const { client } = renderDetection({ seed: false });
       await connect(stream);
 
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v2" }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 11 }));
       await flush();
       expect(api.fetchFolderChanges).not.toHaveBeenCalled();
 
@@ -167,8 +223,8 @@ describe("useFolderChangeDetection", () => {
       expect(client.getQueryState(folderKeys.folder(PATH))?.status).toBe("error");
       vi.mocked(api.fetchFolderChanges).mockClear();
 
-      // Back with the same files, so the pushed fingerprint is the one the listing still holds.
-      act(() => stream.push({ type: "folder", path: PATH, fingerprint: "fp-v1" }));
+      // Back with the same files, so the pushed revision is the one the listing still holds.
+      act(() => stream.push({ type: "folder", path: PATH, revision: 10 }));
       await flush();
 
       expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
@@ -180,34 +236,35 @@ describe("useFolderChangeDetection", () => {
       renderDetection();
       await connect(stream);
 
-      act(() => stream.push({ type: "folder", path: "C:\\Videos", fingerprint: "fp-other" }));
+      act(() => stream.push({ type: "folder", path: "C:\\Videos", revision: 99 }));
       await flush();
       expect(api.fetchFolderChanges).not.toHaveBeenCalled();
 
       // The watcher keys folders in a folded form, so this is the same folder.
-      act(() => stream.push({ type: "folder", path: "c:/photos", fingerprint: "fp-v2" }));
+      act(() => stream.push({ type: "folder", path: "c:/photos", revision: 11 }));
       await flush();
       expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
     });
 
-    it("refreshes the open folder and starred subfolder covers on cross-tab star events", async () => {
+    it("refreshes the open folder and invalidates starred subfolder stats on cross-tab star events", async () => {
       const stream = installFakeEventSource();
       const { client } = renderDetection();
       client.setQueryData(folderKeys.coverOrder(PATH), "starred");
+      client.setQueryData(folderKeys.stats(PATH, "starred"), []);
       await connect(stream);
-      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta("fp-starred"));
+      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta(15));
 
       act(() => stream.push({ type: "stars" }));
       await flush();
 
       expect(api.fetchFolderChanges).toHaveBeenCalledExactlyOnceWith(
         PATH,
-        "fp-v1",
+        10,
         expect.any(AbortSignal),
         false,
       );
-      expect(heldFingerprint(client)).toBe("fp-starred");
-      expect(client.getQueryData(folderKeys.recount(PATH))).toBe("fp-v1");
+      expect(heldRevision(client)).toBe(15);
+      expect(client.getQueryState(folderKeys.stats(PATH, "starred"))?.isInvalidated).toBe(true);
     });
   });
 
@@ -215,7 +272,7 @@ describe("useFolderChangeDetection", () => {
     // A job resized the first file while the tab saved a caption.
     const resized = { ...held.items[0], width: 320, height: 240 };
     vi.mocked(api.fetchFolderChanges).mockImplementation(async (_path, since) =>
-      since === "fp-v1" ? { ...delta("fp-v3"), changed: [resized] } : delta("fp-v3"),
+      since === 10 ? { ...delta(13), changed: [resized] } : delta(13),
     );
     const { result, client } = renderDetection();
 
@@ -225,7 +282,111 @@ describe("useFolderChangeDetection", () => {
     await flush(VISIBLE_POLL_MS);
 
     const listing = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
-    expect(listing?.fingerprint).toBe("fp-v3");
+    expect(listing?.revision).toBe(13);
     expect(listing?.items[0]).toMatchObject({ width: 320, height: 240 });
+  });
+
+  it("preserves a newer cached revision when an older delta resolves late", async () => {
+    let resolveOlder!: (report: FolderChangesResponse) => void;
+    vi.mocked(api.fetchFolderChanges).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+    );
+    const { client } = renderDetection();
+
+    const readPromise = client.query({ ...folderQueryOptions(PATH), staleTime: 0 });
+    await flush();
+
+    // While the delta to revision 11 is in flight, revision 20 arrives in cache.
+    const newer: FolderResponse = {
+      ...held,
+      revision: 20,
+      items: [{ ...held.items[0], width: 999 }, ...held.items.slice(1)],
+    };
+    client.setQueryData(folderKeys.folder(PATH), newer);
+
+    await act(async () => {
+      resolveOlder({
+        ...delta(11),
+        changed: [{ ...held.items[0], width: 111 }],
+      });
+      await readPromise;
+    });
+
+    const settled = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
+    expect(settled?.revision).toBe(20);
+    expect(settled?.items[0].width).toBe(999);
+  });
+
+  it("preserves a local optimistic patch made while a delta request is in flight", async () => {
+    let resolveDelta!: (report: FolderChangesResponse) => void;
+    vi.mocked(api.fetchFolderChanges).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDelta = resolve;
+        }),
+    );
+    const { client } = renderDetection();
+
+    const readPromise = client.query({ ...folderQueryOptions(PATH), staleTime: 0 });
+    await flush();
+
+    // Optimistic caption patch lands on the held revision 10 while /changes is in flight.
+    const patched: FolderResponse = {
+      ...held,
+      items: [{ ...held.items[0], description: "Local draft" }, ...held.items.slice(1)],
+    };
+    client.setQueryData(folderKeys.folder(PATH), patched);
+
+    await act(async () => {
+      resolveDelta(delta(11));
+      await readPromise;
+    });
+
+    const settled = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
+    expect(settled?.revision).toBe(11);
+    expect(settled?.items[0].description).toBe("Local draft");
+  });
+
+  it("keeps a post-restart full reload even when held is patched in place mid-flight", async () => {
+    const preRestart: FolderResponse = { ...held, revision: 500 };
+    let resolveFull!: (listing: FolderResponse) => void;
+    vi.mocked(api.fetchFolderChanges).mockResolvedValueOnce({
+      full: true,
+      revision: 1,
+      changed: [],
+      removed: [],
+      stale_subfolders: [],
+    });
+    vi.spyOn(preferences, "loadFolderContents").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFull = resolve;
+        }),
+    );
+    const { client } = renderDetection({ seed: false });
+    client.setQueryData(folderKeys.folder(PATH), preRestart);
+
+    const readPromise = client.query({ ...folderQueryOptions(PATH), staleTime: 0 });
+    await flush();
+
+    // An in-place patch or stats merge replaces the object reference at the old revision 500.
+    client.setQueryData(folderKeys.folder(PATH), {
+      ...preRestart,
+      items: [{ ...preRestart.items[0], description: "Old draft" }, ...preRestart.items.slice(1)],
+    });
+
+    await act(async () => {
+      resolveFull({
+        ...held,
+        revision: 1,
+        subfolders: held.subfolders.map((entry) => ({ ...entry, file_count: null })),
+      });
+      await readPromise;
+    });
+
+    expect(heldRevision(client)).toBe(1);
   });
 });

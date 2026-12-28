@@ -31,15 +31,15 @@ const folderNotFound = () => new ApiError(404, "Folder not found", "folder_not_f
 function unchanged(folder: FolderResponse): FolderChangesResponse {
   return {
     full: false,
-    fingerprint: folder.fingerprint,
+    revision: folder.revision,
     changed: [],
     removed: [],
     stale_subfolders: [],
   };
 }
 
-function changedWholly(fingerprint: string): FolderChangesResponse {
-  return { full: true, fingerprint, changed: [], removed: [], stale_subfolders: [] };
+function changedWholly(revision: number): FolderChangesResponse {
+  return { full: true, revision, changed: [], removed: [], stale_subfolders: [] };
 }
 
 /** Full listings held until the test answers them, keyed by the path asked for. */
@@ -192,7 +192,7 @@ describe("useFolderNavigation", () => {
     expect(result.current.loading).toBe(false);
     expect(api.fetchFolderChanges).toHaveBeenLastCalledWith(
       HOME_PATH,
-      homeFolder.fingerprint,
+      homeFolder.revision,
       expect.any(AbortSignal),
       // Opening it, so the server makes it the folder to start in next time.
       true,
@@ -206,7 +206,7 @@ describe("useFolderNavigation", () => {
     const renamed = { ...first, name: "renamed.png", path: `${HOME_PATH}\\renamed.png` };
     vi.spyOn(api, "fetchFolderChanges").mockResolvedValue({
       full: false,
-      fingerprint: "fp-home-2",
+      revision: 12,
       changed: [renamed],
       removed: [first.path],
       stale_subfolders: [],
@@ -217,27 +217,28 @@ describe("useFolderNavigation", () => {
       await result.current.reloadFolder();
     });
 
-    await waitFor(() => expect(result.current.folder?.fingerprint).toBe("fp-home-2"));
+    await waitFor(() => expect(result.current.folder?.revision).toBe(12));
     const paths = result.current.folder?.items.map((item) => item.path);
     expect(paths).toContain(renamed.path);
     expect(paths).not.toContain(first.path);
     expect(folderPreferences.loadFolderContents).toHaveBeenCalledTimes(listings);
   });
 
-  it("owes a subfolder recount after an explicit refresh with nothing changed", async () => {
+  it("invalidates subfolder stats after an explicit refresh with nothing changed", async () => {
     const { result, client } = await renderAtHome();
+    client.setQueryData(folderKeys.stats(HOME_PATH, "newest"), []);
 
     await act(async () => {
       await result.current.refreshFolderAndCounts();
     });
 
-    expect(client.getQueryData(folderKeys.recount(HOME_PATH))).toBe(homeFolder.fingerprint);
+    expect(client.getQueryState(folderKeys.stats(HOME_PATH, "newest"))?.isInvalidated).toBe(true);
   });
 
   it("lists the folder again when the server cannot describe the change", async () => {
     const { result } = await renderAtHome();
-    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly("fp-home-2"));
-    const relisted = { ...homeFolder, fingerprint: "fp-home-2" };
+    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly(12));
+    const relisted = { ...homeFolder, revision: 12 };
     vi.spyOn(folderPreferences, "loadFolderContents").mockResolvedValue(relisted);
 
     await act(async () => {
@@ -249,7 +250,7 @@ describe("useFolderNavigation", () => {
 
   it("settles both flags when a reload supersedes an uncached navigation", async () => {
     const resolvers = holdListings();
-    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly("fp-new"));
+    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly(20));
     const { result } = renderHookWithQueryClient(() => useFolderNavigation());
 
     await waitFor(() => expect(resolvers.has(undefined)).toBe(true));
@@ -281,7 +282,7 @@ describe("useFolderNavigation", () => {
 
   it("settles both flags when an uncached navigation supersedes a reload", async () => {
     const resolvers = holdListings();
-    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly("fp-new"));
+    vi.spyOn(api, "fetchFolderChanges").mockResolvedValue(changedWholly(21));
     const { result } = renderHookWithQueryClient(() => useFolderNavigation());
 
     await waitFor(() => expect(resolvers.has(undefined)).toBe(true));

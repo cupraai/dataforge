@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
+import { hashKey, keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
 import {
   fetchFolderChanges,
   fetchFolderCounts,
@@ -41,15 +41,18 @@ export const folderKeys = {
   trash: (paths: readonly string[]) => ["folder-trash", ...paths.map(folderKey)] as const,
   children: (path: string) => ["folder-children", folderKey(path)] as const,
   counts: (paths: readonly string[]) => ["folder-counts", ...paths.map(folderKey)] as const,
-  stats: (path: string, fingerprint: string, cover: FolderCoverOrder) =>
-    ["folder-stats", folderKey(path), fingerprint, cover] as const,
-  /** The listing fingerprint whose subfolder counts are held over and must be read again. */
-  recount: (path: string) => ["folder-recount", folderKey(path)] as const,
+  statsPrefix: (path: string) => ["folder-stats", folderKey(path)] as const,
+  stats: (path: string, cover: FolderCoverOrder) =>
+    ["folder-stats", folderKey(path), cover] as const,
   /** The cover order the held listing's subfolder covers were picked by. */
   coverOrder: (path: string) => ["folder-cover-order", folderKey(path)] as const,
 };
 
-/** Re-reads ask for changes since the held fingerprint; only an opaque change re-lists. */
+/**
+ * Re-reads ask for changes since the held revision; only an opaque change re-lists.
+ * Always re-reads the cache after requests settle so newer revisions win by revision, while
+ * allowing a post-restart full listing (`current === held`) to replace a higher old revision.
+ */
 async function readFolder(
   queryClient: QueryClient,
   path: string | undefined,
@@ -61,14 +64,18 @@ async function readFolder(
   const key = folderKeys.folder(path);
   const held = queryClient.getQueryData<FolderResponse>(key);
 
-  if (held?.fingerprint) {
-    const report = await fetchFolderChanges(held.path, held.fingerprint, signal, opening);
+  if (held && held.revision > 0) {
+    const report = await fetchFolderChanges(held.path, held.revision, signal, opening);
     if (!report.full) {
-      // Re-read: a local patch made while the request was out must survive the delta.
-      const next = applyFolderDelta(queryClient.getQueryData<FolderResponse>(key) ?? held, report);
+      // Re-read after the request returns so newer revisions win and local patches survive.
+      const current = queryClient.getQueryData<FolderResponse>(key);
+      if (current && current !== held && current.revision > report.revision) {
+        return current;
+      }
+      const next = applyFolderDelta(current ?? held, report);
       const stale = new Set(report.stale_subfolders);
       if (next.subfolders.some((entry) => stale.has(entry.path))) {
-        queryClient.setQueryData(folderKeys.recount(next.path), next.fingerprint);
+        invalidateSubfolderStatsAfterCommit(queryClient, key, next.path, signal);
       }
       return next;
     }
@@ -77,16 +84,30 @@ async function readFolder(
   const fresh = await loadFolderContents(path, { signal });
   if (!held || folderKey(held.path) !== folderKey(fresh.path)) return fresh;
 
+  const current = queryClient.getQueryData<FolderResponse>(key);
+  if (
+    current &&
+    current !== held &&
+    current.revision !== held.revision &&
+    folderKey(current.path) === folderKey(fresh.path) &&
+    current.revision > fresh.revision
+  ) {
+    return current;
+  }
+
+  const base = current ?? held;
+
   // Any instruction file edit, a parent's included, comes as a full listing.
-  if (fresh.fingerprint !== held.fingerprint) {
+  if (fresh.revision !== base.revision) {
     void queryClient.invalidateQueries({ queryKey: folderInstructionsKey(fresh.path) });
   }
 
   // Full listings omit subfolder counts; the old ones show until the recount lands.
-  const { subfolders, carried } = carrySubfolderCounts(held.subfolders, fresh.subfolders);
+  const { subfolders, carried } = carrySubfolderCounts(base.subfolders, fresh.subfolders);
   if (!carried) return fresh;
-  queryClient.setQueryData(folderKeys.recount(fresh.path), fresh.fingerprint);
-  return { ...fresh, subfolders };
+  const merged = { ...fresh, subfolders };
+  invalidateSubfolderStatsAfterCommit(queryClient, key, fresh.path, signal);
+  return merged;
 }
 
 export function folderQueryOptions(path: string | undefined) {
@@ -127,19 +148,59 @@ export async function prefetchFolder(queryClient: QueryClient, path: string): Pr
     .catch(() => undefined);
 }
 
-/** Re-asks the held listing's subfolder counts; in-place caption edits are only caught on cue. */
-export function oweSubfolderRecount(queryClient: QueryClient, path: string): void {
-  const fingerprint = queryClient.getQueryData<FolderResponse>(
-    folderKeys.folder(path),
-  )?.fingerprint;
-  if (fingerprint) queryClient.setQueryData(folderKeys.recount(path), fingerprint);
+/**
+ * Triggers a background subfolder recount for `path` while keeping the displayed counts on screen
+ * until the fresh stats response lands.
+ */
+export function invalidateSubfolderStats(queryClient: QueryClient, path: string): void {
+  const queryKey = folderKeys.statsPrefix(path);
+  // TanStack Query skips cancelRefetch when data is undefined, so abort in-flight stats first.
+  void queryClient.cancelQueries({ queryKey }, { silent: true, revert: false });
+  void queryClient.invalidateQueries({ queryKey });
 }
 
 /**
- * Re-asks the starred covers of held listings that show one of `folders` as a card. Stars live in
+ * Defers invalidation until this fetch's return value lands in the cache, so a fast stats
+ * response cannot be overwritten by the listing `readFolder` is about to commit.
+ */
+function invalidateSubfolderStatsAfterCommit(
+  queryClient: QueryClient,
+  key: ReturnType<typeof folderKeys.folder>,
+  path: string,
+  signal: AbortSignal,
+): void {
+  const hash = hashKey(key);
+  const cleanup = () => {
+    unsubscribe();
+    signal.removeEventListener("abort", cleanup);
+  };
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "removed" && event.query.queryHash === hash) {
+      cleanup();
+      return;
+    }
+    if (event.type !== "updated" || event.query.queryHash !== hash) return;
+    if (event.action.type === "error") {
+      cleanup();
+      return;
+    }
+    if (event.action.type === "success") {
+      cleanup();
+      invalidateSubfolderStats(queryClient, path);
+    }
+  });
+  if (signal.aborted) {
+    cleanup();
+    return;
+  }
+  signal.addEventListener("abort", cleanup, { once: true });
+}
+
+/**
+ * Recounts the starred covers of held listings that show one of `folders` as a card. Stars live in
  * the database, so a star never changes the listing of the folder holding it.
  */
-export function oweStarredCoverRecounts(
+export function invalidateStarredCoverStats(
   queryClient: QueryClient,
   folders: readonly string[],
 ): void {
@@ -152,7 +213,7 @@ export function oweStarredCoverRecounts(
       queryClient.getQueryData(folderKeys.coverOrder(listing.path)) === "starred" &&
       listing.subfolders.some((entry) => changed.has(folderKey(entry.path)))
     ) {
-      oweSubfolderRecount(queryClient, listing.path);
+      invalidateSubfolderStats(queryClient, listing.path);
     }
   }
 }
@@ -231,25 +292,36 @@ export function folderTrashQueryOptions(paths: readonly string[]) {
   });
 }
 
-/** Subfolder counts keyed by fingerprint, so a newer listing asks again; always stale. */
-export function subfolderStatsQueryOptions(
-  path: string,
-  fingerprint: string,
-  cover: FolderCoverOrder,
-) {
+/** Subfolder counts keyed by `(path, cover)`; invalidated on cues while keeping old counts. */
+export function subfolderStatsQueryOptions(path: string, cover: FolderCoverOrder) {
   return queryOptions({
-    queryKey: folderKeys.stats(path, fingerprint, cover),
+    queryKey: folderKeys.stats(path, cover),
+    staleTime: Infinity,
     queryFn: async ({ client, signal }) => {
+      const startedRevision = client.getQueryData<FolderResponse>(
+        folderKeys.folder(path),
+      )?.revision;
       const { subfolders } = await fetchSubfolderStats(path, cover, signal);
+      if (signal.aborted) return subfolders;
       const stats = new Map(subfolders.map((entry) => [entry.path, entry]));
 
-      client.setQueryData<FolderResponse>(folderKeys.folder(path), (folder) =>
-        folder && folder.fingerprint === fingerprint ? mergeSubfolderStats(folder, stats) : folder,
-      );
-      client.setQueryData<string | null>(folderKeys.recount(path), (owed) =>
-        owed === fingerprint ? null : owed,
-      );
-      client.setQueryData(folderKeys.coverOrder(path), cover);
+      let merged = false;
+      client.setQueryData<FolderResponse>(folderKeys.folder(path), (folder) => {
+        if (!folder) return folder;
+        // Skip writing older stats into a newer blank reload before React's effect refetches;
+        // still merge across item-only deltas where counts remain populated.
+        const hasBlankCounts = folder.subfolders.some((entry) => entry.file_count == null);
+        if (
+          startedRevision !== undefined &&
+          folder.revision !== startedRevision &&
+          hasBlankCounts
+        ) {
+          return folder;
+        }
+        merged = true;
+        return mergeSubfolderStats(folder, stats);
+      });
+      if (merged) client.setQueryData(folderKeys.coverOrder(path), cover);
       return subfolders;
     },
   });

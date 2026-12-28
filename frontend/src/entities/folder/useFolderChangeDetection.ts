@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { foldersMatch } from "@/shared/lib/folderPath";
-import { folderKeys, folderQueryOptions, oweSubfolderRecount } from "@/entities/folder/folderQuery";
+import {
+  folderKeys,
+  folderQueryOptions,
+  invalidateSubfolderStats,
+} from "@/entities/folder/folderQuery";
 import { useServerEvent } from "@/shared/events/serverEvents";
 import type { FolderResponse } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -63,28 +67,28 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
 
   const { schedule, cancel } = useThrottled(refresh, RELOAD_THROTTLE_MS);
 
-  // A push that lands while the first listing is still in flight is checked once it arrives.
-  const pendingFingerprintRef = useRef<string | null>(null);
+  // A push landing during initial load is checked once `held` arrives (`null` = unreadable).
+  const pendingRevisionRef = useRef<number | null | undefined>(undefined);
 
   useEffect(() => {
-    pendingFingerprintRef.current = null;
+    pendingRevisionRef.current = undefined;
     cancel();
   }, [cancel, folderPath, live]);
 
-  const heldFingerprint = data?.fingerprint;
+  const heldRevision = data?.revision;
   useEffect(() => {
-    const pending = pendingFingerprintRef.current;
-    if (!pending || heldFingerprint === undefined) return;
-    pendingFingerprintRef.current = null;
-    if (pending !== heldFingerprint) schedule();
-  }, [heldFingerprint, schedule]);
+    const pending = pendingRevisionRef.current;
+    if (pending === undefined || heldRevision === undefined) return;
+    pendingRevisionRef.current = undefined;
+    if (pending === null || pending !== heldRevision) schedule();
+  }, [heldRevision, schedule]);
 
   useServerEvent((event) => {
     if (!folderPath || !live) return;
 
     if (event.type === "stars") {
       if (queryClient.getQueryData(folderKeys.coverOrder(folderPath)) === "starred") {
-        oweSubfolderRecount(queryClient, folderPath);
+        invalidateSubfolderStats(queryClient, folderPath);
       }
       schedule();
       return;
@@ -101,14 +105,16 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
     }
 
     const held = queryClient.getQueryData<FolderResponse>(key);
+    const incomingRevision = event.revision ?? null;
     if (!held) {
-      pendingFingerprintRef.current = event.fingerprint;
+      pendingRevisionRef.current = incomingRevision;
       return;
     }
-    if (event.fingerprint !== held.fingerprint) schedule();
+    // Check `!==` (not `>`) so a post-restart revision lower than `held.revision` refreshes.
+    if (incomingRevision === null || incomingRevision !== held.revision) schedule();
   });
 
-  /** After writing to the folder, re-read; adopting the fingerprint would hide other changes. */
+  /** After writing to the folder, re-read; adopting the revision would hide other changes. */
   const syncBaseline = useCallback(async () => {
     if (!folderPath) return;
     await queryClient.invalidateQueries({ queryKey: key, exact: true });

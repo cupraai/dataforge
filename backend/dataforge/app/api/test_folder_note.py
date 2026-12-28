@@ -19,8 +19,8 @@ def _listing(folder: Path) -> dict:
     return response.json()
 
 
-def _changes(folder: Path, since: str) -> dict:
-    response = client.get(f"/api/folders/changes?path={quote(str(folder))}&since={quote(since)}")
+def _changes(folder: Path, since: int) -> dict:
+    response = client.get(f"/api/folders/changes?path={quote(str(folder))}&since={since}")
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -56,11 +56,11 @@ class FolderNoteEndpointTests(unittest.TestCase):
 
     def test_editing_the_note_forces_a_full_relisting(self) -> None:
         with TempMediaFolder() as root:
-            fingerprint = _listing(root)["fingerprint"]
+            revision = _listing(root)["revision"]
 
             _save(root, "New note")
 
-            self.assertTrue(_changes(root, fingerprint)["full"])
+            self.assertTrue(_changes(root, revision)["full"])
 
     def test_note_file_is_not_listed_as_media(self) -> None:
         with TempMediaFolder() as root:

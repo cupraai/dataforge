@@ -581,7 +581,7 @@ describe("FolderReviewView", () => {
         items: [candA, candB],
         item_count: 2,
         subfolder_count: 0,
-        fingerprint: "staging-fp",
+        revision: 1,
         has_sysprompt: false,
         sysprompt_applies: false,
         has_caption_rules: false,

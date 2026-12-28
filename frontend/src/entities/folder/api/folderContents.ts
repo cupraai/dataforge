@@ -33,13 +33,13 @@ export async function fetchFolder(
 
 export async function fetchFolderChanges(
   folderPath: string,
-  since: string,
+  since: number,
   signal?: AbortSignal,
   /** The user is opening the folder, so the server remembers it as the one to start in. */
   opened = false,
 ): Promise<FolderChangesResponse> {
   const params = folderParams(folderPath);
-  params.set("since", since);
+  params.set("since", String(since));
   if (opened) params.set("opened", "true");
   return requestJson<FolderChangesResponse>(`/api/folders/changes?${params}`, { signal });
 }

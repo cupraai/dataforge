@@ -23,11 +23,14 @@ from dataforge.assets.companions import (
 )
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
+    CAPTION_RULES_FILENAME,
     GIF_EXTENSION,
     IMAGE_EXTENSIONS,
     MODEL_EXTENSIONS,
     STAGING_DIR_NAME,
+    SYSPROMPT_FILENAME,
     VIDEO_EXTENSIONS,
+    VIDEO_PROJECT_SUFFIX,
     WATERMARK_DIR_NAME,
 )
 from dataforge.assets.facets import Facet, FacetContext, FacetRegistry, current_facets
@@ -38,6 +41,10 @@ from dataforge.assets.wire import FolderCoverOrder
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import FolderFile
 from dataforge.library.colors import ColorRow, folder_color_rows, forget_media_colors
+from dataforge.modules.captions.instructions import find_instruction_file
+from dataforge.modules.captions.operations.backup_captions import has_caption_backup
+from dataforge.modules.captions.sysprompt import load_sysprompt
+from dataforge.modules.timeline.project import is_draft_file
 from dataforge.platform.context import current_service
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.revisions import next_revision
@@ -51,6 +58,80 @@ _COVER_MEDIA_TYPES = frozenset({"image", "gif", "video"})
 FOLDER_COVER_SIZE = 4
 
 _ABSENT_STAMP: tuple[str, int, int] = ("", -1, -1)
+_TRACKED_CHILD_DIR_NAMES = frozenset({STAGING_DIR_NAME, WATERMARK_DIR_NAME})
+
+type _FileIdentity = tuple[str, int, int]
+type _ShellEntry = tuple[str, str, int, int]
+type _ChildStamp = tuple[tuple[str, int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FolderFlags:
+    """Flags decided outside the folder's entries, such as a parent's instruction files."""
+
+    sysprompt_applies: bool
+    has_caption_backup: bool
+    sysprompt_file: _FileIdentity | None
+    caption_rules_file: _FileIdentity | None
+
+
+def _nearest_file_identity(folder: Path, filename: str) -> _FileIdentity | None:
+    path = find_instruction_file(folder, filename)
+    if path is None:
+        return None
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (str(path), stat.st_mtime_ns, stat.st_size)
+
+
+def _read_folder_flags(folder: Path) -> FolderFlags:
+    return FolderFlags(
+        sysprompt_applies=load_sysprompt(folder) is not None,
+        has_caption_backup=has_caption_backup(folder),
+        sysprompt_file=_nearest_file_identity(folder, SYSPROMPT_FILENAME),
+        caption_rules_file=_nearest_file_identity(folder, CAPTION_RULES_FILENAME),
+    )
+
+
+def _child_files_stamp(files: Mapping[str, ScannedEntry]) -> _ChildStamp:
+    if not files:
+        return ()
+    return tuple(sorted((entry.name, entry.mtime_ns, entry.size) for entry in files.values()))
+
+
+def _shell_from_scan(scan: FolderScan) -> tuple[_ShellEntry, ...]:
+    shell: list[_ShellEntry] = []
+    for entry in scan.dirs:
+        kind = "hidden_dir" if entry.hidden else "dir"
+        if entry.name in _TRACKED_CHILD_DIR_NAMES:
+            # Tracked via staging/watermarked stamps so candidate/watermark writes stay incremental.
+            shell.append((kind, entry.name, 0, 0))
+        else:
+            shell.append((kind, entry.name, entry.mtime_ns, entry.size))
+    if scan.sysprompt is not None:
+        shell.append(
+            ("sysprompt", scan.sysprompt.name, scan.sysprompt.mtime_ns, scan.sysprompt.size)
+        )
+    if scan.caption_rules is not None:
+        shell.append(
+            (
+                "caption_rules",
+                scan.caption_rules.name,
+                scan.caption_rules.mtime_ns,
+                scan.caption_rules.size,
+            )
+        )
+    if scan.note is not None:
+        shell.append(("note", scan.note.name, scan.note.mtime_ns, scan.note.size))
+    # Drafts added, edited, or deleted outside the app must refresh the drafts shelf.
+    for name in sorted(scan.files):
+        if name.lower().endswith(VIDEO_PROJECT_SUFFIX):
+            entry = scan.files[name]
+            if is_draft_file(entry.path):
+                shell.append(("video_project", name, entry.mtime_ns, entry.size))
+    return tuple(shell)
 
 
 class FolderCoverEntry(TypedDict):
@@ -72,12 +153,13 @@ class FolderSummary(FolderCounts):
 
 @dataclass(frozen=True, slots=True)
 class FolderDelta:
-    """Net item changes between a prior snapshot revision and ``revision``."""
+    """Net item and stale-subfolder changes between a prior snapshot revision and ``revision``."""
 
     revision: int
     added: tuple[dict[str, Any], ...]
     updated: tuple[dict[str, Any], ...]
     removed: tuple[str, ...]
+    stale_subfolders: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +182,10 @@ class FolderSnapshot:
     items: list[dict[str, Any]]
     entries: dict[str, _ItemEntry]
     counts: FolderCounts
+    flags: FolderFlags
+    shell: tuple[_ShellEntry, ...]
+    staging: _ChildStamp
+    watermarked: _ChildStamp
     base_revision: int
     history: deque[FolderDelta]
 
@@ -438,8 +524,10 @@ def _merge_deltas(deltas: list[FolderDelta], latest_revision: int) -> FolderDelt
     added: dict[str, dict[str, Any]] = {}
     updated: dict[str, dict[str, Any]] = {}
     removed: set[str] = set()
+    stale_subfolders: set[str] = set()
 
     for delta in deltas:
+        stale_subfolders.update(delta.stale_subfolders)
         for name in delta.removed:
             if name in added:
                 del added[name]
@@ -466,6 +554,7 @@ def _merge_deltas(deltas: list[FolderDelta], latest_revision: int) -> FolderDelt
         added=tuple(added.values()),
         updated=tuple(updated.values()),
         removed=tuple(sorted(removed)),
+        stale_subfolders=tuple(sorted(stale_subfolders)),
     )
 
 
@@ -702,16 +791,34 @@ class SnapshotService:
                     self._snapshots.pop(key, None)
                 return None
 
+            flags = _read_folder_flags(current_scan.folder)
+            shell = _shell_from_scan(current_scan)
+            staging = _child_files_stamp(current_scan.candidates)
+            watermarked = _child_files_stamp(current_scan.watermarked)
+            shell_changed = prev is not None and (prev.shell != shell or prev.flags != flags)
+            stale_subfolders: list[str] = []
+            if prev is not None:
+                if prev.staging != staging:
+                    stale_subfolders.append(str(current_scan.folder / STAGING_DIR_NAME))
+                if prev.watermarked != watermarked:
+                    stale_subfolders.append(str(current_scan.folder / WATERMARK_DIR_NAME))
+
             prev_entries = None if prev is None else prev.entries
             entries_list, added, updated = self._build_entries(
                 current_scan, current_scan.media, prev_entries
             )
-            changed = bool(added or updated)
-            if (
-                not changed
-                and prev is not None
+            items_changed = bool(added or updated)
+            same_names = (
+                prev is not None
                 and len(entries_list) == len(prev.entries)
                 and all(media.name in prev.entries for media in current_scan.media)
+            )
+            if (
+                prev is not None
+                and not shell_changed
+                and not items_changed
+                and not stale_subfolders
+                and same_names
             ):
                 refreshed = FolderSnapshot(
                     folder=current_scan.folder,
@@ -720,6 +827,10 @@ class SnapshotService:
                     items=prev.items,
                     entries=prev.entries,
                     counts=prev.counts,
+                    flags=flags,
+                    shell=shell,
+                    staging=staging,
+                    watermarked=watermarked,
                     base_revision=prev.base_revision,
                     history=prev.history,
                 )
@@ -728,19 +839,24 @@ class SnapshotService:
                     self._snapshots.move_to_end(key)
                 return refreshed
 
-            entries_map = {
-                media.name: entry
-                for media, entry in zip(current_scan.media, entries_list, strict=True)
-            }
-            removed = [] if prev is None else sorted(prev.entries.keys() - entries_map.keys())
-            changed = bool(added or updated or removed)
+            if prev is not None and not items_changed and same_names:
+                entries_map = prev.entries
+                removed: list[str] = []
+                items = prev.items
+                counts = prev.counts
+            else:
+                entries_map = {
+                    media.name: entry
+                    for media, entry in zip(current_scan.media, entries_list, strict=True)
+                }
+                removed = [] if prev is None else sorted(prev.entries.keys() - entries_map.keys())
+                items = [entry.item for entry in entries_list]
+                counts = _counts_from_entries(entries_list)
 
-            items = [entry.item for entry in entries_list]
-            counts = _counts_from_entries(entries_list)
             revision = next_revision()
             with self._lock:
                 current_prev = self._snapshots.get(key)
-                if current_prev is not None and current_prev is prev:
+                if current_prev is not None and current_prev is prev and not shell_changed:
                     history = deque(current_prev.history, maxlen=self._max_history)
                     base_revision = current_prev.base_revision
                     if len(history) == self._max_history:
@@ -751,9 +867,11 @@ class SnapshotService:
                             added=tuple(added),
                             updated=tuple(updated),
                             removed=tuple(removed),
+                            stale_subfolders=tuple(stale_subfolders),
                         )
                     )
                 else:
+                    # Shell/flag changes force full resync for any older revision.
                     history = deque(maxlen=self._max_history)
                     base_revision = revision
                 snapshot = FolderSnapshot(
@@ -763,6 +881,10 @@ class SnapshotService:
                     items=items,
                     entries=entries_map,
                     counts=counts,
+                    flags=flags,
+                    shell=shell,
+                    staging=staging,
+                    watermarked=watermarked,
                     base_revision=base_revision,
                     history=history,
                 )

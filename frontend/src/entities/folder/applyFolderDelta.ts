@@ -5,9 +5,7 @@ export function applyFolderDelta(
   delta: FolderChangesResponse,
 ): FolderResponse {
   if (delta.changed.length === 0 && delta.removed.length === 0) {
-    return folder.fingerprint === delta.fingerprint
-      ? folder
-      : { ...folder, fingerprint: delta.fingerprint };
+    return folder.revision === delta.revision ? folder : { ...folder, revision: delta.revision };
   }
 
   const changedByPath = new Map(delta.changed.map((item) => [item.path, item]));
@@ -33,6 +31,6 @@ export function applyFolderDelta(
     ...folder,
     items,
     item_count: items.length,
-    fingerprint: delta.fingerprint,
+    revision: delta.revision,
   };
 }

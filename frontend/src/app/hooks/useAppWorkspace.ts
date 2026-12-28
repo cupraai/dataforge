@@ -124,7 +124,7 @@ export function useAppWorkspace() {
 
   // Kept running while the folder is missing, so it recovers when a drive or folder comes back.
   const { syncBaseline: syncFolderBaseline } = useFolderChangeDetection(folder?.path);
-  // A Starred change is confirmed by the next read of the listing, not a fingerprint.
+  // A Starred change is confirmed by the next read of the listing, not a revision.
   const syncBaseline = useCallback(async () => {
     if (!starredView) await syncFolderBaseline();
   }, [starredView, syncFolderBaseline]);
@@ -156,7 +156,7 @@ export function useAppWorkspace() {
   const listedItems = starredView ? starredGallery.listing?.items : folder?.items;
   const { media: items, models } = useMemo(() => splitModels(listedItems ?? []), [listedItems]);
 
-  useSubfolderStats(folder?.path, folder?.fingerprint, allSubfolders, !folderNotFound);
+  useSubfolderStats(folder?.path, folder?.revision, allSubfolders, !folderNotFound);
 
   // The backend still refuses a folder holding files the gallery does not list.
   const folderIsEmpty =

@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/entities/folder/api/folderContents";
-import { folderKeys, folderQueryOptions, oweSubfolderRecount } from "@/entities/folder/folderQuery";
+import {
+  folderKeys,
+  folderQueryOptions,
+  invalidateSubfolderStats,
+} from "@/entities/folder/folderQuery";
 import * as preferences from "@/entities/folder/folderPreferences";
 import { uiSettingsQueryOptions, type UiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderResponse, Subfolder, SubfolderStatsResponse } from "@/shared/types";
@@ -26,7 +30,7 @@ function makeSubfolder(overrides: Partial<Subfolder> = {}): Subfolder {
   };
 }
 
-function makeFolder(subfolders: Subfolder[], fingerprint = "fp-v1"): FolderResponse {
+function makeFolder(subfolders: Subfolder[], revision = 1): FolderResponse {
   return {
     path: FOLDER,
     home: FOLDER,
@@ -41,7 +45,7 @@ function makeFolder(subfolders: Subfolder[], fingerprint = "fp-v1"): FolderRespo
     note: "",
     item_count: 0,
     subfolder_count: subfolders.length,
-    fingerprint,
+    revision,
   };
 }
 
@@ -74,7 +78,7 @@ function renderWithFolder(initial: FolderResponse) {
         queryKey: folderKeys.folder(FOLDER),
         queryFn: skipToken,
       });
-      useSubfolderStats(folder?.path, folder?.fingerprint, folder?.subfolders ?? []);
+      useSubfolderStats(folder?.path, folder?.revision, folder?.subfolders ?? []);
       rendered.push(folder);
       return folder;
     },
@@ -155,7 +159,7 @@ describe("useSubfolderStats", () => {
     const { view, reload } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
 
-    await reload({ ...view.result.current!, fingerprint: "fp-v2" });
+    await reload({ ...view.result.current!, revision: 2 });
     await act(async () => {});
 
     expect(fetchStats).toHaveBeenCalledTimes(1);
@@ -171,7 +175,7 @@ describe("useSubfolderStats", () => {
     const { view, reload } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
 
-    // Same fingerprint: a server that forgot its diff baseline lists the folder again as is.
+    // Same revision: a server that forgot its diff baseline lists the folder again as is.
     await reload(makeFolder([makeSubfolder()]));
 
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(5));
@@ -196,7 +200,7 @@ describe("useSubfolderStats", () => {
     expect(fetchStats).toHaveBeenCalledTimes(2);
   });
 
-  it("recounts when a recount is owed for the fingerprint it already holds", async () => {
+  it("recounts when subfolder stats are invalidated for the revision it already holds", async () => {
     const fetchStats = vi
       .spyOn(api, "fetchSubfolderStats")
       .mockResolvedValueOnce(statsWith(3))
@@ -205,7 +209,7 @@ describe("useSubfolderStats", () => {
     const { view, client } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
 
-    act(() => oweSubfolderRecount(client, FOLDER));
+    act(() => invalidateSubfolderStats(client, FOLDER));
 
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(5));
     expect(fetchStats).toHaveBeenCalledTimes(2);
@@ -245,7 +249,7 @@ describe("useSubfolderStats", () => {
     const { view, reload } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(1));
 
-    await reload(makeFolder([makeSubfolder()], "fp-v2"));
+    await reload(makeFolder([makeSubfolder()], 2));
     await act(async () => {
       settleFirst(statsWith(3));
     });
@@ -254,27 +258,66 @@ describe("useSubfolderStats", () => {
     expect(fetchStats).toHaveBeenCalledTimes(2);
   });
 
-  it("recounts a full reload without blanking the counts it carried over", async () => {
+  it("merges an in-flight stats response across an item-only delta revision bump", async () => {
+    let settleSecond: (stats: SubfolderStatsResponse) => void = () => {};
+    const second = new Promise<SubfolderStatsResponse>((resolve) => {
+      settleSecond = resolve;
+    });
     const fetchStats = vi
       .spyOn(api, "fetchSubfolderStats")
       .mockResolvedValueOnce(statsWith(3))
-      .mockResolvedValueOnce(statsWith(4));
+      .mockReturnValueOnce(second);
+
+    const { view, reload } = renderWithFolder(makeFolder([makeSubfolder()], 10));
+    await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2));
+
+    // Item-only delta bumps revision without blanking counts or invalidating stats.
+    await reload({ ...view.result.current!, revision: 11 });
+    await act(async () => {
+      settleSecond(statsWith(7));
+    });
+
+    await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(7));
+    expect(view.result.current?.revision).toBe(11);
+    expect(fetchStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("recounts a full reload without blanking the counts it carried over", async () => {
+    let settleSecond: (stats: SubfolderStatsResponse) => void = () => {};
+    const second = new Promise<SubfolderStatsResponse>((resolve) => {
+      settleSecond = resolve;
+    });
+    const fetchStats = vi
+      .spyOn(api, "fetchSubfolderStats")
+      .mockResolvedValueOnce(statsWith(3))
+      .mockReturnValueOnce(second);
     const { view, client, rendered } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
 
     // A job wrote into the subfolder, so the parent is fully re-listed without counts.
     vi.spyOn(api, "fetchFolderChanges").mockResolvedValue({
       full: true,
-      fingerprint: "fp-v2",
+      revision: 2,
       changed: [],
       removed: [],
       stale_subfolders: [],
     });
-    vi.spyOn(preferences, "loadFolderContents").mockResolvedValue(
-      makeFolder([makeSubfolder()], "fp-v2"),
-    );
+    vi.spyOn(preferences, "loadFolderContents").mockResolvedValue(makeFolder([makeSubfolder()], 2));
     await act(async () => {
       await client.query({ ...folderQueryOptions(FOLDER), staleTime: 0 });
+    });
+
+    await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2));
+    expect(view.result.current?.revision).toBe(2);
+    expect(view.result.current?.subfolders[0].file_count).toBe(3);
+
+    await act(async () => {
+      settleSecond(statsWith(4));
     });
 
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(4));
@@ -282,7 +325,7 @@ describe("useSubfolderStats", () => {
     await act(async () => {});
 
     const counts = rendered
-      .filter((folder) => folder?.fingerprint === "fp-v2")
+      .filter((folder) => folder?.revision === 2)
       .map((folder) => folder?.subfolders[0].file_count);
     expect(new Set(counts)).toEqual(new Set([3, 4]));
     expect(fetchStats).toHaveBeenCalledTimes(2);
