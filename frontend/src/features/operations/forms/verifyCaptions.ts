@@ -20,7 +20,6 @@ export const verifyCaptionsOperation = defineOperation({
   description:
     "A model compares each caption with its picture and reports what does not match. Captions stay as they are.",
   Form: VerifyCaptionsForm,
-  usesServerPlan: true,
 
   toDraft(saved): VerifyCaptionsJobSettings {
     return { ...DEFAULT_VERIFY_CAPTIONS, ...saved };

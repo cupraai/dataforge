@@ -10,9 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { startAutomationJob } from "@/entities/operation/api/startJob";
-import { startOperation, usesGenericOperationStart } from "@/entities/operation/api/operations";
-import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
+import { startOperation, type OperationStartSettings } from "@/entities/operation/api/operations";
 import { runWorkflow as runWorkflowRequest } from "@/entities/operation/api/workflows";
 import {
   cancelJob,
@@ -35,7 +33,6 @@ import type {
   ExternalJobsResponse,
   Job,
   JobType,
-  OperationSettings,
   VideoProjectExportState,
 } from "@/shared/types";
 import { useVideoExports } from "@/entities/project/useVideoExports";
@@ -134,7 +131,7 @@ interface JobsContextValue {
   startJob: (
     jobType: JobType,
     folderPath: string,
-    body?: JobStartBody,
+    body?: OperationStartSettings,
     paths?: string[],
   ) => Promise<Job | null>;
   /** Queues a saved workflow's steps on `paths`, or the whole folder; null once reported. */
@@ -162,7 +159,7 @@ interface RunWorkflowVariables {
 interface StartJobVariables {
   jobType: JobType;
   folderPath: string;
-  body?: JobStartBody;
+  body?: OperationStartSettings;
   paths?: string[];
 }
 
@@ -327,14 +324,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
   const start = useMutation({
     mutationFn: ({ jobType, folderPath, body, paths }: StartJobVariables) =>
-      usesGenericOperationStart(jobType)
-        ? startOperation(
-            jobType,
-            folderPath,
-            (body ?? {}) as OperationSettings[typeof jobType],
-            paths,
-          )
-        : startAutomationJob(jobType, folderPath, body, paths),
+      startOperation(jobType, folderPath, body ?? {}, paths),
     onSuccess: async (created) => {
       queryClient.setQueryData<LiveJobs>(jobKeys.live, (live) => upsertByRevision(live, created));
       await refreshLive();
@@ -417,7 +407,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const { mutateAsync: removeAsync } = remove;
 
   const startJob = useCallback(
-    (jobType: JobType, folderPath: string, body?: JobStartBody, paths?: string[]) =>
+    (jobType: JobType, folderPath: string, body?: OperationStartSettings, paths?: string[]) =>
       settle(startAsync({ jobType, folderPath, body, paths }), null),
     [startAsync],
   );

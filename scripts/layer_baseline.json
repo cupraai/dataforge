@@ -14,7 +14,6 @@
     "entities/preferences/jobFilters.ts -> entities/operation/jobMeta.tsx",
     "entities/preferences/jobFilters.ts -> entities/operation/jobs.ts",
     "entities/preferences/settingsSections.ts -> entities/service/settingsForm.ts",
-    "entities/service/automationQueries.ts -> entities/operation/api/startJob.ts",
     "entities/service/useAppSettings.ts -> entities/operation/jobQueries.ts"
   ],
   "frontend_cycles": []

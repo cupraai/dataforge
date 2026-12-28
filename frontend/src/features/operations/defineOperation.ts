@@ -84,6 +84,8 @@ export interface DraftContext {
 export interface OperationFormContext {
   folderPath: string;
   folderItems: readonly GalleryItem[];
+  /** Items currently in the active sheet scope (selected, in view, or whole folder). */
+  scopedItems?: readonly GalleryItem[];
   /** Explicit scoped media paths, or `undefined` when operating on the whole folder. */
   paths: string[] | undefined;
   scopeItemCount: number;
@@ -145,8 +147,6 @@ export interface OperationUi<Id extends OperationId> {
   summary(settings: StepSettings[Id], context: SummaryContext): string;
   /** Optional right-column sample view shown beside the outcome strip; returns `null` when empty. */
   Sample?: ComponentType<OperationSampleProps<Id>>;
-  /** True once the operation's outcome plan comes from `POST /api/operations/{id}/plan`. */
-  usesServerPlan?: boolean;
 }
 
 export type OperationRegistry = {

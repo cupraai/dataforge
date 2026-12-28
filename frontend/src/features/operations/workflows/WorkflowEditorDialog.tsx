@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchWatermarkImageInfo } from "@/entities/operation/api/startJob";
+import { fetchWatermarkImageInfo } from "@/entities/operation/api/watermarkImage";
 import { JobList } from "@/features/operations/sheet/JobList";
 import { OperationFormHost } from "@/features/operations/sheet/OperationFormHost";
 import {
@@ -8,9 +8,9 @@ import {
   visionModelQueryOptions,
 } from "@/entities/service/automationQueries";
 import type { OperationDrafts, OperationFormContext } from "@/features/operations/defineOperation";
-import { createInitialJobDrafts } from "@/features/operations/jobSheetRegistry";
 import {
   OPERATIONS,
+  createInitialJobDrafts,
   operationProblem,
   operationSummary,
   operationToStep,
@@ -88,45 +88,18 @@ function defaultStepFor(
   type: WorkflowJobType,
   editPresets: readonly ComfyPresetSummary[],
 ): WorkflowStep {
-  const defaults = emptyAutomationSettings("");
-  switch (type) {
-    case "auto_caption":
-      return stepFromBody(type, defaults.auto_caption);
-    case "set_captions":
-      return stepFromBody(type, { ...defaults.set_captions, overwrite: false });
-    case "replace_captions":
-      return stepFromBody(type, { ...defaults.replace_captions, backup: true });
-    case "edit_captions":
-      return stepFromBody(type, { ...defaults.edit_captions, backup: true });
-    case "verify_captions":
-      return stepFromBody(type, defaults.verify_captions);
-    case "find_duplicates":
-      return stepFromBody(type, defaults.find_duplicates);
-    case "check_quality":
-      return stepFromBody(type, defaults.check_quality);
-    case "auto_adjust":
-      return stepFromBody(type, { replace_adjustments: false, reset_adjustments: false });
-    case "resize":
-      return stepFromBody(type, { ...defaults.resize, frame_rate: null, reset_size: false });
-    case "trim_video":
-      return stepFromBody(type, { ...defaults.trim_video, reset_trim: false });
-    case "split_video":
-      return stepFromBody(type, { ...defaults.split_video, frame_rate: null });
-    case "watermark":
-      return stepFromBody(type, defaults.watermark);
-    case "batch_rename":
-      return stepFromBody(type, defaults.batch_rename);
-    case "comfy_run":
-      return stepFromBody(type, {
-        preset: editPresets[0]?.name ?? "",
-        seed: null,
-        prompt_text: "",
-        inputs: {},
-        overwrite_candidates: false,
-      });
-    default:
-      return emptyStep(type);
+  if (type === "comfy_run") {
+    return stepFromBody(type, {
+      preset: editPresets[0]?.name ?? "",
+      seed: null,
+      prompt_text: "",
+      inputs: {},
+      overwrite_candidates: false,
+    });
   }
+  const drafts = createInitialJobDrafts(emptyAutomationSettings(""));
+  const body = operationToStep(type, drafts, { editingStep: true });
+  return body ? stepFromBody(type, body) : emptyStep(type);
 }
 
 export function WorkflowEditorDialog({

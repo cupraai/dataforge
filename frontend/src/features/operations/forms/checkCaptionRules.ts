@@ -8,7 +8,6 @@ export const checkCaptionRulesOperation = defineOperation({
   group: "check",
   description: "Checks every caption against this folder's caption rules. No model needed.",
   Form: CheckCaptionRulesForm,
-  usesServerPlan: true,
 
   toDraft: () => ({}),
   fromRun: () => ({}),

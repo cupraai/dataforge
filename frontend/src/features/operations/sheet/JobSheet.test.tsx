@@ -93,7 +93,8 @@ describe("JobSheet", () => {
     const user = userEvent.setup();
     installMockBackend();
     const first = renderSheet({ initialJob: "strip_metadata" });
-    await user.click(screen.getByRole("button", { name: /^Run on/ }));
+    const runBtn = await screen.findByRole("button", { name: /^Run on 1 file$/ });
+    await user.click(runBtn);
     await waitFor(() => expect(first.onStartJob).toHaveBeenCalledOnce());
     first.unmount();
 
@@ -221,7 +222,7 @@ describe("JobSheet", () => {
     expect(screen.getByText(/with labels\.$/)).toHaveTextContent("1 column, 1 row, with labels.");
   });
 
-  it("starts a LoRA showcase with its first item already counted", () => {
+  it("starts a LoRA showcase with its first item already counted", async () => {
     installMockBackend();
     const settings = emptyAutomationSettings(FOLDER);
     settings.comfy_showcase = {
@@ -231,7 +232,7 @@ describe("JobSheet", () => {
     };
     renderSheet({ initialJob: "comfy_showcase", settings });
 
-    expect(screen.getByRole("button", { name: "Make 1 file" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Make 1 file" })).toBeInTheDocument();
     expect(screen.queryByText("Turn on at least one item.")).not.toBeInTheDocument();
   });
 
@@ -267,16 +268,21 @@ describe("JobSheet", () => {
     const dialog = screen.getByRole("dialog", { name: "Strip metadata" });
     const files = within(dialog).getByRole("radiogroup", { name: "Files" });
     expect(within(files).getByRole("radio", { name: /^Selected\s*1$/ })).toBeChecked();
-    expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole("button", { name: "Run on 1 file" }),
+    ).toBeInTheDocument();
 
     await user.click(within(files).getByRole("radio", { name: /^In view\s*2$/ }));
-    expect(within(dialog).getByRole("button", { name: "Run on 2 files" })).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole("button", { name: "Run on 2 files" }),
+    ).toBeInTheDocument();
 
     await user.click(within(files).getByRole("radio", { name: /^Whole folder\s*3$/ }));
-    expect(within(dialog).getByRole("button", { name: "Run on 3 files" })).toBeInTheDocument();
+    const runThree = await within(dialog).findByRole("button", { name: "Run on 3 files" });
+    expect(runThree).toBeEnabled();
 
     // Submitting Whole folder passes undefined paths (whole folder on backend).
-    await user.click(within(dialog).getByRole("button", { name: "Run on 3 files" }));
+    await user.click(runThree);
     await waitFor(() => {
       expect(onStartJob).toHaveBeenCalledExactlyOnceWith("strip_metadata", {}, undefined);
     });
@@ -292,7 +298,7 @@ describe("JobSheet", () => {
     });
 
     const dialog = screen.getByRole("dialog", { name: "Strip metadata" });
-    expect(within(dialog).getByRole("button", { name: "Run on 2 files" })).toBeEnabled();
+    expect(await within(dialog).findByRole("button", { name: "Run on 2 files" })).toBeEnabled();
 
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => {
@@ -337,7 +343,7 @@ describe("JobSheet", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Resize" });
     expect(await within(dialog).findByRole("button", { name: "Run on 1 file" })).toBeEnabled();
-    expect(within(dialog).getByText("3840 × 2160, original")).toBeInTheDocument();
+    expect(await within(dialog).findByText("3840 × 2160, original")).toBeInTheDocument();
     expect(within(dialog).getByRole("columnheader", { name: "From" })).toBeInTheDocument();
     expect(within(dialog).queryByText("Edited files may differ.")).not.toBeInTheDocument();
   });
@@ -362,7 +368,9 @@ describe("JobSheet", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /Reset size to the original/ }));
     expect(within(dialog).getByLabelText("Megapixels")).toBeDisabled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
+    const runBtn = await within(dialog).findByRole("button", { name: "Run on 1 file" });
+    await waitFor(() => expect(runBtn).toBeEnabled());
+    await user.click(runBtn);
     await waitFor(() => {
       expect(onStartJob).toHaveBeenCalledExactlyOnceWith(
         "resize",
@@ -390,8 +398,8 @@ describe("JobSheet", () => {
 
     const wmDialog = screen.getByRole("dialog", { name: "Watermark" });
     await user.type(within(wmDialog).getByLabelText("Watermark text"), "Studio");
-    expect(within(wmDialog).getAllByText("Studio")).toHaveLength(2);
-    expect(within(wmDialog).getByRole("button", { name: "Add to queue" })).toBeEnabled();
+    await waitFor(() => expect(within(wmDialog).getAllByText("Studio")).toHaveLength(2));
+    expect(await within(wmDialog).findByRole("button", { name: "Add to queue" })).toBeEnabled();
     expect(within(wmDialog).getByText("Queues behind Auto-caption")).toBeInTheDocument();
     unmount();
 
@@ -415,7 +423,9 @@ describe("JobSheet", () => {
     };
     renderSheet({ initialJob: "comfy_showcase", settings });
     const scDialog = screen.getByRole("dialog", { name: "LoRA showcase" });
-    expect(within(scDialog).getByText(/New files go into/)).toBeInTheDocument();
-    expect(within(scDialog).getByRole("button", { name: "Make 2 files" })).toBeInTheDocument();
+    expect(await within(scDialog).findByText(/New files go into/)).toBeInTheDocument();
+    expect(
+      await within(scDialog).findByRole("button", { name: "Make 2 files" }),
+    ).toBeInTheDocument();
   });
 });

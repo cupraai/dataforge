@@ -1,62 +1,25 @@
 import { useId } from "react";
-import { JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
-import type { OperationDrafts } from "@/features/operations/defineOperation";
+import type { OperationFormProps } from "@/features/operations/defineOperation";
 import {
   MAX_QUALITY_CLIP_SECONDS,
   MAX_QUALITY_RESOLUTION,
   MIN_QUALITY_RESOLUTION,
   VIDEO_FRAME_RATES,
 } from "@/shared/constants";
-import { iconInfo } from "@/shared/icons";
-import type { DuplicateThreshold, VideoFrameRate } from "@/shared/types";
+import type { VideoFrameRate } from "@/shared/types";
 import { NumberField } from "@/shared/ui/NumberField";
-import { RadioTileGroup, type RadioTileOption } from "@/shared/ui/RadioTileGroup";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
-
-const DUPLICATE_OPTIONS: readonly RadioTileOption<DuplicateThreshold>[] = [
-  { value: "exact", title: "Exact", description: "Only files that look identical." },
-  { value: "near", title: "Near", description: "Crops, re-encodes, and small edits." },
-  { value: "loose", title: "Loose", description: "Anything similar. Expect false matches." },
-];
 
 const FPS_OPTIONS: readonly SegmentOption<VideoFrameRate>[] = VIDEO_FRAME_RATES.map((fps) => ({
   value: fps,
   label: `${fps} fps`,
 }));
 
-/* ---------- Find duplicates ---------- */
-
-export function FindDuplicatesForm({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: OperationDrafts["find_duplicates"];
-  onChange: (patch: Partial<OperationDrafts["find_duplicates"]>) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <RadioTileGroup
-      label="How alike"
-      value={value.threshold}
-      options={DUPLICATE_OPTIONS}
-      disabled={disabled}
-      onChange={(threshold) => onChange({ threshold })}
-    />
-  );
-}
-
-/* ---------- Check quality ---------- */
-
 export function CheckQualityForm({
   value,
   onChange,
   disabled,
-}: {
-  value: OperationDrafts["check_quality"];
-  onChange: (patch: Partial<OperationDrafts["check_quality"]>) => void;
-  disabled?: boolean;
-}) {
+}: OperationFormProps<"check_quality">) {
   const fpsLabelId = useId();
   return (
     <>
@@ -131,19 +94,6 @@ export function CheckQualityForm({
           onChange={(fps) => onChange({ fps })}
         />
       </div>
-    </>
-  );
-}
-
-/* ---------- Strip metadata ---------- */
-
-export function StripMetadataForm() {
-  return (
-    <>
-      <JobNotice icon={iconInfo} title="Kept">
-        Color profile, pixel density and every audio and video stream.
-      </JobNotice>
-      <p className="job-form__empty-note">This job has no options.</p>
     </>
   );
 }

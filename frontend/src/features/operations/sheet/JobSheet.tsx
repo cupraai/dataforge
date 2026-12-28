@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { planOperation } from "@/entities/operation/api/operations";
-import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/entities/operation/api/startJob";
+import { planOperation, type OperationStartSettings } from "@/entities/operation/api/operations";
+import {
+  fetchWatermarkImageInfo,
+  uploadWatermarkImage,
+} from "@/entities/operation/api/watermarkImage";
 import {
   operationSampleQueryOptions,
   useOperationCatalog,
 } from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
 import { visionModelLabel } from "@/entities/service/visionLlm";
-import {
-  AutoAdjustSample,
-  ComfyRunSample,
-  ComfyShowcaseSample,
-  ResizeSample,
-  WatermarkSample,
-} from "@/features/operations/sheet/JobFormsGroupB";
+import { comfyPresetLoads } from "@/features/operations/forms/comfyRunHelpers";
 import { JobList } from "@/features/operations/sheet/JobList";
 import { JobOutcome } from "@/features/operations/sheet/JobOutcome";
 import { JobServiceLine } from "@/features/operations/sheet/JobSheetPrimitives";
@@ -28,23 +25,12 @@ import {
   comfyPresetsQueryOptions,
   visionModelQueryOptions,
 } from "@/entities/service/automationQueries";
-import { resizePreviewOptions } from "@/features/operations/jobPreviews";
 import type {
   DraftContext,
   OperationDrafts,
   OperationFormContext,
   PickedWatermarkPng,
 } from "@/features/operations/defineOperation";
-import {
-  JOB_SHEET_META,
-  comfyDraftFromSaved,
-  comfyPresetLoads,
-  createInitialJobDrafts,
-  planJob,
-  undoKindNote,
-  validateJobDraft,
-  type LegacyOperationId,
-} from "@/features/operations/jobSheetRegistry";
 import {
   emptyOutcomePlan,
   operationPlanToOutcomePlan,
@@ -53,15 +39,18 @@ import {
 import {
   OPERATIONS,
   blocksServerPlan,
+  createInitialJobDrafts,
   isOperationId,
+  operationNeeds,
   operationProblem,
   operationToSettings,
+  operationUndoKind,
+  undoKindNote,
 } from "@/features/operations/registry";
 import { SERVICE_POLL_MS } from "@/entities/service/servicePoll";
 import { UNKNOWN_THINKING_CHOICES } from "@/entities/service/thinking";
 import type { AutomationSettings } from "@/entities/operation/automationPreferences";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
-import { folderLeafName } from "@/shared/lib/folderPath";
 import { type JobEstimator } from "@/entities/operation/jobEstimate";
 import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { formatDuration } from "@/entities/operation/jobs";
@@ -70,7 +59,6 @@ import { instructionApplies, type InstructionKind } from "@/entities/caption/fol
 import { jobEligibleItems } from "@/entities/asset/model/itemKind";
 import { formatApiError } from "@/shared/api/http";
 import { readStored, writeStored } from "@/shared/lib/storage";
-import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { useFolderInstructions } from "@/entities/caption/useFolderInstructions";
@@ -96,6 +84,7 @@ function lastUsedJob(): JobType {
 }
 
 const WATERMARK_IMAGE_INFO_KEY = ["watermark-image-info"] as const;
+const WATERMARK_PNG_REQUIRED = "Choose a PNG for the watermark.";
 
 export interface JobSheetProps {
   folderPath: string;
@@ -122,7 +111,7 @@ export interface JobSheetProps {
   estimate?: JobEstimator;
   onStartJob: (
     jobType: JobType,
-    body: JobStartBody,
+    body: OperationStartSettings,
     paths: string[] | undefined,
   ) => Promise<boolean>;
   onOpenSettingsPage?: (target: SettingsPageTarget) => void;
@@ -205,39 +194,18 @@ export function JobSheet({
   const patchDraft = useCallback(
     <K extends JobType>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
       setSubmitError(null);
-      setDrafts((current) => {
-        // Switching ComfyUI presets loads that preset's remembered values cleanly.
-        if (jobType === "comfy_run" && "preset" in patch) {
-          const nextPreset = (patch as Partial<OperationDrafts["comfy_run"]>).preset;
-          if (nextPreset && nextPreset !== current.comfy_run.preset) {
-            const loaded = comfyDraftFromSaved(settings.comfy_run, nextPreset, folderItems);
-            return {
-              ...current,
-              comfy_run: {
-                ...current.comfy_run,
-                ...loaded,
-                ...(patch as Partial<OperationDrafts["comfy_run"]>),
-                preset: nextPreset,
-              },
-            };
-          }
-        }
-        return { ...current, [jobType]: { ...current[jobType], ...patch } };
-      });
+      setDrafts((current) => ({ ...current, [jobType]: { ...current[jobType], ...patch } }));
     },
-    [folderItems, settings.comfy_run],
+    [],
   );
 
   const catalog = useOperationCatalog();
   const operation = OPERATIONS[activeJob];
   const catalogEntry = catalog.byId[activeJob];
   const activeLabel = catalogEntry?.label ?? jobTypeLabelFor(activeJob);
-  const activeNeeds = catalogEntry
-    ? (catalogEntry.needs ?? undefined)
-    : JOB_SHEET_META[activeJob].needs;
-  const activeUndoKind = catalogEntry?.undo_kind ?? JOB_SHEET_META[activeJob].undoKind;
+  const activeNeeds = catalogEntry ? (catalogEntry.needs ?? undefined) : operationNeeds(activeJob);
+  const activeUndoKind = catalogEntry?.undo_kind ?? operationUndoKind(activeJob);
   const activeUndoNote = catalogEntry?.undo_note ?? undoKindNote(activeUndoKind);
-  const usesServerPlan = Boolean(operation.usesServerPlan);
   const needsVision = activeNeeds === "vision";
   const needsComfy = activeNeeds === "comfy";
 
@@ -314,7 +282,6 @@ export function JobSheet({
       : presetsQuery.data.available
         ? "ready"
         : "offline";
-  const comfyReady = comfyServiceState === "ready";
 
   const {
     data: lorasData,
@@ -388,7 +355,7 @@ export function JobSheet({
     [drafts, effectiveComfyRunPresetName, effectiveShowcasePresetName],
   );
 
-  /* ---------- Instructions & Watermark PNG queries ---------- */
+  /* ---------- Instructions, Watermark PNG & Backup metadata queries ---------- */
 
   const needsInstructions = activeJob === "auto_caption" || activeJob === "check_caption_rules";
   const instructionsState = useFolderInstructions(needsInstructions ? folderPath : "");
@@ -409,9 +376,12 @@ export function JobSheet({
     enabled: activeJob === "watermark",
     staleTime: 0,
   });
-  const watermarkImageReady = Boolean(pickedPng || watermarkInfoQuery.data?.available);
-
-  /* ---------- Backup metadata & legacy resize preview ---------- */
+  const watermarkImageReady =
+    pickedPng !== null
+      ? true
+      : watermarkInfoQuery.data !== undefined
+        ? watermarkInfoQuery.data.available
+        : undefined;
 
   const restoreSamplePaths = activeJob === "restore_captions" ? activePaths : undefined;
   const restoreSampleQuery = useQuery({
@@ -419,11 +389,6 @@ export function JobSheet({
     enabled:
       hasCaptionBackup && (activeJob === "restore_captions" || activeJob === "backup_captions"),
     retry: false,
-  });
-
-  const resizePreviewQuery = useQuery({
-    ...resizePreviewOptions(folderPath, activePaths),
-    enabled: activeJob === "resize" && activeItems.some((item) => item.has_backup),
   });
 
   /* ---------- Draft context, server plan & outcome plan ---------- */
@@ -454,11 +419,11 @@ export function JobSheet({
   );
 
   const localProblem = useMemo(
-    () => (usesServerPlan ? operationProblem(activeJob, resolvedDrafts, draftContext) : null),
-    [activeJob, draftContext, resolvedDrafts, usesServerPlan],
+    () => operationProblem(activeJob, resolvedDrafts, draftContext),
+    [activeJob, draftContext, resolvedDrafts],
   );
 
-  const planBlocked = usesServerPlan && blocksServerPlan(activeJob, resolvedDrafts);
+  const planBlocked = blocksServerPlan(activeJob, resolvedDrafts);
   const replaceSettingsJson = useMemo(
     () =>
       JSON.stringify(
@@ -470,30 +435,28 @@ export function JobSheet({
   const replacePlanSettled = replaceSettingsJson === debouncedReplaceSettingsJson;
 
   const serverPlanSettings = useMemo(() => {
-    if (!usesServerPlan || planBlocked) return null;
+    if (planBlocked) return null;
     if (activeJob === "replace_captions") {
       return JSON.parse(debouncedReplaceSettingsJson) as OperationSettings["replace_captions"];
     }
     return operationToSettings(activeJob, resolvedDrafts, draftContext);
-  }, [
-    activeJob,
-    debouncedReplaceSettingsJson,
-    draftContext,
-    planBlocked,
-    resolvedDrafts,
-    usesServerPlan,
-  ]);
+  }, [activeJob, debouncedReplaceSettingsJson, draftContext, planBlocked, resolvedDrafts]);
+
+  const generatingOp =
+    activeJob === "comfy_showcase" || (activeJob === "comfy_run" && comfyRunGenerating);
 
   // Scoped plan requests include audio so the server classifies skipped audio in its legend.
   const serverPlanPaths = useMemo<string[] | undefined>(() => {
+    if (generatingOp) return undefined;
     if (pinnedPaths) return [...pinnedPaths];
     if (effectiveScope === "folder") return undefined;
     return activeItems.map((item) => item.path);
-  }, [activeItems, effectiveScope, pinnedPaths]);
+  }, [activeItems, effectiveScope, generatingOp, pinnedPaths]);
 
-  const serverPlanHasScope = serverPlanPaths === undefined || serverPlanPaths.length > 0;
+  const serverPlanHasScope =
+    generatingOp || serverPlanPaths === undefined || serverPlanPaths.length > 0;
   const serverPlanEnabled = Boolean(
-    usesServerPlan && !planBlocked && serverPlanSettings !== null && serverPlanHasScope,
+    !planBlocked && serverPlanSettings !== null && serverPlanHasScope,
   );
 
   const serverPlanQuery = useQuery({
@@ -530,52 +493,44 @@ export function JobSheet({
     },
   });
 
-  const prevVisionStateRef = useRef<ServiceState>(visionServiceState);
+  // Refresh `/plan` whenever a needed service settles from "checking" or changes reachability.
+  const activeServiceState: ServiceState | null = needsVision
+    ? visionServiceState
+    : needsComfy
+      ? comfyServiceState
+      : null;
+  const prevServiceStateRef = useRef<ServiceState | null>(activeServiceState);
   useEffect(() => {
-    const previous = prevVisionStateRef.current;
-    prevVisionStateRef.current = visionServiceState;
+    const previous = prevServiceStateRef.current;
+    prevServiceStateRef.current = activeServiceState;
     if (
-      needsVision &&
-      usesServerPlan &&
-      previous !== visionServiceState &&
-      visionServiceState !== "checking"
+      activeServiceState !== null &&
+      previous !== activeServiceState &&
+      activeServiceState !== "checking"
     ) {
       void queryClient.invalidateQueries({
         queryKey: ["operations", "plan", activeJob, folderPath],
       });
     }
-  }, [activeJob, folderPath, needsVision, queryClient, usesServerPlan, visionServiceState]);
+  }, [activeJob, activeServiceState, folderPath, queryClient]);
 
   const plan = useMemo<JobOutcomePlan>(() => {
-    if (usesServerPlan) {
-      if (!serverPlanHasScope) return emptyOutcomePlan(false);
-      if (serverPlanQuery.data) {
-        return operationPlanToOutcomePlan(
-          serverPlanQuery.data,
-          activeItems,
-          serverPlanQuery.isFetching,
-        );
-      }
-      return emptyOutcomePlan(serverPlanEnabled && serverPlanQuery.isPending);
+    if (!serverPlanHasScope) return emptyOutcomePlan(false);
+    if (serverPlanQuery.data) {
+      return operationPlanToOutcomePlan(
+        serverPlanQuery.data,
+        activeItems,
+        serverPlanQuery.isFetching,
+      );
     }
-    return planJob(activeJob as LegacyOperationId, activeItems, resolvedDrafts, {
-      resize: resizePreviewQuery.data,
-      comfyPreset: selectedComfyRunPreset,
-      comfyGenerates: comfyRunGenerating,
-    });
+    return emptyOutcomePlan(serverPlanEnabled && serverPlanQuery.isPending);
   }, [
     activeItems,
-    activeJob,
-    comfyRunGenerating,
-    resizePreviewQuery.data,
-    resolvedDrafts,
-    selectedComfyRunPreset,
     serverPlanEnabled,
     serverPlanHasScope,
     serverPlanQuery.data,
     serverPlanQuery.isFetching,
     serverPlanQuery.isPending,
-    usesServerPlan,
   ]);
 
   /* ---------- Validation, time estimate & submit ---------- */
@@ -583,42 +538,24 @@ export function JobSheet({
   const serverPlanData = serverPlanQuery.data;
   const replacePlanPending =
     activeJob === "replace_captions" && (!replacePlanSettled || serverPlanQuery.isPlaceholderData);
-  const serverPlanProblem = replacePlanPending ? null : (serverPlanData?.problem ?? null);
+  const rawServerPlanProblem = replacePlanPending ? null : (serverPlanData?.problem ?? null);
+  // A freshly picked local PNG is uploaded right before `/start`, so suppress the missing-PNG note.
+  const serverPlanProblem =
+    activeJob === "watermark" &&
+    pickedPng !== null &&
+    rawServerPlanProblem === WATERMARK_PNG_REQUIRED
+      ? null
+      : rawServerPlanProblem;
   const serverPlanErrorMessage =
     serverPlanEnabled && serverPlanQuery.isError && !serverPlanQuery.isFetching
       ? formatApiError(serverPlanQuery.error)
       : null;
 
   const validationError = useMemo(() => {
-    if (usesServerPlan) {
-      if (localProblem !== null) return localProblem;
-      if (serverPlanProblem) return serverPlanProblem;
-      return serverPlanErrorMessage;
-    }
-    return validateJobDraft(activeJob as LegacyOperationId, resolvedDrafts, {
-      folderName: folderLeafName(folderPath),
-      comfyReady,
-      comfyPreset: selectedComfyRunPreset,
-      comfyEmbedded: Boolean(embedded),
-      comfyGenerating: comfyRunGenerating,
-      comfyPresetMissing,
-      watermarkImageReady,
-    });
-  }, [
-    activeJob,
-    comfyPresetMissing,
-    comfyReady,
-    comfyRunGenerating,
-    embedded,
-    folderPath,
-    localProblem,
-    resolvedDrafts,
-    selectedComfyRunPreset,
-    serverPlanErrorMessage,
-    serverPlanProblem,
-    usesServerPlan,
-    watermarkImageReady,
-  ]);
+    if (localProblem !== null) return localProblem;
+    if (serverPlanProblem) return serverPlanProblem;
+    return serverPlanErrorMessage;
+  }, [localProblem, serverPlanErrorMessage, serverPlanProblem]);
 
   const busy = startingJobType === activeJob || uploadingPng;
   const canSubmit =
@@ -636,17 +573,16 @@ export function JobSheet({
       {
         jobType: activeJob,
         preset,
-        generates:
-          activeJob === "comfy_showcase" || (activeJob === "comfy_run" && comfyRunGenerating),
+        generates: generatingOp,
       },
       plan.actionCount,
     );
   }, [
     activeJob,
-    comfyRunGenerating,
     effectiveComfyRunPresetName,
     effectiveShowcasePresetName,
     estimate,
+    generatingOp,
     plan.actionCount,
   ]);
 
@@ -703,7 +639,7 @@ export function JobSheet({
       paths = undefined;
     }
 
-    const body = operationToSettings(activeJob, resolvedDrafts, draftContext) as JobStartBody;
+    const body = operationToSettings(activeJob, resolvedDrafts, draftContext);
 
     writeStored(LAST_JOB_KEY, activeJob);
     const accepted = await onStartJob(activeJob, body, paths);
@@ -729,6 +665,7 @@ export function JobSheet({
     () => ({
       folderPath,
       folderItems,
+      scopedItems: activeItems,
       paths: activePaths,
       scopeItemCount: jobEligibleItems(activeItems).length,
       saved: settings,
@@ -793,54 +730,16 @@ export function JobSheet({
     ],
   );
 
-  let sample: ReactNode = null;
-  if (operation.Sample) {
-    sample = (
-      <OperationSampleHost
-        id={activeJob}
-        drafts={resolvedDrafts}
-        activeItems={plan.activeItems}
-        context={formContext}
-        plan={plan}
-        disabled={busy}
-      />
-    );
-  } else if (activeJob === "auto_adjust" && plan.actionCount > 0) {
-    sample = (
-      <AutoAdjustSample
-        activeItems={plan.activeItems}
-        reset={resolvedDrafts.auto_adjust.reset_adjustments}
-      />
-    );
-  } else if (activeJob === "resize" && plan.actionCount > 0) {
-    sample = (
-      <ResizeSample
-        activeItems={plan.activeItems}
-        value={resolvedDrafts.resize}
-        sources={resizePreviewQuery.data?.sources}
-      />
-    );
-  } else if (activeJob === "watermark" && plan.actionCount > 0) {
-    sample = (
-      <WatermarkSample
-        activeItems={plan.activeItems}
-        value={resolvedDrafts.watermark}
-        storedImage={watermarkInfoQuery.data}
-        pickedPng={pickedPng}
-      />
-    );
-  } else if (activeJob === "comfy_run") {
-    sample = (
-      <ComfyRunSample
-        value={resolvedDrafts.comfy_run}
-        selectedPreset={selectedComfyRunPreset}
-        embedded={embedded}
-        generating={comfyRunGenerating}
-      />
-    );
-  } else if (activeJob === "comfy_showcase") {
-    sample = <ComfyShowcaseSample value={resolvedDrafts.comfy_showcase} />;
-  }
+  const sample = operation.Sample ? (
+    <OperationSampleHost
+      id={activeJob}
+      drafts={resolvedDrafts}
+      activeItems={plan.activeItems}
+      context={formContext}
+      plan={plan}
+      disabled={busy}
+    />
+  ) : null;
 
   /* ---------- Scope options & primary button copy ---------- */
 
@@ -1034,7 +933,7 @@ export function JobSheet({
                 </b>
                 <span className="job-sheet__est-sub">{activeUndoNote}</span>
               </>
-            ) : usesServerPlan && serverPlanEnabled && serverPlanQuery.isPending ? (
+            ) : serverPlanEnabled && serverPlanQuery.isPending ? (
               <span className="job-sheet__est-sub">Checking files...</span>
             ) : (
               <span className="job-sheet__est-sub">Nothing to do for these files.</span>

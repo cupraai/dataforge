@@ -14,7 +14,6 @@ export const restoreCaptionsOperation = defineOperation({
   description: `Brings captions back from ${CAPTION_BACKUP_DIR_NAME}/. Restore all of them, or single ones on the right.`,
   Form: RestoreCaptionsForm,
   Sample: RestoreCaptionsSample,
-  usesServerPlan: true,
 
   toDraft: () => ({}),
   fromRun: () => ({}),

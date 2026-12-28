@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchComfyLogs } from "@/entities/operation/api/startJob";
+import { fetchComfyLogs } from "@/entities/comfy/comfyLogs";
 import type { ComfyLogsResponse, Job } from "@/shared/types";
 
 /** The fastest poll in the app: the only sign of life during a long render. */

@@ -17,7 +17,6 @@ export const replaceCaptionsOperation = defineOperation({
   description: "Swaps text in every caption, or adds text to the start or end.",
   Form: ReplaceCaptionsForm,
   Sample: ReplaceCaptionsSample,
-  usesServerPlan: true,
 
   toDraft(saved): ReplaceCaptionsRunSettings {
     return { ...DEFAULT_REPLACE_CAPTIONS, ...saved, backup: true };

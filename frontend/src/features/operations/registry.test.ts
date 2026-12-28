@@ -5,19 +5,27 @@ import {
   type ComfyRunSheetDraft,
   type OperationDraft,
 } from "@/features/operations/defineOperation";
+import {
+  formatRenameTarget,
+  renamePreviewOrder,
+} from "@/features/operations/forms/batchRenamePreview";
+import { createBlankShowcaseItem } from "@/features/operations/forms/comfyShowcaseHelpers";
 import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
 import { emptyOutcomePlan, operationPlanToOutcomePlan } from "@/features/operations/operationPlan";
 import {
   OPERATIONS,
   blocksServerPlan,
+  createInitialJobDrafts,
   getOperation,
   isOperationId,
+  operationNeeds,
   operationProblem,
   operationSummary,
   operationToSettings,
   operationToStep,
+  operationUndoKind,
+  undoKindNote,
 } from "@/features/operations/registry";
-import { createInitialJobDrafts } from "@/features/operations/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { iconPencilSparkles, iconWorkflow } from "@/shared/icons";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -43,43 +51,81 @@ describe("Operation UI registry and contract", () => {
     }
     expect(isOperationId("not_an_operation")).toBe(false);
     expect(OPERATIONS.trim_video).toBe(trimVideoOperation);
-    expect(OPERATIONS.trim_video.usesServerPlan).toBe(true);
-    for (const nativeId of [
-      "auto_caption",
-      "set_captions",
-      "replace_captions",
-      "edit_captions",
-      "verify_captions",
-      "check_caption_rules",
-      "backup_captions",
-      "restore_captions",
-      "batch_rename",
-      "trim_video",
-    ] as const) {
-      expect(OPERATIONS[nativeId].usesServerPlan).toBe(true);
+    for (const id of JOB_TYPES) {
+      expect(undoKindNote(operationUndoKind(id)).length).toBeGreaterThan(0);
     }
-    for (const legacyId of [
-      "find_duplicates",
-      "check_quality",
-      "auto_adjust",
-      "resize",
-      "split_video",
-      "watermark",
-      "strip_metadata",
-      "comfy_run",
-      "comfy_showcase",
-    ] as const) {
-      expect(OPERATIONS[legacyId].usesServerPlan).toBeUndefined();
-    }
+    expect(operationNeeds("auto_caption")).toBe("vision");
+    expect(operationNeeds("comfy_run")).toBe("comfy");
+    expect(operationNeeds("resize")).toBeUndefined();
     expect(OPERATIONS.comfy_showcase.toStep).toBeUndefined();
   });
 
-  it("blocks /plan only for wire-schema numeric bounds, never for empty text fields", () => {
+  it("initializes drafts with never-remembered flags reset and partial settings filled", () => {
+    const saved = emptyAutomationSettings(HOME_PATH);
+    saved.set_captions.caption = "remembered caption";
+    saved.resize.megapixels = 1.5;
+    saved.batch_rename.stem = "alpine";
+    saved.batch_rename.start_number = 10;
+
+    const drafts = createInitialJobDrafts(saved);
+    expect(drafts.set_captions.caption).toBe("remembered caption");
+    expect(drafts.set_captions.overwrite).toBe(false);
+    expect(drafts.replace_captions.backup).toBe(true);
+    expect(drafts.edit_captions.backup).toBe(true);
+    expect(drafts.auto_adjust).toEqual({
+      replace_adjustments: false,
+      reset_adjustments: false,
+    });
+    expect(drafts.resize.megapixels).toBe(1.5);
+    expect(drafts.resize.reset_size).toBe(false);
+    expect(drafts.trim_video.reset_trim).toBe(false);
+    expect(drafts.batch_rename).toEqual({ stem: "alpine", start_number: 10 });
+
+    const overridden = createInitialJobDrafts(emptyAutomationSettings(HOME_PATH), undefined, {
+      jobType: "set_captions",
+      initialSettings: { caption: "Retry text", overwrite: true, caption_format: "ideogram" },
+    });
+    expect(overridden.set_captions).toEqual({
+      caption: "Retry text",
+      overwrite: true,
+      caption_format: "ideogram",
+    });
+
+    const partial = {
+      folder_path: HOME_PATH,
+      resize: { megapixels: 1, multiple: 16, mode: "larger" as const },
+    } as ReturnType<typeof emptyAutomationSettings>;
+    const hydrated = createInitialJobDrafts(partial);
+    expect(hydrated.resize.frame_rate).toBeNull();
+    expect(hydrated.split_video.mode).toBe("scenes");
+    expect(hydrated.trim_video.max_seconds).toBe(5);
+    expect(hydrated.comfy_showcase.items).toEqual([createBlankShowcaseItem()]);
+  });
+
+  it("orders and formats rename preview targets, skipping audio", () => {
+    const files = [
+      mediaItem("z.png", HOME_PATH, { modified_at: "2026-01-01T00:00:00Z" }),
+      mediaItem("b.png", HOME_PATH, { modified_at: "2026-01-02T00:00:00Z" }),
+      mediaItem("A.png", HOME_PATH, { modified_at: "2026-01-02T00:00:00Z" }),
+      mediaItem("voice.wav", HOME_PATH, {
+        media_type: "audio",
+        modified_at: "2025-01-01T00:00:00Z",
+      }),
+    ];
+
+    const ordered = renamePreviewOrder(files);
+    expect(ordered.map((entry) => entry.name)).toEqual(["z.png", "A.png", "b.png"]);
+    expect(formatRenameTarget("alpine", 1, 0, 3, "z.png")).toBe("alpine_001.png");
+    expect(formatRenameTarget("alpine", 998, 2, 3, "B.JPG")).toBe("alpine_1000.jpg");
+  });
+
+  it("blocks /plan only for wire-schema numeric/length bounds, never for empty text fields", () => {
     const drafts = createInitialJobDrafts(emptyAutomationSettings(HOME_PATH));
     expect(blocksServerPlan("batch_rename", drafts)).toBe(false);
     expect(blocksServerPlan("set_captions", drafts)).toBe(false);
     expect(blocksServerPlan("replace_captions", drafts)).toBe(false);
     expect(blocksServerPlan("edit_captions", drafts)).toBe(false);
+    expect(blocksServerPlan("watermark", drafts)).toBe(false);
     expect(
       blocksServerPlan("batch_rename", {
         ...drafts,
@@ -98,6 +144,36 @@ describe("Operation UI registry and contract", () => {
         trim_video: { max_seconds: 0.25, keep: "start", reset_trim: true },
       }),
     ).toBe(false);
+    expect(
+      blocksServerPlan("check_quality", {
+        ...drafts,
+        check_quality: { ...drafts.check_quality, min_seconds: 12, max_seconds: 5 },
+      }),
+    ).toBe(true);
+    expect(
+      blocksServerPlan("resize", {
+        ...drafts,
+        resize: { ...drafts.resize, megapixels: 0, reset_size: false },
+      }),
+    ).toBe(true);
+    expect(
+      blocksServerPlan("resize", {
+        ...drafts,
+        resize: { ...drafts.resize, megapixels: 0, reset_size: true },
+      }),
+    ).toBe(false);
+    expect(
+      blocksServerPlan("split_video", {
+        ...drafts,
+        split_video: { ...drafts.split_video, longest_seconds: 2, shortest_seconds: 5 },
+      }),
+    ).toBe(true);
+    expect(
+      blocksServerPlan("comfy_run", {
+        ...drafts,
+        comfy_run: { ...drafts.comfy_run, count: 0 },
+      }),
+    ).toBe(true);
   });
 
   it("implements trim_video draft, validation, settings, step, and summary rules", () => {
