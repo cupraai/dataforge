@@ -10,7 +10,7 @@ from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.contents import (
     build_folder_changes,
     build_folder_counts_response,
-    build_folder_response,
+    build_folder_response_json,
     build_subfolder_stats_response,
 )
 from dataforge.library.wire import (
@@ -29,13 +29,13 @@ TAB_QUERY = Query("", description="Caller's tab id, so this folder is watched fo
 
 def _folder_payload(context: AppContext, folder: Path, remember_last: bool) -> str:
     # Off the event loop, so a large folder does not stall thumbnails.
-    return build_folder_response(
+    return build_folder_response_json(
         folder,
         db=context.db,
         changes=context.changes,
         snapshots=context.snapshots,
         remember_last=remember_last,
-    ).model_dump_json()
+    )
 
 
 @router.get(

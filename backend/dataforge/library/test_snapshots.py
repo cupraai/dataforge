@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import threading
 import time
@@ -410,6 +411,30 @@ class SnapshotMetadataTests(unittest.TestCase):
             assert s3 is not None
             self.assertGreater(s3.revision, s2.revision)
             self.assertIsNone(service.changes_since(root, s2.revision))
+
+    def test_build_folder_response_json_matches_pydantic_folder_response(self) -> None:
+        from dataforge.library.contents import build_folder_response, build_folder_response_json
+
+        ctx = create_test_context()
+        with TempMediaFolder() as root:
+            (root / "child").mkdir()
+            media = write_media(root, "photo.png")
+            write_txt_caption(media, "A calm harbor.")
+            encoded = build_folder_response_json(
+                root,
+                db=ctx.db,
+                changes=ctx.changes,
+                snapshots=ctx.snapshots,
+                remember_last=False,
+            )
+            model = build_folder_response(
+                root,
+                db=ctx.db,
+                changes=ctx.changes,
+                snapshots=ctx.snapshots,
+                remember_last=False,
+            )
+            self.assertEqual(json.loads(encoded), model.model_dump())
 
 
 if __name__ == "__main__":

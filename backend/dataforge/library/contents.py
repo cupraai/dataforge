@@ -1,8 +1,10 @@
 """Runs on a worker thread so it does not block the event loop."""
 
+import json
 import logging
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.constants import LAST_FOLDER_KEY
@@ -40,14 +42,14 @@ def _remember_last_folder(db: Database, folder: Path) -> None:
     db.set_preference(LAST_FOLDER_KEY, value)
 
 
-def build_folder_response(
+def _prepare_folder_listing(
     folder: Path,
     *,
     db: Database,
     changes: Changes,
     snapshots: SnapshotService,
-    remember_last: bool = True,
-) -> FolderResponse:
+    remember_last: bool,
+) -> tuple[FolderResponse, list[dict[str, Any]], float, float]:
     started = perf_counter()
     if remember_last:
         _remember_last_folder(db, folder)
@@ -69,36 +71,99 @@ def build_folder_response(
     subfolders = [
         {"name": entry.name, "path": str(entry.path), "hidden": entry.hidden} for entry in scan.dirs
     ]
-    items = list(snapshot.items)
-    listed = perf_counter()
-
-    response = FolderResponse(
+    shell = FolderResponse(
         path=str(folder),
         home=str(get_home_folder()),
         parent=parent_path,
         breadcrumbs=build_breadcrumbs(folder),
         subfolders=subfolders,
-        items=items,
+        items=[],
         has_sysprompt=scan.sysprompt is not None,
         sysprompt_applies=snapshot.flags.sysprompt_applies,
         has_caption_backup=snapshot.flags.has_caption_backup,
         has_caption_rules=scan.caption_rules is not None,
         note=read_folder_note(scan.note.path) if scan.note is not None else "",
-        item_count=len(items),
+        item_count=len(snapshot.items),
         subfolder_count=len(subfolders),
         revision=snapshot.revision,
     )
+    return shell, snapshot.items, started, scanned
 
+
+def build_folder_response(
+    folder: Path,
+    *,
+    db: Database,
+    changes: Changes,
+    snapshots: SnapshotService,
+    remember_last: bool = True,
+) -> FolderResponse:
+    shell, items, started, scanned = _prepare_folder_listing(
+        folder,
+        db=db,
+        changes=changes,
+        snapshots=snapshots,
+        remember_last=remember_last,
+    )
+    listed = perf_counter()
+    response = FolderResponse(
+        path=shell.path,
+        home=shell.home,
+        parent=shell.parent,
+        breadcrumbs=shell.breadcrumbs,
+        subfolders=shell.subfolders,
+        items=items,
+        has_sysprompt=shell.has_sysprompt,
+        sysprompt_applies=shell.sysprompt_applies,
+        has_caption_backup=shell.has_caption_backup,
+        has_caption_rules=shell.has_caption_rules,
+        note=shell.note,
+        item_count=len(items),
+        subfolder_count=shell.subfolder_count,
+        revision=shell.revision,
+    )
     logger.debug(
         "folder %s: %d items, %d subfolders (scan %.3fs, list %.3fs, assemble %.3fs)",
         folder,
         len(items),
-        len(subfolders),
+        shell.subfolder_count,
         scanned - started,
         listed - scanned,
         perf_counter() - listed,
     )
     return response
+
+
+def build_folder_response_json(
+    folder: Path,
+    *,
+    db: Database,
+    changes: Changes,
+    snapshots: SnapshotService,
+    remember_last: bool = True,
+) -> str:
+    """Serialize pre-built snapshot items directly without re-validating 10k nested models."""
+    shell, items, started, scanned = _prepare_folder_listing(
+        folder,
+        db=db,
+        changes=changes,
+        snapshots=snapshots,
+        remember_last=remember_last,
+    )
+    listed = perf_counter()
+    payload = shell.model_dump()
+    payload["items"] = items
+    encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False)
+    logger.debug(
+        "folder %s: %d items, %d subfolders (scan %.3fs, list %.3fs, assemble %.3fs)",
+        folder,
+        len(items),
+        shell.subfolder_count,
+        scanned - started,
+        listed - scanned,
+        perf_counter() - listed,
+    )
+    return encoded
 
 
 def build_folder_changes(
