@@ -311,11 +311,14 @@ class EditingOperationContractTests(unittest.TestCase):
 
     def test_auto_adjust_forwards_ctx_compute_and_resize_sample_and_verdicts(self) -> None:
         fake_compute = MagicMock()
+        app_ctx = get_test_context()
         ctx = RunContext(
             run_id="edit-test",
             changes=create_test_changes(),
             compute=fake_compute,
-            settings=get_test_context().settings.effective(),
+            settings=app_ctx.settings.effective(),
+            events=app_ctx.events,
+            media_cache=app_ctx.media_cache,
             should_cancel=lambda: False,
             on_progress=None,
             slot=lambda _resource: nullcontext(),

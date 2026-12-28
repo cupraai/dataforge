@@ -173,7 +173,6 @@ def _run_animation_direct(
     assert scope.files
     media = scope.files[0]
     executable = prepared if isinstance(prepared, str) else None
-    assert ctx.changes is not None
     response = convert_animation_to_mp4(
         media,
         ffmpeg=executable,

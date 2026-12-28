@@ -6,7 +6,8 @@ from dataforge.app.api.resolve import resolve_folder
 from dataforge.app.context import ContextDep
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from dataforge.engine.constants import JOB_TYPE_LABELS
-from dataforge.engine.manager import Job, JobManager
+from dataforge.engine.manager import JobManager
+from dataforge.engine.model import Job
 from dataforge.modules.captions.instructions import (
     describe_instruction_file,
     instruction_file_reaches,

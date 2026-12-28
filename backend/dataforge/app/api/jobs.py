@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from dataforge.app.api.resolve import job_response, resolve_folder
 from dataforge.app.context import AppContext, get_context
 from dataforge.engine import store as jobs_store
-from dataforge.engine.manager import WorkflowResumeError
+from dataforge.engine.model import WorkflowResumeError
 from dataforge.engine.wire import (
     JobDeleteResponse,
     JobHistoryStatus,

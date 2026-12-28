@@ -114,22 +114,17 @@ def _fresh_transfer_backup_path(destination: Path) -> Path:
             return candidate
 
 
-def backup_transfer_destination(
-    destination: Path, *, change: FileChange | None = None
-) -> Path | None:
+def backup_transfer_destination(destination: Path, *, change: FileChange) -> Path | None:
     if not destination.is_file():
         return None
     backup = _fresh_transfer_backup_path(destination)
     try:
-        if change is not None:
-            change.move(
-                destination,
-                backup,
-                overwrite=True,
-                mover=lambda s, t, overwrite: retry_while_locked(partial(os.replace, s, t)),
-            )
-        else:
-            retry_while_locked(partial(os.replace, destination, backup))
+        change.move(
+            destination,
+            backup,
+            overwrite=True,
+            mover=lambda s, t, overwrite: retry_while_locked(partial(os.replace, s, t)),
+        )
     except OSError:
         remove_transfer_file(backup)
         raise
@@ -181,15 +176,12 @@ def discard_replaced_sidecars(
     arrived: set[Path],
     *,
     companions: CompanionRegistry,
-    change: FileChange | None = None,
+    change: FileChange,
 ) -> None:
     """Except what a same-stem sibling still shares."""
     for path in _replaced_sidecars_to_discard(destination_media, arrived, companions=companions):
         try:
-            if change is not None:
-                change.remove(path, commit_point=True)
-            else:
-                retry_while_locked(path.unlink)
+            change.remove(path, commit_point=True)
         except OSError as exc:
             logger.warning("Failed to remove replaced sidecar %s: %s", path.name, exc)
 

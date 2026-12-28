@@ -278,17 +278,17 @@ def copy_run(run: Run) -> Run:
 
 
 class JobStep(NamedTuple):
-    """One job to queue: what its runner is given, and what the job keeps about its start."""
+    """One job to queue: its typed settings and what the job keeps about its start."""
 
     job_type: JobType
-    params: dict[str, object]
+    settings: BaseModel
+    #: Resolved file scope; ``None`` means the whole folder.
+    selected_paths: list[Path] | None = None
     #: The start request without its paths, kept for Retry, Run again and resuming.
-    settings: dict[str, object] | None = None
+    saved_settings: dict[str, object] | None = None
     #: A workflow step's requested paths; ``None`` is the whole folder.
     paths: list[str] | None = None
     on_failed_files: OnFailedFiles = "stop"
-    #: Typed settings model when queued through ``Operation`` directly.
-    typed_settings: BaseModel | None = None
     #: True when queued as a workflow step.
     as_step: bool = False
 

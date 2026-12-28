@@ -73,6 +73,8 @@ def _make_run_context() -> RunContext:
         changes=ctx.changes,
         compute=None,
         settings=ctx.settings.effective(),
+        events=ctx.events,
+        media_cache=ctx.media_cache,
         should_cancel=lambda: False,
         on_progress=None,
         slot=lambda _resource: nullcontext(),

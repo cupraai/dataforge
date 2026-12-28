@@ -10,7 +10,7 @@ from itertools import chain
 from pathlib import Path
 
 from dataforge.platform.data_dir import data_path
-from dataforge.platform.settings import SettingsStore, resolve_env_settings
+from dataforge.platform.settings import SettingsStore
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +52,9 @@ def get_thumbnail_cache_dir() -> Path:
     return data_path("thumbnails", "DATAFORGE_THUMBNAIL_CACHE")
 
 
-def get_thumbnail_cache_budget_bytes() -> int:
+def get_thumbnail_cache_budget_bytes(settings: SettingsStore) -> int:
     """``0`` turns pruning off."""
-    return resolve_env_settings().thumbnail_cache_max_mb * 1024 * 1024
+    return settings.effective().thumbnail_cache_max_mb * 1024 * 1024
 
 
 def _cached_thumbnails() -> list[tuple[float, int, Path]]:
@@ -94,18 +94,17 @@ def _evict(entries: list[tuple[float, int, Path]], keep_bytes: int) -> tuple[int
     return removed, freed
 
 
-def prune_thumbnail_cache(budget_bytes: int | None = None) -> int:
+def prune_thumbnail_cache(budget_bytes: int) -> int:
     """Returns bytes reclaimed."""
-    budget = get_thumbnail_cache_budget_bytes() if budget_bytes is None else budget_bytes
-    if budget <= 0:
+    if budget_bytes <= 0:
         return 0
 
-    _, reclaimed = _evict(_cached_thumbnails(), budget)
+    _, reclaimed = _evict(_cached_thumbnails(), budget_bytes)
     if reclaimed:
         logger.info(
             "Pruned %.1f MB from the thumbnail cache (budget %.0f MB)",
             reclaimed / (1024 * 1024),
-            budget / (1024 * 1024),
+            budget_bytes / (1024 * 1024),
         )
     return reclaimed
 
@@ -116,7 +115,7 @@ class MediaCache:
     def __init__(
         self,
         *,
-        settings: SettingsStore | None = None,
+        settings: SettingsStore,
         lock_stripes: int = _LOCK_STRIPES,
     ) -> None:
         self._settings = settings
@@ -132,12 +131,7 @@ class MediaCache:
         return self._locks[stripe]
 
     def _default_budget_bytes(self) -> int:
-        mb = (
-            self._settings.effective().thumbnail_cache_max_mb
-            if self._settings is not None
-            else resolve_env_settings().thumbnail_cache_max_mb
-        )
-        return mb * 1024 * 1024
+        return self._settings.effective().thumbnail_cache_max_mb * 1024 * 1024
 
     def prune(self, budget_bytes: int | None = None) -> int:
         return prune_thumbnail_cache(

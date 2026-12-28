@@ -94,9 +94,7 @@ def list_training_samples(
     return samples, latest_step
 
 
-def _is_local_training_folder(
-    training_folder: str | None, *, settings: EffectiveSettings | None = None
-) -> bool:
+def _is_local_training_folder(training_folder: str | None, *, settings: EffectiveSettings) -> bool:
     return (
         isinstance(training_folder, str)
         and bool(training_folder)
@@ -105,9 +103,7 @@ def _is_local_training_folder(
     )
 
 
-def fetch_training_samples(
-    name: str, *, settings: EffectiveSettings | None = None
-) -> TrainingSamplesResponse:
+def fetch_training_samples(name: str, *, settings: EffectiveSettings) -> TrainingSamplesResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
@@ -154,9 +150,7 @@ def read_training_loss(log_path: Path) -> TrainingLossResponse:
     )
 
 
-def fetch_training_loss(
-    name: str, *, settings: EffectiveSettings | None = None
-) -> TrainingLossResponse:
+def fetch_training_loss(name: str, *, settings: EffectiveSettings) -> TrainingLossResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:

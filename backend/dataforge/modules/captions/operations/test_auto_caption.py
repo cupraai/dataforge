@@ -32,6 +32,7 @@ from dataforge.modules.captions.operations.auto_caption import (
     validate_auto_caption_folder,
 )
 from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
+from dataforge.platform.settings import resolve_env_settings
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -47,6 +48,10 @@ from testing_fixtures import (
 
 def _changes():
     return get_test_context().changes
+
+
+def _settings():
+    return get_test_context().settings.effective()
 
 
 LAYOUT = "compositional_deconstruction"
@@ -143,6 +148,7 @@ class AutoCaptionVideoUnitTests(unittest.TestCase):
                 "Video system prompt",
                 "Draft video caption",
                 frames=MediaFrames(images=frames),
+                settings=ModelSettings(app_settings=_settings()),
             )
 
         self.assertEqual(caption, "A polished video caption.")
@@ -164,6 +170,7 @@ class AutoCaptionVideoUnitTests(unittest.TestCase):
                     images=[Image.new("RGB", (64, 64)) for _ in range(2)],
                     timestamps=[0.0, 239 / 30],
                 ),
+                settings=ModelSettings(app_settings=_settings()),
             )
 
         self.assertIn("8.0 seconds", _user_text(client))
@@ -173,11 +180,18 @@ class AutoCaptionGifTests(unittest.TestCase):
     def test_the_user_text_is_the_image_prompt_with_no_frame_count(self) -> None:
         with TempMediaFolder() as root:
             media = write_gif(root, "short.gif", frames=5)
-            frames = load_media_images(media)
+            frames = load_media_images(media, settings=_settings())
             assert isinstance(frames, MediaFrames)
             client = FakeChatClient("A polished GIF caption.")
 
-            complete_caption(client, media, "System prompt", "Draft", frames=frames)
+            complete_caption(
+                client,
+                media,
+                "System prompt",
+                "Draft",
+                frames=frames,
+                settings=ModelSettings(app_settings=_settings()),
+            )
 
         self.assertIn("Caption the image", _user_text(client))
         self.assertNotIn("keyframes", _user_text(client))
@@ -187,7 +201,7 @@ class AutoCaptionGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif", frames=12)
 
-            load_media_images(media)
+            load_media_images(media, settings=_settings())
 
             media.rename(root / "moved.gif")
 
@@ -245,7 +259,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ) as mock_complete:
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
         self.assertEqual(result["stats"]["api_error"], 1)
         self.assertEqual(result["results"][0]["status"], "api_error")
@@ -262,7 +276,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.captions.operations.auto_caption.complete_caption"
             ) as mock_complete:
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
         self.assertEqual(result["stats"]["read_error"], 1)
         self.assertEqual(result["stats"]["api_error"], 0)
@@ -284,7 +298,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 write_txt_caption(media, "Draft.")
 
                 caption, status, _message, audio_missing = process_media(
-                    object(), media, SYSTEM_PROMPTS
+                    object(),
+                    media,
+                    SYSTEM_PROMPTS,
+                    settings=ModelSettings(app_settings=_settings()),
                 )
 
                 self.assertEqual(status, "success")
@@ -302,7 +319,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 return_value="short",
             ) as mock_complete:
                 caption, status, _message, audio_missing = process_media(
-                    object(), media, SYSTEM_PROMPTS
+                    object(),
+                    media,
+                    SYSTEM_PROMPTS,
+                    settings=ModelSettings(app_settings=_settings()),
                 )
 
         self.assertEqual(status, "too_short")
@@ -324,7 +344,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 ) as mock_complete,
             ):
                 caption, status, _message, _audio_missing = process_media(
-                    object(), media, SYSTEM_PROMPTS
+                    object(),
+                    media,
+                    SYSTEM_PROMPTS,
+                    settings=ModelSettings(app_settings=resolve_env_settings()),
                 )
 
         self.assertEqual(status, "success")
@@ -344,7 +367,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 ) as mock_complete,
             ):
                 caption, status, _message, _audio_missing = process_media(
-                    object(), media, SYSTEM_PROMPTS
+                    object(),
+                    media,
+                    SYSTEM_PROMPTS,
+                    settings=ModelSettings(app_settings=resolve_env_settings()),
                 )
 
         self.assertEqual(status, "skipped_long")
@@ -361,7 +387,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=f" \n{POLISHED_CAPTION}\n\n ",
             ):
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8"), POLISHED_CAPTION
@@ -384,7 +410,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 side_effect=complete,
             ):
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8"), "Typed by hand meanwhile."
@@ -407,7 +433,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 side_effect=complete,
             ):
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertFalse(caption.exists())
         self.assertEqual(result["stats"]["caption_changed"], 1)
@@ -421,7 +447,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -449,7 +475,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             shared_jpg = write_media(root, "shared.jpg")
             shared_png = write_media(root, "shared.png")
 
-            preview = preview_auto_caption(root)
+            preview = preview_auto_caption(root, settings=_settings())
 
         self.assertEqual(
             preview,
@@ -487,7 +513,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8").strip(), POLISHED_CAPTION
@@ -549,7 +575,9 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             "dataforge.modules.captions.operations.auto_caption.request_vision_text",
             return_value=reply,
         ) as mock_request:
-            result = run_auto_caption_job(root, caption_format="ideogram", changes=_changes())
+            result = run_auto_caption_job(
+                root, caption_format="ideogram", changes=_changes(), app_settings=_settings()
+            )
         return result, mock_request
 
     def test_a_new_caption_fills_every_photo_field_in_ideograms_order(self) -> None:
@@ -605,7 +633,12 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 },
             )
 
-            self.assertEqual(preview_auto_caption(root, caption_format="ideogram")["drafts"], 1)
+            self.assertEqual(
+                preview_auto_caption(root, caption_format="ideogram", settings=_settings())[
+                    "drafts"
+                ],
+                1,
+            )
             result, _mock = self._run(root)
             caption = _read_json_caption(media.with_suffix(".json"))
 
@@ -663,7 +696,7 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             broken = write_media(root, "broken.png")
             broken.with_suffix(".json").write_text('{"high_level_description": "A', "utf-8")
 
-            preview = preview_auto_caption(root, caption_format="ideogram")
+            preview = preview_auto_caption(root, caption_format="ideogram", settings=_settings())
             result, mock_request = self._run(root)
 
             self.assertEqual(
@@ -711,7 +744,12 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 },
             )
 
-            self.assertEqual(preview_auto_caption(root, caption_format="ideogram")["complete"], 1)
+            self.assertEqual(
+                preview_auto_caption(root, caption_format="ideogram", settings=_settings())[
+                    "complete"
+                ],
+                1,
+            )
             result, mock_request = self._run(root)
 
         self.assertEqual(result["stats"]["skipped_complete"], 1)
@@ -738,12 +776,12 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             layout = {"background": "A beach.", "elements": [{"type": "obj", "desc": "A dog."}]}
             _write_json_caption(media, {"high_level_description": "A dog.", LAYOUT: layout})
 
-            self.assertEqual(preview_auto_caption(root)["drafts"], 1)
+            self.assertEqual(preview_auto_caption(root, settings=_settings())["drafts"], 1)
             with patch(
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                run_auto_caption_job(root, changes=_changes())
+                run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
             caption = _read_json_caption(media.with_suffix(".json"))
 
@@ -759,7 +797,7 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.get_draft_caption_threshold",
                 return_value=5,
             ):
-                self.assertEqual(preview_auto_caption(root)["long_enough"], 1)
+                self.assertEqual(preview_auto_caption(root, settings=_settings())["long_enough"], 1)
 
 
 class AutoCaptionAudioPromptTests(unittest.TestCase):
@@ -805,7 +843,7 @@ class AutoCaptionAudioRequestTests(unittest.TestCase):
             frames=MediaFrames(
                 images=[Image.new("RGB", (128, 128), color="blue") for _ in range(3)]
             ),
-            settings=ModelSettings(thinking=thinking),
+            settings=ModelSettings(thinking=thinking, app_settings=_settings()),
             audio_wav=audio_wav,
         )
         return client
@@ -858,7 +896,9 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=FAKE_WAV,
                 ) as extract,
             ):
-                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
+                result = run_auto_caption_job(
+                    root, caption_audio=True, changes=_changes(), app_settings=_settings()
+                )
 
         self.assertEqual(result["stats"]["too_short"], 1)
         extract.assert_called_once()
@@ -883,7 +923,9 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=None,
                 ),
             ):
-                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
+                result = run_auto_caption_job(
+                    root, caption_audio=True, changes=_changes(), app_settings=_settings()
+                )
 
             caption = media.with_suffix(".txt").read_text(encoding="utf-8").strip()
 
@@ -907,7 +949,9 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
                 ) as extract,
             ):
-                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
+                result = run_auto_caption_job(
+                    root, caption_audio=True, changes=_changes(), app_settings=_settings()
+                )
 
         extract.assert_not_called()
         self.assertEqual(result["stats"]["audio_error"], 0)
@@ -928,7 +972,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
                 ) as extract,
             ):
-                result = run_auto_caption_job(root, changes=_changes())
+                result = run_auto_caption_job(root, changes=_changes(), app_settings=_settings())
 
         extract.assert_not_called()
         self.assertEqual(result["stats"]["audio_error"], 0)
@@ -952,7 +996,9 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=FAKE_WAV,
                 ),
             ):
-                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
+                result = run_auto_caption_job(
+                    root, caption_audio=True, changes=_changes(), app_settings=_settings()
+                )
 
         self.assertEqual(result["stats"]["success"], 1)
         self.assertEqual(result["stats"]["audio_error"], 0)

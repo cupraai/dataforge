@@ -131,7 +131,7 @@ class _ShowcaseRun:
         acquire_slot: SlotAcquirer | None = None,
         changes: Changes,
         run_id: str | None = None,
-        app_settings: EffectiveSettings | None = None,
+        app_settings: EffectiveSettings,
     ) -> None:
         self.folder = folder
         self.plan = plan
@@ -344,7 +344,7 @@ def run_comfy_showcase_job(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
     **params: object,
 ) -> dict[str, object]:
     del selected_paths
@@ -448,7 +448,6 @@ def _run_comfy_showcase(
     settings: ComfyShowcaseJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_comfy_showcase_job(
         scope.folder,
         on_progress=ctx.on_progress,

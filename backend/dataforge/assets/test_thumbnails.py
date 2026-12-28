@@ -80,7 +80,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                 self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
 
     def test_generation_locks_stay_bounded_across_many_keys(self) -> None:
-        thumbnails = ThumbnailService(media_cache=MediaCache())
+        thumbnails = ThumbnailService(media_cache=MediaCache(settings=get_test_context().settings))
         locks = {id(thumbnails._generation_lock(f"key-{index}")) for index in range(1000)}
         self.assertLessEqual(len(locks), _GENERATION_LOCK_STRIPES)
 

@@ -486,7 +486,6 @@ def _run_split_video(
     settings: SplitVideoJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_split_video_job(
         scope.folder,
         on_progress=ctx.on_progress,

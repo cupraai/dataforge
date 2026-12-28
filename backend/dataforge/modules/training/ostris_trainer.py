@@ -21,11 +21,11 @@ from dataforge.platform.settings import EffectiveSettings, SettingsStore
 class OstrisTrainer:
     provider: Literal["ai_toolkit"] = "ai_toolkit"
 
-    def __init__(self, *, settings: SettingsStore | None = None) -> None:
+    def __init__(self, *, settings: SettingsStore) -> None:
         self._settings = settings
 
-    def _effective(self) -> EffectiveSettings | None:
-        return self._settings.effective() if self._settings is not None else None
+    def _effective(self) -> EffectiveSettings:
+        return self._settings.effective()
 
     def fetch_active_jobs(self) -> TrainerSnapshot:
         return fetch_active_ostris_jobs(settings=self._effective())

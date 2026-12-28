@@ -30,7 +30,7 @@ from dataforge.platform.model_server.client import (
     run_chat_completion,
     strip_code_fences,
 )
-from dataforge.platform.settings import SETTING_DEFAULTS
+from dataforge.platform.settings import SETTING_DEFAULTS, resolve_env_settings
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -131,7 +131,10 @@ class CancelWhileWaitingTests(unittest.TestCase):
         changes = create_test_changes()
         self._assert_drops_in_flight_request(
             lambda root, should_cancel: run_auto_caption_job(
-                root, should_cancel=should_cancel, changes=changes
+                root,
+                should_cancel=should_cancel,
+                changes=changes,
+                app_settings=resolve_env_settings(),
             ),
             folder_setup,
             "dataforge.platform.model_server.client.create_openai_client",
@@ -148,7 +151,10 @@ class CancelWhileWaitingTests(unittest.TestCase):
 
         self._assert_drops_in_flight_request(
             lambda root, should_cancel: run_verify_captions_job(
-                root, should_cancel=should_cancel, changes=changes
+                root,
+                should_cancel=should_cancel,
+                changes=changes,
+                app_settings=resolve_env_settings(),
             ),
             folder_setup,
             "dataforge.platform.model_server.client.create_openai_client",
@@ -172,7 +178,12 @@ class CancelWhileWaitingTests(unittest.TestCase):
 
             def run() -> None:
                 try:
-                    run_auto_caption_job(root, should_cancel=cancelled.is_set, changes=changes)
+                    run_auto_caption_job(
+                        root,
+                        should_cancel=cancelled.is_set,
+                        changes=changes,
+                        app_settings=resolve_env_settings(),
+                    )
                 finally:
                     job_finished.set()
 
@@ -202,10 +213,17 @@ class UnreadableCaptionTests(unittest.TestCase):
 
         changes = create_test_changes()
         jobs = {
-            "auto_caption": lambda root: run_auto_caption_job(root, changes=changes),
-            "verify_captions": lambda root: run_verify_captions_job(root, changes=changes),
+            "auto_caption": lambda root: run_auto_caption_job(
+                root, changes=changes, app_settings=resolve_env_settings()
+            ),
+            "verify_captions": lambda root: run_verify_captions_job(
+                root, changes=changes, app_settings=resolve_env_settings()
+            ),
             "edit_captions": lambda root: run_edit_captions_job(
-                root, instruction="Shorten it.", changes=changes
+                root,
+                instruction="Shorten it.",
+                changes=changes,
+                app_settings=resolve_env_settings(),
             ),
         }
         for name, run in jobs.items():
@@ -376,7 +394,7 @@ class ModelClientScopeTests(unittest.TestCase):
         with patch(
             "dataforge.platform.model_server.client.create_openai_client", return_value=client
         ):
-            with model_client() as scoped:
+            with model_client(resolve_env_settings()) as scoped:
                 self.assertIs(scoped, client)
                 self.assertEqual(client.close_count, 0)
 
@@ -388,7 +406,7 @@ class ModelClientScopeTests(unittest.TestCase):
         with patch(
             "dataforge.platform.model_server.client.create_openai_client", return_value=client
         ):
-            with self.assertRaises(ValueError), model_client():
+            with self.assertRaises(ValueError), model_client(resolve_env_settings()):
                 raise ValueError("job blew up")
 
         self.assertEqual(client.close_count, 1)
@@ -423,7 +441,7 @@ class ModelClientScopeTests(unittest.TestCase):
 
                 from testing_fixtures import create_test_changes
 
-                run(root, changes=create_test_changes())
+                run(root, changes=create_test_changes(), app_settings=resolve_env_settings())
 
                 self.assertEqual(client.close_count, 1)
 
@@ -439,7 +457,11 @@ class RunChatCompletionTests(unittest.TestCase):
             with self.subTest(thinking=thinking):
                 client = FakeChatClient("A red hatchback.")
 
-                run_chat_completion(client, self.MESSAGES, ModelSettings(thinking=thinking))
+                run_chat_completion(
+                    client,
+                    self.MESSAGES,
+                    ModelSettings(thinking=thinking, app_settings=resolve_env_settings()),
+                )
 
                 sent = client.last
                 self.assertEqual(
@@ -457,8 +479,16 @@ class RunChatCompletionTests(unittest.TestCase):
         thinking = FakeChatClient("A red hatchback.")
         direct = FakeChatClient("A red hatchback.")
 
-        run_chat_completion(thinking, self.MESSAGES, ModelSettings(thinking="on"))
-        run_chat_completion(direct, self.MESSAGES, ModelSettings(thinking="off"))
+        run_chat_completion(
+            thinking,
+            self.MESSAGES,
+            ModelSettings(thinking="on", app_settings=resolve_env_settings()),
+        )
+        run_chat_completion(
+            direct,
+            self.MESSAGES,
+            ModelSettings(thinking="off", app_settings=resolve_env_settings()),
+        )
 
         self.assertEqual(thinking.last["messages"], self.MESSAGES)
         self.assertEqual(
@@ -471,7 +501,11 @@ class RunChatCompletionTests(unittest.TestCase):
                 client = FakeChatClient("", reasoning_content="A red hatchback.")
 
                 self.assertEqual(
-                    run_chat_completion(client, self.MESSAGES, ModelSettings(thinking=thinking)),
+                    run_chat_completion(
+                        client,
+                        self.MESSAGES,
+                        ModelSettings(thinking=thinking, app_settings=resolve_env_settings()),
+                    ),
                     expected,
                 )
 
@@ -536,7 +570,9 @@ class EmptyCompletionDiagnosticsTests(unittest.TestCase):
         )
 
         with self.assertLogs("dataforge.platform.model_server.client", level="ERROR") as logs:
-            self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
+            self.assertIsNone(
+                run_chat_completion(client, [], ModelSettings(app_settings=resolve_env_settings()))
+            )
 
         self.assertIn("finish_reason=stop", logs.output[0])
         self.assertIn("prompt_tokens=997", logs.output[0])
@@ -572,7 +608,9 @@ class DescribeExceptionTests(unittest.TestCase):
         client = FakeChatClient(raises=RuntimeError("boom"))
 
         with self.assertLogs("dataforge.platform.model_server.client", level="ERROR") as logs:
-            self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
+            self.assertIsNone(
+                run_chat_completion(client, [], ModelSettings(app_settings=resolve_env_settings()))
+            )
 
         self.assertIn("RuntimeError: boom", logs.output[0])
 

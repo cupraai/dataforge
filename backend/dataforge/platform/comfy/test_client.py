@@ -287,9 +287,13 @@ class QueueTests(unittest.TestCase):
 
 class ClientTests(unittest.TestCase):
     def test_a_client_is_bound_to_the_configured_comfyui(self) -> None:
+        from dataforge.platform.settings import resolve_env_settings
+
         with (
             patch.dict(os.environ, {"COMFY_BASE_URL": "http://gpu-box:8188/"}),
-            open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS) as client,
+            open_comfy_client(
+                COMFY_REQUEST_TIMEOUT_SECONDS, settings=resolve_env_settings()
+            ) as client,
         ):
             self.assertEqual(
                 str(client.build_request("GET", "/prompt").url), "http://gpu-box:8188/prompt"
@@ -342,17 +346,21 @@ class LogWindowTests(unittest.TestCase):
 class ReadLogLinesTests(unittest.TestCase):
     def test_an_unreachable_comfy_reads_as_none_rather_than_empty(self) -> None:
         """None is "could not read", [] is "read, nothing there"."""
+        from dataforge.platform.settings import resolve_env_settings
+
         with patch(
             "dataforge.platform.comfy.client.fetch_raw_log_entries",
             side_effect=ComfyUnavailableError("down"),
         ):
-            self.assertIsNone(read_log_lines())
+            self.assertIsNone(read_log_lines(settings=resolve_env_settings()))
 
     def test_the_window_comes_back_assembled(self) -> None:
+        from dataforge.platform.settings import resolve_env_settings
+
         entries = [{"m": "phase one"}, {"m": "\n"}]
 
         with patch("dataforge.platform.comfy.client.fetch_raw_log_entries", return_value=entries):
-            self.assertEqual(read_log_lines(), ["phase one"])
+            self.assertEqual(read_log_lines(settings=resolve_env_settings()), ["phase one"])
 
 
 class ComboOptionsTests(unittest.TestCase):

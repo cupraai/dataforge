@@ -520,7 +520,6 @@ def _run_replace_captions(
     settings: ReplaceCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_replace_captions_job(
         scope.folder,
         mode=settings.mode,

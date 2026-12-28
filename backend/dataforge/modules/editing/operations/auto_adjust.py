@@ -263,7 +263,6 @@ def _run_auto_adjust(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
-    assert ctx.changes is not None
     raw = run_auto_adjust_job(
         scope.folder,
         on_progress=ctx.on_progress,

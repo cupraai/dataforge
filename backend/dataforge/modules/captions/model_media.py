@@ -25,15 +25,15 @@ from dataforge.platform.model_server.client import (
     ModelSettings,
     run_chat_completion,
 )
-from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings
 
 logger = logging.getLogger(__name__)
 
 JPEG_QUALITY = 85
 
 
-def get_image_max_pixels(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).image_max_pixels
+def get_image_max_pixels(settings: EffectiveSettings) -> int:
+    return settings.image_max_pixels
 
 
 READ_ERROR = "read_error"
@@ -44,7 +44,7 @@ def media_kind_max_pixels(
     media_kind: MediaKind,
     *,
     seconds: float | None = None,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> int:
     """Resolved per call so env and DB overrides apply."""
     if media_kind == "image":
@@ -67,12 +67,15 @@ def prepare_images_for_api(
     images: list[Image.Image],
     *,
     max_pixels: int,
+    settings: EffectiveSettings,
     quality: int = JPEG_QUALITY,
 ) -> list[str] | None:
     encoded: list[str] = []
     for image in images:
         try:
-            resized = resize_for_qwen(image.convert("RGB"), max_pixels=max_pixels)
+            resized = resize_for_qwen(
+                image.convert("RGB"), max_pixels=max_pixels, settings=settings
+            )
             encoded.append(image_to_base64(resized, quality=quality))
         except Exception as exc:
             logger.error("Image prepare error: %s", exc)
@@ -105,7 +108,7 @@ class MediaLoadError:
 
 
 def load_media_images(
-    media_path: Path, *, settings: EffectiveSettings | None = None
+    media_path: Path, *, settings: EffectiveSettings
 ) -> MediaFrames | MediaLoadError:
     """GIFs skip ``load_image_rgb``, which gives uncomposited RGB."""
     if media_kind_for(media_path) == "video":
@@ -185,11 +188,14 @@ def request_vision_text(
     attempt: int = 1,
 ) -> str | None:
     """``attempt`` only reaches JPEG quality."""
+    if settings.app_settings is None:
+        raise ValueError("ModelSettings.app_settings is required")
     images_b64 = prepare_images_for_api(
         frames.images,
         max_pixels=media_kind_max_pixels(
             media_kind, seconds=frames.seconds, settings=settings.app_settings
         ),
+        settings=settings.app_settings,
         quality=retry_jpeg_quality(attempt),
     )
     if not images_b64:

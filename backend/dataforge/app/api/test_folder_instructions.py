@@ -7,9 +7,10 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client, context
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from dataforge.engine.manager import Job, JobStep
+from dataforge.engine.model import Job, JobStep
 from dataforge.engine.wire import JobType
 from dataforge.modules.captions.rules import STARTER_CAPTION_RULES
+from dataforge.modules.captions.wire import EditCaptionsRunSettings
 from testing_fixtures import TempMediaFolder, write_sysprompt
 
 job_manager = context.engine
@@ -308,7 +309,9 @@ class InstructionsLockedByJobTests(unittest.TestCase):
             ):
                 with self.subTest(params=params):
                     job, _run = job_manager._new_job_unlocked(
-                        root, JobStep("edit_captions", params), None
+                        root,
+                        JobStep("edit_captions", EditCaptionsRunSettings.model_validate(params)),
+                        None,
                     )
                     self.assertEqual(job.instruction_files, expected)
 

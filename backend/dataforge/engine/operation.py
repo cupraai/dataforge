@@ -27,7 +27,6 @@ from dataforge.engine.wire import (
     ServiceNeed,
     UndoKind,
 )
-from dataforge.platform.comfy.execution import ComfyGate
 from dataforge.platform.compute import ComputeExecutor
 from dataforge.platform.db import Database
 from dataforge.platform.events import EventHub
@@ -160,23 +159,22 @@ class PlanContext:
 @dataclass
 class RunContext:
     run_id: str
-    changes: Changes | None
-    compute: ComputeExecutor | None
+    changes: Changes
+    compute: ComputeExecutor
     settings: EffectiveSettings
     should_cancel: ShouldCancel
     on_progress: ProgressCallback | None
     slot: SlotAcquirer
     undo_journal: UndoJournal
     thinking_recorder: ThinkingRecorder
+    events: EventHub
+    media_cache: MediaCache
     tab: str | None = None
     folder_view: FolderView | None = None
-    events: EventHub | None = None
     claims: ClaimRegistry | None = None
     db: Database | None = None
     revisions: RevisionCounter | None = None
-    comfy_gate: ComfyGate | None = None
     trash: TrashService | None = None
-    media_cache: MediaCache | None = None
 
 
 @dataclass(frozen=True)
@@ -194,6 +192,7 @@ class RunResult:
     stats: dict[str, int] = field(default_factory=dict)
     results: list[dict[str, object]] = field(default_factory=list)
     details: BaseModel | None = None
+    error: str | None = None
 
 
 @dataclass

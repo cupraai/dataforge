@@ -8,7 +8,7 @@ from time import monotonic
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes
+from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.media_cache import MediaCache
@@ -304,7 +304,7 @@ def _apply_claimed(
     should_cancel: ShouldCancel,
     claims: ClaimRegistry,
     media_cache: MediaCache,
-    change=None,
+    change: FileChange,
 ) -> AudioEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
@@ -439,8 +439,6 @@ def _run_audio_edit_direct(
 
         on_progress = publish_progress
 
-    assert ctx.changes is not None
-    assert ctx.media_cache is not None
     response = apply_audio_edit(
         media,
         settings.spec,

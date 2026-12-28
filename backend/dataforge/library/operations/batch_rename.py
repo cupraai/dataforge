@@ -447,7 +447,6 @@ def plan_batch_rename(
 
 
 def prepare_batch_rename(ctx: RunContext, scope: Scope, settings: BatchRenameJobSettings) -> None:
-    assert ctx.changes is not None
     validate_rename_media_folder(
         scope.folder,
         stem=settings.stem,
@@ -463,7 +462,6 @@ def _run_batch_rename_operation(
     settings: BatchRenameJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_rename_media_job(
         scope.folder,
         stem=settings.stem,

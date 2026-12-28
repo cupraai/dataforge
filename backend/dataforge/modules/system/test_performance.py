@@ -13,6 +13,7 @@ from dataforge.modules.system.performance import (
 )
 from dataforge.modules.system.service import SystemMonitor
 from dataforge.modules.system.wire import SystemPerformanceResponse
+from testing_fixtures import get_test_context
 
 Partition = namedtuple("Partition", "device mountpoint fstype opts")
 Usage = namedtuple("Usage", "total used free percent")
@@ -141,7 +142,7 @@ class NetworkTests(unittest.TestCase):
 
 class SystemPerformanceTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.monitor = SystemMonitor(prime_cpu=False)
+        self.monitor = SystemMonitor(prime_cpu=False, settings=get_test_context().settings)
 
     @patch("dataforge.modules.system.service.gpu_details")
     def test_reads_this_machine_into_the_wire_shape(self, details: MagicMock) -> None:

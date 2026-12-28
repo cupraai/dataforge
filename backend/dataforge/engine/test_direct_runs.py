@@ -12,7 +12,8 @@ isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
-from dataforge.engine.manager import DirectLimitError, JobManager
+from dataforge.engine.manager import JobManager
+from dataforge.engine.model import DirectLimitError
 from dataforge.engine.operation import (
     DirectLimits,
     Operation,
@@ -40,6 +41,7 @@ def _new_engine(catalog: OperationCatalog, *, changes=None, compute=None) -> Job
         settings=ctx.settings,
         revisions=ctx.revisions,
         notifications=ctx.notifications,
+        media_cache=ctx.media_cache,
     )
 
 

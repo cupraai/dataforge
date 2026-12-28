@@ -536,25 +536,12 @@ def _apply_caption_restore(undo: CaptionUndo, change: FileChange) -> bool:
     return True
 
 
-def restore_caption(
-    undo: CaptionUndo, *, change: FileChange | None = None, changes: Changes | None = None
-) -> bool:
+def restore_caption(undo: CaptionUndo, *, change: FileChange) -> bool:
     """Put back what a job replaced; ``False`` when the caption changed since.
 
     A write the job never got to leaves the caption as it was, which counts as restored.
     """
-    if change is not None:
-        return _apply_caption_restore(undo, change)
-    if changes is None:
-        raise RuntimeError("restore_caption requires change or changes")
-    caption_path = undo.caption_path
-    with changes.begin(
-        caption_claim_paths(undo.media_path, caption_path),
-        "caption",
-        wait_s=CAPTION_CLAIM_WAIT_SECONDS,
-        direction="replace",
-    ) as owned_change:
-        return _apply_caption_restore(undo, owned_change)
+    return _apply_caption_restore(undo, change)
 
 
 def issue_file_path(media_path: Path) -> Path:

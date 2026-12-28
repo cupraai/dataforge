@@ -1006,13 +1006,15 @@ class BatchRenameOperationTests(unittest.TestCase):
         ctx = RunContext(
             run_id="run-rename-1",
             changes=changes,
-            compute=None,
+            compute=get_test_context().compute,
             settings=get_test_context().settings.effective(),
             should_cancel=lambda: False,
             on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
             slot=lambda _r: nullcontext(),
             undo_journal=lambda _rec: None,
             thinking_recorder=lambda _t: None,
+            events=get_test_context().events,
+            media_cache=get_test_context().media_cache,
         )
         scope = Scope(folder=dataset)
         settings = BatchRenameJobSettings(stem="shot", start_number=5)

@@ -257,7 +257,7 @@ def run_with(handler, folder: Path, *, preset: str = "upscale", **kwargs: object
             folder,
             preset=preset,
             changes=app_ctx.changes,
-            comfy_gate=app_ctx.comfy_gate,
+            app_settings=app_ctx.settings.effective(),
             **kwargs,
         )
 
@@ -713,22 +713,39 @@ class VideoJobTests(unittest.TestCase):
             return calls["n"] > 1
 
         with VideoWorkspace() as workspace:
+            from dataforge.engine.resources import ResourcePool
+
+            pool = ResourcePool()
+            cancel_event = threading.Event()
+            release = threading.Event()
+            acquired = threading.Event()
+
+            def hold_comfy() -> None:
+                with pool.acquire("comfy", threading.Event()):
+                    acquired.set()
+                    release.wait(timeout=10)
+
+            holder = threading.Thread(target=hold_comfy, daemon=True)
+            holder.start()
+            self.assertTrue(acquired.wait(timeout=5))
+            cancel_event.set()
             outcome: dict[str, object] = {}
 
             def run() -> None:
-                outcome["result"] = self.run_video(workspace, should_cancel=should_cancel)
+                outcome["result"] = self.run_video(
+                    workspace,
+                    should_cancel=should_cancel,
+                    acquire_slot=lambda resource: pool.acquire(resource, cancel_event),
+                )
 
-            from testing_fixtures import get_test_context
-
-            gate = get_test_context().comfy_gate
-            gate._lock.acquire()
             try:
                 worker = threading.Thread(target=run, daemon=True)
                 worker.start()
                 worker.join(timeout=10)
-                self.assertFalse(worker.is_alive(), "cancel blocked behind the GPU lock")
+                self.assertFalse(worker.is_alive(), "cancel blocked behind the comfy slot")
             finally:
-                gate._lock.release()
+                release.set()
+                holder.join(timeout=5)
 
             self.assertEqual(outcome["result"]["stats"].get("cancelled"), 1)
 

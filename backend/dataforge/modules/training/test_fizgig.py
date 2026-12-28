@@ -16,8 +16,9 @@ from dataforge.modules.training.fizgig import (
     seconds_per_step,
 )
 from dataforge.modules.training.port import ExternalJobStopError
+from testing_fixtures import get_test_context
 
-TRAINER = FizgigTrainer()
+TRAINER = FizgigTrainer(settings=get_test_context().settings)
 
 
 def _run(**fields: Any) -> dict[str, Any]:

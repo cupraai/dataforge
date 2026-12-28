@@ -375,7 +375,6 @@ def _prepare_timeline_export(
         settings.project.export.filename,
         default_output_stem(settings.project, settings.span),
     )
-    assert ctx.changes is not None
     name = allocate_output_name(scope.folder, stem, reserved, companions=ctx.changes.companions)
     frozen = settings.project.model_copy(
         deep=True,
@@ -460,7 +459,6 @@ def _run_timeline_export(
     published_at = monotonic()
     _publish_export_event(ctx, build_state("running", progress=0.0))
 
-    assert ctx.media_cache is not None
     sound_source = clip_sound_source(
         executable, should_cancel=ctx.should_cancel, media_cache=ctx.media_cache
     )
@@ -468,7 +466,6 @@ def _run_timeline_export(
     caption = caption_path_for(output)
     claim_paths = [output] if span is not None else [output, snapshot, caption]
     direction: Direction = "create" if span is not None else "replace"
-    assert ctx.changes is not None
     active_changes: Changes = ctx.changes
     try:
         with (

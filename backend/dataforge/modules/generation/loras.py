@@ -40,7 +40,7 @@ def label_compared_loras(names: Sequence[str]) -> list[tuple[str, str]]:
     return [(lora.name, "final" if lora.step is None else f"step {lora.step}") for lora in loras]
 
 
-def list_comfy_loras(*, settings: EffectiveSettings | None = None) -> ComfyLorasResponse:
+def list_comfy_loras(*, settings: EffectiveSettings) -> ComfyLorasResponse:
     """Never raises: a stopped ComfyUI is just unavailable."""
     try:
         with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:

@@ -1195,7 +1195,6 @@ def _run_watermark(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
-    assert ctx.changes is not None
     raw = run_watermark_job(
         scope.folder,
         on_progress=ctx.on_progress,

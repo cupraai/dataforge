@@ -284,7 +284,6 @@ def _run_check_quality(
     settings: CheckQualityJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_check_quality_job(
         scope.folder,
         on_progress=ctx.on_progress,

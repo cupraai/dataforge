@@ -391,7 +391,6 @@ def _run_restore_captions(
     _settings: RestoreCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_restore_captions_job(
         scope.folder,
         on_progress=ctx.on_progress,

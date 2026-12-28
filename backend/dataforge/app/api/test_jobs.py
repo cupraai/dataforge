@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client, context
 from dataforge.app.catalog import OperationCatalog
-from dataforge.engine.manager import Job
+from dataforge.engine.model import Job
 from dataforge.engine.store import get_job as _get_job_from_store
 from dataforge.engine.store import save_job as _save_job
 from dataforge.modules.captions.files import restore_caption

@@ -387,6 +387,8 @@ def process_media(
         return None, status, None
 
     media_kind = media_kind_for(media_path)
+    if settings.app_settings is None:
+        raise ValueError("ModelSettings.app_settings is required")
     frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message
@@ -467,7 +469,7 @@ def run_verify_captions_job(
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
     changes: Changes,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     validate_verify_captions_folder(folder)
 
@@ -534,7 +536,9 @@ def run_verify_captions_job(
         )
 
 
-def verify_captions_failure_message(stats: dict[str, int]) -> str | None:
+def verify_captions_failure_message(
+    stats: dict[str, int], *, model: str | None = None
+) -> str | None:
     api_errors = count_stats(stats, "api_error")
     parse_errors = count_stats(stats, "parse_error")
     read_errors = count_stats(stats, "read_error")
@@ -572,7 +576,7 @@ def verify_captions_failure_message(stats: dict[str, int]) -> str | None:
             "the required JSON output format."
         )
     if api_errors and not parse_errors and not frame_errors:
-        return f"{summary} {model_server_hint('vision model')}"
+        return f"{summary} {model_server_hint('vision model', model=model)}"
     if frame_errors and not api_errors and not parse_errors:
         return f"{summary} The files may be corrupt or unreadable by the frame extractor."
     return (
@@ -623,7 +627,6 @@ def _run_verify_captions(
     settings: VerifyCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_verify_captions_job(
         scope.folder,
         thinking=settings.thinking,
@@ -637,7 +640,9 @@ def _run_verify_captions(
         changes=ctx.changes,
         app_settings=ctx.settings,
     )
-    return caption_result(raw)
+    result = caption_result(raw)
+    error = verify_captions_failure_message(result.stats, model=ctx.settings.vision_model)
+    return replace(result, error=error) if error is not None else result
 
 
 def _verify_instruction_files(settings: VerifyCaptionsJobSettings) -> frozenset[str]:

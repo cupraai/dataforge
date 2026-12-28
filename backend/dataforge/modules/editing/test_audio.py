@@ -23,6 +23,7 @@ from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
     create_test_changes,
+    get_test_context,
     write_edit_spec,
     write_mp4_video,
 )
@@ -231,7 +232,7 @@ class ApplyAudioEditTests(CacheFolderTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.changes = create_test_changes()
-        self.media_cache = MediaCache()
+        self.media_cache = MediaCache(settings=get_test_context().settings)
 
     def test_a_wav_is_trimmed_in_its_own_format_and_reverts_byte_identical(self) -> None:
         with TempMediaFolder() as root:

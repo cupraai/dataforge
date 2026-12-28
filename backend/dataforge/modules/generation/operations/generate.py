@@ -192,9 +192,8 @@ def run_comfy_generate_job(
     start_path: str | None = None,
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
-    comfy_gate=None,
     run_id: str | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     # The preset, file or start file may have changed while queued.
     workflow = validate_comfy_generate_folder(
@@ -216,7 +215,6 @@ def run_comfy_generate_job(
         should_cancel=should_cancel,
         acquire_slot=acquire_slot,
         changes=changes,
-        comfy_gate=comfy_gate,
         run_id=run_id,
     )
     custom_values = resolve_custom_inputs(workflow, inputs or {})

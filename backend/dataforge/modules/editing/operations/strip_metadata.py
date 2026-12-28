@@ -517,7 +517,6 @@ def _run_strip_metadata(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
-    assert ctx.changes is not None
     raw = run_strip_metadata_job(
         scope.folder,
         on_progress=ctx.on_progress,

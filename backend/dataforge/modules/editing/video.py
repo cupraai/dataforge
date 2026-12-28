@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes
+from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
@@ -638,7 +638,7 @@ def _apply_claimed(
     should_cancel: ShouldCancel,
     probe: SourceProbe | None,
     claims: ClaimRegistry,
-    change=None,
+    change: FileChange,
 ) -> VideoEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
@@ -768,7 +768,6 @@ def _run_video_edit_direct(
 
         on_progress = publish_progress
 
-    assert ctx.changes is not None
     response = apply_video_edit(
         media,
         settings.spec,

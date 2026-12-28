@@ -230,7 +230,7 @@ class SaveAndReopenTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "export's record"):
                 save_project(root, snapshot, 0, project, changes=self.changes)
             with self.assertRaisesRegex(ValueError, "export's record"):
-                delete_draft(root, snapshot, claims=self.claims)
+                delete_draft(root, snapshot, changes=self.changes)
 
     def test_deleting_a_draft_leaves_its_sources(self) -> None:
         with TempMediaFolder() as root:
@@ -239,7 +239,7 @@ class SaveAndReopenTests(unittest.TestCase):
                 root, None, None, new_project_for_video(media), changes=self.changes
             )
 
-            delete_draft(root, path, claims=self.claims)
+            delete_draft(root, path, changes=self.changes)
 
             self.assertFalse(path.exists())
             self.assertTrue(media.is_file())

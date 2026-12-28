@@ -236,7 +236,6 @@ def _run_set_captions(
     settings: SetCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_set_captions_job(
         scope.folder,
         caption=settings.caption,

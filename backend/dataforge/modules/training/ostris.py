@@ -21,7 +21,7 @@ from dataforge.modules.training.port import (
 )
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalJobStatus
 from dataforge.platform.files.paths import is_unc_path, path_leaf_name
-from dataforge.platform.settings import EffectiveSettings, is_loopback_url, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings, is_loopback_url
 
 OSTRIS_JOBS_PATH = "/api/jobs"
 OSTRIS_SETTINGS_PATH = "/api/settings"
@@ -89,13 +89,11 @@ def ostris_model_label(name_or_path: str | None) -> str | None:
     return name_or_path
 
 
-def get_ostris_base_url(settings: EffectiveSettings | None = None) -> str:
-    return (settings if settings is not None else resolve_env_settings()).ai_toolkit_base_url
+def get_ostris_base_url(settings: EffectiveSettings) -> str:
+    return settings.ai_toolkit_base_url
 
 
-def open_ostris_client(
-    timeout: float, *, settings: EffectiveSettings | None = None
-) -> httpx.Client:
+def open_ostris_client(timeout: float, *, settings: EffectiveSettings) -> httpx.Client:
     """So a run keeps talking to the AI-Toolkit it started on."""
     return httpx.Client(base_url=get_ostris_base_url(settings), timeout=timeout)
 
@@ -353,9 +351,7 @@ def wait_for_job_stop(
     raise OstrisJobStopError("Timed out waiting for the Ostris job to stop.")
 
 
-def stop_ostris_job_with_checkpoint(
-    job_id: str, *, settings: EffectiveSettings | None = None
-) -> dict[str, Any]:
+def stop_ostris_job_with_checkpoint(job_id: str, *, settings: EffectiveSettings) -> dict[str, Any]:
     try:
         with open_ostris_client(OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS, settings=settings) as client:
             job = fetch_ostris_job(client, job_id)
@@ -454,7 +450,7 @@ def normalize_ostris_job(raw_job: dict[str, Any]) -> ExternalJobResponse | None:
     )
 
 
-def fetch_active_ostris_jobs(*, settings: EffectiveSettings | None = None) -> TrainerSnapshot:
+def fetch_active_ostris_jobs(*, settings: EffectiveSettings) -> TrainerSnapshot:
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             payload = _get_dict(client, OSTRIS_JOBS_PATH)

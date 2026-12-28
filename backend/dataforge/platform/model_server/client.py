@@ -142,6 +142,8 @@ def run_chat_completion(
 ) -> str | None:
     thinking_off = settings.thinking == "off"
     app = settings.app_settings
+    if app is None:
+        raise ValueError("ModelSettings.app_settings is required")
     profile = get_sampling_profile(settings.thinking, settings=app)
     resolved_model = settings.model if settings.model is not None else get_openai_model(app)
     outbound = messages
@@ -210,7 +212,7 @@ def close_model_client(client: object) -> None:
 
 
 @contextmanager
-def model_client(settings: EffectiveSettings | None = None) -> Generator[Any]:
+def model_client(settings: EffectiveSettings) -> Generator[Any]:
     client = create_openai_client(settings)
     try:
         yield client

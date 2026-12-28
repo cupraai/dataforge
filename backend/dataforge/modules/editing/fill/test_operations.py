@@ -457,24 +457,6 @@ class CancelTests(FillJobCase):
         self.assertEqual(operation.status, "cancelled")
         self.assertEqual((fake.interrupted, fake.deleted), ([], []))
 
-    def test_cancel_while_waiting_for_the_gpu_queues_nothing(self) -> None:
-        fake = FakeComfy()
-        self.comfy_handler = fake.handler
-        gate = self.ctx.comfy_gate
-        gate._lock.acquire()
-        try:
-            operation = start_fill(self.media, self.request(), engine=self.engine)
-            current = get_fill_operation(operation.id, engine=self.engine)
-            assert current is not None
-            self.assertEqual(current.status, "waiting")
-            cancel_fill_operation(operation.id, engine=self.engine)
-            finished = wait_until_finished(operation.id)
-        finally:
-            gate._lock.release()
-
-        self.assertEqual(finished.status, "cancelled")
-        self.assertEqual(fake.prompts, [])
-
     def test_cancel_while_waiting_for_comfy_slot_queues_nothing(self) -> None:
         fake = FakeComfy()
         self.comfy_handler = fake.handler

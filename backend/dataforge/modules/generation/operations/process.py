@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
-from contextlib import ExitStack
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,7 +56,7 @@ from dataforge.platform.comfy.client import (
     submit_prompt,
     upload_media,
 )
-from dataforge.platform.comfy.execution import ComfyGate, ComfyRunCancelled, await_output, gpu_slot
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
@@ -265,7 +265,6 @@ def _process_one(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
-    comfy_gate: ComfyGate | None = None,
 ) -> Path:
     media_type = get_media_type(media_path)
     upload_name = f"{job_tag}_{index:05d}{media_path.suffix.lower()}"
@@ -281,12 +280,9 @@ def _process_one(
     )
 
     # Waiting on ComfyUI claims nothing; only staging the result claims the file.
-    with ExitStack() as stack:
-        if acquire_slot is not None:
-            stack.enter_context(acquire_slot("comfy"))
-            if should_cancel and should_cancel():
-                raise ComfyRunCancelled
-        stack.enter_context(gpu_slot(should_cancel, gate=comfy_gate or ComfyGate()))
+    with acquire_slot("comfy") if acquire_slot is not None else nullcontext():
+        if should_cancel and should_cancel():
+            raise ComfyRunCancelled
         prompt_id = submit_prompt(client, prompt, client_id=client_id)
         ref = await_output(
             client,
@@ -371,8 +367,7 @@ def run_comfy_process_job(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
-    comfy_gate: ComfyGate | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     validate_comfy_process_folder(
         folder,
@@ -421,7 +416,6 @@ def run_comfy_process_job(
                 acquire_slot=acquire_slot,
                 changes=changes,
                 run_id=run_id,
-                comfy_gate=comfy_gate,
             )
         except ComfyRunCancelled, ComfyDownloadCancelled:
             return FileOutcome.cancelled()

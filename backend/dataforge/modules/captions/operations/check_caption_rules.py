@@ -181,7 +181,6 @@ def _run_check_caption_rules(
     _settings: CheckCaptionRulesJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_check_caption_rules_job(
         scope.folder,
         on_progress=ctx.on_progress,

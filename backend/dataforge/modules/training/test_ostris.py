@@ -25,6 +25,7 @@ from dataforge.modules.training.ostris import (
     wait_for_save_next_step,
 )
 from dataforge.modules.training.port import ExternalJobStopError, TrainerSnapshot
+from dataforge.platform.settings import resolve_env_settings
 
 
 def _response(payload: object) -> Mock:
@@ -42,7 +43,7 @@ def _fetch_active_with(payload: object) -> TrainerSnapshot:
     client = Mock()
     client.get.return_value = _response(payload)
     with _patched_client(client):
-        return fetch_active_ostris_jobs()
+        return fetch_active_ostris_jobs(settings=resolve_env_settings())
 
 
 class OstrisJobSpeedTests(unittest.TestCase):
@@ -208,7 +209,7 @@ class FetchActiveOstrisJobsTests(unittest.TestCase):
         client = Mock()
         client.get.side_effect = httpx.TimeoutException("timed out")
         with _patched_client(client):
-            snapshot = fetch_active_ostris_jobs()
+            snapshot = fetch_active_ostris_jobs(settings=resolve_env_settings())
 
         self.assertEqual(snapshot.jobs, [])
         self.assertFalse(snapshot.available)
@@ -328,7 +329,7 @@ class StopOstrisJobTests(unittest.TestCase):
             patch("dataforge.modules.training.ostris.resolve_sqlite_db_path", return_value=db_path),
             patch("dataforge.modules.training.ostris.request_graceful_stop") as stop_mock,
         ):
-            result = stop_ostris_job_with_checkpoint("job-1")
+            result = stop_ostris_job_with_checkpoint("job-1", settings=resolve_env_settings())
 
         self.assertEqual(result["status"], "stopped")
         requested = [str(call.args[0]) for call in client.get.call_args_list if call.args]
@@ -357,7 +358,7 @@ class StopOstrisJobTests(unittest.TestCase):
             ),
             patch("dataforge.modules.training.ostris.request_graceful_stop"),
         ):
-            result = stop_ostris_job_with_checkpoint("job-1")
+            result = stop_ostris_job_with_checkpoint("job-1", settings=resolve_env_settings())
 
         self.assertEqual(result["status"], "stopped")
 
@@ -366,7 +367,7 @@ class StopOstrisJobTests(unittest.TestCase):
         client.get.return_value = _response({"id": "job-1", "status": "stopped"})
 
         with _patched_client(client), self.assertRaises(ExternalJobStopError):
-            stop_ostris_job_with_checkpoint("job-1")
+            stop_ostris_job_with_checkpoint("job-1", settings=resolve_env_settings())
 
     def test_stop_drops_a_queued_job_without_asking_for_a_checkpoint(self) -> None:
         client = Mock()
@@ -377,7 +378,7 @@ class StopOstrisJobTests(unittest.TestCase):
         ]
 
         with _patched_client(client):
-            result = stop_ostris_job_with_checkpoint("job-1")
+            result = stop_ostris_job_with_checkpoint("job-1", settings=resolve_env_settings())
 
         self.assertEqual(result["status"], "stopped")
         requested = [str(call.args[0]) for call in client.get.call_args_list if call.args]

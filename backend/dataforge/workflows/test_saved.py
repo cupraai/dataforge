@@ -9,10 +9,12 @@ from urllib.parse import quote
 from dataforge.app.api._test_client import client, context
 from dataforge.app.catalog import OperationCatalog
 from dataforge.app.operation_settings import get_automation_settings as _get_automation_settings
-from dataforge.engine.manager import JobStep
 from dataforge.engine.operation import Operation, RunContext, RunResult, Scope, Verdict
 from dataforge.engine.store import get_job as _get_job_from_store
 from dataforge.engine.wire import OperationPlan
+from dataforge.modules.captions.wire import SetCaptionsJobSettings
+from dataforge.modules.editing.wire import StripMetadataJobSettings
+from dataforge.modules.review.wire import FindDuplicatesJobSettings
 from dataforge.workflows import saved as job_workflows
 from dataforge.workflows.saved import (
     WORKFLOWS_KEY,
@@ -558,11 +560,22 @@ class WorkflowQueueTests(unittest.TestCase):
         }
         with TempMediaFolder() as root, _patch_catalog_ops(ops):
             write_media(root, "a.png")
-            running = job_manager.queue_job("set_captions", root, caption="x", overwrite=True)
-            steps = job_manager.queue_workflow(
-                root, [JobStep("strip_metadata", {}), JobStep("find_duplicates", {})], "Prep"
+            running = job_manager.start(
+                "set_captions",
+                Scope(folder=root),
+                SetCaptionsJobSettings(caption="x"),
             )
-            later = job_manager.queue_job("strip_metadata", root)
+            steps = job_manager.start_chain(
+                root,
+                [
+                    ("strip_metadata", StripMetadataJobSettings(), "stop"),
+                    ("find_duplicates", FindDuplicatesJobSettings(), "stop"),
+                ],
+                "Prep",
+            )
+            later = job_manager.start(
+                "strip_metadata", Scope(folder=root), StripMetadataJobSettings()
+            )
 
             queued = [job.id for job in job_manager.queued_jobs(str(root))]
             release.set()

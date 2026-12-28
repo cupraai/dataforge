@@ -24,7 +24,7 @@ from dataforge.platform.model_server.settings import (
     get_sampling_profile,
     get_top_k,
 )
-from dataforge.platform.settings import NO_API_KEY, SETTING_DEFAULTS
+from dataforge.platform.settings import NO_API_KEY, SETTING_DEFAULTS, resolve_env_settings
 
 DEFAULT_OPENAI_BASE_URL = SETTING_DEFAULTS.vision_base_url
 DEFAULT_OPENAI_MODEL = SETTING_DEFAULTS.vision_model
@@ -38,18 +38,26 @@ INSTRUCT_DEFAULTS = _profile(SETTING_DEFAULTS, "instruct")
 class OpenAISettingsTests(unittest.TestCase):
     def test_defaults_when_env_unset(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(get_openai_base_url(), DEFAULT_OPENAI_BASE_URL)
-            self.assertEqual(get_openai_api_key(), DEFAULT_OPENAI_API_KEY)
-            self.assertEqual(get_openai_model(), DEFAULT_OPENAI_MODEL)
-            self.assertEqual(get_max_tokens(), DEFAULT_MAX_TOKENS)
-            self.assertEqual(get_top_k(), DEFAULT_TOP_K)
-            self.assertEqual(get_sampling_profile("high"), THINKING_DEFAULTS)
-            self.assertEqual(get_sampling_profile("off"), INSTRUCT_DEFAULTS)
+            self.assertEqual(get_openai_base_url(resolve_env_settings()), DEFAULT_OPENAI_BASE_URL)
+            self.assertEqual(get_openai_api_key(resolve_env_settings()), DEFAULT_OPENAI_API_KEY)
+            self.assertEqual(get_openai_model(resolve_env_settings()), DEFAULT_OPENAI_MODEL)
+            self.assertEqual(get_max_tokens(resolve_env_settings()), DEFAULT_MAX_TOKENS)
+            self.assertEqual(get_top_k(resolve_env_settings()), DEFAULT_TOP_K)
+            self.assertEqual(
+                get_sampling_profile("high", settings=resolve_env_settings()), THINKING_DEFAULTS
+            )
+            self.assertEqual(
+                get_sampling_profile("off", settings=resolve_env_settings()), INSTRUCT_DEFAULTS
+            )
 
     def test_every_choice_but_off_samples_with_the_thinking_profile(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             for thinking in ("on", "none", "low", "max"):
-                self.assertEqual(get_sampling_profile(thinking), THINKING_DEFAULTS, thinking)
+                self.assertEqual(
+                    get_sampling_profile(thinking, settings=resolve_env_settings()),
+                    THINKING_DEFAULTS,
+                    thinking,
+                )
 
     def test_reads_environment_overrides(self) -> None:
         with patch.dict(
@@ -74,14 +82,16 @@ class OpenAISettingsTests(unittest.TestCase):
             },
             clear=True,
         ):
-            self.assertEqual(get_openai_base_url(), "http://localhost:9999/v1")
-            self.assertEqual(get_openai_api_key(), "test-key")
-            self.assertEqual(get_openai_model(), "my-vision-model")
-            self.assertEqual(get_max_tokens(), 2048)
-            self.assertEqual(get_top_k(), 40)
+            self.assertEqual(
+                get_openai_base_url(resolve_env_settings()), "http://localhost:9999/v1"
+            )
+            self.assertEqual(get_openai_api_key(resolve_env_settings()), "test-key")
+            self.assertEqual(get_openai_model(resolve_env_settings()), "my-vision-model")
+            self.assertEqual(get_max_tokens(resolve_env_settings()), 2048)
+            self.assertEqual(get_top_k(resolve_env_settings()), 40)
             self.assertEqual(get_openai_timeout(), 120.0)
             self.assertEqual(
-                get_sampling_profile("medium"),
+                get_sampling_profile("medium", settings=resolve_env_settings()),
                 SamplingProfile(
                     temperature=0.5,
                     presence_penalty=0.25,
@@ -91,7 +101,7 @@ class OpenAISettingsTests(unittest.TestCase):
                 ),
             )
             self.assertEqual(
-                get_sampling_profile("off"),
+                get_sampling_profile("off", settings=resolve_env_settings()),
                 SamplingProfile(
                     temperature=0.2,
                     presence_penalty=1.0,
@@ -115,21 +125,24 @@ class OpenAISettingsTests(unittest.TestCase):
             },
             clear=True,
         ):
-            self.assertEqual(get_openai_base_url(), DEFAULT_OPENAI_BASE_URL)
-            self.assertEqual(get_openai_api_key(), DEFAULT_OPENAI_API_KEY)
-            self.assertEqual(get_openai_model(), DEFAULT_OPENAI_MODEL)
-            self.assertEqual(get_max_tokens(), DEFAULT_MAX_TOKENS)
-            self.assertEqual(get_top_k(), DEFAULT_TOP_K)
+            self.assertEqual(get_openai_base_url(resolve_env_settings()), DEFAULT_OPENAI_BASE_URL)
+            self.assertEqual(get_openai_api_key(resolve_env_settings()), DEFAULT_OPENAI_API_KEY)
+            self.assertEqual(get_openai_model(resolve_env_settings()), DEFAULT_OPENAI_MODEL)
+            self.assertEqual(get_max_tokens(resolve_env_settings()), DEFAULT_MAX_TOKENS)
+            self.assertEqual(get_top_k(resolve_env_settings()), DEFAULT_TOP_K)
             self.assertEqual(
-                get_sampling_profile("medium").temperature,
+                get_sampling_profile("medium", settings=resolve_env_settings()).temperature,
                 THINKING_DEFAULTS.temperature,
             )
-            self.assertEqual(get_sampling_profile("off").top_p, INSTRUCT_DEFAULTS.top_p)
+            self.assertEqual(
+                get_sampling_profile("off", settings=resolve_env_settings()).top_p,
+                INSTRUCT_DEFAULTS.top_p,
+            )
 
     def test_extra_body_omits_repeat_penalty_at_the_neutral_value(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             for thinking in ("medium", "off"):
-                extra = build_sampling_extra_body(thinking)
+                extra = build_sampling_extra_body(thinking, settings=resolve_env_settings())
                 self.assertNotIn("repeat_penalty", extra, thinking)
                 self.assertEqual(extra["top_k"], DEFAULT_TOP_K)
                 self.assertIn("min_p", extra)
@@ -143,20 +156,28 @@ class OpenAISettingsTests(unittest.TestCase):
             },
             clear=True,
         ):
-            self.assertEqual(build_sampling_extra_body("medium")["repeat_penalty"], 1.1)
-            self.assertEqual(build_sampling_extra_body("off")["repeat_penalty"], 1.2)
+            self.assertEqual(
+                build_sampling_extra_body("medium", settings=resolve_env_settings())[
+                    "repeat_penalty"
+                ],
+                1.1,
+            )
+            self.assertEqual(
+                build_sampling_extra_body("off", settings=resolve_env_settings())["repeat_penalty"],
+                1.2,
+            )
 
     def test_off_turns_thinking_off_without_a_level(self) -> None:
         # Qwen4's template raises on a level beside thinking off.
         with patch.dict(os.environ, {}, clear=True):
-            extra = build_sampling_extra_body("off")
+            extra = build_sampling_extra_body("off", settings=resolve_env_settings())
             self.assertEqual(extra["chat_template_kwargs"], {"enable_thinking": False})
             self.assertNotIn("reasoning_effort", extra)
 
     def test_each_level_is_sent_as_the_effort(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             for level in ("none", "low", "medium", "high", "xhigh", "max"):
-                extra = build_sampling_extra_body(level)
+                extra = build_sampling_extra_body(level, settings=resolve_env_settings())
                 self.assertEqual(
                     extra["chat_template_kwargs"],
                     {
@@ -170,7 +191,7 @@ class OpenAISettingsTests(unittest.TestCase):
     def test_on_turns_thinking_on_and_leaves_the_level_to_the_template(self) -> None:
         # Gemma 4's template thinks only when asked, and has no levels.
         with patch.dict(os.environ, {}, clear=True):
-            extra = build_sampling_extra_body("on")
+            extra = build_sampling_extra_body("on", settings=resolve_env_settings())
             self.assertNotIn("reasoning_effort", extra)
             self.assertEqual(
                 extra["chat_template_kwargs"],
@@ -179,9 +200,9 @@ class OpenAISettingsTests(unittest.TestCase):
 
     def test_thinking_carries_preserve_thinking_off(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            kwargs = build_sampling_extra_body("high", preserve_thinking=False)[
-                "chat_template_kwargs"
-            ]
+            kwargs = build_sampling_extra_body(
+                "high", preserve_thinking=False, settings=resolve_env_settings()
+            )["chat_template_kwargs"]
             assert isinstance(kwargs, dict)
             self.assertIs(kwargs["preserve_thinking"], False)
             self.assertEqual(kwargs["reasoning_effort"], "high")
@@ -198,7 +219,7 @@ class OpenAISettingsTests(unittest.TestCase):
             ),
             patch("openai.OpenAI") as openai_cls,
         ):
-            create_openai_client()
+            create_openai_client(resolve_env_settings())
 
             kwargs = openai_cls.call_args.kwargs
             self.assertEqual(kwargs["base_url"], "http://example.local/v1")
@@ -211,7 +232,7 @@ class OpenAISettingsTests(unittest.TestCase):
     def test_create_openai_client_leaves_retrying_to_the_job_layer(self) -> None:
         """The SDK default of 2 would turn each attempt into three requests."""
         with patch.dict(os.environ, {}, clear=True), patch("openai.OpenAI") as openai_cls:
-            create_openai_client()
+            create_openai_client(resolve_env_settings())
 
             self.assertEqual(openai_cls.call_args.kwargs["max_retries"], 0)
 
@@ -245,7 +266,7 @@ class OpenAISettingsTests(unittest.TestCase):
                 self.assertGreater(get_openai_timeout(), 0)
 
     def test_create_openai_client_disables_http_redirects(self) -> None:
-        sdk_client = create_openai_client()
+        sdk_client = create_openai_client(resolve_env_settings())
         try:
             self.assertFalse(sdk_client._client.follow_redirects)
         finally:

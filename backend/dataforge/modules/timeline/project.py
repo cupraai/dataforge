@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
-from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video import probe_source
@@ -459,8 +458,8 @@ def list_drafts(folder: Path) -> list[VideoProjectSummary]:
     return summaries
 
 
-def delete_draft(folder: Path, path: Path, *, claims: ClaimRegistry) -> None:
+def delete_draft(folder: Path, path: Path, *, changes: Changes) -> None:
     """Only the draft's own file; its sources and earlier exports are not touched."""
     target = checked_draft_path(folder, path)
-    with claims.claim([target], "delete", wait_s=5.0):
-        target.unlink()
+    with changes.begin([target], "delete", wait_s=5.0, direction="delete") as change:
+        change.remove(target, commit_point=True)

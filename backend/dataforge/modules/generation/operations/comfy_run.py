@@ -151,7 +151,7 @@ def run_comfy_run_job(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     # The preset may have changed kind while queued; each half revalidates the rest.
     if _generates_or_refuse(preset, source, mode, edits_only=edits_only):
@@ -474,7 +474,6 @@ def _run_comfy_run(
     settings: ComfyRunRunSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_comfy_run_job(
         scope.folder,
         on_progress=ctx.on_progress,

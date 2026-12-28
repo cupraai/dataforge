@@ -14,8 +14,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from dataforge.platform.settings import resolve_env_settings
-
 FIZGIG_READ_TIMEOUT_SECONDS = 3.0
 FIZGIG_CONTROL_TIMEOUT_SECONDS = 10.0
 # Fizgig rebuilds the loss graph from the whole step log on every read: seconds for a long run.
@@ -105,11 +103,11 @@ class FizgigSession:
         self,
         timeout: float = FIZGIG_READ_TIMEOUT_SECONDS,
         *,
-        base_url: str | None = None,
+        base_url: str,
         transport: httpx.BaseTransport | None = None,
         tokens: FizgigTokenStore | None = None,
     ) -> None:
-        self.base_url = base_url or resolve_env_settings().fizgig_base_url
+        self.base_url = base_url
         if not is_local_url(self.base_url):
             raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
         self._tokens = tokens if tokens is not None else FizgigTokenStore()

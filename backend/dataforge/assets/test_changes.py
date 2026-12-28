@@ -34,7 +34,6 @@ from dataforge.assets.delete import restore_media_with_sidecars
 from dataforge.assets.edit_state import (
     backup_path_for,
     edit_spec_path,
-    staged_edit,
     temp_path_for,
 )
 from dataforge.assets.rename import rename_media_file
@@ -53,6 +52,7 @@ from dataforge.modules.editing.wire import ImageEditSpec
 from dataforge.modules.generation.candidates import read_candidate_sidecar, write_candidate_sidecar
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from dataforge.platform.db import Database
+from dataforge.platform.files.trash import TrashService
 from testing_fixtures import TempMediaFolder, write_image
 
 
@@ -69,6 +69,7 @@ def _isolated_changes(
         db=db,
         claims=ClaimRegistry(),
         companions=create_companions(),
+        trash=TrashService(),
         volume_id_of=volume_id_of,
         on_warning=on_warning,
     )
@@ -793,13 +794,21 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             self.assertTrue(backup_path_for(media).is_file())
             self.assertEqual(read_image_edit_spec(media), ImageEditSpec(rotate=90))
 
-            # 2. Old version runs in between (change=None, no file_changes rows) and edits again.
-            with (
-                test_ctx.claims.claim([media], "render"),
-                staged_edit(media, claims=test_ctx.claims, change=None) as old_edit,
-            ):
-                Image.new("RGB", (24, 16), (0, 0, 255)).save(old_edit.temp_path, format="PNG")
-                old_edit.publish(ImageEditSpec(mirror_h=True))
+            # 2. Old version runs in between (no file_changes rows) and edits again.
+            Image.new("RGB", (24, 16), (0, 0, 255)).save(media, format="PNG")
+            old_stat = media.stat()
+            edit_spec_path(media).write_text(
+                json.dumps(
+                    {
+                        "spec": ImageEditSpec(mirror_h=True).model_dump(),
+                        "published": {
+                            "size": old_stat.st_size,
+                            "modified_us": old_stat.st_mtime_ns // 1000,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
 
             # 3. Opening the folder in the new version sees the old version's edit intact.
             listing = build_folder_response(
@@ -1767,6 +1776,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             db=db,
             claims=ClaimRegistry(),
             companions=create_companions(),
+            trash=TrashService(),
             volume_id_of=lambda _p: "vol-1",
         )
         with patch.object(db, "get_connection", side_effect=RuntimeError("database is locked")):

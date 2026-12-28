@@ -36,6 +36,7 @@ from dataforge.modules.review.duplicates import (
 from dataforge.modules.review.operation_settings import SETTINGS_STORES
 from dataforge.modules.review.wire import FindDuplicatesJobSettings
 from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
+from dataforge.platform.settings import EffectiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,9 @@ def colour_distance(left: bytes, right: bytes) -> float:
     return sum(abs(a - b) for a, b in zip(left, right, strict=True)) / len(left)
 
 
-def _representative_frame(media_path: Path) -> tuple[Image.Image | None, str | None]:
+def _representative_frame(
+    media_path: Path, *, settings: EffectiveSettings
+) -> tuple[Image.Image | None, str | None]:
     """The middle frame, so opening fades do not match unrelated clips."""
     if media_kind_for(media_path) != "video":
         images, error = load_image_rgb(media_path)
@@ -72,7 +75,7 @@ def _representative_frame(media_path: Path) -> tuple[Image.Image | None, str | N
         return images[0], None
 
     # The whole clip, not the caption span: its middle frame stands for the clip.
-    frames = extract_video_keyframes(media_path, count=3, max_seconds=None)
+    frames = extract_video_keyframes(media_path, count=3, max_seconds=None, settings=settings)
     if frames is None or not frames.images:
         return None, "Could not decode any frame"
     return frames.images[len(frames.images) // 2], None
@@ -171,6 +174,7 @@ def run_find_duplicates_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     changes: Changes,
+    settings: EffectiveSettings,
 ) -> dict[str, object]:
     validate_find_duplicates_folder(folder, threshold=threshold)
 
@@ -180,7 +184,7 @@ def run_find_duplicates_job(
     colours: dict[Path, bytes] = {}
 
     def process(media_path: Path) -> FileOutcome:
-        image, error = _representative_frame(media_path)
+        image, error = _representative_frame(media_path, settings=settings)
         if image is None:
             return FileOutcome.counted("read_error", error)
 
@@ -294,7 +298,6 @@ def _run_find_duplicates(
     settings: FindDuplicatesJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_find_duplicates_job(
         scope.folder,
         threshold=settings.threshold,
@@ -302,6 +305,7 @@ def _run_find_duplicates(
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         changes=ctx.changes,
+        settings=ctx.settings,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

@@ -7,6 +7,7 @@ import httpx
 
 from dataforge.app.api._test_client import client
 from dataforge.modules.generation.loras import describe_lora, list_comfy_loras
+from dataforge.platform.settings import resolve_env_settings
 from testing_fixtures import mock_comfy_client
 
 
@@ -43,7 +44,7 @@ class DescribeLoraTests(unittest.TestCase):
 class ListComfyLorasTests(unittest.TestCase):
     def test_lists_what_comfyui_can_load(self) -> None:
         with _serving(["a.safetensors", "H3\\b_000000250.safetensors"]):
-            response = list_comfy_loras()
+            response = list_comfy_loras(settings=resolve_env_settings())
 
         self.assertTrue(response.available)
         self.assertEqual([lora.stem for lora in response.loras], ["a", "b_000000250"])
@@ -51,7 +52,7 @@ class ListComfyLorasTests(unittest.TestCase):
 
     def test_a_missing_lora_loader_is_an_error_not_an_outage(self) -> None:
         with _serving(None):
-            response = list_comfy_loras()
+            response = list_comfy_loras(settings=resolve_env_settings())
 
         self.assertTrue(response.available)
         self.assertEqual(response.loras, [])
