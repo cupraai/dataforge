@@ -28,7 +28,6 @@ import { emptyAutomationSettings } from "@/entities/operation/automationPreferen
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { formatCount } from "@/shared/lib/format";
 import type {
-  AutoCaptionPreviewResponse,
   CaptionReadError,
   ComfyPresetSummary,
   ComfyShowcaseItem,
@@ -100,6 +99,14 @@ interface GoldenContextInput {
   restore_preview_state: RestorePreviewState | null;
 }
 
+type GoldenAutoCaptionOutcome =
+  | "from_scratch"
+  | "draft"
+  | "long_enough"
+  | "complete"
+  | "video"
+  | "unreadable";
+
 interface GoldenAutoCaptionPreview {
   total: number;
   from_scratch: number;
@@ -108,7 +115,7 @@ interface GoldenAutoCaptionPreview {
   complete: number;
   videos: number;
   unreadable: number;
-  outcomes: Record<string, AutoCaptionPreviewResponse["outcomes"][string]>;
+  outcomes: Record<string, GoldenAutoCaptionOutcome>;
 }
 
 interface GoldenReplacePreview {

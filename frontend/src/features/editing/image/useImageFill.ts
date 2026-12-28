@@ -22,10 +22,17 @@ import {
 } from "@/features/editing/image/fillMask";
 import { ApiError, formatApiError } from "@/shared/api/http";
 import { MAX_IMAGE_FILLS } from "@/shared/constants";
+import { useOptionalServerEvent } from "@/shared/events/serverEvents";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useStaleRequest } from "@/shared/hooks/useStaleRequest";
-import type { FillOperationStatus, FillPreset, FillPresetState, ImageFill } from "@/shared/types";
+import type {
+  FillOperationStatus,
+  FillPreset,
+  FillPresetState,
+  ImageFill,
+  ImageFillOperationResponse,
+} from "@/shared/types";
 
 /** Generations take seconds to minutes; a status read a second costs the server nothing. */
 export const FILL_POLL_INTERVAL_MS = 1000;
@@ -202,6 +209,29 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   });
   const presets = presetsQuery.data?.presets ?? null;
 
+  const applyFillState = useCallback(
+    (next: ImageFillOperationResponse) => {
+      // A late update for a run since replaced, or for another file, changes nothing here.
+      if (operationRef.current?.id !== next.id || next.path !== pathRef.current) return;
+      if (next.status === "succeeded" && next.fill) {
+        // The new result replaces the undecided one; a kept fill is in the draft already.
+        const previous = ownedRef.current.candidate;
+        if (previous) void discardFillResult(previous.path, previous.id).catch(() => undefined);
+        ownedRef.current.candidate = { id: next.fill.id, path: next.path, status: next.status };
+        setCandidate(next.fill);
+        setShowBefore(false);
+      }
+      if (next.status === "failed") setError(next.error ?? "The generation failed.");
+      track({ id: next.id, path: next.path, status: next.status });
+    },
+    [operationRef, pathRef, track],
+  );
+
+  useOptionalServerEvent((event) => {
+    if (event.type !== "run_progress" || event.kind !== "fill" || !event.fill) return;
+    applyFillState(event.fill);
+  });
+
   useEffect(() => {
     if (!operation || TERMINAL.has(operation.status)) return;
     let cancelled = false;
@@ -210,18 +240,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
         try {
           const next = await fetchFillOperation(operation.id);
           if (cancelled) return;
-          // A late answer for a run since replaced, or for another file, changes nothing here.
-          if (operationRef.current?.id !== next.id || next.path !== pathRef.current) return;
-          if (next.status === "succeeded" && next.fill) {
-            // The new result replaces the undecided one; a kept fill is in the draft already.
-            const previous = ownedRef.current.candidate;
-            if (previous) void discardFillResult(previous.path, previous.id).catch(() => undefined);
-            ownedRef.current.candidate = { id: next.fill.id, path: next.path, status: next.status };
-            setCandidate(next.fill);
-            setShowBefore(false);
-          }
-          if (next.status === "failed") setError(next.error ?? "The generation failed.");
-          track({ id: next.id, path: next.path, status: next.status });
+          applyFillState(next);
         } catch (failure) {
           if (cancelled) return;
           setError(
@@ -237,7 +256,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [operation, operationRef, pathRef, track]);
+  }, [applyFillState, operation, operationRef, track]);
 
   const canPaint = !generating && candidate === null;
 

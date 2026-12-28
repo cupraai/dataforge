@@ -32,7 +32,6 @@ const SAMPLE_CATALOG: OperationCatalogResponse = {
       needs: null,
       step_eligible: true,
       step_last: false,
-      has_sample: false,
       sample_mode: "none",
     },
     {
@@ -43,7 +42,6 @@ const SAMPLE_CATALOG: OperationCatalogResponse = {
       needs: "vision",
       step_eligible: true,
       step_last: false,
-      has_sample: false,
       sample_mode: "none",
     },
   ],

@@ -188,7 +188,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: "vision",
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -199,7 +198,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -210,7 +208,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: true,
     sample_mode: "preview",
   },
   {
@@ -221,7 +218,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: "vision",
     step_eligible: true,
     step_last: false,
-    has_sample: true,
     sample_mode: "manual",
   },
   {
@@ -232,7 +228,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -243,7 +238,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: "vision",
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -254,7 +248,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -265,7 +258,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -276,7 +268,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -287,7 +278,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: true,
     sample_mode: "preview",
   },
   {
@@ -298,7 +288,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -309,7 +298,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -320,7 +308,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -331,7 +318,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: true,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -342,7 +328,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -353,7 +338,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -364,7 +348,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: true,
     sample_mode: "preview",
   },
   {
@@ -375,7 +358,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: "comfy",
     step_eligible: true,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
   {
@@ -386,7 +368,6 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: "comfy",
     step_eligible: false,
     step_last: false,
-    has_sample: false,
     sample_mode: "none",
   },
 ];

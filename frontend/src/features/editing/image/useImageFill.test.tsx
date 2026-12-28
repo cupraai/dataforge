@@ -25,6 +25,7 @@ import {
   type UseImageFillOptions,
 } from "./useImageFill";
 import { installMockBackend } from "@/test/mockBackend";
+import { installFakeEventSource } from "@/test/fakeEventSource";
 
 vi.mock("@/features/editing/image/imageFill", () => ({
   fetchFillPresets: vi.fn<typeof fetchFillPresets>(),
@@ -379,5 +380,41 @@ describe("useImageFill", () => {
     rerender({ ...initial, open: true });
 
     await waitFor(() => expect(result.current.presets).toHaveLength(2));
+  });
+
+  it("receives fill completion immediately from a run_progress fill SSE event", async () => {
+    const stream = installFakeEventSource();
+    const fill = makeImageFill({ id: "4".repeat(32) });
+    startMock.mockResolvedValue(operation({ id: fill.id }));
+    pollMock.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderFill();
+    await waitFor(() => expect(() => stream.source()).not.toThrow());
+    await act(async () => {
+      stream.open();
+    });
+
+    paint(result);
+    act(() => result.current.generate());
+    await waitFor(() => expect(result.current.progress).toBe("queued"));
+
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: fill.id,
+        operation: "image_fill",
+        revision: 2,
+        status: "completed",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: 1,
+        fill: succeeded(fill),
+      });
+    });
+
+    await waitFor(() => expect(result.current.candidate).toEqual(fill));
+    expect(result.current.progress).toBe("succeeded");
+    expect(pollMock).not.toHaveBeenCalled();
   });
 });

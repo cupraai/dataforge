@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { Job, RunProgressEvent } from "@/shared/types";
 import { isServerEvent } from "@/shared/wireGuards";
 import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 
+function jobProgressEvent(entry: Job = job()): RunProgressEvent {
+  return {
+    type: "run_progress",
+    kind: "job",
+    id: entry.id,
+    operation: entry.job_type,
+    revision: entry.revision,
+    status: entry.status,
+    folder: entry.folder,
+    job: entry,
+  };
+}
+
 /** Generated guards: a non-job `/api/events` frame must not reach setExternalJobs as undefined. */
 describe("isServerEvent", () => {
-  const jobEvent = { type: "job", job: job() };
+  const jobEvent = jobProgressEvent();
   const externalEvent = { type: "external_jobs", ...externalJobsListing([externalJob()]) };
 
   it("accepts the frames the backend publishes", () => {
@@ -15,19 +29,21 @@ describe("isServerEvent", () => {
   });
 
   it("accepts a nullable field whether it is null or absent", () => {
-    expect(isServerEvent({ type: "job", job: { ...job(), error: null } })).toBe(true);
+    expect(isServerEvent(jobProgressEvent({ ...job(), error: null }))).toBe(true);
     const { error: _error, ...withoutError } = job();
-    expect(isServerEvent({ type: "job", job: withoutError })).toBe(true);
+    expect(isServerEvent(jobProgressEvent(withoutError))).toBe(true);
   });
 
   it.each([
     ["an unknown event type", { type: "banana" }],
-    ["a missing required field", { type: "job", job: { ...job(), id: undefined } }],
-    ["an unknown job type", { type: "job", job: { ...job(), job_type: "unknown_type" } }],
-    ["a nested value of the wrong type", { type: "job", job: 42 }],
-    ["a wrongly typed nullable field", { type: "job", job: { ...job(), error: 5 } }],
-    ["a null where a number belongs", { type: "job", job: { ...job(), total: null } }],
-    ["a stats map holding a string", { type: "job", job: { ...job(), stats: { done: "1" } } }],
+    ["a legacy job event type", { type: "job", job: job() }],
+    ["an unknown run_progress kind", { ...jobEvent, kind: "unknown" }],
+    ["a missing required field", { ...jobEvent, job: { ...job(), id: undefined } }],
+    ["an unknown job type", { ...jobEvent, job: { ...job(), job_type: "unknown_type" } }],
+    ["a nested value of the wrong type", { ...jobEvent, job: 42 }],
+    ["a wrongly typed nullable field", { ...jobEvent, job: { ...job(), error: 5 } }],
+    ["a null where a number belongs", { ...jobEvent, job: { ...job(), total: null } }],
+    ["a stats map holding a string", { ...jobEvent, job: { ...job(), stats: { done: "1" } } }],
     ["a non-array jobs list", { ...externalEvent, jobs: {} }],
     ["a malformed entry inside jobs", { ...externalEvent, jobs: [{ id: "a" }] }],
     [

@@ -10,11 +10,12 @@ import type { ExternalJobsResponse, ServerEvent } from "@/shared/types";
 
 /**
  * Applies one queued/external job SSE event into TanStack Query cache ordered by revision.
- * Isolated here so switching `job` to unified `run_progress` in T3.9 is a single-file change.
  */
 export function applyJobServerEvent(queryClient: QueryClient, event: ServerEvent): boolean {
-  if (event.type === "job") {
-    queryClient.setQueryData<LiveJobs>(jobKeys.live, (live) => upsertByRevision(live, event.job));
+  if (event.type === "run_progress") {
+    if (event.kind !== "job" || !event.job) return false;
+    const job = event.job;
+    queryClient.setQueryData<LiveJobs>(jobKeys.live, (live) => upsertByRevision(live, job));
     return true;
   }
 
