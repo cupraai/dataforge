@@ -112,16 +112,21 @@ def read_caption(media_path: Path) -> CaptionRead:
     return read_caption_file(caption_path_for(media_path))
 
 
-def caption_from_sidecar(sidecar_path: Path, mtime_ns: int, size: int) -> CaptionRead:
+def caption_from_sidecar(sidecar_path: str | Path, mtime_ns: int, size: int) -> CaptionRead:
     """A file that cannot be opened is not cached."""
     if size > MAX_CAPTION_FILE_BYTES:
         return _INACCESSIBLE
+
+    def _load() -> CaptionRead:
+        target = sidecar_path if isinstance(sidecar_path, Path) else Path(sidecar_path)
+        return _caption_from_bytes(target.read_bytes())
+
     return cached_by_stat(
         "caption",
         sidecar_path,
         mtime_ns,
         size,
-        lambda: _caption_from_bytes(sidecar_path.read_bytes()),
+        _load,
         lambda: _INACCESSIBLE,
     )
 
@@ -216,7 +221,7 @@ def read_folder_captions(
         except OSError:
             reads[stem_key] = _INACCESSIBLE
             continue
-        reads[stem_key] = caption_from_sidecar(Path(entry.path), stat.st_mtime_ns, stat.st_size)
+        reads[stem_key] = caption_from_sidecar(entry.path, stat.st_mtime_ns, stat.st_size)
     return reads
 
 

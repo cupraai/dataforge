@@ -291,7 +291,7 @@ def _read_backup_entry(entry: os.DirEntry[str]) -> CaptionRead:
         stat = entry.stat()
     except OSError:
         return _UNREADABLE_BACKUP
-    return caption_from_sidecar(Path(entry.path), stat.st_mtime_ns, stat.st_size)
+    return caption_from_sidecar(entry.path, stat.st_mtime_ns, stat.st_size)
 
 
 def _choose_backup_entry(

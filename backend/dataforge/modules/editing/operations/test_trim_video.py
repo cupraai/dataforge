@@ -4,6 +4,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import gc
 import json
 import subprocess
 import time
@@ -438,6 +439,7 @@ class TrimVideoScalePerformanceTests(unittest.TestCase):
             }
             warmup = client.post(url, json=payload)
             self.assertEqual(warmup.status_code, 200, warmup.text)
+            gc.collect()
 
             started = time.perf_counter()
             response = client.post(url, json=payload)

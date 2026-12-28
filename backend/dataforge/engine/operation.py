@@ -87,7 +87,7 @@ class DirectLimits:
     remembered: int = 20
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class FolderFile:
     """Lightweight view of one media entry returned by :class:`FolderView`."""
 
@@ -286,6 +286,18 @@ class PlanOutcome:
 AUDIO_OUTCOME = PlanOutcome(key="audio", tone="dim", label="Skip, audio", rare=True)
 
 _NON_MEDIA_FOR_JOBS = frozenset({"audio", "model"})
+_IS_WINDOWS = os.name == "nt"
+_DEFAULT_NORMCASE = os.path.normcase
+_PLAN_FILE_FIELDS_SET = frozenset({"name", "effect", "text"})
+
+
+def _make_plan_file_entry(name: str, effect: str, text: str | None) -> PlanFileEntry:
+    entry = PlanFileEntry.__new__(PlanFileEntry)
+    entry.__dict__ = {"name": name, "effect": effect, "text": text}
+    object.__setattr__(entry, "__pydantic_fields_set__", _PLAN_FILE_FIELDS_SET)
+    object.__setattr__(entry, "__pydantic_extra__", None)
+    object.__setattr__(entry, "__pydantic_private__", None)
+    return entry
 
 
 def caption_stem_key(item: FolderFile) -> str:
@@ -317,23 +329,24 @@ def build_plan(
     """
     if shared_stem and count_by is not None:
         raise ValueError("Pass either shared_stem=True or count_by, not both")
-    group_fn = caption_stem_key if shared_stem else count_by
+    fast_stem = shared_stem and os.path.normcase is _DEFAULT_NORMCASE
+    group_fn = None if fast_stem else (caption_stem_key if shared_stem else count_by)
 
     all_outcomes = (*outcomes, AUDIO_OUTCOME) if include_audio_bucket else tuple(outcomes)
     counts: dict[str, int] = {entry.key: 0 for entry in all_outcomes}
     active_keys = frozenset(entry.key for entry in all_outcomes if entry.active)
     seen_groups: set[Hashable] = set()
+    make_entry = _make_plan_file_entry
+    is_windows = _IS_WINDOWS
 
     file_entries: list[PlanFileEntry] = []
+    append_entry = file_entries.append
     action_count = 0
     for item in items:
         if include_audio_bucket and item.media_type in _NON_MEDIA_FOR_JOBS:
             effect = AUDIO_OUTCOME.key
-            text: str | None = None
             counts[effect] = counts.get(effect, 0) + 1
-            file_entries.append(
-                PlanFileEntry.model_construct(name=item.name, effect=effect, text=text)
-            )
+            append_entry(make_entry(item.name, effect, None))
             continue
 
         classified = classify(item)
@@ -341,9 +354,18 @@ def build_plan(
             effect, text = classified
         else:
             effect, text = classified, None
-        file_entries.append(PlanFileEntry.model_construct(name=item.name, effect=effect, text=text))
+        name = item.name
+        append_entry(make_entry(name, effect, text))
 
-        group_key = group_fn(item) if group_fn is not None else None
+        if fast_stem:
+            dot = name.rfind(".")
+            stem = name[:dot] if dot > 0 else name
+            group_key: Hashable | None = stem.lower() if is_windows else stem
+        elif group_fn is not None:
+            group_key = group_fn(item)
+        else:
+            group_key = None
+
         if group_key is None or group_key not in seen_groups:
             if group_key is not None:
                 seen_groups.add(group_key)

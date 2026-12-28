@@ -66,7 +66,7 @@ def clear_caption_cache_for_tests() -> None:
 
 def cached_by_stat[T](
     namespace: str,
-    path: Path,
+    path: str | Path,
     mtime_ns: int,
     size: int,
     load: Callable[[], T],
@@ -75,7 +75,8 @@ def cached_by_stat[T](
     """``namespace`` routes to an isolated bucket; an ``OSError`` is not cached."""
     bucket_name = cache_bucket_for(namespace)
     limit = BUCKET_LIMITS.get(bucket_name, MAX_CACHE_ENTRIES)
-    key: _CacheKey = (namespace, str(path), mtime_ns, size)
+    path_str = path if isinstance(path, str) else str(path)
+    key: _CacheKey = (namespace, path_str, mtime_ns, size)
 
     with _lock:
         store = _buckets.get(bucket_name)
