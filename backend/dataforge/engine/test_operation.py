@@ -297,16 +297,23 @@ class PerFileHelperTests(unittest.TestCase):
                 before=lambda _ctx, scope, _s: before_called.append(scope.folder),
             )
             cancel = threading.Event()
+            test_ctx = get_test_context()
             ctx = RunContext(
                 run_id="run-1",
-                changes=None,
-                compute=None,
-                settings=get_test_context().settings.effective(),
+                changes=test_ctx.changes,
+                compute=test_ctx.compute,
+                settings=test_ctx.settings.effective(),
                 should_cancel=cancel.is_set,
                 on_progress=None,
                 slot=lambda _r: nullcontext(),
                 undo_journal=undone.append,
                 thinking_recorder=thought.append,
+                events=test_ctx.events,
+                media_cache=test_ctx.media_cache,
+                claims=test_ctx.claims,
+                db=test_ctx.db,
+                revisions=test_ctx.revisions,
+                trash=test_ctx.trash,
             )
 
             result = runner(ctx, Scope(folder=root, files=[a, b]), _EmptySettings(), "prep-val")

@@ -10,7 +10,7 @@ from PIL import Image
 from dataforge.assets.media_cache import MediaCache
 from dataforge.modules.timeline.media import WAVEFORM_HEIGHT, waveform
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
-from testing_fixtures import CacheFolderTestCase, TempMediaFolder
+from testing_fixtures import CacheFolderTestCase, TempMediaFolder, get_test_context
 
 
 def write_left_only(root: Path, seconds: float) -> Path:
@@ -40,7 +40,7 @@ def drawn(image: Image.Image, box: tuple[int, int, int, int]) -> bool:
 class WaveformTileTests(CacheFolderTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.media_cache = MediaCache()
+        self.media_cache = MediaCache(settings=get_test_context().settings)
 
     def test_each_channel_has_its_own_lane(self) -> None:
         with TempMediaFolder() as root:

@@ -169,7 +169,7 @@ class DeleteSidecarsTests(unittest.TestCase):
             def delete_or_lock(path: Path, **_kw: object) -> None:
                 if path.name == locked.name:
                     raise OSError("in use")
-                delete_path(path)
+                delete_path(path, trash=context.trash)
 
             with patch("dataforge.app.api.sidecars.delete_path", side_effect=delete_or_lock):
                 payload = delete_sidecars(root, "issue")

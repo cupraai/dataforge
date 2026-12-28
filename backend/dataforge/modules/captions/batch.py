@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.engine.operation import (
     PlanContext,
     RunContext,
@@ -39,6 +40,7 @@ def run_caption_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     processed_stat_keys: tuple[str, ...] | None = None,
+    claims: ClaimRegistry,
 ) -> dict[str, object]:
     """:func:`run_media_job` once per caption, since same-stem media share one."""
     targets = {target.primary: target for target in caption_targets(media_files)}
@@ -59,6 +61,7 @@ def run_caption_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
         processed_stat_keys=processed_stat_keys,
+        claims=claims,
     )
 
 

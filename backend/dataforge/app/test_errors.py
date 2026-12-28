@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from dataforge.app.errors import domain_error_handler, validation_error_handler
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.errors import folder_not_found
-from dataforge.engine.manager import JobUndoError
+from dataforge.engine.model import JobUndoError
 from dataforge.modules.captions.files import CaptionConflictError
 from dataforge.modules.editing.fill.chain import FillUnavailableError
 from dataforge.platform.errors import (

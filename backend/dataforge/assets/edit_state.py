@@ -144,16 +144,14 @@ def _require_claim(media: Path, claims: ClaimRegistry) -> None:
         raise RuntimeError(f"{media.name} was written without claiming it")
 
 
-def discard_edit_state(media: Path, *, trash: TrashService | None = None) -> None:
+def discard_edit_state(media: Path, *, trash: TrashService) -> None:
     """Send the backup, record and fill pixels to the bin."""
     for path in (backup_path_for(media), edit_spec_path(media), fill_assets_path(media)):
         if path.is_file():
             delete_path(path, trash=trash)
 
 
-def adopt_if_replaced(
-    media: Path, *, claims: ClaimRegistry, trash: TrashService | None = None
-) -> bool:
+def adopt_if_replaced(media: Path, *, claims: ClaimRegistry, trash: TrashService) -> bool:
     """Make an externally replaced live file the new original; True if it was replaced."""
     _require_claim(media, claims)
     if not backup_path_for(media).is_file() or not _is_replaced(media, _read_record(media)):
@@ -171,7 +169,7 @@ def _keep_creation_time(media: Path, temp_path: Path) -> None:
         logger.warning("Could not keep the creation date of %s", media.name, exc_info=True)
 
 
-def _publish_recorded(media: Path, record: EditRecord, *, change: FileChange | None = None) -> None:
+def _publish_recorded(media: Path, record: EditRecord, *, change: FileChange) -> None:
     """Publish ``temp_path_for(media)``, whose fingerprint ``record`` holds.
 
     The record goes first, so a failure leaves either the old or the new pair, and a process
@@ -186,24 +184,18 @@ def _publish_recorded(media: Path, record: EditRecord, *, change: FileChange | N
         previous = None
 
     encoded = json.dumps(record.model_dump(), indent=2)
-    if change is not None:
-        # Plan write then replace in execution order so crash recovery sees the full sequence.
-        change.plan_write(spec_path, encoded, commit_point=True)
-        change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
-        change.write(spec_path, encoded, commit_point=True)
-    else:
-        _write_record(media, record)
+    # Plan write then replace in execution order so crash recovery sees the full sequence.
+    change.plan_write(spec_path, encoded, commit_point=True)
+    change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
+    change.write(spec_path, encoded, commit_point=True)
     try:
-        if change is not None:
-            change.replace(
-                media,
-                temp_path,
-                keep_created=True,
-                stale_path=stale_path,
-                publish=publish_replacing,
-            )
-        else:
-            publish_replacing(temp_path, media, stale_path)
+        change.replace(
+            media,
+            temp_path,
+            keep_created=True,
+            stale_path=stale_path,
+            publish=publish_replacing,
+        )
     except Exception:
         with suppress(OSError):
             if previous is None:
@@ -218,7 +210,7 @@ def publish_with_spec(
     spec: BaseModel,
     *,
     claims: ClaimRegistry,
-    change: FileChange | None = None,
+    change: FileChange,
 ) -> None:
     """Publish the render waiting at ``temp_path_for(media)``, the name a sweep can finish."""
     _require_claim(media, claims)
@@ -231,7 +223,9 @@ def publish_with_spec(
     )
 
 
-def publish_rewrite(rewritten: Path, media: Path, *, claims: ClaimRegistry) -> None:
+def publish_rewrite(
+    rewritten: Path, media: Path, *, claims: ClaimRegistry, change: FileChange
+) -> None:
     """Replace ``media`` with an in-app rewrite of it that keeps its edit lineage.
 
     A file with no edit state, or one replaced outside DataForge, has no lineage to keep:
@@ -240,14 +234,24 @@ def publish_rewrite(rewritten: Path, media: Path, *, claims: ClaimRegistry) -> N
     _keep_creation_time(media, rewritten)
     record = _read_record(media)
     if record is None or _is_replaced(media, record):
-        publish_replacing(rewritten, media, stale_path_for(media))
+        change.replace(
+            media,
+            rewritten,
+            keep_created=True,
+            stale_path=stale_path_for(media),
+            publish=publish_replacing,
+        )
         return
 
     _require_claim(media, claims)
     temp_path = temp_path_for(media)
     os.replace(rewritten, temp_path)
     try:
-        _publish_recorded(media, record.model_copy(update={"published": fingerprint_of(temp_path)}))
+        _publish_recorded(
+            media,
+            record.model_copy(update={"published": fingerprint_of(temp_path)}),
+            change=change,
+        )
     finally:
         unlink_quietly(temp_path)
 
@@ -294,15 +298,11 @@ class EditStart:
     created_backup: bool = False
 
 
-def begin_edit(
-    media: Path, *, claims: ClaimRegistry, change: FileChange | None = None
-) -> EditStart:
+def begin_edit(media: Path, *, claims: ClaimRegistry, change: FileChange) -> EditStart:
     """The backup is a copy, never a rename, so a streamed path never vanishes."""
     # Sweep first: a publish cut off by a crash is finished here, never adopted.
     sweep_edit_temp_files(media.parent, claims=claims)
-    adopted = adopt_if_replaced(
-        media, claims=claims, trash=change.trash_service if change is not None else None
-    )
+    adopted = adopt_if_replaced(media, claims=claims, trash=change.trash_service)
 
     backup = backup_path_for(media)
     created_backup = False
@@ -310,10 +310,7 @@ def begin_edit(
         pending = backup.with_name(f"{backup.name}-tmp")
         try:
             shutil.copy2(media, pending)
-            if change is not None:
-                change.create(backup, pending, rollback_on_abort=True)
-            else:
-                os.replace(pending, backup)
+            change.create(backup, pending, rollback_on_abort=True)
             created_backup = True
         finally:
             unlink_quietly(pending)
@@ -337,8 +334,8 @@ class StagedEdit:
     adopted: bool
     created_backup: bool
     claims: ClaimRegistry
+    change: FileChange
     published: bool = False
-    change: FileChange | None = None
 
     def publish(self, spec: BaseModel) -> None:
         publish_with_spec(self.media, spec, claims=self.claims, change=self.change)
@@ -346,9 +343,7 @@ class StagedEdit:
 
 
 @contextmanager
-def staged_edit(
-    media: Path, *, claims: ClaimRegistry, change: FileChange | None = None
-) -> Generator[StagedEdit]:
+def staged_edit(media: Path, *, claims: ClaimRegistry, change: FileChange) -> Generator[StagedEdit]:
     """Own backup creation, temp cleanup, and first-edit rollback for one claimed edit."""
     start = begin_edit(media, claims=claims, change=change)
     edit = StagedEdit(
@@ -368,12 +363,10 @@ def staged_edit(
             rollback_edit(media, start)
 
 
-def restore_backup(media: Path, *, claims: ClaimRegistry, change: FileChange | None = None) -> bool:
+def restore_backup(media: Path, *, claims: ClaimRegistry, change: FileChange) -> bool:
     """False when the live file was replaced outside DataForge and adopted."""
     sweep_edit_temp_files(media.parent, claims=claims)
-    if adopt_if_replaced(
-        media, claims=claims, trash=change.trash_service if change is not None else None
-    ):
+    if adopt_if_replaced(media, claims=claims, trash=change.trash_service):
         return False
 
     backup = backup_path_for(media)
@@ -388,26 +381,19 @@ def restore_backup(media: Path, *, claims: ClaimRegistry, change: FileChange | N
     try:
         shutil.copy2(backup, temp_path)
         _keep_creation_time(media, temp_path)
-        if change is not None:
-            # Plan replace then post-replace removals in execution order before touching disk.
-            cleanup = [path for path in (backup, spec_path, fills_path) if path.is_file()]
-            change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
-            change.plan_remove(*cleanup)
-            change.replace(
-                media,
-                temp_path,
-                keep_created=True,
-                stale_path=stale_path,
-                publish=publish_replacing,
-            )
-            for path in cleanup:
-                change.remove(path)
-            return True
-        publish_replacing(temp_path, media, stale_path)
+        # Plan replace then post-replace removals in execution order before touching disk.
+        cleanup = [path for path in (backup, spec_path, fills_path) if path.is_file()]
+        change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
+        change.plan_remove(*cleanup)
+        change.replace(
+            media,
+            temp_path,
+            keep_created=True,
+            stale_path=stale_path,
+            publish=publish_replacing,
+        )
+        for path in cleanup:
+            change.remove(path)
+        return True
     finally:
         unlink_quietly(temp_path)
-
-    unlink_quietly(backup)
-    unlink_quietly(spec_path)
-    unlink_quietly(fills_path)
-    return True

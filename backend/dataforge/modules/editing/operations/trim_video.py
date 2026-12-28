@@ -252,7 +252,6 @@ def _apply_trim_file(
     prepared: object,
 ) -> FileOutcome:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
-    assert ctx.changes is not None
     try:
         trim_video(
             media,

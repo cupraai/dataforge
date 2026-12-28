@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from dataforge.app.catalog import create_catalog
-from dataforge.engine.manager import Job
+from dataforge.engine.model import Job
 from dataforge.modules.captions.operations.auto_caption import auto_caption_failure_message
 from dataforge.modules.captions.operations.check_caption_rules import (
     check_caption_rules_error_message,
@@ -11,7 +11,6 @@ from dataforge.modules.captions.operations.check_caption_rules import (
 from dataforge.modules.captions.operations.edit_captions import edit_captions_failure_message
 from dataforge.modules.captions.operations.verify_captions import verify_captions_failure_message
 from dataforge.modules.editing.operations.watermark import watermark_error_message
-from dataforge.platform.model_server.settings import get_openai_model
 
 
 class JobMessagesTests(unittest.TestCase):
@@ -23,10 +22,10 @@ class JobMessagesTests(unittest.TestCase):
         self.assertNotIn("Check that the local model server is running", message)
 
     def test_api_errors_name_the_configured_model(self) -> None:
-        message = verify_captions_failure_message({"api_error": 2}) or ""
+        message = verify_captions_failure_message({"api_error": 2}, model="my-vision-model") or ""
 
         self.assertIn("model requests", message)
-        self.assertIn(f'(id "{get_openai_model()}")', message)
+        self.assertIn('(id "my-vision-model")', message)
 
     def test_frame_errors_blame_keyframe_extraction(self) -> None:
         message = verify_captions_failure_message({"frame_error": 2}) or ""

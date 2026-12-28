@@ -49,7 +49,7 @@ from dataforge.modules.captions.model_media import (
 )
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
-from dataforge.platform.settings import SETTING_DEFAULTS
+from dataforge.platform.settings import SETTING_DEFAULTS, resolve_env_settings
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -79,7 +79,7 @@ class RetryReencodeWorkaroundTests(unittest.TestCase):
             MediaFrames(images=[Image.new("RGB", (64, 64), color="blue")]),
             "Caption it.",
             media_kind="image",
-            settings=ModelSettings(thinking="off"),
+            settings=ModelSettings(thinking="off", app_settings=resolve_env_settings()),
             attempt=attempt,
         )
         return image_urls(client.last["messages"])
@@ -161,35 +161,49 @@ class KeyframeCountTests(unittest.TestCase):
     """A clip gets two samples a second plus its endpoints, within a floor and a cap."""
 
     def test_scales_with_the_clip_length(self) -> None:
-        self.assertEqual(keyframe_count_for_seconds(6), 14)
-        self.assertEqual(keyframe_count_for_seconds(10), 22)
-        self.assertEqual(keyframe_count_for_seconds(20), 42)
+        settings = resolve_env_settings()
+        self.assertEqual(keyframe_count_for_seconds(6, settings=settings), 14)
+        self.assertEqual(keyframe_count_for_seconds(10, settings=settings), 22)
+        self.assertEqual(keyframe_count_for_seconds(20, settings=settings), 42)
 
     def test_a_part_second_counts_as_a_whole_one(self) -> None:
         # Rounding down would leave the last fraction unsampled.
-        self.assertEqual(keyframe_count_for_seconds(10.0), 22)
-        self.assertEqual(keyframe_count_for_seconds(10.4), 24)
+        settings = resolve_env_settings()
+        self.assertEqual(keyframe_count_for_seconds(10.0, settings=settings), 22)
+        self.assertEqual(keyframe_count_for_seconds(10.4, settings=settings), 24)
 
     def test_a_short_clip_keeps_the_fixed_count(self) -> None:
         # The floor keeps short clips unchanged.
+        settings = resolve_env_settings()
         for seconds in (0.5, 1, 3):
-            self.assertEqual(keyframe_count_for_seconds(seconds), VIDEO_KEYFRAME_COUNT)
+            self.assertEqual(
+                keyframe_count_for_seconds(seconds, settings=settings), VIDEO_KEYFRAME_COUNT
+            )
 
-        self.assertEqual(keyframe_count_for_seconds(5.0), 12)
-        self.assertEqual(keyframe_count_for_seconds(6.0), 14)
+        self.assertEqual(keyframe_count_for_seconds(5.0, settings=settings), 12)
+        self.assertEqual(keyframe_count_for_seconds(6.0, settings=settings), 14)
 
     def test_a_long_clip_stops_at_the_cap(self) -> None:
         # 2 * 20s + 2 is the cap.
-        self.assertEqual(keyframe_count_for_seconds(20), SETTING_DEFAULTS.video_max_keyframes)
-        self.assertEqual(keyframe_count_for_seconds(31), SETTING_DEFAULTS.video_max_keyframes)
+        settings = resolve_env_settings()
+        self.assertEqual(
+            keyframe_count_for_seconds(20, settings=settings), SETTING_DEFAULTS.video_max_keyframes
+        )
+        self.assertEqual(
+            keyframe_count_for_seconds(31, settings=settings), SETTING_DEFAULTS.video_max_keyframes
+        )
         for seconds in (32, 60, 300):
             self.assertEqual(
-                keyframe_count_for_seconds(seconds), SETTING_DEFAULTS.video_max_keyframes
+                keyframe_count_for_seconds(seconds, settings=settings),
+                SETTING_DEFAULTS.video_max_keyframes,
             )
 
     def test_an_unusable_duration_falls_back_to_the_fixed_count(self) -> None:
+        settings = resolve_env_settings()
         for seconds in (None, 0, -5, float("nan"), float("inf")):
-            self.assertEqual(keyframe_count_for_seconds(seconds), VIDEO_KEYFRAME_COUNT)
+            self.assertEqual(
+                keyframe_count_for_seconds(seconds, settings=settings), VIDEO_KEYFRAME_COUNT
+            )
 
 
 class FrameBudgetEnvTests(unittest.TestCase):
@@ -197,42 +211,56 @@ class FrameBudgetEnvTests(unittest.TestCase):
 
     def test_a_higher_rate_samples_a_clip_more_densely(self) -> None:
         with patch.dict(os.environ, {"VIDEO_KEYFRAMES_PER_SECOND": "4"}):
-            self.assertEqual(keyframe_count_for_seconds(6), 26)
-            self.assertEqual(keyframe_count_for_seconds(10), 42)
+            settings = resolve_env_settings()
+            self.assertEqual(keyframe_count_for_seconds(6, settings=settings), 26)
+            self.assertEqual(keyframe_count_for_seconds(10, settings=settings), 42)
 
     def test_a_raised_cap_lets_a_long_clip_past_the_default(self) -> None:
         with patch.dict(os.environ, {"VIDEO_MAX_KEYFRAMES": "128"}):
-            self.assertEqual(keyframe_count_for_seconds(60), 122)
-            self.assertEqual(keyframe_count_for_seconds(300), 128)
+            settings = resolve_env_settings()
+            self.assertEqual(keyframe_count_for_seconds(60, settings=settings), 122)
+            self.assertEqual(keyframe_count_for_seconds(300, settings=settings), 128)
 
     def test_the_floor_still_applies_under_a_raised_cap(self) -> None:
         with patch.dict(os.environ, {"VIDEO_MAX_KEYFRAMES": "128"}):
-            self.assertEqual(keyframe_count_for_seconds(1), VIDEO_KEYFRAME_COUNT)
+            self.assertEqual(
+                keyframe_count_for_seconds(1, settings=resolve_env_settings()),
+                VIDEO_KEYFRAME_COUNT,
+            )
 
     def test_a_lowered_cap_wins_over_the_floor(self) -> None:
         # The cap is the last word.
         with patch.dict(os.environ, {"VIDEO_MAX_KEYFRAMES": "8"}):
-            self.assertEqual(keyframe_count_for_seconds(1), 8)
+            self.assertEqual(keyframe_count_for_seconds(1, settings=resolve_env_settings()), 8)
 
     def test_a_value_that_would_send_nothing_is_ignored(self) -> None:
         # A cap of zero captions nothing rather than erroring.
         for raw in ("0", "-4", "", "   ", "many", "2.5"):
             with patch.dict(os.environ, {"VIDEO_MAX_KEYFRAMES": raw}):
-                self.assertEqual(get_max_video_keyframes(), SETTING_DEFAULTS.video_max_keyframes)
+                self.assertEqual(
+                    get_max_video_keyframes(resolve_env_settings()),
+                    SETTING_DEFAULTS.video_max_keyframes,
+                )
             with patch.dict(os.environ, {"VIDEO_KEYFRAMES_PER_SECOND": raw}):
                 self.assertEqual(
-                    get_keyframes_per_second(), SETTING_DEFAULTS.video_keyframes_per_second
+                    get_keyframes_per_second(resolve_env_settings()),
+                    SETTING_DEFAULTS.video_keyframes_per_second,
                 )
             with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": raw}):
                 self.assertEqual(
-                    get_video_frame_max_pixels(), SETTING_DEFAULTS.video_frame_max_pixels
+                    get_video_frame_max_pixels(resolve_env_settings()),
+                    SETTING_DEFAULTS.video_frame_max_pixels,
                 )
             with patch.dict(os.environ, {"VIDEO_FRAME_MIN_PIXELS": raw}):
                 self.assertEqual(
-                    get_video_frame_min_pixels(), SETTING_DEFAULTS.video_frame_min_pixels
+                    get_video_frame_min_pixels(resolve_env_settings()),
+                    SETTING_DEFAULTS.video_frame_min_pixels,
                 )
             with patch.dict(os.environ, {"IMAGE_MAX_PIXELS": raw}):
-                self.assertEqual(get_image_max_pixels(), SETTING_DEFAULTS.image_max_pixels)
+                self.assertEqual(
+                    get_image_max_pixels(resolve_env_settings()),
+                    SETTING_DEFAULTS.image_max_pixels,
+                )
 
     def test_each_media_kind_reads_its_own_configured_budget(self) -> None:
         # Neither knob may be bound at import.
@@ -240,53 +268,63 @@ class FrameBudgetEnvTests(unittest.TestCase):
             os.environ,
             {"IMAGE_MAX_PIXELS": "900000", "VIDEO_FRAME_MAX_PIXELS": "262144"},
         ):
-            self.assertEqual(media_kind_max_pixels("image"), 900_000)
-            self.assertEqual(media_kind_max_pixels("video"), 262_144)
+            settings = resolve_env_settings()
+            self.assertEqual(media_kind_max_pixels("image", settings=settings), 900_000)
+            self.assertEqual(media_kind_max_pixels("video", settings=settings), 262_144)
 
 
 class VideoFramePixelScaleTests(unittest.TestCase):
     """Per-frame size shrinks between 7s and 15s."""
 
     def test_a_short_clip_keeps_the_full_budget(self) -> None:
+        settings = resolve_env_settings()
         for seconds in (None, 0.5, 7.0, VIDEO_FRAME_SCALE_START_SECONDS):
             self.assertEqual(
-                video_frame_max_pixels_for_seconds(seconds), SETTING_DEFAULTS.video_frame_max_pixels
+                video_frame_max_pixels_for_seconds(seconds, settings=settings),
+                SETTING_DEFAULTS.video_frame_max_pixels,
             )
             self.assertEqual(
-                media_kind_max_pixels("video", seconds=seconds),
+                media_kind_max_pixels("video", seconds=seconds, settings=settings),
                 SETTING_DEFAULTS.video_frame_max_pixels,
             )
 
     def test_a_clip_at_the_span_cap_is_at_the_resize_floor(self) -> None:
+        settings = resolve_env_settings()
         for seconds in (15.0, VIDEO_FRAME_SCALE_END_SECONDS, 21, 60, 300):
             self.assertEqual(
-                video_frame_max_pixels_for_seconds(seconds), SETTING_DEFAULTS.video_frame_min_pixels
+                video_frame_max_pixels_for_seconds(seconds, settings=settings),
+                SETTING_DEFAULTS.video_frame_min_pixels,
             )
 
     def test_the_shrink_is_gradual_between_the_ends(self) -> None:
-        ten = video_frame_max_pixels_for_seconds(10)
+        settings = resolve_env_settings()
+        ten = video_frame_max_pixels_for_seconds(10, settings=settings)
         self.assertEqual(ten, 753_664)
         self.assertGreater(ten, SETTING_DEFAULTS.video_frame_min_pixels)
         self.assertLess(ten, SETTING_DEFAULTS.video_frame_max_pixels)
-        midpoint = video_frame_max_pixels_for_seconds(13.5)
+        midpoint = video_frame_max_pixels_for_seconds(13.5, settings=settings)
         self.assertLess(midpoint, ten)
         self.assertGreater(midpoint, SETTING_DEFAULTS.video_frame_min_pixels)
-        self.assertGreater(ten, video_frame_max_pixels_for_seconds(15))
+        self.assertGreater(ten, video_frame_max_pixels_for_seconds(15, settings=settings))
 
     def test_an_unusable_duration_keeps_the_full_budget(self) -> None:
+        settings = resolve_env_settings()
         for seconds in (0, -5, float("nan"), float("inf")):
             self.assertEqual(
-                video_frame_max_pixels_for_seconds(seconds), SETTING_DEFAULTS.video_frame_max_pixels
+                video_frame_max_pixels_for_seconds(seconds, settings=settings),
+                SETTING_DEFAULTS.video_frame_max_pixels,
             )
 
     def test_a_budget_already_at_the_floor_does_not_grow_for_a_long_clip(self) -> None:
         with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": "125000"}):
-            self.assertEqual(video_frame_max_pixels_for_seconds(7), 125_000)
-            self.assertEqual(video_frame_max_pixels_for_seconds(20), 125_000)
+            settings = resolve_env_settings()
+            self.assertEqual(video_frame_max_pixels_for_seconds(7, settings=settings), 125_000)
+            self.assertEqual(video_frame_max_pixels_for_seconds(20, settings=settings), 125_000)
 
     def test_stills_ignore_the_clip_span(self) -> None:
         self.assertEqual(
-            media_kind_max_pixels("image", seconds=60), SETTING_DEFAULTS.image_max_pixels
+            media_kind_max_pixels("image", seconds=60, settings=resolve_env_settings()),
+            SETTING_DEFAULTS.image_max_pixels,
         )
 
     def test_a_configured_min_and_max_lerp_together(self) -> None:
@@ -294,20 +332,23 @@ class VideoFramePixelScaleTests(unittest.TestCase):
             os.environ,
             {"VIDEO_FRAME_MAX_PIXELS": "400000", "VIDEO_FRAME_MIN_PIXELS": "300000"},
         ):
-            self.assertEqual(get_video_frame_min_pixels(), 300_000)
-            self.assertEqual(video_frame_max_pixels_for_seconds(7), 400_000)
-            self.assertEqual(video_frame_max_pixels_for_seconds(20), 300_000)
-            self.assertEqual(video_frame_max_pixels_for_seconds(10), 362_500)
-            self.assertEqual(media_kind_max_pixels("video", seconds=10), 362_500)
+            settings = resolve_env_settings()
+            self.assertEqual(get_video_frame_min_pixels(settings), 300_000)
+            self.assertEqual(video_frame_max_pixels_for_seconds(7, settings=settings), 400_000)
+            self.assertEqual(video_frame_max_pixels_for_seconds(20, settings=settings), 300_000)
+            self.assertEqual(video_frame_max_pixels_for_seconds(10, settings=settings), 362_500)
+            self.assertEqual(media_kind_max_pixels("video", seconds=10, settings=settings), 362_500)
 
     def test_a_lowered_min_lets_the_resize_go_below_five_hundred_twelve(self) -> None:
-        self.assertEqual(get_qwen_min_side_px(), QWEN_MIN_SIDE_PX)
+        self.assertEqual(get_qwen_min_side_px(resolve_env_settings()), QWEN_MIN_SIDE_PX)
         with patch.dict(os.environ, {"VIDEO_FRAME_MIN_PIXELS": "65536"}):
-            self.assertEqual(get_qwen_min_side_px(), 256)
-            self.assertEqual(video_frame_max_pixels_for_seconds(20), 65_536)
+            settings = resolve_env_settings()
+            self.assertEqual(get_qwen_min_side_px(settings), 256)
+            self.assertEqual(video_frame_max_pixels_for_seconds(20, settings=settings), 65_536)
             resized = resize_for_qwen(
                 Image.new("RGB", (1200, 1200), color="blue"),
-                max_pixels=video_frame_max_pixels_for_seconds(20),
+                max_pixels=video_frame_max_pixels_for_seconds(20, settings=settings),
+                settings=settings,
             )
             self.assertEqual(resized.size, (256, 256))
 
@@ -316,7 +357,11 @@ class ResizeForQwenShapeTests(unittest.TestCase):
     """Never by stretching one side alone."""
 
     def _resized(self, width: int, height: int, max_pixels: int) -> tuple[int, int]:
-        return resize_for_qwen(Image.new("RGB", (width, height)), max_pixels=max_pixels).size
+        return resize_for_qwen(
+            Image.new("RGB", (width, height)),
+            max_pixels=max_pixels,
+            settings=resolve_env_settings(),
+        ).size
 
     def test_a_widescreen_frame_keeps_its_shape_at_the_side_floor(self) -> None:
         width, height = self._resized(1920, 1080, 512 * 512)
@@ -455,7 +500,9 @@ class LoadMediaImagesTests(unittest.TestCase):
 
     def test_a_still_loads_as_one_frame(self) -> None:
         with TempMediaFolder() as root:
-            frames = load_media_images(write_media(root, "photo.png"))
+            frames = load_media_images(
+                write_media(root, "photo.png"), settings=resolve_env_settings()
+            )
             assert isinstance(frames, MediaFrames)
             self.assertEqual(len(frames.images), 1)
             # One frame has no timeline, so the request stays unlabelled.
@@ -467,14 +514,16 @@ class LoadMediaImagesTests(unittest.TestCase):
             broken = root / "broken.png"
             broken.write_bytes(b"not an image")
 
-            error = load_media_images(broken)
+            error = load_media_images(broken, settings=resolve_env_settings())
             assert isinstance(error, MediaLoadError)
             self.assertEqual(error.status, READ_ERROR)
             self.assertTrue(error.message)
 
     def test_a_gif_loads_as_its_opening_frame_alone(self) -> None:
         with TempMediaFolder() as root:
-            frames = load_media_images(write_gif(root, "loop.gif", frames=8))
+            frames = load_media_images(
+                write_gif(root, "loop.gif", frames=8), settings=resolve_env_settings()
+            )
             assert isinstance(frames, MediaFrames)
             self.assertEqual(len(frames.images), 1)
             self.assertIsNone(frames.timestamps)
@@ -490,7 +539,7 @@ class LoadMediaImagesTests(unittest.TestCase):
             media = write_gif(root, "loop.gif", frames=8)
 
             with patch.dict("sys.modules", {"cv2": fake_cv2}):
-                frames = load_media_images(media)
+                frames = load_media_images(media, settings=resolve_env_settings())
         assert isinstance(frames, MediaFrames)
         self.assertEqual(len(frames.images), 1)
 
@@ -500,7 +549,7 @@ class LoadMediaImagesTests(unittest.TestCase):
             broken = root / "broken.gif"
             broken.write_bytes(b"not a gif")
 
-            error = load_media_images(broken)
+            error = load_media_images(broken, settings=resolve_env_settings())
             assert isinstance(error, MediaLoadError)
             self.assertEqual(error.status, READ_ERROR)
             self.assertTrue(error.message)
@@ -510,7 +559,7 @@ class LoadMediaImagesTests(unittest.TestCase):
             broken = root / "broken.mp4"
             broken.write_bytes(b"not a video")
 
-            error = load_media_images(broken)
+            error = load_media_images(broken, settings=resolve_env_settings())
             assert isinstance(error, MediaLoadError)
             self.assertEqual(error.status, FRAME_ERROR)
             self.assertIsNone(error.message)
@@ -525,7 +574,7 @@ class ExtractVideoKeyframesTests(unittest.TestCase):
 
         with TempMediaFolder() as root:
             video = write_mp4_video(root, "clip.mp4")
-            extracted = extract_video_keyframes(video)
+            extracted = extract_video_keyframes(video, settings=resolve_env_settings())
 
         self.assertIsNone(extracted)
 
@@ -545,7 +594,7 @@ class ExtractVideoKeyframesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             video = write_mp4_video(root, "clip.mp4")
             with patch.dict("sys.modules", {"cv2": fake_cv2}):
-                extracted = extract_video_keyframes(video)
+                extracted = extract_video_keyframes(video, settings=resolve_env_settings())
 
         self.assertIsNone(extracted)
         self.assertEqual(released, [True])
@@ -628,7 +677,7 @@ def _extract_from(capture: FakeCapture, count: int | None, **options):
     with TempMediaFolder() as root:
         video = write_mp4_video(root, "clip.mp4")
         with patch.dict("sys.modules", {"cv2": _fake_cv2_for(capture)}):
-            return extract_video_keyframes(video, count, **options)
+            return extract_video_keyframes(video, count, settings=resolve_env_settings(), **options)
 
 
 class VariableFrameRateTimestampTests(unittest.TestCase):
@@ -663,7 +712,7 @@ class VariableFrameRateTimestampTests(unittest.TestCase):
                 timeout=30,
             )
 
-            frames = extract_video_keyframes(clip, count=3)
+            frames = extract_video_keyframes(clip, count=3, settings=resolve_env_settings())
 
         assert frames is not None and frames.timestamps is not None
         # Frames 0, 10 and 19.

@@ -590,7 +590,7 @@ class FileChange:
         self._closed = False
 
     @property
-    def trash_service(self) -> TrashService | None:
+    def trash_service(self) -> TrashService:
         return self._manager.trash
 
     def record_created_dir(self, directory: Path) -> None:
@@ -1139,10 +1139,10 @@ class Changes:
     def __init__(
         self,
         *,
-        db: Database | None = None,
-        claims: ClaimRegistry | None = None,
-        companions: CompanionRegistry | None = None,
-        trash: TrashService | None = None,
+        db: Database,
+        claims: ClaimRegistry,
+        companions: CompanionRegistry,
+        trash: TrashService,
         volume_id_of: Callable[[Path], str | None] | None = None,
         on_warning: Callable[[str], None] | None = None,
     ) -> None:
@@ -1161,7 +1161,7 @@ class Changes:
         self._in_settlement = threading.local()
 
     @property
-    def trash(self) -> TrashService | None:
+    def trash(self) -> TrashService:
         return self._trash
 
     def _is_active(self, change_id: str) -> bool:

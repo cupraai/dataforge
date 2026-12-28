@@ -13,7 +13,7 @@ from dataforge.platform.settings import SettingsStore
 def create_trainers(
     fizgig_tokens: FizgigTokenStore | None = None,
     *,
-    settings: SettingsStore | None = None,
+    settings: SettingsStore,
 ) -> dict[ExternalTrainer, ExternalTrainerAdapter]:
     """Build fresh external trainer adapters in display order."""
     return {

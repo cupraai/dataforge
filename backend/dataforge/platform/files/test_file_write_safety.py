@@ -71,8 +71,8 @@ def _record_edit(media: Path) -> None:
         write_edit_spec(media, ImageEditSpec(rotate=90))
     rewritten = media.with_name(f"rewritten{media.suffix}")
     rewritten.write_bytes(media.read_bytes())
-    with _CHANGES.claims.claim([media], "strip"):
-        publish_rewrite(rewritten, media, claims=_CHANGES.claims)
+    with _CHANGES.begin([media], "strip") as change:
+        publish_rewrite(rewritten, media, claims=_CHANGES.claims, change=change)
 
 
 def _failed_copy(source, destination, *args, **kwargs) -> None:

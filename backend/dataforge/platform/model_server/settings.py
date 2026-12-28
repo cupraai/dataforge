@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from dataforge.platform.env_file import env_str
-from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings
 
 DEFAULT_TIMEOUT_SECONDS = 600.0
 CONNECT_TIMEOUT_SECONDS = 10.0
@@ -46,24 +46,24 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
-def get_openai_base_url(settings: EffectiveSettings | None = None) -> str:
-    return (settings if settings is not None else resolve_env_settings()).vision_base_url
+def get_openai_base_url(settings: EffectiveSettings) -> str:
+    return settings.vision_base_url
 
 
-def get_openai_api_key(settings: EffectiveSettings | None = None) -> str:
-    return (settings if settings is not None else resolve_env_settings()).vision_api_key
+def get_openai_api_key(settings: EffectiveSettings) -> str:
+    return settings.vision_api_key
 
 
-def get_openai_model(settings: EffectiveSettings | None = None) -> str:
-    return (settings if settings is not None else resolve_env_settings()).vision_model
+def get_openai_model(settings: EffectiveSettings) -> str:
+    return settings.vision_model
 
 
-def get_max_tokens(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).vision_max_tokens
+def get_max_tokens(settings: EffectiveSettings) -> int:
+    return settings.vision_max_tokens
 
 
-def get_top_k(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).vision_top_k
+def get_top_k(settings: EffectiveSettings) -> int:
+    return settings.vision_top_k
 
 
 def get_openai_timeout() -> float:
@@ -71,19 +71,16 @@ def get_openai_timeout() -> float:
     return timeout if math.isfinite(timeout) and timeout > 0 else DEFAULT_TIMEOUT_SECONDS
 
 
-def get_sampling_profile(
-    thinking: str, *, settings: EffectiveSettings | None = None
-) -> SamplingProfile:
+def get_sampling_profile(thinking: str, *, settings: EffectiveSettings) -> SamplingProfile:
     """Thinking off samples with the instruct profile, any thinking with the thinking one."""
-    active = settings if settings is not None else resolve_env_settings()
-    return _profile(active, "instruct" if thinking == "off" else "thinking")
+    return _profile(settings, "instruct" if thinking == "off" else "thinking")
 
 
 def build_sampling_extra_body(
     thinking: str,
     *,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> dict[str, object]:
     profile = get_sampling_profile(thinking, settings=settings)
 
@@ -110,7 +107,7 @@ def build_sampling_extra_body(
     return extra
 
 
-def create_openai_client(settings: EffectiveSettings | None = None) -> Any:
+def create_openai_client(settings: EffectiveSettings) -> Any:
     """``call_with_retries`` owns retries; redirects stay off to prevent SSRF pivots."""
     from openai import DefaultHttpxClient, OpenAI, Timeout
 

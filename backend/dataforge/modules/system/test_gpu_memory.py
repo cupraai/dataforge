@@ -14,6 +14,7 @@ from dataforge.modules.system.gpu_memory import (
     service_ports,
     windows_usage_by_pid,
 )
+from testing_fixtures import get_test_context
 
 NVIDIA = frozenset({"luid_0x00000000_0x0000fcd3"})
 GB = 1024**3
@@ -73,7 +74,7 @@ class ServiceTests(unittest.TestCase):
 
 class ByProcessTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.cache = GpuProcessMemoryCache()
+        self.cache = GpuProcessMemoryCache(settings=get_test_context().settings)
 
     @patch("dataforge.modules.system.gpu_memory._usage_by_pid", return_value=None)
     def test_says_nothing_where_the_platform_cannot_attribute_vram(self, _usage) -> None:
@@ -117,7 +118,7 @@ class NvidiaSmiTests(unittest.TestCase):
         self.assertEqual(gpu_process_memory._nvidia_smi_usage_by_pid(), {4242: 2 * GB})
 
     def test_gpu_memory_by_process_is_thread_safe_under_pid_churn(self) -> None:
-        cache = GpuProcessMemoryCache()
+        cache = GpuProcessMemoryCache(settings=get_test_context().settings)
         cycle = 0
         cycle_lock = threading.Lock()
         errors: list[Exception] = []

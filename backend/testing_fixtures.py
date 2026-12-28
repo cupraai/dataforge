@@ -254,11 +254,17 @@ def create_test_changes(
     from dataforge.app.companions import create_companions
     from dataforge.assets.changes import Changes
     from dataforge.assets.claims import ClaimRegistry
+    from dataforge.platform.files.trash import TrashService
 
     database = db if db is not None else get_test_context().db
     claim_registry = claims if claims is not None else ClaimRegistry()
     companion_registry = companions if companions is not None else create_companions()
-    return Changes(db=database, claims=claim_registry, companions=companion_registry)
+    return Changes(
+        db=database,
+        claims=claim_registry,
+        companions=companion_registry,
+        trash=TrashService(),
+    )
 
 
 def create_test_app(context: AppContext | None = None) -> FastAPI:
@@ -860,7 +866,7 @@ def wait_for_job(
     """Wait until memory and the persisted row agree on a terminal status."""
     import time
 
-    from dataforge.engine.manager import ACTIVE_STATUSES
+    from dataforge.engine.model import ACTIVE_STATUSES
     from dataforge.engine.store import get_job as get_job_from_store
 
     target_engine = engine if engine is not None else get_test_context().engine

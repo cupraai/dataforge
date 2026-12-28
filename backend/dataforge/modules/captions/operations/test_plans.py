@@ -235,8 +235,14 @@ def _make_run_context(
     return RunContext(
         run_id="test-run",
         changes=ctx.changes,
-        compute=None,
+        compute=ctx.compute,
         settings=ctx.settings.effective(),
+        events=ctx.events,
+        media_cache=ctx.media_cache,
+        claims=ctx.claims,
+        db=ctx.db,
+        revisions=ctx.revisions,
+        trash=ctx.trash,
         should_cancel=lambda: False,
         on_progress=None,
         slot=lambda _resource: nullcontext(),
@@ -720,7 +726,15 @@ class CaptionOperationContractTests(unittest.TestCase):
             ):
                 if on_thinking is not None:
                     on_thinking("high")
-                yield object(), ModelSettings("fake", "high", preserve_thinking)
+                yield (
+                    object(),
+                    ModelSettings(
+                        app_settings=app_settings,
+                        model="fake",
+                        thinking="high",
+                        preserve_thinking=preserve_thinking,
+                    ),
+                )
 
             thinking_seen: list[str] = []
             edit_ctx = _make_run_context(thinking_values=thinking_seen)
@@ -760,7 +774,15 @@ class CaptionOperationContractTests(unittest.TestCase):
         ):
             if on_thinking is not None:
                 on_thinking("medium")
-            yield object(), ModelSettings("fake", "medium", preserve_thinking)
+            yield (
+                object(),
+                ModelSettings(
+                    app_settings=app_settings,
+                    model="fake",
+                    thinking="medium",
+                    preserve_thinking=preserve_thinking,
+                ),
+            )
 
         with TempMediaFolder() as root:
             photo = write_image(root, "peak.png")

@@ -30,7 +30,7 @@ from dataforge.modules.editing.constants import (
 )
 from dataforge.modules.editing.wire import AudioEffects
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
-from testing_fixtures import CacheFolderTestCase, TempMediaFolder
+from testing_fixtures import CacheFolderTestCase, TempMediaFolder, get_test_context
 
 RATE = 48000
 
@@ -253,7 +253,7 @@ def tone_over_hiss(seconds: float = 6.0, rate: int = RATE) -> np.ndarray:
 class ProxyTests(CacheFolderTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.media_cache = MediaCache()
+        self.media_cache = MediaCache(settings=get_test_context().settings)
 
     def test_noise_reduction_learns_the_quiet_stretch_and_reduces_by_its_strength(self) -> None:
         with TempMediaFolder() as root:

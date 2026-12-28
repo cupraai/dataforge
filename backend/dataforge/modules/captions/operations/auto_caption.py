@@ -76,7 +76,6 @@ from dataforge.modules.captions.undo import undo_caption_writes
 from dataforge.modules.captions.wire import AutoCaptionJobSettings, CaptionFormat
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.client import (
-    DEFAULT_MODEL_SETTINGS,
     ModelOutcome,
     ModelSettings,
     call_with_retries,
@@ -85,12 +84,12 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
-from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings
 
 
-def get_draft_caption_threshold(settings: EffectiveSettings | None = None) -> int:
+def get_draft_caption_threshold(settings: EffectiveSettings) -> int:
     """Generated captions this short or shorter are retried."""
-    return (settings if settings is not None else resolve_env_settings()).draft_caption_threshold
+    return settings.draft_caption_threshold
 
 
 # Counted, not failed; the file is still captioned as silent.
@@ -292,7 +291,7 @@ def complete_caption(
     ref_caption: str,
     *,
     frames: MediaFrames,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     audio_wav: bytes | None = None,
     attempt: int = 1,
 ) -> str | None:
@@ -321,7 +320,7 @@ def _draft_caption(
     caption_format: CaptionFormat = "text",
     *,
     media_kind: MediaKind = "image",
-    threshold: int | None = None,
+    threshold: int,
 ) -> tuple[str | None, str]:
     """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not.
 
@@ -338,8 +337,7 @@ def _draft_caption(
         return None, status
     if is_ideogram_caption(ref_caption):
         ref_caption = ideogram_description(ref_caption)
-    limit = get_draft_caption_threshold() if threshold is None else threshold
-    if len(ref_caption) > limit:
+    if len(ref_caption) > threshold:
         return None, "skipped_long"
     return ref_caption, "ok"
 
@@ -373,7 +371,7 @@ def process_media(
     media_path: Path,
     system_prompts: CaptionPrompts,
     *,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     caption_audio: bool = False,
     caption_format: CaptionFormat = "text",
     should_cancel: ShouldCancel | None = None,
@@ -489,6 +487,7 @@ def preview_auto_caption(
     *,
     selected_paths: list[Path] | None = None,
     caption_format: CaptionFormat = "text",
+    settings: EffectiveSettings,
 ) -> dict[str, object]:
     """What a run would do with each caption in scope, for the dialog."""
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
@@ -509,6 +508,7 @@ def preview_auto_caption(
             load_reference_caption(target.primary),
             caption_format,
             media_kind=media_kind_for(target.primary),
+            threshold=get_draft_caption_threshold(settings),
         )
         if status in _PREVIEW_SKIPS:
             count_key, outcome = _PREVIEW_SKIPS[status]
@@ -606,7 +606,7 @@ def run_auto_caption_job(
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
     changes: Changes,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -665,6 +665,7 @@ def run_auto_caption_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
+            claims=changes.claims,
         )
 
 
@@ -798,7 +799,6 @@ def _run_auto_caption(
     settings: AutoCaptionJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_auto_caption_job(
         scope.folder,
         thinking=settings.thinking,

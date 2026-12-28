@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
@@ -90,7 +91,6 @@ from dataforge.platform.wire import Thinking
 REJECTED = "rejected"
 UNCHANGED = "unchanged"
 
-INSTRUCT_SETTINGS = ModelSettings(thinking="off")
 
 # Omit one and the progress bar stops short of ``total``.
 PROCESSED_STAT_KEYS = (
@@ -310,7 +310,7 @@ def edit_caption(
     system_prompt: str,
     caption: str,
     *,
-    settings: ModelSettings = INSTRUCT_SETTINGS,
+    settings: ModelSettings,
     frames: MediaFrames | None = None,
     media_kind: MediaKind = "image",
     attempt: int = 1,
@@ -346,7 +346,7 @@ def process_media(
     system_prompts: dict[MediaKind, str],
     *,
     vision: bool = False,
-    settings: ModelSettings = INSTRUCT_SETTINGS,
+    settings: ModelSettings,
     should_cancel: ShouldCancel | None = None,
     reference_caption: str | None = None,
     ideogram_prompts: dict[MediaKind, str] | None = None,
@@ -469,7 +469,7 @@ def preview_caption_edits(
     sysprompt_placement: SyspromptPlacement = "off",
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> EditCaptionsPreviewResponse:
     """Up to three readable captions, without writing sidecars."""
     validate_edit_captions_folder(folder, instruction=instruction)
@@ -553,7 +553,7 @@ def run_edit_captions_job(
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
     changes: Changes,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> dict[str, object]:
     validate_edit_captions_folder(folder, instruction=instruction)
 
@@ -641,10 +641,11 @@ def run_edit_captions_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
+            claims=changes.claims,
         )
 
 
-def edit_captions_failure_message(stats: dict[str, int]) -> str | None:
+def edit_captions_failure_message(stats: dict[str, int], *, model: str | None = None) -> str | None:
     """``rejected`` and ``no_caption`` are warnings, not failures."""
     api_errors = count_stats(stats, "api_error")
     read_errors = count_stats(stats, "read_error")
@@ -678,7 +679,7 @@ def edit_captions_failure_message(stats: dict[str, int]) -> str | None:
     summary = "; ".join(parts) + "."
 
     if api_errors and not read_errors and not frame_errors and not write_errors:
-        return f"{summary} {model_server_hint('model')}"
+        return f"{summary} {model_server_hint('model', model=model)}"
     return summary
 
 
@@ -756,7 +757,6 @@ def _run_edit_captions(
     settings: EditCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_edit_captions_job(
         scope.folder,
         instruction=settings.instruction,
@@ -773,7 +773,9 @@ def _run_edit_captions(
         changes=ctx.changes,
         app_settings=ctx.settings,
     )
-    return caption_result(raw)
+    result = caption_result(raw)
+    error = edit_captions_failure_message(result.stats, model=ctx.settings.vision_model)
+    return replace(result, error=error) if error is not None else result
 
 
 def _edit_instruction_files(settings: EditCaptionsRunSettings) -> frozenset[str]:

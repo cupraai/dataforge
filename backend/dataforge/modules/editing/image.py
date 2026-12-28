@@ -255,7 +255,7 @@ def _apply_claimed(
     spec: ImageEditSpec,
     *,
     claims: ClaimRegistry,
-    change: FileChange | None = None,
+    change: FileChange,
 ) -> ImageEditResponse:
     suffix = resolve_image_format(media)
     # Before `staged_edit`, which would keep a backup of a file that is never edited.
@@ -319,7 +319,6 @@ def _run_image_edit_direct(
 ) -> RunResult:
     assert scope.files
     media = scope.files[0]
-    assert ctx.changes is not None
     with ctx.changes.begin([media], "render", run_id=ctx.run_id, direction="replace") as change:
         response = _apply_claimed(media, settings, claims=ctx.changes.claims, change=change)
     return RunResult(total=1, processed=1, stats={"success": 1}, details=response)

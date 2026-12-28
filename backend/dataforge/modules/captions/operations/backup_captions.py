@@ -117,6 +117,7 @@ def run_backup_captions_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
         processed_stat_keys=("success", "skipped", "write_error"),
+        claims=changes.claims,
     )
 
 
@@ -162,7 +163,6 @@ def _run_backup_captions(
     _settings: BackupCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_backup_captions_job(
         scope.folder,
         on_progress=ctx.on_progress,

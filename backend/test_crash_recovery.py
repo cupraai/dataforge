@@ -857,12 +857,13 @@ def _setup_writer_fixture(
         write_txt_caption(alpha, "Original alpha.")
         beta = write_media(dataset, "beta.png", width=32, height=24)
         write_txt_caption(beta, "Original beta.")
-        job = job_manager.queue_job(
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.captions.wire import ReplaceCaptionsJobSettings
+
+        job = job_manager.start(
             "replace_captions",
-            dataset,
-            mode="append",
-            replacement=" [edited]",
-            backup=False,
+            Scope(folder=dataset),
+            ReplaceCaptionsJobSettings(mode="append", replacement=" [edited]"),
         )
         wait_for_job(job.id)
         meta["undo_job_id"] = job.id
@@ -949,14 +950,22 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
 
         revert_image_edit(dataset / "photo.png", changes=ctx.changes)
     elif writer == "strip_metadata":
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.editing.wire import StripMetadataJobSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job("strip_metadata", dataset)
+        job = job_manager.start("strip_metadata", Scope(folder=dataset), StripMetadataJobSettings())
         wait_for_job(job.id, timeout=20.0)
     elif writer == "batch_rename":
+        from dataforge.engine.operation import Scope
+        from dataforge.library.wire import BatchRenameJobSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job("batch_rename", dataset, stem="shot", start_number=1)
+        job = job_manager.start(
+            "batch_rename",
+            Scope(folder=dataset),
+            BatchRenameJobSettings(stem="shot", start_number=1),
+        )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "single_rename":
         from dataforge.assets.rename import rename_media_file
@@ -1000,25 +1009,33 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
             changes=ctx.changes,
         )
     elif writer == "candidate_staging":
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.generation.wire import ComfyRunRunSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job("comfy_run", dataset, preset="crash_edit")
+        job = job_manager.start(
+            "comfy_run", Scope(folder=dataset), ComfyRunRunSettings(preset="crash_edit")
+        )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "candidate_accept":
         from dataforge.modules.generation.candidates import accept_candidate
 
         accept_candidate(dataset / "photo.jpg", discard_edit=True, changes=ctx.changes)
     elif writer == "comfy_generation":
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.generation.wire import ComfyRunRunSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job(
+        job = job_manager.start(
             "comfy_run",
-            dataset,
-            preset="crash_gen",
-            count=1,
-            name_prefix="gen",
-            prompt_text="Golden mountain lake.",
-            caption_from_prompt=True,
+            Scope(folder=dataset),
+            ComfyRunRunSettings(
+                preset="crash_gen",
+                count=1,
+                name_prefix="gen",
+                prompt_text="Golden mountain lake.",
+                caption_from_prompt=True,
+            ),
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "caption_save":
@@ -1032,24 +1049,25 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
     elif writer == "caption_undo":
         job_manager.undo_job(str(meta["undo_job_id"]))
     elif writer == "split_video":
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.editing.wire import SplitVideoJobSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job(
+        job = job_manager.start(
             "split_video",
-            dataset,
-            mode="interval",
-            interval_seconds=0.75,
-            shortest_seconds=0.5,
+            Scope(folder=dataset),
+            SplitVideoJobSettings(mode="interval", interval_seconds=0.75, shortest_seconds=0.5),
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "watermark":
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.editing.wire import WatermarkJobSettings
         from testing_fixtures import wait_for_job
 
-        job = job_manager.queue_job(
+        job = job_manager.start(
             "watermark",
-            dataset,
-            text_enabled=False,
-            image_enabled=True,
+            Scope(folder=dataset),
+            WatermarkJobSettings(text_enabled=False, image_enabled=True),
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "gif_conversion":

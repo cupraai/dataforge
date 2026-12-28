@@ -112,7 +112,9 @@ class FetchTrainingSamplesTests(unittest.TestCase):
                     return_value=None,
                 ),
             ):
-                response = fetch_training_samples("sample_train_v1")
+                response = fetch_training_samples(
+                    "sample_train_v1", settings=get_test_context().settings.effective()
+                )
 
         self.assertTrue(response.available)
         self.assertEqual((response.unit, response.position), ("step", 500))
@@ -125,7 +127,9 @@ class FetchTrainingSamplesTests(unittest.TestCase):
             "dataforge.modules.training.ostris_history.open_ostris_client",
             side_effect=httpx.ConnectError("refused"),
         ):
-            response = fetch_training_samples("sample_train_v1")
+            response = fetch_training_samples(
+                "sample_train_v1", settings=get_test_context().settings.effective()
+            )
 
         self.assertFalse(response.available)
         self.assertEqual(response.samples, [])
@@ -187,7 +191,11 @@ class ReadTrainingLossTests(unittest.TestCase):
 
     def test_local_training_folder_rejects_unc_and_remote_ai_toolkit_url(self) -> None:
         self.addCleanup(forget_saved_settings)
-        self.assertFalse(_is_local_training_folder(r"\\server\share\output"))
+        self.assertFalse(
+            _is_local_training_folder(
+                r"\\server\share\output", settings=get_test_context().settings.effective()
+            )
+        )
 
         from dataforge.platform.wire import AppSettingsUpdate
 

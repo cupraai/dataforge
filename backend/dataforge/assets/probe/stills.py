@@ -12,7 +12,7 @@ from PIL import Image
 from dataforge.assets.constants import VIDEO_EXTENSIONS, VIDEO_KEYFRAME_COUNT
 from dataforge.assets.probe.animation_frames import keyframe_indices
 from dataforge.platform.imaging.io import displayed_image
-from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -42,23 +42,23 @@ VIDEO_FRAME_SCALE_START_SECONDS = 7.0
 VIDEO_FRAME_SCALE_END_SECONDS = VIDEO_MAX_SECONDS
 
 
-def get_keyframes_per_second(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).video_keyframes_per_second
+def get_keyframes_per_second(settings: EffectiveSettings) -> int:
+    return settings.video_keyframes_per_second
 
 
-def get_max_video_keyframes(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).video_max_keyframes
+def get_max_video_keyframes(settings: EffectiveSettings) -> int:
+    return settings.video_max_keyframes
 
 
-def get_video_frame_max_pixels(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).video_frame_max_pixels
+def get_video_frame_max_pixels(settings: EffectiveSettings) -> int:
+    return settings.video_frame_max_pixels
 
 
-def get_video_frame_min_pixels(settings: EffectiveSettings | None = None) -> int:
-    return (settings if settings is not None else resolve_env_settings()).video_frame_min_pixels
+def get_video_frame_min_pixels(settings: EffectiveSettings) -> int:
+    return settings.video_frame_min_pixels
 
 
-def get_qwen_min_side_px(settings: EffectiveSettings | None = None) -> int:
+def get_qwen_min_side_px(settings: EffectiveSettings) -> int:
     """Never raised above ``QWEN_MIN_SIDE_PX``."""
     aligned = max(32, (math.isqrt(get_video_frame_min_pixels(settings)) // 32) * 32)
     return min(QWEN_MIN_SIDE_PX, aligned)
@@ -68,7 +68,7 @@ MediaKind = Literal["image", "video"]
 
 
 def video_frame_max_pixels_for_seconds(
-    seconds: float | None, *, settings: EffectiveSettings | None = None
+    seconds: float | None, *, settings: EffectiveSettings
 ) -> int:
     """From 7s it lerps down to the 512px-side floor at the 15s span cap."""
     configured = get_video_frame_max_pixels(settings)
@@ -83,7 +83,7 @@ def video_frame_max_pixels_for_seconds(
 
 
 def resize_for_qwen(
-    image: Image.Image, max_pixels: int, *, settings: EffectiveSettings | None = None
+    image: Image.Image, max_pixels: int, *, settings: EffectiveSettings
 ) -> Image.Image:
     """Fit to ``max_pixels`` on Qwen's 32-pixel grid, keeping shape; the side floor wins."""
     width, height = image.size
@@ -130,9 +130,7 @@ class MediaFrames:
         return self.timestamps[-1] if self.timestamps else None
 
 
-def keyframe_count_for_seconds(
-    seconds: float | None, *, settings: EffectiveSettings | None = None
-) -> int:
+def keyframe_count_for_seconds(seconds: float | None, *, settings: EffectiveSettings) -> int:
     """Frames worth sampling for this length; short clips keep the floor."""
     if seconds is None or not math.isfinite(seconds) or seconds <= 0:
         return VIDEO_KEYFRAME_COUNT
@@ -164,7 +162,7 @@ def _capped(
     image: Image.Image,
     seconds: float | None = None,
     *,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> Image.Image:
     """Applied as read, so 4K frames are never held whole."""
     return resize_for_qwen(
@@ -180,7 +178,7 @@ def _read_frame_at(
     frame_index: int,
     seconds: float | None = None,
     *,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> tuple[Image.Image, float] | None:
     """The time is read right after decoding the frame."""
     cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
@@ -215,7 +213,7 @@ def _seek_keyframes(
     count: int,
     fps: float | None,
     *,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> MediaFrames:
     """Ends on the real last frame."""
     seconds = _video_seconds(fps, total_frames)
@@ -250,7 +248,7 @@ def _streamed_keyframes(
     count: int,
     limit: int | None = None,
     *,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> MediaFrames:
     """Untimed: the halving stride breaks timestamps."""
     kept: list[Image.Image] = []
@@ -288,7 +286,7 @@ def extract_video_keyframes(
     count: int | None = None,
     *,
     max_seconds: float | None = VIDEO_MAX_SECONDS,
-    settings: EffectiveSettings | None = None,
+    settings: EffectiveSettings,
 ) -> MediaFrames | None:
     """Evenly spaced, first and last included, over the opening ``max_seconds``.
 

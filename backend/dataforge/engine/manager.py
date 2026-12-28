@@ -27,9 +27,7 @@ from dataforge.engine.direct import DirectRunRegistry
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.model import (
     ACTIVE_STATUSES,
-    JOB_STATUSES,
     JOB_TYPES,
-    DirectLimitError,
     Job,
     JobStep,
     JobUndoError,
@@ -44,18 +42,18 @@ from dataforge.engine.notifications import NotificationService
 from dataforge.engine.operation import (
     Catalog,
     Operation,
+    Resource,
     Run,
     RunContext,
     RunResult,
     Scope,
 )
 from dataforge.engine.queue import FolderQueue, lets_queue_go_on, queue_stop_reason
-from dataforge.engine.resources import COMPUTE_JOB_SLOTS, Resource, ResourcePool
+from dataforge.engine.resources import ResourcePool
 from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.store_access import JobStoreAccess
 from dataforge.engine.wire import JobHistoryStatus, JobType, OnFailedFiles
-from dataforge.platform.comfy.execution import ComfyGate
 from dataforge.platform.compute import ComputeExecutor
 from dataforge.platform.db import Database
 from dataforge.platform.events import EventHub
@@ -69,24 +67,6 @@ _MAX_DELETED_IDS = 10_000
 
 logger = logging.getLogger(__name__)
 
-# Re-export core types for existing callers that import them from engine.manager.
-_QueuedRun = QueuedRun
-
-__all__ = [
-    "ACTIVE_STATUSES",
-    "COMPUTE_JOB_SLOTS",
-    "JOB_STATUSES",
-    "JOB_TYPES",
-    "DirectLimitError",
-    "Job",
-    "JobManager",
-    "JobStep",
-    "JobUndoError",
-    "QueuedRun",
-    "WorkflowResumeError",
-    "_QueuedRun",
-]
-
 
 def _noop_undo(_record: dict[str, object]) -> None:
     return None
@@ -94,23 +74,6 @@ def _noop_undo(_record: dict[str, object]) -> None:
 
 def _noop_thinking(_thinking: str) -> None:
     return None
-
-
-def _selected_paths(params: dict[str, object]) -> list[Path] | None:
-    selected = params.get("selected_paths")
-    return selected if isinstance(selected, list) else None
-
-
-def _validate_operation_settings(
-    op: Operation[Any],
-    params: dict[str, object],
-    *,
-    typed_settings: BaseModel | None = None,
-) -> BaseModel:
-    if typed_settings is not None:
-        return typed_settings
-    known = {key: value for key, value in params.items() if key in op.settings.model_fields}
-    return op.settings.model_validate(known)
 
 
 class JobManager:
@@ -125,10 +88,9 @@ class JobManager:
         settings: SettingsStore,
         revisions: RevisionCounter,
         notifications: NotificationService,
-        claims: ClaimRegistry | None = None,
-        comfy_gate: ComfyGate | None = None,
-        trash: TrashService | None = None,
-        media_cache: MediaCache | None = None,
+        media_cache: MediaCache,
+        claims: ClaimRegistry,
+        trash: TrashService,
         store: JobStoreAccess | None = None,
         resources: ResourcePool | None = None,
         announcer: JobAnnouncer | None = None,
@@ -142,7 +104,6 @@ class JobManager:
         self._revisions = revisions
         self._notifications = notifications
         self._claims = claims
-        self._comfy_gate = comfy_gate
         self._trash = trash
         self._media_cache = media_cache
         self._store = store if store is not None else JobStoreAccess(db=db, revisions=revisions)
@@ -168,11 +129,10 @@ class JobManager:
             settings=settings,
             revisions=revisions,
             events=events,
+            media_cache=media_cache,
             claims=claims,
             db=db,
-            comfy_gate=comfy_gate,
             trash=trash,
-            media_cache=media_cache,
         )
 
     def _changes(self) -> Changes:
@@ -223,13 +183,10 @@ class JobManager:
         validated = op.settings.model_validate(settings.model_dump())
         step = JobStep(
             job_type=job_type,
-            params={
-                **validated.model_dump(),
-                "selected_paths": normalized_scope.files,
-            },
-            settings=validated.model_dump(mode="json"),
+            settings=validated,
+            selected_paths=normalized_scope.files,
+            saved_settings=validated.model_dump(mode="json"),
             paths=normalized_scope.requested,
-            typed_settings=validated,
             as_step=normalized_scope.as_step,
         )
         prepared = self._prepare_step(op, normalized_scope, validated)
@@ -267,7 +224,7 @@ class JobManager:
             job_type = stored_literal({"id": op.id}, "id", JOB_TYPES)
             validated_step = op.step_settings.model_validate(step_settings.model_dump())
             step_raw = validated_step.model_dump()
-            validated_run = _validate_operation_settings(op, step_raw)
+            validated_run = op.settings.model_validate(step_raw)
             if op.generates(validated_run):
                 raise ValueError(
                     f"{op.label} generates new files and cannot be used as a workflow step"
@@ -275,18 +232,29 @@ class JobManager:
             job_steps.append(
                 JobStep(
                     job_type=job_type,
-                    params={
-                        **step_raw,
-                        "selected_paths": files,
-                    },
-                    settings=validated_step.model_dump(mode="json"),
+                    settings=validated_run,
+                    selected_paths=files,
+                    saved_settings=validated_step.model_dump(mode="json"),
                     paths=requested,
                     on_failed_files=on_failed,
-                    typed_settings=validated_run,
                     as_step=True,
                 )
             )
-        jobs = self.queue_workflow(resolved_folder, job_steps, name)
+        first = job_steps[0]
+        first_op = self._get_operation(first.job_type)
+        first_scope = Scope(
+            folder=resolved_folder,
+            files=first.selected_paths,
+            requested=first.paths,
+            as_step=True,
+        )
+        prepared = self._prepare_step(first_op, first_scope, first.settings)
+        run_tag: dict[str, object] = {"id": uuid.uuid4().hex, "name": name}
+        jobs, start_now = self._register_jobs(
+            resolved_folder, job_steps, run_tag, first_prepared=prepared
+        )
+        if start_now is not None:
+            self._spawn_worker(start_now)
         catalog = self._catalog()
         return [job.to_run(catalog=catalog) for job in jobs]
 
@@ -475,61 +443,6 @@ class JobManager:
                 return copy_job(active)
         return self._store.get_active_job_for_folder(folder, job_type=job_type)
 
-    def queue_job(
-        self,
-        job_type: JobType,
-        folder: Path,
-        *,
-        start_settings: dict[str, object] | None = None,
-        **params: object,
-    ) -> Job:
-        """``params`` go to the runner; validated now and again when a queued job starts."""
-        folder = resolve_path(folder.expanduser())
-        op = self._get_operation(job_type)
-        typed = _validate_operation_settings(op, params)
-        scope = Scope(folder=folder, files=_selected_paths(params))
-        prepared = self._prepare_step(op, scope, typed)
-
-        step = JobStep(
-            job_type,
-            params,
-            settings=start_settings,
-            typed_settings=typed,
-        )
-        jobs, start_now = self._register_jobs(folder, [step], first_prepared=prepared)
-        if start_now is not None:
-            self._spawn_worker(start_now)
-        return jobs[0]
-
-    def queue_workflow(
-        self,
-        folder: Path,
-        steps: Sequence[JobStep],
-        name: str,
-    ) -> list[Job]:
-        """Only the first step is validated now; earlier steps may create what a later one needs."""
-        if not steps:
-            raise ValueError("A workflow needs at least one step")
-        folder = resolve_path(folder.expanduser())
-        first = steps[0]
-        first_op = self._get_operation(first.job_type)
-        first_typed = _validate_operation_settings(
-            first_op, first.params, typed_settings=first.typed_settings
-        )
-        first_scope = Scope(
-            folder=folder,
-            files=_selected_paths(first.params),
-            requested=first.paths,
-            as_step=True,
-        )
-        prepared = self._prepare_step(first_op, first_scope, first_typed)
-
-        run_tag: dict[str, object] = {"id": uuid.uuid4().hex, "name": name}
-        jobs, start_now = self._register_jobs(folder, steps, run_tag, first_prepared=prepared)
-        if start_now is not None:
-            self._spawn_worker(start_now)
-        return jobs
-
     def resume_workflow(self, job_id: str) -> list[Job] | None:
         """Queue the step that stopped its run again, then the steps it kept from running.
 
@@ -566,12 +479,10 @@ class JobManager:
                 for job in [stopped, *sorted(skipped, key=run_step)]
             ]
             first_op = catalog.get(steps[0].job_type)
-            first_typed = _validate_operation_settings(
-                first_op, steps[0].params, typed_settings=steps[0].typed_settings
-            )
+            first_typed = steps[0].settings
             first_scope = Scope(
                 folder=folder,
-                files=selected_paths,
+                files=steps[0].selected_paths,
                 requested=stopped.paths,
                 as_step=True,
             )
@@ -607,17 +518,14 @@ class JobManager:
         raw_settings = validated_step.model_dump()
         on_failed_raw = (job.workflow_run or {}).get("on_failed_files", "stop")
         on_failed: OnFailedFiles = "continue" if on_failed_raw == "continue" else "stop"
-        params: dict[str, object] = {
-            **raw_settings,
-            "selected_paths": selected_paths,
-        }
+        validated_run = op.settings.model_validate(raw_settings)
         return JobStep(
-            job.job_type,
-            params,
-            settings=validated_step.model_dump(mode="json"),
+            job_type=job.job_type,
+            settings=validated_run,
+            selected_paths=selected_paths,
+            saved_settings=validated_step.model_dump(mode="json"),
             paths=requested_paths,
             on_failed_files=on_failed,
-            typed_settings=_validate_operation_settings(op, params),
             as_step=True,
         )
 
@@ -798,7 +706,6 @@ class JobManager:
             claims=self._claims,
             db=self._db,
             revisions=self._revisions,
-            comfy_gate=self._comfy_gate,
             trash=self._trash,
             media_cache=self._media_cache,
         )
@@ -912,12 +819,12 @@ class JobManager:
         has_prepared: bool = False,
     ) -> tuple[Job, QueuedRun]:
         resolved_catalog = catalog if catalog is not None else self._catalog()
-        job_type, params = step.job_type, step.params
+        job_type = step.job_type
         op = resolved_catalog.get(job_type)
-        typed = _validate_operation_settings(op, params, typed_settings=step.typed_settings)
+        typed = step.settings
         scope = Scope(
             folder=folder,
-            files=_selected_paths(params),
+            files=step.selected_paths,
             requested=step.paths,
             as_step=step.as_step or workflow_run is not None,
         )
@@ -930,7 +837,7 @@ class JobManager:
             workflow_run=workflow_run,
             generates=op.generates(typed),
             instruction_files=op.instruction_files(typed),
-            settings=step.settings,
+            settings=step.saved_settings,
             paths=step.paths,
         )
         self._jobs[job_id] = job
@@ -1160,7 +1067,7 @@ class JobManager:
             else:
                 verdict = op.verdict(job.stats, job.generates)
                 job.status = verdict.status
-                job.error = verdict.error
+                job.error = result.error if result.error is not None else verdict.error
                 job.warning = verdict.warning if verdict.status == "completed" else None
                 job.lets_next_start = verdict.status == "completed" and verdict.lets_next_start
             self._save_snapshot(job_id, job.to_dict(catalog=catalog))

@@ -11,6 +11,7 @@ import unittest
 from dataforge.assets.importing import is_importable_filename
 from dataforge.modules.captions.files import (
     build_caption_response,
+    caption_claim_paths,
     caption_path_for,
     caption_targets,
     encode_caption_bytes,
@@ -102,7 +103,12 @@ class JsonCaptionTests(unittest.TestCase):
             )
             self.assertEqual(caption.read_text(encoding="utf-8"), "Prose from a job.\n")
 
-            self.assertTrue(restore_caption(undo, changes=_changes()))
+            with _changes().begin(
+                caption_claim_paths(undo.media_path, undo.caption_path),
+                "caption",
+                direction="replace",
+            ) as change:
+                self.assertTrue(restore_caption(undo, change=change))
             self.assertEqual(caption.read_text(encoding="utf-8"), JSON_CAPTION)
             self.assertFalse(media.with_suffix(".txt").exists())
 

@@ -1003,16 +1003,23 @@ class BatchRenameOperationTests(unittest.TestCase):
         os.utime(second, (now - 10, now - 10))
 
         progress: list[tuple[int, int]] = []
+        app_ctx = get_test_context()
         ctx = RunContext(
             run_id="run-rename-1",
             changes=changes,
-            compute=None,
-            settings=get_test_context().settings.effective(),
+            compute=app_ctx.compute,
+            settings=app_ctx.settings.effective(),
             should_cancel=lambda: False,
             on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
             slot=lambda _r: nullcontext(),
             undo_journal=lambda _rec: None,
             thinking_recorder=lambda _t: None,
+            events=app_ctx.events,
+            media_cache=app_ctx.media_cache,
+            claims=app_ctx.claims,
+            db=app_ctx.db,
+            revisions=app_ctx.revisions,
+            trash=app_ctx.trash,
         )
         scope = Scope(folder=dataset)
         settings = BatchRenameJobSettings(stem="shot", start_number=5)

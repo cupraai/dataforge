@@ -157,7 +157,6 @@ def _prepare_compatible_copy(
         and os.path.normcase(run.folder) == folder_key
     }
     _sweep_compat_leftovers(folder, reserved)
-    assert ctx.changes is not None
     name = allocate_output_name(
         folder,
         f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}",
@@ -185,7 +184,6 @@ def _run_compatible_copy(
 ) -> RunResult:
     if not isinstance(prepared, _PreparedCompatibleCopy):
         raise TypeError("compatible_copy requires prepared copy state")
-    assert ctx.changes is not None
     _render_compatible_copy(
         prepared.executable,
         prepared.source,

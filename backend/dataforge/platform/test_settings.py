@@ -246,12 +246,16 @@ class GetterTests(unittest.TestCase):
             self.assertEqual(get_openai_timeout(), 600.0)
 
     def test_the_ai_toolkit_url_reads_the_environment(self) -> None:
+        from dataforge.platform.settings import resolve_env_settings
+
         with patch.dict(os.environ, {"OSTRIS_BASE_URL": "http://gpu-box:8675/"}, clear=True):
-            self.assertEqual(get_ostris_base_url(), "http://gpu-box:8675")
+            self.assertEqual(get_ostris_base_url(resolve_env_settings()), "http://gpu-box:8675")
 
     def test_the_ai_toolkit_url_defaults_to_its_stock_port(self) -> None:
+        from dataforge.platform.settings import resolve_env_settings
+
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(get_ostris_base_url(), "http://127.0.0.1:8675")
+            self.assertEqual(get_ostris_base_url(resolve_env_settings()), "http://127.0.0.1:8675")
 
     def test_validate_url_rejects_userinfo_query_and_fragment(self) -> None:
         for bad in (

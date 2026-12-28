@@ -174,6 +174,7 @@ def run_check_quality_job(
         process=process,
         on_progress=on_progress,
         should_cancel=should_cancel,
+        claims=changes.claims,
     )
 
 
@@ -284,7 +285,6 @@ def _run_check_quality(
     settings: CheckQualityJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_check_quality_job(
         scope.folder,
         on_progress=ctx.on_progress,

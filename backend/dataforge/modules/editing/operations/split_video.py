@@ -57,7 +57,6 @@ from dataforge.platform.ffmpeg.run import (
     stream_ffmpeg,
 )
 from dataforge.platform.files.publish import publish_replacing, unlink_quietly
-from dataforge.platform.files.trash import delete_path
 
 CLIP_EXTENSION = ".mp4"
 SPLIT_TEMP_MARKER = ".split-tmp"
@@ -322,7 +321,7 @@ def split_file(
                 change.replace(final, temp, stale_path=stale, publish=publish_replacing)
 
             for path in trash_paths:
-                change.trash(path, trasher=delete_path)
+                change.trash(path)
             for clip in old_clips:
                 forget_star(changes.db, clip)
         finally:
@@ -408,6 +407,7 @@ def run_split_video_job(
             "write_error",
             "ffmpeg_error",
         ),
+        claims=changes.claims,
     )
 
 
@@ -486,7 +486,6 @@ def _run_split_video(
     settings: SplitVideoJobSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_split_video_job(
         scope.folder,
         on_progress=ctx.on_progress,

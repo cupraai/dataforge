@@ -148,6 +148,7 @@ def run_set_captions_job(
             JSON_ERROR,
             CAPTION_CHANGED_STATUS,
         ),
+        claims=changes.claims,
     )
 
 
@@ -236,7 +237,6 @@ def _run_set_captions(
     settings: SetCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    assert ctx.changes is not None
     raw = run_set_captions_job(
         scope.folder,
         caption=settings.caption,

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import threading
 import time
-from collections.abc import Callable, Generator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable
+from contextlib import suppress
 
 import httpx
 
@@ -29,32 +28,6 @@ type ShouldCancel = Callable[[], bool]
 
 class ComfyRunCancelled(Exception):
     """A cancel arrived while the prompt waited or ran."""
-
-
-class ComfyGate:
-    """Serializes ComfyUI prompts so cancel stops only DataForge's own queued prompt."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-
-    @contextmanager
-    def slot(self, should_cancel: ShouldCancel | None) -> Generator[None]:
-        """Polls so a cancel is noticed while another file holds the slot."""
-        while not self._lock.acquire(timeout=COMFY_POLL_INTERVAL_SECONDS):
-            if should_cancel and should_cancel():
-                raise ComfyRunCancelled
-
-        try:
-            yield
-        finally:
-            self._lock.release()
-
-
-@contextmanager
-def gpu_slot(should_cancel: ShouldCancel | None, *, gate: ComfyGate) -> Generator[None]:
-    """Acquire ``gate`` while checking ``should_cancel``."""
-    with gate.slot(should_cancel):
-        yield
 
 
 def request_stop(client: httpx.Client, prompt_id: str) -> None:

@@ -55,7 +55,7 @@ class DeletePathTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            self.assertFalse(delete_path(media))
+            self.assertFalse(delete_path(media, trash=_ctx().trash))
 
             self.assertFalse(media.exists())
 
@@ -68,7 +68,7 @@ class DeletePathTests(unittest.TestCase):
                 private_trash(),
                 patch("dataforge.platform.files.trash._send_to_recycle_bin") as recycle,
             ):
-                delete_path(media)
+                delete_path(media, trash=_ctx().trash)
 
             recycle.assert_called_once_with(media)
             # Helper under test must not also unlink; the recycle call owns removal.
@@ -290,7 +290,7 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             other = write_media(root, "beach.png")
             delete_media_with_sidecars(media, changes=_ctx().changes)
-            delete_path(other)
+            delete_path(other, trash=_ctx().trash)
 
             result = restore_media_with_sidecars(media, [other], changes=_ctx().changes)
 
@@ -298,7 +298,7 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
             self.assertEqual([entry["path"] for entry in result["failed"]], [str(other)])
             self.assertFalse(other.exists())
             # Taken back out of the real bin on Windows.
-            self.assertTrue(restore_from_trash(other))
+            self.assertTrue(restore_from_trash(other, trash=_ctx().trash))
 
     def test_reports_media_the_bin_no_longer_holds(self) -> None:
         with TempMediaFolder() as root:

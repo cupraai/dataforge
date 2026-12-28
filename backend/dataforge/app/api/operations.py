@@ -189,8 +189,8 @@ def sample_operation(
         claims=context.claims,
         db=context.db,
         revisions=context.revisions,
-        comfy_gate=context.comfy_gate,
         trash=context.trash,
+        media_cache=context.media_cache,
     )
     try:
         sampled = op.sample(run_ctx, scope, validated)

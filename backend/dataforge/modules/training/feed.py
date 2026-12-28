@@ -48,9 +48,9 @@ class TrainingService:
         *,
         trainers: Mapping[ExternalTrainer, ExternalTrainerAdapter] | None = None,
         fizgig_tokens: FizgigTokenStore | None = None,
-        events: EventHub | None = None,
-        revisions: RevisionCounter | None = None,
-        settings: SettingsStore | None = None,
+        events: EventHub,
+        revisions: RevisionCounter,
+        settings: SettingsStore,
     ) -> None:
         self.fizgig_tokens = fizgig_tokens if fizgig_tokens is not None else FizgigTokenStore()
         self.trainers: dict[ExternalTrainer, ExternalTrainerAdapter] = (
@@ -58,8 +58,8 @@ class TrainingService:
             if trainers is not None
             else create_trainers(self.fizgig_tokens, settings=settings)
         )
-        self._events = events if events is not None else EventHub()
-        self._revisions = revisions if revisions is not None else RevisionCounter()
+        self._events = events
+        self._revisions = revisions
         self._lock = threading.Lock()
         self._snapshot: dict[str, object] | None = None
         self._observed_at = 0.0

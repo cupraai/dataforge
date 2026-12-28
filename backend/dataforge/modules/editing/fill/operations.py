@@ -6,7 +6,6 @@ import logging
 import secrets
 import shutil
 import tempfile
-from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,7 +63,7 @@ from dataforge.platform.comfy.client import (
     submit_prompt,
     upload_media,
 )
-from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, gpu_slot
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output
 from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.imaging.io import load_image_for_edit, refuse_animated_webp
@@ -215,12 +214,7 @@ def _generate(
         )
 
         # Hold the shared ComfyUI slot per prompt so fills slip between job files.
-        with ExitStack() as stack:
-            stack.enter_context(ctx.slot("comfy"))
-            if should_cancel():
-                raise ComfyRunCancelled
-            assert ctx.comfy_gate is not None
-            stack.enter_context(gpu_slot(should_cancel, gate=ctx.comfy_gate))
+        with ctx.slot("comfy"):
             if should_cancel():
                 raise ComfyRunCancelled
             prompt_id = submit_prompt(client, prompt, client_id=ctx.run_id)
@@ -260,7 +254,6 @@ def _prepare_image_fill(ctx: RunContext, scope: Scope, request: ImageFillRequest
     )
     sweep_results(active_ids)
 
-    assert ctx.claims is not None
     with ctx.claims.claim([media], "fill"):
         source = original_path_for(media)
         image, _ = load_image_for_edit(source)

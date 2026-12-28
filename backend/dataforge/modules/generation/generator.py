@@ -7,7 +7,7 @@ import re
 import uuid
 from collections.abc import Generator as AbstractGenerator
 from collections.abc import Mapping
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,7 +43,7 @@ from dataforge.platform.comfy.client import (
     download_view_to,
     submit_prompt,
 )
-from dataforge.platform.comfy.execution import ComfyGate, ComfyRunCancelled, await_outputs, gpu_slot
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_outputs
 from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import ComfyWorkflow, build_comfy_prompt
@@ -212,7 +212,6 @@ class Generator:
         should_cancel: ShouldCancel | None,
         acquire_slot: SlotAcquirer | None = None,
         changes: Changes,
-        comfy_gate: ComfyGate | None = None,
         run_id: str | None = None,
     ) -> None:
         self.folder = folder
@@ -221,7 +220,6 @@ class Generator:
         self.should_cancel = should_cancel
         self.acquire_slot = acquire_slot
         self.changes = changes
-        self.comfy_gate = comfy_gate if comfy_gate is not None else ComfyGate()
         self.run_id = run_id
         self.job_tag = uuid.uuid4().hex[:8]
         self.client_id = uuid.uuid4().hex
@@ -252,12 +250,9 @@ class Generator:
         """Files land in ``written`` as published, so a later failure still reports them."""
         prompt = self.build_prompt(index, run)
 
-        with ExitStack() as stack:
-            if self.acquire_slot is not None:
-                stack.enter_context(self.acquire_slot("comfy"))
-                if self.should_cancel and self.should_cancel():
-                    raise ComfyRunCancelled
-            stack.enter_context(gpu_slot(self.should_cancel, gate=self.comfy_gate))
+        with self.acquire_slot("comfy") if self.acquire_slot is not None else nullcontext():
+            if self.should_cancel and self.should_cancel():
+                raise ComfyRunCancelled
             prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
             refs = await_outputs(
                 client,

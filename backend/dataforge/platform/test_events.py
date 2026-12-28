@@ -11,6 +11,7 @@ from dataforge.modules.training.feed import TrainingService
 from dataforge.modules.training.port import TrainerSnapshot
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
 from dataforge.platform.events import MAX_QUEUED_EVENTS, EventHub
+from testing_fixtures import get_test_context
 
 events = EventHub()
 
@@ -101,7 +102,11 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
 class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         events.clear_subscribers()
-        self.service = TrainingService(events=events)
+        self.service = TrainingService(
+            events=events,
+            revisions=get_test_context().revisions,
+            settings=get_test_context().settings,
+        )
 
     @asynccontextmanager
     async def _running_feed(self):
@@ -148,7 +153,11 @@ def _job(provider: ExternalTrainer, name: str) -> ExternalJobResponse:
 class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         events.clear_subscribers()
-        self.service = TrainingService(events=events)
+        self.service = TrainingService(
+            events=events,
+            revisions=get_test_context().revisions,
+            settings=get_test_context().settings,
+        )
 
     async def test_the_revision_moves_only_when_the_content_changes(self) -> None:
         first = self.service.observe([TrainerSnapshot("ai_toolkit", available=True)])

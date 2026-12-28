@@ -450,15 +450,15 @@ class FizgigTrainer:
         self,
         *,
         tokens: FizgigTokenStore | None = None,
-        settings: SettingsStore | None = None,
+        settings: SettingsStore,
     ) -> None:
         self.tokens = tokens if tokens is not None else FizgigTokenStore()
         self._settings = settings
         self._families_lock = threading.Lock()
         self._families_cache: tuple[str, dict[str, _Family]] | None = None
 
-    def _base_url(self) -> str | None:
-        return self._settings.effective().fizgig_base_url if self._settings is not None else None
+    def _base_url(self) -> str:
+        return self._settings.effective().fizgig_base_url
 
     def _families(self, session: FizgigSession) -> dict[str, _Family]:
         token = session.server_token

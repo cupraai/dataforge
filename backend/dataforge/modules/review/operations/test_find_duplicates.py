@@ -31,6 +31,10 @@ def _changes():
     return get_test_context().changes
 
 
+def _settings():
+    return get_test_context().settings.effective()
+
+
 def write_patterned_image(root: Path, name: str, *, seed: int, size: int = 64) -> Path:
     """A flat colour fixture hashes to zero."""
     from PIL import Image
@@ -171,7 +175,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             second = root / "two.png"
             shutil.copyfile(first, second)
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(result["stats"]["hashed"], 2)
             self.assertEqual(result["stats"]["duplicate"], 2)
@@ -185,7 +191,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             first = write_patterned_image(root, "one.png", seed=3)
             second = write_patterned_image(root, "two.png", seed=29)
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(result["stats"]["duplicate"], 0)
             self.assertFalse(duplicate_file_path(first).exists())
@@ -197,7 +205,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             first = write_patterned_image(root, "one.png", seed=7)
             shutil.copyfile(first, root / "two.png")
 
-            run_find_duplicates_job(root, threshold="loose", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="loose", changes=_changes(), settings=_settings()
+            )
 
             finding = load_duplicate_finding(first)
             assert finding is not None
@@ -210,7 +220,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             shutil.copyfile(first, root / "two.png")
             write_issue_sidecar(first, "The caption says night but the photo is daylight.")
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(
                 load_issue_summary(first)[0],
@@ -224,9 +236,13 @@ class FindDuplicatesJobTests(unittest.TestCase):
             first = write_patterned_image(root, "one.png", seed=7)
             shutil.copyfile(first, root / "two.png")
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
             before = duplicate_file_path(first).read_bytes()
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(duplicate_file_path(first).read_bytes(), before)
 
@@ -236,9 +252,13 @@ class FindDuplicatesJobTests(unittest.TestCase):
             second = root / "two.png"
             shutil.copyfile(first, second)
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
             second.unlink()
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertFalse(duplicate_file_path(first).exists())
 
@@ -251,7 +271,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
                 shutil.copyfile(first, copy)
                 copies.append(copy)
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(result["stats"]["group"], 1)
             self.assertEqual(result["stats"]["duplicate"], 6)
@@ -263,7 +285,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             broken = root / "broken.png"
             broken.write_bytes(b"not an image")
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(result["stats"]["read_error"], 1)
             self.assertEqual(result["stats"]["hashed"], 1)
@@ -275,7 +299,11 @@ class FindDuplicatesJobTests(unittest.TestCase):
             shutil.copyfile(first, root / "two.png")
 
             result = run_find_duplicates_job(
-                root, threshold="exact", should_cancel=lambda: True, changes=_changes()
+                root,
+                threshold="exact",
+                should_cancel=lambda: True,
+                changes=_changes(),
+                settings=_settings(),
             )
 
             self.assertEqual(result["stats"]["cancelled"], 2)
@@ -287,7 +315,9 @@ class FindDuplicatesJobTests(unittest.TestCase):
             first = write_patterned_image(root, "one.png", seed=7)
             shutil.copyfile(first, root / "two.png")
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             payload = json.loads(duplicate_file_path(first).read_text(encoding="utf-8"))
             self.assertEqual(sorted(payload), ["group", "max_distance", "threshold"])
@@ -304,7 +334,9 @@ class StemSharingTests(unittest.TestCase):
             # Same stem as the duplicate, unlike it, sorted after it.
             write_patterned_image(root, "clip.png", seed=29)
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(group_of(first), group_of(second))
             self.assertIsNone(load_duplicate_finding(root / "clip.png"))
@@ -316,8 +348,12 @@ class StemSharingTests(unittest.TestCase):
             shutil.copy(first, second)
             write_patterned_image(root, "clip.png", seed=29)
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(group_of(first), group_of(second))
 
@@ -329,7 +365,9 @@ class StemSharingTests(unittest.TestCase):
             shutil.copy(video_like, root / "other.jpg")
             shutil.copy(still_like, root / "other.png")
 
-            run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
             self.assertEqual(group_of(video_like), group_of(root / "other.jpg"))
             self.assertEqual(group_of(still_like), group_of(root / "other.png"))
@@ -344,7 +382,9 @@ class ExactMeansIdenticalTests(unittest.TestCase):
             write_image(root, "red.png", color=(255, 0, 0))
             write_image(root, "green.png", color=(0, 255, 0))
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
         self.assertEqual(result["stats"]["duplicate"], 0)
 
@@ -356,7 +396,9 @@ class ExactMeansIdenticalTests(unittest.TestCase):
             with Image.open(source) as opened:
                 ImageEnhance.Brightness(opened.convert("RGB")).enhance(1.4).save(root / "two.png")
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
         self.assertEqual(result["stats"]["duplicate"], 0)
 
@@ -368,7 +410,9 @@ class ExactMeansIdenticalTests(unittest.TestCase):
             with Image.open(source) as opened:
                 opened.convert("RGB").save(root / "two.jpg", quality=92)
 
-            result = run_find_duplicates_job(root, threshold="exact", changes=_changes())
+            result = run_find_duplicates_job(
+                root, threshold="exact", changes=_changes(), settings=_settings()
+            )
 
         self.assertEqual(result["stats"]["duplicate"], 2)
 
@@ -386,7 +430,11 @@ class GroupingCancellationTests(unittest.TestCase):
                 return calls["count"] > 2
 
             run_find_duplicates_job(
-                root, threshold="near", should_cancel=cancel_once_hashed, changes=_changes()
+                root,
+                threshold="near",
+                should_cancel=cancel_once_hashed,
+                changes=_changes(),
+                settings=_settings(),
             )
 
             self.assertGreater(calls["count"], 2)

@@ -117,9 +117,8 @@ def build_fill_prompt(
     prompt_text: str,
     seed: int,
     filename_prefix: str,
-    settings: FillSettings | None = None,
+    settings: FillSettings,
 ) -> dict[str, Any]:
-    settings = settings or get_fill_settings()
     values: dict[str, object] = {}
     # Fast keeps the eight steps its LoRA was distilled for.
     if template.preset == "quality":
@@ -218,7 +217,7 @@ def _preset_reason(
 
 
 def describe_fill_presets(
-    client: httpx.Client, *, app_settings: EffectiveSettings | None = None
+    client: httpx.Client, *, app_settings: EffectiveSettings
 ) -> list[FillPresetState]:
     """And what to install when it cannot."""
     settings = get_fill_settings(app_settings)

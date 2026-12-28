@@ -472,6 +472,7 @@ def run_strip_metadata_job(
         claim_activity="strip",
         # Sub-stats of success, which must not be counted twice.
         processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
+        claims=changes.claims,
     )
 
 
@@ -517,7 +518,6 @@ def _run_strip_metadata(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
-    assert ctx.changes is not None
     raw = run_strip_metadata_job(
         scope.folder,
         on_progress=ctx.on_progress,

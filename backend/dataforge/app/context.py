@@ -27,7 +27,6 @@ from dataforge.modules.editing.color.auto import warm_auto_adjust_worker
 from dataforge.modules.generation.preset_watch import run_comfy_preset_feed
 from dataforge.modules.system.service import SystemMonitor
 from dataforge.modules.training.feed import TrainingService
-from dataforge.platform.comfy.execution import ComfyGate
 from dataforge.platform.compute import ComputeExecutor, default_compute_pool
 from dataforge.platform.data_dir import data_dir
 from dataforge.platform.db import Database
@@ -138,7 +137,6 @@ class AppContext:
         system: SystemMonitor,
         training: TrainingService,
         revisions: RevisionCounter,
-        comfy_gate: ComfyGate,
         trash: TrashService,
         media_cache: MediaCache,
         thumbnails: ThumbnailService,
@@ -163,7 +161,6 @@ class AppContext:
         self.system = system
         self.training = training
         self.revisions = revisions
-        self.comfy_gate = comfy_gate
         self.trash = trash
         self.media_cache = media_cache
         self.thumbnails = thumbnails
@@ -213,7 +210,6 @@ def create_context(
     system: SystemMonitor | None = None,
     training: TrainingService | None = None,
     revisions: RevisionCounter | None = None,
-    comfy_gate: ComfyGate | None = None,
     trash: TrashService | None = None,
     media_cache: MediaCache | None = None,
     thumbnails: ThumbnailService | None = None,
@@ -282,7 +278,6 @@ def create_context(
     compute_pool = (
         compute if compute is not None else default_compute_pool(warmup=warm_auto_adjust_worker)
     )
-    gate = comfy_gate if comfy_gate is not None else ComfyGate()
     cache_service = media_cache if media_cache is not None else MediaCache(settings=settings_store)
     if engine is None:
         from dataforge.engine.manager import JobManager
@@ -297,7 +292,6 @@ def create_context(
             revisions=revision_counter,
             notifications=notification_service,
             claims=claim_registry,
-            comfy_gate=gate,
             trash=trash_service,
             media_cache=cache_service,
         )
@@ -350,7 +344,6 @@ def create_context(
         system=system_monitor,
         training=training_service,
         revisions=revision_counter,
-        comfy_gate=gate,
         trash=trash_service,
         media_cache=cache_service,
         thumbnails=thumbnail_service,

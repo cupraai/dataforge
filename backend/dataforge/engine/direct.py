@@ -29,7 +29,6 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.resources import ResourcePool
 from dataforge.engine.runner import ProgressCallback
-from dataforge.platform.comfy.execution import ComfyGate
 from dataforge.platform.compute import ComputeExecutor
 from dataforge.platform.db import Database
 from dataforge.platform.events import EventHub
@@ -98,12 +97,11 @@ class DirectRunRegistry:
         compute: ComputeExecutor,
         settings: SettingsStore,
         revisions: RevisionCounter,
-        events: EventHub | None = None,
-        claims: ClaimRegistry | None = None,
-        db: Database | None = None,
-        comfy_gate: ComfyGate | None = None,
-        trash: TrashService | None = None,
-        media_cache: MediaCache | None = None,
+        events: EventHub,
+        media_cache: MediaCache,
+        claims: ClaimRegistry,
+        db: Database,
+        trash: TrashService,
     ) -> None:
         self._resources = resources
         self._changes = changes
@@ -111,11 +109,10 @@ class DirectRunRegistry:
         self._settings = settings
         self._revisions = revisions
         self._events = events
+        self._media_cache = media_cache
         self._claims = claims
         self._db = db
-        self._comfy_gate = comfy_gate
         self._trash = trash
-        self._media_cache = media_cache
         #: Serializes ``start()`` prepare-and-register so filename/limit checks are atomic;
         #: lock order is strictly ``_start_lock`` -> ``_lock``.
         self._start_lock = threading.Lock()
@@ -159,7 +156,6 @@ class DirectRunRegistry:
             claims=self._claims,
             db=self._db,
             revisions=self._revisions,
-            comfy_gate=self._comfy_gate,
             trash=self._trash,
             media_cache=self._media_cache,
             active_runs=lambda: self._active_runs(operation_id),
@@ -476,7 +472,9 @@ class DirectRunRegistry:
                     else:
                         verdict = op.verdict(result.stats, False)
                         state.run.status = verdict.status
-                        state.run.error = verdict.error
+                        state.run.error = (
+                            result.error if result.error is not None else verdict.error
+                        )
                         state.run.warning = verdict.warning
                     state.run.revision = self._revisions.next()
                     self._trim_remembered_unlocked(op.id, limits.remembered)

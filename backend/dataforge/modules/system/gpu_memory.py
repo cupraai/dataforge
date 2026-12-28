@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
-from dataforge.platform.settings import EffectiveSettings, SettingsStore, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings, SettingsStore
 
 #: Smaller holders are left to "other": a browser tab's few megabytes say nothing.
 MIN_PROCESS_BYTES = 16 * 1024 * 1024
@@ -292,9 +292,9 @@ def _local_addresses() -> set[str]:
     return addresses
 
 
-def service_ports(settings: EffectiveSettings | None = None) -> dict[int, str]:
+def service_ports(settings: EffectiveSettings) -> dict[int, str]:
     """Ports of the configured services that run on this machine, by service name."""
-    active = settings if settings is not None else resolve_env_settings()
+    active = settings
     services = {
         "Vision server": active.vision_base_url,
         "ComfyUI": active.comfy_base_url,
@@ -321,7 +321,7 @@ def service_ports(settings: EffectiveSettings | None = None) -> dict[int, str]:
 class GpuProcessMemoryCache:
     """Thread-safe cache of listening TCP ports and per-PID GPU process metadata."""
 
-    def __init__(self, *, settings: SettingsStore | None = None) -> None:
+    def __init__(self, *, settings: SettingsStore) -> None:
         self._settings = settings
         self._lock = threading.Lock()
         self._listeners: tuple[float, dict[int, set[int]]] | None = None
@@ -370,7 +370,7 @@ class GpuProcessMemoryCache:
                     process = psutil.Process(pid)
                 except psutil.Error:
                     continue
-                active_settings = self._settings.effective() if self._settings is not None else None
+                active_settings = self._settings.effective()
                 cached = (
                     now,
                     _display_name(process),

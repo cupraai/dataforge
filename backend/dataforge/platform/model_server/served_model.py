@@ -140,7 +140,7 @@ def model_session(
     thinking: str,
     preserve_thinking: bool,
     on_thinking: ThinkingObserver | None = None,
-    app_settings: EffectiveSettings | None = None,
+    app_settings: EffectiveSettings,
 ) -> Generator[tuple[Any, ModelSettings]]:
     """A job's client, and the settings each of its requests sends."""
     resolved_model = model if model is not None else get_openai_model(app_settings)
@@ -150,5 +150,10 @@ def model_session(
             on_thinking(resolved)
         yield (
             client,
-            ModelSettings(resolved_model, resolved, preserve_thinking, app_settings=app_settings),
+            ModelSettings(
+                app_settings=app_settings,
+                model=resolved_model,
+                thinking=resolved,
+                preserve_thinking=preserve_thinking,
+            ),
         )

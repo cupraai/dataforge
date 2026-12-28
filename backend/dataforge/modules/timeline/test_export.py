@@ -626,7 +626,6 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
                 revisions=ctx.revisions,
                 notifications=ctx.notifications,
                 claims=ctx.claims,
-                comfy_gate=ctx.comfy_gate,
                 trash=ctx.trash,
                 media_cache=ctx.media_cache,
             )

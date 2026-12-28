@@ -56,8 +56,11 @@ def _caption_text(media: Path) -> str:
 def _run(root: Path, **kwargs: object) -> dict:
     from testing_fixtures import get_test_context
 
+    ctx = get_test_context()
     kwargs.setdefault("instruction", INSTRUCTION)
-    return run_edit_captions_job(root, changes=get_test_context().changes, **kwargs)
+    return run_edit_captions_job(
+        root, changes=ctx.changes, app_settings=ctx.settings.effective(), **kwargs
+    )
 
 
 def setUpModule() -> None:
@@ -501,11 +504,15 @@ class EditCaptionsRequestTests(unittest.TestCase):
     def test_the_request_carries_the_caption_as_text_and_the_chosen_effort(self) -> None:
         client = FakeChatClient(EDITED)
 
+        from testing_fixtures import get_test_context
+
         edit_caption(
             client,
             build_edit_system_prompt(INSTRUCTION),
             ORIGINAL,
-            settings=ModelSettings(thinking="low"),
+            settings=ModelSettings(
+                thinking="low", app_settings=get_test_context().settings.effective()
+            ),
         )
 
         user_message = client.last["messages"][1]
@@ -682,6 +689,53 @@ class EditCaptionsIdeogramTests(unittest.TestCase):
 
         self.assertEqual(result["stats"]["rejected"], 1)
         self.assertEqual(text, IDEOGRAM_CAPTION)
+
+    def test_failed_job_error_names_db_saved_vision_model(self) -> None:
+        import tempfile
+        import time
+
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.captions.wire import EditCaptionsRunSettings
+        from dataforge.platform.wire import AppSettingsUpdate
+        from testing_fixtures import FakeChatClient, create_test_context
+
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(tmp)
+        media_dir = root / "media"
+        media_dir.mkdir()
+        write_media(media_dir, "a.png")
+        write_txt_caption(media_dir / "a.png", "Original caption.")
+        ctx = create_test_context(db_path=root / "db.sqlite")
+        self.addCleanup(ctx.db.close_all_connections)
+        ctx.settings.update(AppSettingsUpdate(vision_model="db-custom-qwen"))
+
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch(
+                "dataforge.platform.model_server.client.create_openai_client",
+                return_value=FakeChatClient(""),
+            ),
+            patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=None,
+            ),
+        ):
+            run = ctx.engine.start(
+                "edit_captions",
+                Scope(folder=media_dir),
+                EditCaptionsRunSettings(instruction="Shorten."),
+            )
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                job = ctx.engine.get_job(run.id)
+                if job is not None and job.status in ("completed", "failed", "cancelled"):
+                    break
+                time.sleep(0.01)
+
+        assert job is not None
+        self.assertEqual(job.status, "failed")
+        self.assertIsNotNone(job.error)
+        self.assertIn("db-custom-qwen", job.error or "")
 
 
 if __name__ == "__main__":

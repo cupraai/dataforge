@@ -16,12 +16,12 @@ isolate_test_database()
 from dataforge.app.catalog import OperationCatalog, create_catalog
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine import store as jobs_store
-from dataforge.engine.manager import (
+from dataforge.engine.manager import JobManager
+from dataforge.engine.model import (
     Job,
-    JobManager,
     JobStep,
+    QueuedRun,
     WorkflowResumeError,
-    _QueuedRun,
 )
 from dataforge.engine.notifications_store import (
     delete_all_notifications,
@@ -55,6 +55,22 @@ def _ctx():
     return get_test_context()
 
 
+def _start_job(manager: JobManager, job_type: str, folder: Path, **params: object):
+    op = manager._catalog().get(job_type)
+    selected = params.pop("selected_paths", None)
+    typed = op.settings.model_validate(params)
+    files = selected if isinstance(selected, list) else None
+    run = manager.start(job_type, Scope(folder=folder, files=files), typed)
+    job = manager.get_job(run.id)
+    assert job is not None
+    return job
+
+
+def _start_workflow(manager: JobManager, folder: Path, steps: list[JobStep], name: str):
+    chain = [(step.job_type, step.settings, step.on_failed_files) for step in steps]
+    return manager.start_chain(folder, chain, name)
+
+
 def _manager() -> JobManager:
     return _ctx().engine
 
@@ -70,6 +86,9 @@ def _new_manager(*, catalog=None, changes=None, compute=None) -> JobManager:
         settings=ctx.settings,
         revisions=ctx.revisions,
         notifications=ctx.notifications,
+        media_cache=ctx.media_cache,
+        claims=ctx.claims,
+        trash=ctx.trash,
     )
 
 
@@ -92,7 +111,7 @@ class JobManagerQueueTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ):
-                job = _manager().queue_job("auto_caption", root, thinking="off")
+                job = _start_job(_manager(), "auto_caption", root, thinking="off")
                 status = job.status
                 wait_for_job(job.id)
 
@@ -179,7 +198,7 @@ class JobManagerExecutionTests(unittest.TestCase):
         with TempMediaFolder() as root, _with_runner("strip_metadata", boom):
             write_media(root, "photo.png")
 
-            finished = wait_for_job(_manager().queue_job("strip_metadata", root).id)
+            finished = wait_for_job(_start_job(_manager(), "strip_metadata", root).id)
 
         self.assertEqual(finished.status, "failed")
         self.assertEqual(finished.error, "AI-Toolkit refused the job")
@@ -206,7 +225,7 @@ class JobManagerExecutionTests(unittest.TestCase):
                 )
                 with TempMediaFolder() as root, _patch_catalog_ops({job_type: op}):
                     write_media(root, "photo.png")
-                    finished = wait_for_job(_manager().queue_job(job_type, root, **params).id)
+                    finished = wait_for_job(_start_job(_manager(), job_type, root, **params).id)
                     stored = get_job_from_store(_ctx().db, finished.id)
 
                 self.assertEqual(finished.workflow, expected)
@@ -236,7 +255,7 @@ class JobManagerExecutionTests(unittest.TestCase):
                 )
                 with TempMediaFolder() as root, _patch_catalog_ops({"comfy_run": op}):
                     write_media(root, "photo.png")
-                    queued = _manager().queue_job("comfy_run", root, preset="txt2img")
+                    queued = _start_job(_manager(), "comfy_run", root, preset="txt2img")
                     finished = wait_for_job(queued.id)
                     stored = get_job_from_store(_ctx().db, finished.id)
 
@@ -256,7 +275,7 @@ class JobManagerExecutionTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ):
-                job = _manager().queue_job("auto_caption", root, thinking="medium")
+                job = _start_job(_manager(), "auto_caption", root, thinking="medium")
                 finished = wait_for_job(job.id)
 
             self.assertEqual(finished.status, "failed")
@@ -270,7 +289,10 @@ class JobManagerExecutionTests(unittest.TestCase):
 
     def test_records_the_thinking_sent_beside_the_one_asked_for(self) -> None:
         served = ServedModel("switch-only", ("off", "on"))
-        step = JobStep("auto_caption", {"thinking": "max"}, settings={"thinking": "max"})
+        step = JobStep(
+            "auto_caption",
+            _manager()._catalog().get("auto_caption").settings.model_validate({"thinking": "max"}),
+        )
         with (
             TempMediaFolder() as root,
             patch(
@@ -285,7 +307,7 @@ class JobManagerExecutionTests(unittest.TestCase):
             write_sysprompt(root, "# Describe the scene.")
             write_media(root, "photo.png")
 
-            [job] = _manager().queue_workflow(root, [step], "Captions")
+            [job] = _start_workflow(_manager(), root, [step], "Captions")
             finished = wait_for_job(job.id)
             stored = get_job_from_store(_ctx().db, job.id)
 
@@ -293,13 +315,13 @@ class JobManagerExecutionTests(unittest.TestCase):
         assert stored is not None
         self.assertEqual(stored["thinking"], "on")
         # Resume and Run again start from what was asked for.
-        self.assertEqual(stored["settings"], {"thinking": "max"})
+        self.assertEqual(stored["settings"]["thinking"], "max")
 
     def test_strip_metadata_job_completes_for_png(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png", text_chunks={"comment": "secret"})
 
-            job = _manager().queue_job("strip_metadata", root)
+            job = _start_job(_manager(), "strip_metadata", root)
             finished = wait_for_job(job.id)
 
             self.assertEqual(finished.job_type, "strip_metadata")
@@ -360,9 +382,9 @@ class FolderQueueTests(unittest.TestCase):
 
         with TempMediaFolder() as root, self._queue(root, first, second):
             write_media(root, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            waiting = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            waiting = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
 
             self.assertEqual(_manager().get_job(waiting.id).status, "queued")
             self.assertEqual([job.id for job in _manager().queued_jobs(str(root))], [waiting.id])
@@ -381,10 +403,10 @@ class FolderQueueTests(unittest.TestCase):
                 patch.object(jobs_store, "save_job", side_effect=sqlite3.OperationalError("x")),
                 self.assertRaises(sqlite3.OperationalError),
             ):
-                _manager().queue_job("strip_metadata", root)
+                _start_job(_manager(), "strip_metadata", root)
 
             self.assertIsNone(_manager().get_active_job_for_folder(str(root.resolve())))
-            job = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            job = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
             self.assertEqual(wait_for_job(job.id).status, "completed")
 
     def test_a_workflow_that_could_not_be_saved_leaves_no_steps_behind(self) -> None:
@@ -400,14 +422,23 @@ class FolderQueueTests(unittest.TestCase):
         with TempMediaFolder() as root, self._queue(root, _Gate(), lambda *_a, **_k: _finished()):
             write_media(root, "photo.png")
             steps = [
-                JobStep("set_captions", {"caption": "x", "overwrite": True}),
-                JobStep("find_duplicates", {}),
+                JobStep(
+                    "set_captions",
+                    _manager()
+                    ._catalog()
+                    .get("set_captions")
+                    .settings.model_validate({"caption": "x", "overwrite": True}),
+                ),
+                JobStep(
+                    "find_duplicates",
+                    _manager()._catalog().get("find_duplicates").settings.model_validate({}),
+                ),
             ]
             with (
                 patch.object(jobs_store, "save_job", side_effect=fail_second),
                 self.assertRaises(sqlite3.OperationalError),
             ):
-                _manager().queue_workflow(root, steps, "Flow")
+                _start_workflow(_manager(), root, steps, "Flow")
 
             self.assertEqual(_manager().queued_jobs(str(root)), [])
             self.assertIsNone(_manager().get_active_job_for_folder(str(root.resolve())))
@@ -417,9 +448,9 @@ class FolderQueueTests(unittest.TestCase):
         first = _Gate()
         with TempMediaFolder() as root, self._queue(root, first, lambda *_a, **_k: _finished()):
             write_media(root, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
 
             latest = _manager().get_latest_job_for_folder(str(root.resolve()))
             active = _manager().get_active_job_for_folder(str(root.resolve()))
@@ -439,10 +470,10 @@ class FolderQueueTests(unittest.TestCase):
 
         with TempMediaFolder() as root, self._queue(root, first, later):
             write_media(root, "photo.png")
-            failing = _manager().queue_job("strip_metadata", root)
+            failing = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            second = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
-            third = _manager().queue_job("find_duplicates", root)
+            second = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
+            third = _start_job(_manager(), "find_duplicates", root)
             first.release.set()
 
             self.assertEqual(wait_for_job(failing.id).status, "failed")
@@ -460,9 +491,9 @@ class FolderQueueTests(unittest.TestCase):
         first = _Gate(_finished(success=3, skipped=1, read_error=1))
         with TempMediaFolder() as root, self._queue(root, first, lambda *_a, **_k: _finished()):
             write_media(root, "photo.png")
-            _manager().queue_job("find_duplicates", root)
-            first_job = _manager().queue_job("strip_metadata", root)
-            waiting = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            _start_job(_manager(), "find_duplicates", root)
+            first_job = _start_job(_manager(), "strip_metadata", root)
+            waiting = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
             first.release.set()
 
             wait_for_job(first_job.id)
@@ -474,9 +505,9 @@ class FolderQueueTests(unittest.TestCase):
         first = _Gate()
         with TempMediaFolder() as root, self._queue(root, first, lambda *_a, **_k: _finished()):
             write_media(root, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            waiting = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            waiting = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
 
             _manager().cancel_job(running.id)
 
@@ -496,10 +527,10 @@ class FolderQueueTests(unittest.TestCase):
 
         with TempMediaFolder() as root, self._queue(root, first, later):
             write_media(root, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            dropped = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
-            kept = _manager().queue_job("find_duplicates", root)
+            dropped = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
+            kept = _start_job(_manager(), "find_duplicates", root)
 
             _manager().cancel_job(dropped.id)
             self.assertEqual(wait_for_job(dropped.id).status, "cancelled")
@@ -514,9 +545,9 @@ class FolderQueueTests(unittest.TestCase):
         first = _Gate()
         with TempMediaFolder() as root, self._queue(root, first, lambda *_a, **_k: _finished()):
             media = write_media(root, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
-            waiting = _manager().queue_job("set_captions", root, caption="x", overwrite=True)
+            waiting = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
             media.unlink()
             first.release.set()
 
@@ -535,10 +566,10 @@ class FolderQueueTests(unittest.TestCase):
         ):
             write_media(root, "photo.png")
             write_media(other, "photo.png")
-            running = _manager().queue_job("strip_metadata", root)
+            running = _start_job(_manager(), "strip_metadata", root)
             first.started.wait(5)
 
-            elsewhere = _manager().queue_job("set_captions", other, caption="x", overwrite=True)
+            elsewhere = _start_job(_manager(), "set_captions", other, caption="x", overwrite=True)
             self.assertEqual(wait_for_job(elsewhere.id).status, "completed")
             first.release.set()
             wait_for_job(running.id)
@@ -586,9 +617,9 @@ class ComputeSlotTests(unittest.TestCase):
             self._specs(first, self._later(ran)),
             patch.object(_manager()._resources.compute_slots, "slots", 1),
         ):
-            running = _manager().queue_job("find_duplicates", root)
+            running = _start_job(_manager(), "find_duplicates", root)
             first.started.wait(5)
-            waiting = _manager().queue_job("check_quality", other)
+            waiting = _start_job(_manager(), "check_quality", other)
 
             time.sleep(0.3)
             self.assertEqual(_manager().get_job(waiting.id).status, "queued")
@@ -609,10 +640,10 @@ class ComputeSlotTests(unittest.TestCase):
             self._specs(first, self._later(ran)),
             patch.object(_manager()._resources.compute_slots, "slots", 1),
         ):
-            running = _manager().queue_job("find_duplicates", root)
+            running = _start_job(_manager(), "find_duplicates", root)
             first.started.wait(5)
 
-            elsewhere = _manager().queue_job("set_captions", other, caption="x", overwrite=True)
+            elsewhere = _start_job(_manager(), "set_captions", other, caption="x", overwrite=True)
             self.assertEqual(wait_for_job(elsewhere.id).status, "completed")
             first.release.set()
             wait_for_job(running.id)
@@ -628,9 +659,9 @@ class ComputeSlotTests(unittest.TestCase):
             self._specs(first, self._later(ran)),
             patch.object(_manager()._resources.compute_slots, "slots", 1),
         ):
-            running = _manager().queue_job("find_duplicates", root)
+            running = _start_job(_manager(), "find_duplicates", root)
             first.started.wait(5)
-            waiting = _manager().queue_job("check_quality", other)
+            waiting = _start_job(_manager(), "check_quality", other)
 
             _manager().cancel_job(waiting.id)
             self.assertEqual(wait_for_job(waiting.id).status, "cancelled")
@@ -654,7 +685,7 @@ class JobManagerLifecycleTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ):
-                job = _manager().queue_job("auto_caption", root, thinking="medium")
+                job = _start_job(_manager(), "auto_caption", root, thinking="medium")
                 wait_for_job(job.id)
 
             self.assertTrue(_manager().delete_job(job.id))
@@ -665,7 +696,7 @@ class JobManagerLifecycleTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", text_chunks={"comment": "secret"})
 
-            job = _manager().queue_job("strip_metadata", root)
+            job = _start_job(_manager(), "strip_metadata", root)
             wait_for_job(job.id)
 
             deleted_count = _manager().delete_all_jobs()
@@ -918,7 +949,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             manager._queue.active_worker[folder_key] = "r1"
             set_op = _ctx().catalog.get("set_captions")
             manager._queue.queues[folder_key] = [
-                _QueuedRun(
+                QueuedRun(
                     set_op,
                     "s1",
                     root.resolve(),
@@ -926,7 +957,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                     Scope(folder=root.resolve()),
                     set_op.settings(),
                 ),
-                _QueuedRun(
+                QueuedRun(
                     set_op,
                     "s2",
                     root.resolve(),
@@ -975,10 +1006,10 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         )
 
         with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
-            first = manager.queue_job("set_captions", root)
+            first = _start_job(manager, "set_captions", root)
             self.assertTrue(started_first.wait(timeout=3.0))
 
-            before = manager.queue_job("set_captions", root)
+            before = _start_job(manager, "set_captions", root)
             self.assertEqual(before.status, "queued")
 
             self.assertTrue(manager.delete_job(first.id))
@@ -986,7 +1017,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             assert before_after is not None
             self.assertEqual(before_after.status, "cancelled")
 
-            after = manager.queue_job("set_captions", root)
+            after = _start_job(manager, "set_captions", root)
             self.assertEqual(after.status, "queued")
             time.sleep(0.05)
             self.assertEqual(ran, ["first"])
@@ -1031,12 +1062,12 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         )
 
         with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
-            manager.queue_job("set_captions", root)
+            _start_job(manager, "set_captions", root)
             self.assertTrue(started_first.wait(timeout=3.0))
 
             manager.delete_all_jobs()
 
-            nxt = manager.queue_job("set_captions", root)
+            nxt = _start_job(manager, "set_captions", root)
             self.assertEqual(nxt.status, "queued")
             time.sleep(0.05)
             self.assertEqual(ran, ["first"])
@@ -1073,12 +1104,18 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 ),
             )
             steps = [
-                JobStep("strip_metadata", {}, settings={}),
-                JobStep("strip_metadata", {}, settings={}),
+                JobStep(
+                    "strip_metadata",
+                    manager._catalog().get("strip_metadata").settings.model_validate({}),
+                ),
+                JobStep(
+                    "strip_metadata",
+                    manager._catalog().get("strip_metadata").settings.model_validate({}),
+                ),
             ]
 
             with _patch_catalog_ops({"strip_metadata": fail_op}):
-                initial = manager.queue_workflow(root, steps, name="DemoWF")
+                initial = _start_workflow(manager, root, steps, name="DemoWF")
                 deadline = time.monotonic() + 5.0
                 while time.monotonic() < deadline:
                     j1 = manager.get_job(initial[0].id)
@@ -1214,9 +1251,9 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
 
         with TempMediaFolder() as root:
             # lets_next_start=False stops the folder queue and surfaces Verdict.warning.
-            j1 = manager.queue_job("strip_metadata", root)
+            j1 = _start_job(manager, "strip_metadata", root)
             self.assertTrue(first_entered.wait(timeout=5.0))
-            j2 = manager.queue_job("strip_metadata", root)
+            j2 = _start_job(manager, "strip_metadata", root)
             hold_first.set()
 
             self.assertEqual(self._wait_for_terminal(manager, j1.id), "completed")
@@ -1239,9 +1276,9 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             # lets_next_start=True with a warning lets the next queued job run.
             first_entered.clear()
             hold_first.clear()
-            j3 = manager.queue_job("strip_metadata", root)
+            j3 = _start_job(manager, "strip_metadata", root)
             self.assertTrue(first_entered.wait(timeout=5.0))
-            j4 = manager.queue_job("strip_metadata", root)
+            j4 = _start_job(manager, "strip_metadata", root)
             hold_first.set()
 
             self.assertEqual(self._wait_for_terminal(manager, j3.id), "completed")

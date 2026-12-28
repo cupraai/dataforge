@@ -138,7 +138,7 @@ def _png_bytes(color: tuple[int, int, int]) -> bytes:
     return buffer.getvalue()
 
 
-def _unlink(path) -> None:
+def _unlink(path, **_kw: object) -> None:
     path.unlink()
 
 
@@ -150,7 +150,7 @@ class ImportOverEditedMediaTests(unittest.TestCase):
             caption = root / "photo.txt"
             caption.write_text("kept", encoding="utf-8")
 
-            with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
+            with patch("dataforge.assets.changes.delete_path", side_effect=_unlink):
                 import_uploaded_files(
                     root,
                     [("photo.png", io.BytesIO(_png_bytes((0, 255, 0))))],
@@ -173,7 +173,7 @@ class ImportOverEditedMediaTests(unittest.TestCase):
             apply_image_edit(media, ImageEditSpec(rotate=90), changes=_changes())
             (root / "photo.txt").write_text("old", encoding="utf-8")
 
-            with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
+            with patch("dataforge.assets.changes.delete_path", side_effect=_unlink):
                 import_uploaded_files(
                     root, [("photo.txt", io.BytesIO(b"new"))], changes=_changes(), overwrite=True
                 )

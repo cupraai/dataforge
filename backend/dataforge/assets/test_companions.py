@@ -339,12 +339,12 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
 
             trashed: list[Path] = []
 
-            def record_delete(path: Path) -> bool:
+            def record_delete(path: Path, **_kw: object) -> bool:
                 trashed.append(path)
                 path.unlink(missing_ok=True)
                 return True
 
-            with patch("dataforge.modules.generation.candidates.delete_path", record_delete):
+            with patch("dataforge.assets.changes.delete_path", record_delete):
                 accept_candidate(media, changes=ctx.changes)
 
             self.assertTrue((root / "photo.png").is_file())

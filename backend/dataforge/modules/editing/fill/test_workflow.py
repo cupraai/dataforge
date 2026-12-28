@@ -22,7 +22,6 @@ from dataforge.modules.editing.fill.workflow import (
 from dataforge.platform.comfy.settings import (
     FILL_TEMPLATES_DIR,
     FillSettings,
-    get_fill_settings,
 )
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflowError,
@@ -191,15 +190,12 @@ class PresetStateTests(unittest.TestCase):
         forget_saved_settings()
 
     def describe(self, handler) -> dict:
-        settings = get_fill_settings(get_test_context().settings.effective())
-        with (
-            patch(
-                "dataforge.modules.editing.fill.workflow.get_fill_settings",
-                return_value=settings,
-            ),
-            mock_comfy_client(handler) as client,
-        ):
-            return {state.preset: state for state in describe_fill_presets(client)}
+        app_settings = get_test_context().settings.effective()
+        with mock_comfy_client(handler) as client:
+            return {
+                state.preset: state
+                for state in describe_fill_presets(client, app_settings=app_settings)
+            }
 
     def test_everything_installed_makes_both_available(self) -> None:
         states = self.describe(object_info(models=DEFAULT_MODELS))

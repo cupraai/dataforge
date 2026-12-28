@@ -220,7 +220,7 @@ def delete_video_project(
     except ValueError, OSError:
         project_id = None
     try:
-        delete_draft(project_path.parent, project_path, claims=context.claims)
+        delete_draft(project_path.parent, project_path, changes=context.changes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:

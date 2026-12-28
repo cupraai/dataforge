@@ -419,13 +419,21 @@ class VerifyCaptionsApiTests(unittest.TestCase):
             auto = _verdict_client()
             verify = _verdict_client()
 
-            complete_caption(auto, media, "Caption accurately.", "A blue landscape.", frames=frames)
+            complete_caption(
+                auto,
+                media,
+                "Caption accurately.",
+                "A blue landscape.",
+                frames=frames,
+                settings=ModelSettings(app_settings=_settings()),
+            )
             verify_caption(
                 verify,
                 media,
                 build_verification_system_prompt(),
                 "A blue landscape.",
                 frames=frames,
+                settings=ModelSettings(app_settings=_settings()),
             )
 
         quality_fields = ("temperature", "top_p", "presence_penalty", "max_tokens", "extra_body")
@@ -459,6 +467,10 @@ def _changes():
     return get_test_context().changes
 
 
+def _settings():
+    return get_test_context().settings.effective()
+
+
 class VerifyCaptionsJobRunTests(unittest.TestCase):
     def test_run_job_writes_issue_file_when_issue_detected(self) -> None:
         with TempMediaFolder() as root:
@@ -469,7 +481,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json('Replace "blue" with "red".', 'Remove "in the rain".'),
             ):
-                result = run_verify_captions_job(root, changes=_changes())
+                result = run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             issue_data = json.loads(issue_file_path(media).read_text(encoding="utf-8"))
             checked = read_caption(media).revision
@@ -497,7 +509,12 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.verify_captions.verify_caption",
                     return_value=_fixes_json(),
                 ) as verify:
-                    run_verify_captions_job(root, sysprompt_placement=placement, changes=_changes())
+                    run_verify_captions_job(
+                        root,
+                        sysprompt_placement=placement,
+                        changes=_changes(),
+                        app_settings=_settings(),
+                    )
 
                 system_prompt = verify.call_args.args[2]
                 self.assertEqual("Name the subject first." in system_prompt, expected)
@@ -511,7 +528,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                result = run_verify_captions_job(root, changes=_changes())
+                result = run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -528,7 +545,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                run_verify_captions_job(root, changes=_changes())
+                run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -542,7 +559,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                run_verify_captions_job(root, changes=_changes())
+                run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(
                 load_issue_summary(media), IssueSummary([], ['Flagged "floating".'], True)
@@ -565,7 +582,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 side_effect=verdict,
             ):
-                run_verify_captions_job(root, changes=_changes())
+                run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertEqual(load_issue_summary(flagged)[0], ["The caption omits the mountains."])
             self.assertEqual(load_issue_summary(clean), IssueSummary([], [], False))
@@ -582,7 +599,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             ):
                 write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
-                result = run_verify_captions_job(root, changes=_changes())
+                result = run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
                 self.assertEqual(result["stats"][status], 1)
                 self.assertEqual(mock_verify.call_count, MAX_MODEL_ATTEMPTS)
@@ -602,7 +619,12 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 media = write_media(root, "photo.png")
                 write_txt_caption(media, "Draft.")
 
-                verification, status, message = process_media(object(), media, SYSTEM_PROMPTS)
+                verification, status, message = process_media(
+                    object(),
+                    media,
+                    SYSTEM_PROMPTS,
+                    settings=ModelSettings(app_settings=_settings()),
+                )
 
                 self.assertEqual(status, "success")
                 self.assertIsNone(message)
@@ -618,7 +640,12 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
 
             # Unparseable every time, so all three attempts show.
             client = FakeChatClient("not json at all")
-            _verification, status, _message = process_media(client, media, SYSTEM_PROMPTS)
+            _verification, status, _message = process_media(
+                client,
+                media,
+                SYSTEM_PROMPTS,
+                settings=ModelSettings(app_settings=_settings()),
+            )
 
         self.assertEqual(status, "parse_error")
         sent = [image_urls(request["messages"]) for request in client.requests]
@@ -648,6 +675,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     thinking="medium",
                     instruction="Test instruction.",
                     changes=_changes(),
+                    app_settings=_settings(),
                 )
 
         self.assertEqual(result["total"], 2)
@@ -676,7 +704,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     return_value=_fixes_json(),
                 ) as mock_verify,
             ):
-                result = run_verify_captions_job(root, changes=_changes())
+                result = run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
         self.assertEqual(result["stats"]["success"], 3)
         prompts = {call.args[1].name: call.args[2] for call in mock_verify.call_args_list}
@@ -694,7 +722,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.load_media_images",
                 return_value=MediaLoadError(FRAME_ERROR),
             ):
-                result = run_verify_captions_job(root, changes=_changes())
+                result = run_verify_captions_job(root, changes=_changes(), app_settings=_settings())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -705,7 +733,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
         """Auto-caption's audio option must not leak in."""
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif", frames=8)
-            frames = load_media_images(media)
+            frames = load_media_images(media, settings=_settings())
             assert isinstance(frames, MediaFrames)
 
             for thinking in ("medium", "off"):
@@ -717,7 +745,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                         build_verification_system_prompt(media_kind="image"),
                         "An animated loop.",
                         frames=frames,
-                        settings=ModelSettings(thinking=thinking),
+                        settings=ModelSettings(thinking=thinking, app_settings=_settings()),
                     )
 
                     user_content = client.last["messages"][1]["content"]
@@ -726,6 +754,54 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     self.assertEqual(sorted(types), ["image_url", "text"])
                     text = next(part["text"] for part in user_content if part["type"] == "text")
                     self.assertNotIn("keyframes", text)
+
+    def test_failed_job_error_names_db_saved_vision_model(self) -> None:
+        import tempfile
+        import time
+        from pathlib import Path
+
+        from dataforge.engine.operation import Scope
+        from dataforge.modules.captions.wire import VerifyCaptionsJobSettings
+        from dataforge.platform.wire import AppSettingsUpdate
+        from testing_fixtures import FakeChatClient, create_test_context
+
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(tmp)
+        media_dir = root / "media"
+        media_dir.mkdir()
+        write_media(media_dir, "a.png")
+        write_txt_caption(media_dir / "a.png", "Original caption.")
+        ctx = create_test_context(db_path=root / "db.sqlite")
+        self.addCleanup(ctx.db.close_all_connections)
+        ctx.settings.update(AppSettingsUpdate(vision_model="db-custom-vision"))
+
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch(
+                "dataforge.platform.model_server.client.create_openai_client",
+                return_value=FakeChatClient(""),
+            ),
+            patch(
+                "dataforge.modules.captions.operations.verify_captions.request_vision_text",
+                return_value=None,
+            ),
+        ):
+            run = ctx.engine.start(
+                "verify_captions",
+                Scope(folder=media_dir),
+                VerifyCaptionsJobSettings(),
+            )
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                job = ctx.engine.get_job(run.id)
+                if job is not None and job.status in ("completed", "failed", "cancelled"):
+                    break
+                time.sleep(0.01)
+
+        assert job is not None
+        self.assertEqual(job.status, "failed")
+        self.assertIsNotNone(job.error)
+        self.assertIn("db-custom-vision", job.error or "")
 
 
 if __name__ == "__main__":
