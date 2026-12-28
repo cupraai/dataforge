@@ -3,9 +3,10 @@ from fastapi import APIRouter, HTTPException, Query
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_image
 from dataforge.assets.edit_state import has_backup, original_path_for
+from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.color.auto import suggest_image_adjust
 from dataforge.modules.editing.image import (
-    apply_image_edit,
+    IMAGE_EDIT_DIRECT_OPERATION_ID,
     read_image_edit_spec,
     revert_image_edit,
 )
@@ -47,7 +48,9 @@ def edit_image(
         raise HTTPException(status_code=400, detail="This edit would not change the image")
 
     try:
-        return apply_image_edit(media, body)
+        result = job_manager.run_and_wait(IMAGE_EDIT_DIRECT_OPERATION_ID, media, body)
+        assert isinstance(result.details, ImageEditResponse)
+        return result.details
     except (ValueError, ImageReadError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc
 

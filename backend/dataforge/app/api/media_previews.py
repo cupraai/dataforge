@@ -30,14 +30,16 @@ from dataforge.assets.thumbnails import (
     get_or_create_thumbnail,
 )
 from dataforge.assets.wire import AnimationInfoResponse
+from dataforge.engine.manager import job_manager
 from dataforge.library.colors import remember_thumbnail_color
 from dataforge.modules.editing.animation_to_mp4 import (
-    FFMPEG_MISSING_MESSAGE as ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE,
-)
-from dataforge.modules.editing.animation_to_mp4 import (
-    convert_animation_to_mp4,
+    ANIMATION_TO_MP4_DIRECT_OPERATION_ID,
+    AnimationToMp4DirectRequest,
     mp4_target_for,
     read_animation_to_mp4_state,
+)
+from dataforge.modules.editing.animation_to_mp4 import (
+    FFMPEG_MISSING_MESSAGE as ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE,
 )
 from dataforge.modules.editing.wire import AnimationToMp4Response, AnimationToMp4StateResponse
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
@@ -116,7 +118,13 @@ def convert_animation(
         raise HTTPException(status_code=409, detail=f"{target.name} already exists in this folder")
 
     try:
-        return convert_animation_to_mp4(media)
+        result = job_manager.run_and_wait(
+            ANIMATION_TO_MP4_DIRECT_OPERATION_ID,
+            media,
+            AnimationToMp4DirectRequest(overwrite=overwrite),
+        )
+        assert isinstance(result.details, AnimationToMp4Response)
+        return result.details
     except (FfmpegCancelled, RuntimeError, OSError) as exc:
         raise _http_error(
             exc, _ANIMATION_TO_MP4_ERRORS, missing_tool=ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE

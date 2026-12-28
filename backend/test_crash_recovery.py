@@ -83,65 +83,12 @@ class KnownCrashFailure:
 #: Never treat these as targets: Wave 2/3 tasks clear entries as writers move onto Changes,
 #: until this dict is empty at Gate 3/Wave 5 (plan.md section 8).
 KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
-    # Video edit (T3.7)
-    ("video_edit", "copy2:clip.mp4.bak-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep removes stray .bak-tmp."
-    ),
-    ("video_edit", "replace:clip.mp4.bak#1"): KnownCrashFailure(
-        "partial_state", "T3.7", "Unreferenced .bak kept on restart without an edit record."
-    ),
-    ("video_edit", "ffmpeg:clip.mp4.edit-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep cleans direct video-edit .edit-tmp."
-    ),
-    ("video_edit", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep cleans stray .write-*.tmp or .edit-tmp."
-    ),
-    ("video_edit", "replace:clip.mp4.edit.json#1"): KnownCrashFailure(
-        "stray_files",
-        "T3.7",
-        "Restart does not run sweep_edit_temp_files to finish a recorded video-edit publish.",
-    ),
-    # Audio edit (T3.7)
-    ("audio_edit", "copy2:tone.wav.bak-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep removes stray .bak-tmp."
-    ),
-    ("audio_edit", "replace:tone.wav.bak#1"): KnownCrashFailure(
-        "partial_state", "T3.7", "Unreferenced .bak kept on restart without an edit record."
-    ),
-    ("audio_edit", "ffmpeg:tone.wav.edit-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep cleans direct audio-edit .edit-tmp."
-    ),
-    ("audio_edit", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "No startup sweep cleans stray .write-*.tmp or .edit-tmp."
-    ),
-    ("audio_edit", "replace:tone.wav.edit.json#1"): KnownCrashFailure(
-        "stray_files",
-        "T3.7",
-        "Restart does not run sweep_edit_temp_files to finish a recorded audio-edit publish.",
-    ),
-    # Strip metadata (T3.7; cuts 1, 2, and 4 already recover via sweep_strip_leftovers)
-    ("strip_metadata", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "sweep_strip_leftovers does not sweep stray .write-*.tmp."
-    ),
     # Delete (T3.5; plan.md 3.2 notes delete stops where it was and reports leftovers)
     ("delete", "replace:out:photo.png#1"): KnownCrashFailure(
         "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
     ),
     ("delete", "replace:out:photo.txt#1"): KnownCrashFailure(
         "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
-    ),
-    # Split video (T3.7; cuts 1 and 2 already recover via recover_split_video_folder)
-    ("split_video", "unlink:clips/clip_001.mp4#1"): KnownCrashFailure(
-        "partial_state", "T3.7", "Previous clip deleted before new split clips were published."
-    ),
-    ("split_video", "replace:clips/clip_001.mp4#1"): KnownCrashFailure(
-        "partial_state",
-        "T3.7",
-        "First new clip published before second clip; remaining temp dropped.",
-    ),
-    # GIF conversion (T3.7)
-    ("gif_conversion", "ffmpeg:loop.mp4.edit-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.7", "Direct GIF conversion has no startup sweep for .edit-tmp."
     ),
     # Timeline export (T3.8)
     ("export", "ffmpeg:proj.mp4.export-tmp#1"): KnownCrashFailure(

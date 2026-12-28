@@ -298,6 +298,33 @@ class CancelVideoEditTests(unittest.TestCase):
 
             self.assertEqual(response.status_code, 409)
 
+    def test_cancelling_reaches_a_job_render_claim_on_the_same_file(self) -> None:
+        from dataforge.assets.claims import claim
+
+        with TempMediaFolder() as root:
+            media = write_mp4_video(root, "clip.mp4")
+            started = threading.Event()
+            cancelled: list[bool] = []
+
+            def run_job_render() -> None:
+                with claim([media], "render") as held:
+                    started.set()
+                    for _ in range(500):
+                        if held.should_cancel():
+                            cancelled.append(True)
+                            return
+                        threading.Event().wait(0.01)
+                    cancelled.append(False)
+
+            worker = threading.Thread(target=run_job_render, daemon=True)
+            worker.start()
+            self.assertTrue(started.wait(timeout=5))
+            response = client.post(edit_url(media, "/cancel"))
+            worker.join(timeout=5)
+
+            self.assertEqual(response.status_code, 204)
+            self.assertEqual(cancelled, [True])
+
 
 class RevertVideoEditTests(unittest.TestCase):
     def test_reverting_restores_the_original(self) -> None:

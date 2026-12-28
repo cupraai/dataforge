@@ -10,7 +10,7 @@ import httpx
 from PIL import Image
 
 from dataforge.app.api._test_client import client
-from dataforge.modules.editing.fill import operations as image_fill_jobs
+from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.fill.chain import file_digest, save_result
 from dataforge.modules.editing.fill.test_chain import (
     ResultsFolder,
@@ -49,8 +49,7 @@ class FillRouteCase(ResultsFolder):
         )
         comfy.start()
         self.addCleanup(comfy.stop)
-        with image_fill_jobs._lock:
-            image_fill_jobs._operations.clear()
+        job_manager.clear_direct_runs()
         self.folder = TempMediaFolder()
         self.root = self.folder.__enter__()
         self.addCleanup(self.folder.__exit__, None, None, None)
@@ -106,8 +105,7 @@ class StartTests(FillRouteCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("Convert it to MP4", response.json()["detail"])
-        with image_fill_jobs._lock:
-            self.assertEqual(image_fill_jobs._operations, {})
+        self.assertEqual(job_manager.list_direct("image_fill"), [])
 
     def test_an_accepted_start_reports_its_operation(self) -> None:
         response = client.post(url(path=str(self.media)), json=self.body())

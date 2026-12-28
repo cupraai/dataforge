@@ -77,6 +77,37 @@ class GenericOperationRoutesTests(unittest.TestCase):
                     )
                     self.assertEqual(resp.status_code, 404)
 
+    def test_direct_edit_and_fill_operations_are_registered_but_hidden_from_catalog(self) -> None:
+        direct_ids = (
+            "image_fill",
+            "image_edit",
+            "video_edit",
+            "audio_edit",
+            "animation_to_mp4",
+        )
+        catalog = get_default_catalog()
+        for op_id in direct_ids:
+            with self.subTest(op_id=op_id):
+                op = catalog.maybe_get(op_id)
+                self.assertIsNotNone(op)
+                assert op is not None
+                self.assertIsNotNone(op.direct)
+
+        listed_ids = {
+            entry["id"] for entry in client.get("/api/operations/catalog").json()["operations"]
+        }
+        self.assertTrue(listed_ids.isdisjoint(direct_ids))
+
+        with TempMediaFolder() as root:
+            for op_id in direct_ids:
+                for suffix in ("plan", "start", "sample"):
+                    with self.subTest(op_id=op_id, suffix=suffix):
+                        resp = client.post(
+                            f"/api/operations/{op_id}/{suffix}?path={quote(str(root))}",
+                            json={},
+                        )
+                        self.assertEqual(resp.status_code, 404)
+
     def test_sample_endpoint_runs_edit_captions_and_refuses_operations_without_sample(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")

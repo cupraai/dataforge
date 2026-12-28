@@ -1,24 +1,22 @@
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException, Query, Response
 
-from dataforge.app.api._media_helpers import ErrorStatus, _edit_progress, _http_error
+from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_video
 from dataforge.assets.claims import cancel
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.video import probe_source
+from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.color.auto import suggest_video_adjust
 from dataforge.modules.editing.video import (
     FFMPEG_MISSING_MESSAGE,
-    apply_video_edit,
-    expected_output_seconds,
+    VIDEO_EDIT_DIRECT_OPERATION_ID,
+    VideoEditDirectRequest,
     is_identity_spec,
     read_edit_spec,
     revert_video_edit,
 )
 from dataforge.modules.editing.wire import (
     AutoAdjustResponse,
-    VideoEditEvent,
     VideoEditResponse,
     VideoEditSpec,
     VideoEditStateResponse,
@@ -31,15 +29,6 @@ _RENDER_EDIT_ERRORS: dict[type[Exception], ErrorStatus] = {
     FfmpegCancelled: (409, "The edit was cancelled"),
     ValueError: 400,
 }
-
-
-def _video_edit_progress(media: Path, tab: str, duration: float | None):
-    return _edit_progress(
-        tab,
-        lambda seconds: VideoEditEvent(
-            path=str(media), seconds=seconds, duration=duration
-        ).model_dump(),
-    )
 
 
 @router.get("/media/video-edit", response_model=VideoEditStateResponse)
@@ -70,10 +59,20 @@ def edit_video(
 
     # Probe the file the render reads; an untrimmed retime has no end without it.
     probe = probe_source(original_path_for(media))
-    on_progress = _video_edit_progress(media, tab, expected_output_seconds(body, probe.seconds))
+    request = VideoEditDirectRequest(
+        spec=body,
+        source_seconds=probe.seconds,
+        frame_rate=probe.frame_rate,
+        width=probe.size[0] if probe.size is not None else None,
+        height=probe.size[1] if probe.size is not None else None,
+    )
 
     try:
-        return apply_video_edit(media, body, on_progress=on_progress, probe=probe)
+        result = job_manager.run_and_wait(
+            VIDEO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
+        )
+        assert isinstance(result.details, VideoEditResponse)
+        return result.details
     except (FfmpegCancelled, ValueError, RuntimeError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS, missing_tool=FFMPEG_MISSING_MESSAGE) from exc
 
@@ -104,8 +103,10 @@ def auto_adjust_video(
 def cancel_video_edit(
     path: str = Query(..., description="Absolute path to a video file"),
 ) -> Response:
-    """Silent when there is none."""
-    cancel(resolve_editable_video(path), "render")
+    """Silent when there is none; cancels both direct edits and job renders."""
+    media = resolve_editable_video(path)
+    job_manager.cancel_target(media, operation_id=VIDEO_EDIT_DIRECT_OPERATION_ID)
+    cancel(media, "render")
 
     return Response(status_code=204)
 

@@ -15,6 +15,7 @@ from typing import BinaryIO, Literal, get_args
 
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.constants import (
     GIF_EXTENSION,
     VIDEO_EXTENSIONS,
@@ -60,11 +61,7 @@ from dataforge.platform.ffmpeg.run import (
     ShouldCancel,
     run_ffmpeg,
 )
-from dataforge.platform.files.publish import (
-    publish_replacing,
-    sweep_marker_leftovers,
-    unlink_quietly,
-)
+from dataforge.platform.files.publish import publish_replacing, unlink_quietly
 from dataforge.platform.fonts import resolve_watermark_font
 from dataforge.platform.imaging.io import (
     ImageReadError,
@@ -912,10 +909,9 @@ def _stale_path(final_path: Path) -> Path:
     return final_path.with_name(f"{final_path.stem}{WATERMARK_STALE_MARKER}{final_path.suffix}")
 
 
-def _sweep_temp_files(output_dir: Path) -> None:
-    sweep_marker_leftovers(
-        output_dir, temp_marker=WATERMARK_TEMP_MARKER, stale_marker=WATERMARK_STALE_MARKER
-    )
+def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> None:
+    # Registered leftover rules are anchored at the dataset root (`folder/watermarked`).
+    (changes if changes is not None else current_changes()).sweep(output_dir.parent)
 
 
 def recover_watermark_folder(folder: Path) -> None:
@@ -934,60 +930,75 @@ def _watermark_file(
     ffmpeg: str | None,
     should_cancel: ShouldCancel | None,
     strip_metadata: bool,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> str:
     """Returns ``image`` or ``video``; ``scratch`` takes the frames and layers ffmpeg needs."""
     temp_path = output_dir / f"{media_path.stem}{WATERMARK_TEMP_MARKER}{media_path.suffix}"
+    final_path = output_dir / media_path.name
+    stale_path = _stale_path(final_path)
     suffix = media_path.suffix.lower()
     is_gif = suffix == GIF_EXTENSION
+    active_changes = changes if changes is not None else current_changes()
 
-    try:
-        if is_gif:
-            watermark_gif(
-                media_path,
-                temp_path,
-                text=text,
-                image=image,
-                scratch=scratch,
-                ffmpeg=ffmpeg,
-                should_cancel=should_cancel,
-            )
-            # An ffmpeg encode per frame, so it paces like a video.
-            kind = "video"
-        elif suffix == WEBP_EXTENSION and is_animated_webp(media_path):
-            watermark_animated_webp(
-                media_path,
-                temp_path,
-                text=text,
-                image=image,
-                scratch=scratch,
-                ffmpeg=ffmpeg,
-                should_cancel=should_cancel,
-            )
-            kind = "video"
-        elif suffix in VIDEO_EXTENSIONS:
-            watermark_video(
-                media_path,
-                temp_path,
-                text=text,
-                image=image,
-                scratch=scratch,
-                ffmpeg=ffmpeg,
-                should_cancel=should_cancel,
-            )
-            kind = "video"
-        else:
-            watermark_image(media_path, temp_path, text=text, image=image)
-            kind = "image"
+    # Include media_path so the journal covers the dataset root where leftover rules are anchored.
+    with active_changes.begin(
+        [media_path, final_path], "export", run_id=run_id, direction="replace"
+    ) as change:
+        try:
+            if is_gif:
+                watermark_gif(
+                    media_path,
+                    temp_path,
+                    text=text,
+                    image=image,
+                    scratch=scratch,
+                    ffmpeg=ffmpeg,
+                    should_cancel=should_cancel,
+                )
+                # An ffmpeg encode per frame, so it paces like a video.
+                kind = "video"
+            elif suffix == WEBP_EXTENSION and is_animated_webp(media_path):
+                watermark_animated_webp(
+                    media_path,
+                    temp_path,
+                    text=text,
+                    image=image,
+                    scratch=scratch,
+                    ffmpeg=ffmpeg,
+                    should_cancel=should_cancel,
+                )
+                kind = "video"
+            elif suffix in VIDEO_EXTENSIONS:
+                watermark_video(
+                    media_path,
+                    temp_path,
+                    text=text,
+                    image=image,
+                    scratch=scratch,
+                    ffmpeg=ffmpeg,
+                    should_cancel=should_cancel,
+                )
+                kind = "video"
+            else:
+                watermark_image(media_path, temp_path, text=text, image=image)
+                kind = "image"
 
-        # ffmpeg's GIF muxer writes no comment or XMP blocks.
-        if strip_metadata and not is_gif:
-            # Strip the temp, so a failure never publishes a marked file with metadata.
-            strip_file_metadata(temp_path, ffmpeg=ffmpeg, should_cancel=should_cancel)
+            # ffmpeg's GIF muxer writes no comment or XMP blocks.
+            if strip_metadata and not is_gif:
+                # Strip the temp, so a failure never publishes a marked file with metadata.
+                strip_file_metadata(
+                    temp_path,
+                    ffmpeg=ffmpeg,
+                    should_cancel=should_cancel,
+                    changes=active_changes,
+                    run_id=run_id,
+                )
 
-        final_path = output_dir / media_path.name
-        publish_replacing(temp_path, final_path, _stale_path(final_path))
-    finally:
-        unlink_quietly(temp_path)
+            change.plan_replace(final_path, temp_path, stale_path=stale_path)
+            change.replace(final_path, temp_path, stale_path=stale_path, publish=publish_replacing)
+        finally:
+            unlink_quietly(temp_path)
 
     return kind
 
@@ -1009,6 +1020,8 @@ def run_watermark_job(
     strip_metadata: bool = False,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     validate_watermark_folder(
         folder,
@@ -1042,7 +1055,7 @@ def run_watermark_job(
 
     output_dir = folder / WATERMARK_DIR_NAME
     output_dir.mkdir(exist_ok=True)
-    _sweep_temp_files(output_dir)
+    _sweep_temp_files(output_dir, changes=changes)
 
     # Outside the output folder, where no source name can collide.
     with tempfile.TemporaryDirectory(
@@ -1078,6 +1091,8 @@ def run_watermark_job(
                     ffmpeg=resolved_ffmpeg,
                     should_cancel=should_cancel,
                     strip_metadata=strip_metadata,
+                    changes=changes,
+                    run_id=run_id,
                 )
                 return FileOutcome(status="success", stats={"success": 1, f"{kind}_success": 1})
             except FfmpegCancelled:
@@ -1203,6 +1218,8 @@ def _run_watermark(
         strip_metadata=settings.strip_metadata,
         ffmpeg=resolved_ffmpeg,
         selected_paths=scope.files,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

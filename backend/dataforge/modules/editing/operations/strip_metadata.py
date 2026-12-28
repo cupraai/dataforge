@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
-from dataforge.assets.edit_state import publish_rewrite, sweep_edit_temp_files
+from dataforge.assets.edit_state import (
+    EditRecord,
+    edit_spec_path,
+    fingerprint_of,
+    stale_path_for,
+    temp_path_for,
+)
 from dataforge.engine.operation import (
     FolderFile,
     Operation,
@@ -36,6 +46,7 @@ from dataforge.platform.ffmpeg.run import (
     ShouldCancel,
     run_ffmpeg,
 )
+from dataforge.platform.files.publish import copy_creation_time, publish_replacing, unlink_quietly
 from dataforge.platform.imaging.exif import _ORIENTATION_TAG, EXIF_HEADER, orientation_exif
 from dataforge.platform.imaging.io import JPEG_SUFFIXES
 from dataforge.platform.imaging.png_chunks import strip_png_chunks
@@ -97,27 +108,91 @@ def _strip_temp_path(path: Path) -> Path:
     return path.with_name(f"{path.stem}{STRIP_TEMP_MARKER}{path.suffix}")
 
 
-def _replace_with_bytes(path: Path, data: bytes) -> None:
+def _live_edit_record(media: Path) -> EditRecord | None:
+    """Return the edit record when it still matches ``media`` (or a pending publish)."""
+    spec_path = edit_spec_path(media)
+    try:
+        record = EditRecord.model_validate_json(spec_path.read_bytes())
+    except OSError, ValidationError:
+        return None
+    try:
+        if fingerprint_of(media) == record.published:
+            return record
+    except OSError:
+        return None
+    try:
+        if fingerprint_of(temp_path_for(media)) == record.published:
+            return record
+    except OSError:
+        pass
+    return None
+
+
+def _publish_rewrite_with_changes(
+    rewritten: Path,
+    media: Path,
+    *,
+    changes: Changes | None = None,
+    run_id: str | None = None,
+) -> None:
+    """Publish a stripped rewrite through ``Changes``, keeping live edit records valid."""
+    active_changes = changes if changes is not None else current_changes()
+    with active_changes.begin([media], "strip", run_id=run_id, direction="replace") as change:
+        with suppress(OSError):
+            copy_creation_time(media, rewritten)
+        stale_path = stale_path_for(media)
+        record = _live_edit_record(media)
+        if record is None:
+            change.plan_replace(media, rewritten, keep_created=True, stale_path=stale_path)
+            change.replace(
+                media,
+                rewritten,
+                keep_created=True,
+                stale_path=stale_path,
+                publish=publish_replacing,
+            )
+            return
+
+        edit_temp = temp_path_for(media)
+        spec_path = edit_spec_path(media)
+        os.replace(rewritten, edit_temp)
+        try:
+            updated = record.model_copy(update={"published": fingerprint_of(edit_temp)})
+            encoded = json.dumps(updated.model_dump(), indent=2)
+            # Write the record before replacing so recovery finishes a cut-off publish.
+            change.plan_write(spec_path, encoded, commit_point=True)
+            change.plan_replace(media, edit_temp, keep_created=True, stale_path=stale_path)
+            change.write(spec_path, encoded, commit_point=True)
+            change.replace(
+                media,
+                edit_temp,
+                keep_created=True,
+                stale_path=stale_path,
+                publish=publish_replacing,
+            )
+        finally:
+            unlink_quietly(edit_temp)
+
+
+def _replace_with_bytes(
+    path: Path,
+    data: bytes,
+    *,
+    changes: Changes | None = None,
+    run_id: str | None = None,
+) -> None:
     """A failed write leaves the original in place."""
     temp_path = _strip_temp_path(path)
     try:
         temp_path.write_bytes(data)
-        publish_rewrite(temp_path, path)
+        _publish_rewrite_with_changes(temp_path, path, changes=changes, run_id=run_id)
     finally:
         temp_path.unlink(missing_ok=True)
 
 
 def sweep_strip_leftovers(folder: Path) -> None:
-    """A killed strip leaves a half-written copy that would list and train as media."""
-    sweep_edit_temp_files(folder)
-    try:
-        leftovers = list(folder.glob(f"*{STRIP_TEMP_MARKER}.*"))
-    except OSError:
-        return
-    # One the indexer holds open must not keep the rest.
-    for leftover in leftovers:
-        with suppress(OSError):
-            leftover.unlink(missing_ok=True)
+    """Sweep interrupted strip writes and leftover temp markers in ``folder``."""
+    current_changes().sweep(folder)
 
 
 def strip_jpeg_segments(data: bytes, *, orientation: int = 1) -> bytes:
@@ -260,16 +335,29 @@ _IMAGE_STRIPPERS: dict[str, Callable[..., bytes]] = {
 }
 
 
-def _strip_image_bytes(path: Path, strip: Callable[..., bytes]) -> None:
+def _strip_image_bytes(
+    path: Path,
+    strip: Callable[..., bytes],
+    *,
+    changes: Changes | None = None,
+    run_id: str | None = None,
+) -> None:
     try:
         data = path.read_bytes()
     except OSError as exc:
         raise UnidentifiedImageError(str(exc)) from exc
-    _replace_with_bytes(path, strip(data, orientation=orientation_of(data)))
+    _replace_with_bytes(
+        path, strip(data, orientation=orientation_of(data)), changes=changes, run_id=run_id
+    )
 
 
 def strip_isobmff_metadata(
-    path: Path, *, ffmpeg: str | None = None, should_cancel: ShouldCancel | None = None
+    path: Path,
+    *,
+    ffmpeg: str | None = None,
+    should_cancel: ShouldCancel | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> None:
     """Without re-encoding any stream."""
     executable = require_ffmpeg(ffmpeg, "ffmpeg is required to strip video metadata")
@@ -300,24 +388,31 @@ def strip_isobmff_metadata(
 
     try:
         run_ffmpeg(command, should_cancel=should_cancel)
-        publish_rewrite(temp_path, path)
+        _publish_rewrite_with_changes(temp_path, path, changes=changes, run_id=run_id)
     finally:
         temp_path.unlink(missing_ok=True)
 
 
 def strip_file_metadata(
-    path: Path, *, ffmpeg: str | None = None, should_cancel: ShouldCancel | None = None
+    path: Path,
+    *,
+    ffmpeg: str | None = None,
+    should_cancel: ShouldCancel | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> str:
     """Returns ``image`` or ``video``."""
     suffix = path.suffix.lower()
 
     if suffix in ISOBMFF_EXTENSIONS:
-        strip_isobmff_metadata(path, ffmpeg=ffmpeg, should_cancel=should_cancel)
+        strip_isobmff_metadata(
+            path, ffmpeg=ffmpeg, should_cancel=should_cancel, changes=changes, run_id=run_id
+        )
         return "video"
 
     strip = _IMAGE_STRIPPERS.get(suffix)
     if strip is not None:
-        _strip_image_bytes(path, strip)
+        _strip_image_bytes(path, strip, changes=changes, run_id=run_id)
     elif suffix != STRIP_BMP_SUFFIX:
         raise UnidentifiedImageError(f"Cannot strip metadata from {suffix} files")
 
@@ -332,9 +427,11 @@ def run_strip_metadata_job(
     should_cancel: ShouldCancel | None = None,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     validate_strip_metadata_folder(folder)
-    sweep_strip_leftovers(folder)
+    (changes if changes is not None else current_changes()).sweep(folder)
 
     media_files = filter_media_list(list_strip_metadata_files(folder), selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
@@ -342,7 +439,11 @@ def run_strip_metadata_job(
     def process(media_path: Path) -> FileOutcome:
         try:
             kind = strip_file_metadata(
-                media_path, ffmpeg=resolved_ffmpeg, should_cancel=should_cancel
+                media_path,
+                ffmpeg=resolved_ffmpeg,
+                should_cancel=should_cancel,
+                changes=changes,
+                run_id=run_id,
             )
             return FileOutcome(status="success", stats={"success": 1, f"{kind}_success": 1})
         except FfmpegCancelled:
@@ -426,6 +527,8 @@ def _run_strip_metadata(
         should_cancel=ctx.should_cancel,
         ffmpeg=resolved_ffmpeg,
         selected_paths=scope.files,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

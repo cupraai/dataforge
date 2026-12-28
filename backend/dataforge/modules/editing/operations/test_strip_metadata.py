@@ -425,7 +425,9 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
                     "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata"
                 ) as strip_video:
                     self.assertEqual(strip_file_metadata(media, ffmpeg="ffmpeg"), "video")
-                strip_video.assert_called_once_with(media, ffmpeg="ffmpeg", should_cancel=None)
+                strip_video.assert_called_once_with(
+                    media, ffmpeg="ffmpeg", should_cancel=None, changes=None, run_id=None
+                )
 
     def test_refuses_an_unsupported_suffix(self) -> None:
         with TempMediaFolder() as root:

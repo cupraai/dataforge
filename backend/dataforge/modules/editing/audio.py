@@ -4,10 +4,25 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from time import monotonic
 
+from pydantic import BaseModel
+
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.claims import claim
-from dataforge.assets.edit_state import read_spec, restore_backup, staged_edit
+from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.audio_info import audio_duration
+from dataforge.engine.operation import (
+    DirectLimits,
+    Operation,
+    PlanContext,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+)
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.audio_effects import (
     FADE_CURVES,
     AudioProbe,
@@ -19,7 +34,8 @@ from dataforge.modules.editing.audio_effects import (
 )
 from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
 from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
-from dataforge.modules.editing.wire import AudioEditResponse, AudioEditSpec
+from dataforge.modules.editing.wire import AudioEditEvent, AudioEditResponse, AudioEditSpec
+from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness
 from dataforge.platform.ffmpeg.run import (
@@ -257,15 +273,22 @@ def apply_audio_edit(
     ffmpeg: str | None = None,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> AudioEditResponse:
     """Render ``spec`` from the original; on failure the live file is untouched."""
-    with claim([media], "render") as held:
+    active_changes = changes if changes is not None else current_changes()
+    with (
+        active_changes.begin([media], "render", run_id=run_id, direction="replace") as change,
+        claim([media], "render") as held,
+    ):
         return _apply_claimed(
             media,
             spec,
             ffmpeg=ffmpeg,
             on_progress=on_progress,
             should_cancel=held.cancel_check(should_cancel),
+            change=change,
         )
 
 
@@ -276,11 +299,12 @@ def _apply_claimed(
     ffmpeg: str | None,
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel,
+    change=None,
 ) -> AudioEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
 
-    with staged_edit(media) as edit:
+    with staged_edit(media, change=change) as edit:
         original = edit.source
         probe = probe_audio(executable, original)
         if probe.sample_rate is None:
@@ -324,6 +348,89 @@ def _apply_claimed(
 
 
 def revert_audio_edit(media: Path) -> AudioEditResponse:
-    with claim([media], "render"):
-        reverted = restore_backup(media)
+    with current_changes().begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, change=change)
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
+
+
+AUDIO_EDIT_DIRECT_OPERATION_ID = "audio_edit"
+_EDIT_EVENT_MIN_INTERVAL_SECONDS = 0.25
+
+
+class AudioEditDirectRequest(BaseModel):
+    """Internal settings wrapper for single-file ``audio_edit`` direct runs."""
+
+    spec: AudioEditSpec
+    source_seconds: float | None = None
+    ffmpeg: str | None = None
+
+
+def _audio_edit_direct_plan(
+    _ctx: PlanContext, _scope: Scope, _settings: BaseModel
+) -> OperationPlan:
+    return OperationPlan()
+
+
+def _audio_edit_direct_verdict(_stats: RunStats, _generates: bool) -> Verdict:
+    return Verdict(status="completed")
+
+
+def _run_audio_edit_direct(
+    ctx: RunContext,
+    scope: Scope,
+    settings: AudioEditDirectRequest,
+    _prepared: object,
+) -> RunResult:
+    assert scope.files
+    media = scope.files[0]
+    executable = settings.ffmpeg or require_ffmpeg(None, FFMPEG_MISSING_MESSAGE)
+    source_seconds = (
+        settings.source_seconds
+        if settings.source_seconds is not None
+        else probe_audio(executable, original_path_for(media)).duration
+    )
+    duration = expected_output_seconds(settings.spec, source_seconds)
+    on_progress: ProgressCallback | None = None
+    if ctx.tab:
+        tab = ctx.tab
+        last_published = 0.0
+
+        def publish_progress(seconds: float) -> None:
+            nonlocal last_published
+            now = monotonic()
+            if now - last_published < _EDIT_EVENT_MIN_INTERVAL_SECONDS:
+                return
+            last_published = now
+            events.publish_to_tabs(
+                [tab],
+                AudioEditEvent(path=str(media), seconds=seconds, duration=duration).model_dump(),
+            )
+            if ctx.on_progress is not None:
+                total = max(1, round(duration * 1000)) if duration else 0
+                done = min(total, round(seconds * 1000)) if total else round(seconds * 1000)
+                ctx.on_progress(str(media), media.name, done, total, {})
+
+        on_progress = publish_progress
+
+    response = apply_audio_edit(
+        media,
+        settings.spec,
+        ffmpeg=executable,
+        on_progress=on_progress,
+        should_cancel=ctx.should_cancel,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
+    )
+    return RunResult(total=1, processed=1, stats={"success": 1}, details=response)
+
+
+AUDIO_EDIT_DIRECT_OPERATION: Operation[AudioEditDirectRequest] = Operation(
+    id=AUDIO_EDIT_DIRECT_OPERATION_ID,
+    label="Edit audio",
+    settings=AudioEditDirectRequest,
+    plan=_audio_edit_direct_plan,
+    run=_run_audio_edit_direct,
+    verdict=_audio_edit_direct_verdict,
+    direct=DirectLimits(active=None, per_target=1, remembered=20),
+    thread_prefix="audio-edit",
+)

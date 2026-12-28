@@ -73,7 +73,7 @@ def start_image_fill(
     try:
         # Refused before a generation runs; keeping its result would be refused anyway.
         refuse_animated_webp(original_path_for(media))
-        return start_fill(media, body).describe()
+        return start_fill(media, body)
     except (AnimatedImageError, FillMaskError, ImageReadError, ComfyWorkflowError, OSError) as exc:
         raise _http_error(exc, _IMAGE_FILL_ERRORS) from exc
 
@@ -83,7 +83,7 @@ def read_image_fill(id: str = _FILL_OPERATION_ID) -> ImageFillOperationResponse:
     operation = get_fill_operation(id)
     if operation is None:
         raise _fill_operation_gone()
-    return operation.describe()
+    return operation
 
 
 @router.post("/media/image-fill/operation/cancel", response_model=ImageFillOperationResponse)
@@ -92,7 +92,7 @@ def cancel_image_fill(id: str = _FILL_OPERATION_ID) -> ImageFillOperationRespons
     operation = cancel_fill_operation(id)
     if operation is None:
         raise _fill_operation_gone()
-    return operation.describe()
+    return operation
 
 
 @router.post("/media/image-fill/discard", status_code=204)
