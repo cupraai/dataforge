@@ -219,7 +219,7 @@ describe("App workspace", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: "Overwrite existing captions" }));
     await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
 
-    const url = `/api/automation/set-captions?path=${encodeURIComponent(HOME_PATH)}`;
+    const url = `/api/operations/set_captions/start?path=${encodeURIComponent(HOME_PATH)}`;
     await waitFor(() => expect(requestsTo(url, "POST")).toHaveLength(1));
     const [[, init]] = requestsTo(url, "POST");
     expect(JSON.parse(init?.body as string).paths).toEqual([`${HOME_PATH}\\sunset.png`]);

@@ -1,17 +1,18 @@
 import { useMemo } from "react";
-import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { operationPlanQueryOptions } from "@/entities/operation/operationCatalog";
-import {
-  autoCaptionPreviewOptions,
-  replacePreviewOptions,
-  resizePreviewOptions,
-  restorePreviewOptions,
-} from "@/features/operations/jobPreviews";
-import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import { createInitialJobDrafts, planJob } from "@/features/operations/jobSheetRegistry";
+import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { planOperation } from "@/entities/operation/api/operations";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { operationPlanQueryKey } from "@/entities/operation/operationCatalog";
 import { stepDialogSettings } from "@/entities/operation/workflowSteps";
-import type { GalleryItem, OperationPlan, WorkflowStep } from "@/shared/types";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
+import { resizePreviewOptions } from "@/features/operations/jobPreviews";
+import {
+  createInitialJobDrafts,
+  planJob,
+  type LegacyOperationId,
+} from "@/features/operations/jobSheetRegistry";
+import { OPERATIONS } from "@/features/operations/registry";
+import type { GalleryItem, OperationId, OperationPlan, WorkflowStep } from "@/shared/types";
 
 const NO_STEPS: readonly WorkflowStep[] = [];
 
@@ -25,6 +26,25 @@ export interface StepCountScope {
   items: readonly GalleryItem[];
   /** Null for the whole folder. */
   paths: string[] | null;
+}
+
+type ServerPlannedStep = Exclude<WorkflowStep, { job_type: LegacyOperationId }>;
+
+function isServerPlannedStep(step: WorkflowStep): step is ServerPlannedStep {
+  return Boolean(OPERATIONS[step.job_type].usesServerPlan);
+}
+
+function stepPlanQueryOptions(
+  step: ServerPlannedStep,
+  folder: string,
+  paths: string[] | undefined,
+) {
+  const id: OperationId = step.job_type;
+  return queryOptions<OperationPlan>({
+    queryKey: operationPlanQueryKey(id, folder, step.settings, paths) as readonly unknown[],
+    queryFn: ({ signal }) => planOperation(id, folder, step.settings, paths, signal),
+    staleTime: 0,
+  });
 }
 
 /**
@@ -43,39 +63,11 @@ export function useStepCounts(
     enabled: steps.some((step) => step.job_type === "comfy_run"),
   }).data?.presets;
 
-  const autoCaptionData = useQueries({
-    combine: dataOf,
-    queries: steps
-      .filter((step) => step.job_type === "auto_caption")
-      .map((step) => autoCaptionPreviewOptions(folder, paths, step.settings.caption_format)),
-  });
-  const replaceData = useQueries({
-    combine: dataOf,
-    queries: steps
-      .filter((step) => step.job_type === "replace_captions")
-      .map(({ settings }) => {
-        const { mode, search, replacement, use_regex, case_sensitive } = settings;
-        return replacePreviewOptions(folder, {
-          mode,
-          search,
-          replacement,
-          use_regex,
-          case_sensitive,
-          paths,
-        });
-      }),
-  });
-  const trimVideoData = useQueries({
+  const serverPlanData = useQueries({
     combine: dataOf<OperationPlan>,
     queries: steps
-      .filter((step): step is Extract<WorkflowStep, { job_type: "trim_video" }> => {
-        return step.job_type === "trim_video";
-      })
-      .map((step) => operationPlanQueryOptions("trim_video", folder, step.settings, paths)),
-  });
-  const restore = useQuery({
-    ...restorePreviewOptions(folder, paths),
-    enabled: steps.some((step) => step.job_type === "restore_captions"),
+      .filter(isServerPlannedStep)
+      .map((step) => stepPlanQueryOptions(step, folder, paths)),
   });
 
   const hasEditedFiles = Boolean(scope?.items.some((item) => item.has_backup));
@@ -84,30 +76,17 @@ export function useStepCounts(
     enabled: hasEditedFiles && steps.some((step) => step.job_type === "resize"),
   });
 
-  const restoreData = restore.data;
   const resizeData = resize.data;
 
   return useMemo(() => {
     if (!scope) return [];
-    let autoIndex = 0;
-    let replaceIndex = 0;
-    let trimIndex = 0;
+    let serverIndex = 0;
     return steps.map((step) => {
-      if (step.job_type === "trim_video") {
-        const serverPlan = trimVideoData[trimIndex++];
-        return serverPlan?.action_count;
+      if (isServerPlannedStep(step)) {
+        return serverPlanData[serverIndex++]?.action_count;
       }
-      const preview = {
-        autoCaption: step.job_type === "auto_caption" ? autoCaptionData[autoIndex++] : undefined,
-        replace: step.job_type === "replace_captions" ? replaceData[replaceIndex++] : undefined,
-        restore: restoreData,
-        resize: resizeData,
-      };
       const waiting =
-        (step.job_type === "auto_caption" && !preview.autoCaption) ||
-        (step.job_type === "replace_captions" && !preview.replace) ||
-        (step.job_type === "restore_captions" && !preview.restore) ||
-        (step.job_type === "resize" && hasEditedFiles && !preview.resize) ||
+        (step.job_type === "resize" && hasEditedFiles && !resizeData) ||
         (step.job_type === "comfy_run" && !presets);
       if (waiting) return undefined;
       const drafts = createInitialJobDrafts(emptyAutomationSettings(folder), undefined, {
@@ -118,19 +97,10 @@ export function useStepCounts(
         step.job_type === "comfy_run"
           ? (presets?.find((entry) => entry.name === step.settings.preset) ?? null)
           : null;
-      return planJob(step.job_type, scope.items, drafts, { ...preview, comfyPreset: preset })
-        .actionCount;
+      return planJob(step.job_type, scope.items, drafts, {
+        resize: resizeData,
+        comfyPreset: preset,
+      }).actionCount;
     });
-  }, [
-    autoCaptionData,
-    folder,
-    hasEditedFiles,
-    presets,
-    replaceData,
-    resizeData,
-    restoreData,
-    scope,
-    steps,
-    trimVideoData,
-  ]);
+  }, [folder, hasEditedFiles, presets, resizeData, scope, serverPlanData, steps]);
 }

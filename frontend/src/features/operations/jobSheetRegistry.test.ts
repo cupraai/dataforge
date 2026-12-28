@@ -1,29 +1,26 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  formatRenameTarget,
+  renamePreviewOrder,
+} from "@/features/operations/forms/batchRenamePreview";
+import {
   createBlankShowcaseItem,
   createInitialJobDrafts,
-  formatRenameTarget,
   planAutoAdjust,
-  planAutoCaption,
-  planBackupCaptions,
-  planBatchRename,
   planCheckQuality,
   planComfyRun,
   planComfyShowcase,
   planFindDuplicates,
   planJob,
-  planReplaceCaptions,
   planResize,
-  planRestoreCaptions,
-  planSetCaptions,
   planSplitVideo,
   planStripMetadata,
   planWatermark,
-  renamePreviewOrder,
   validateJobDraft,
   type JobValidationContext,
   type LegacyOperationId,
 } from "@/features/operations/jobSheetRegistry";
+import { OPERATIONS, operationProblem } from "@/features/operations/registry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { mediaItem } from "@/test/fixtures";
@@ -37,11 +34,6 @@ function item(name: string, overrides: Partial<GalleryItem> = {}): GalleryItem {
 
 const BASE_CTX: JobValidationContext = {
   folderName: "Photos",
-  syspromptReady: true,
-  rulesReady: true,
-  hasCaptionBackup: true,
-  visionReady: true,
-  visionUnreachable: false,
   comfyReady: true,
   comfyPreset: null,
   comfyEmbedded: false,
@@ -104,55 +96,46 @@ describe("createInitialJobDrafts", () => {
   });
 });
 
-describe("validateJobDraft", () => {
-  it("reports missing prerequisites and invalid inputs accurately", () => {
+describe("operation and legacy validation", () => {
+  it("reports invalid local inputs across native and legacy operations accurately", () => {
     const drafts = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
 
+    expect(operationProblem("set_captions", drafts, {})).toMatch(/caption text/i);
+    expect(operationProblem("replace_captions", drafts, {})).toMatch(/search for/i);
     expect(
-      validateJobDraft("auto_caption", drafts, { ...BASE_CTX, syspromptReady: false }),
-    ).toMatch(/system prompt/i);
-    expect(
-      validateJobDraft("auto_caption", drafts, {
-        ...BASE_CTX,
-        syspromptReady: false,
-        editingStep: true,
-      }),
-    ).toBeNull();
-    expect(
-      validateJobDraft("check_caption_rules", drafts, { ...BASE_CTX, rulesReady: false }),
-    ).toMatch(/caption rules/i);
-    expect(
-      validateJobDraft("restore_captions", drafts, { ...BASE_CTX, hasCaptionBackup: false }),
-    ).toMatch(/backup/i);
-
-    expect(validateJobDraft("replace_captions", drafts, BASE_CTX)).toMatch(/search for/i);
-    expect(
-      validateJobDraft(
+      operationProblem(
         "replace_captions",
         {
           ...drafts,
           replace_captions: { ...drafts.replace_captions, mode: "append", replacement: "   " },
         },
-        BASE_CTX,
+        {},
       ),
     ).toMatch(/text to add/i);
 
-    expect(validateJobDraft("edit_captions", drafts, BASE_CTX)).toMatch(/instruction/i);
-    expect(validateJobDraft("batch_rename", drafts, BASE_CTX)).toMatch(/name stem/i);
+    expect(operationProblem("edit_captions", drafts, {})).toMatch(/instruction/i);
+    expect(operationProblem("batch_rename", drafts, {})).toMatch(/name stem/i);
     expect(
-      validateJobDraft(
+      operationProblem(
         "batch_rename",
         { ...drafts, batch_rename: { stem: "bad:name", start_number: 1 } },
-        BASE_CTX,
+        {},
       ),
     ).toMatch(/cannot contain/i);
     expect(
-      validateJobDraft(
+      operationProblem(
         "batch_rename",
         { ...drafts, batch_rename: { stem: "ok\u0007name", start_number: 1 } },
-        BASE_CTX,
+        {},
       ),
     ).toMatch(/cannot contain/i);
+    expect(
+      operationProblem(
+        "batch_rename",
+        { ...drafts, batch_rename: { stem: "alpine", start_number: -1 } },
+        {},
+      ),
+    ).toMatch(/0 or higher/i);
 
     expect(
       validateJobDraft(
@@ -227,7 +210,7 @@ describe("renamePreviewOrder and formatRenameTarget", () => {
   });
 });
 
-describe("outcome planners", () => {
+describe("legacy outcome planners", () => {
   const imgUncaptioned = item("raw.png", {
     width: 2048,
     height: 1536,
@@ -276,67 +259,7 @@ describe("outcome planners", () => {
   });
   const all = [imgUncaptioned, imgCaptioned, imgSmall, clip, gif, audio];
 
-  it("plans caption jobs with backend preview counts and same-stem deduplication", () => {
-    const autoPlan = planAutoCaption(
-      [imgUncaptioned, imgCaptioned, clip],
-      {
-        total: 3,
-        from_scratch: 1,
-        drafts: 1,
-        long_enough: 0,
-        complete: 0,
-        videos: 1,
-        unreadable: 0,
-        outcomes: {
-          [imgUncaptioned.path]: "from_scratch",
-          [imgCaptioned.path]: "draft",
-          [clip.path]: "video",
-        },
-      },
-      "ideogram",
-    );
-    expect(autoPlan.actionCount).toBe(2);
-    expect(autoPlan.tick(imgUncaptioned, 0).tone).toBe("run");
-    expect(autoPlan.tick(imgCaptioned, 1).tone).toBe("attn");
-    expect(autoPlan.tick(clip, 2).tone).toBe("dim");
-
-    // Empty high_level_description JSON caption counts as empty; duplicate stems count once.
-    const sameStem = item("raw.jpg", { has_description: false, description: "" });
-    const setPlan = planSetCaptions([imgUncaptioned, sameStem, imgCaptioned, imgSmall], {
-      caption: "test",
-      caption_format: "text",
-      overwrite: false,
-    });
-    expect(setPlan.actionCount).toBe(2);
-    expect(setPlan.verb).toBeUndefined();
-
-    const clearPlan = planSetCaptions([imgUncaptioned, sameStem, imgCaptioned, imgSmall], {
-      caption: " ",
-      caption_format: "text",
-      overwrite: true,
-    });
-    expect(clearPlan.actionCount).toBe(1);
-    expect(clearPlan.verb).toBe("Clear 1 caption");
-
-    const replacePlan = planReplaceCaptions(
-      [imgCaptioned, imgUncaptioned],
-      {
-        folder: FOLDER,
-        total: 2,
-        matched: 1,
-        matched_paths: [imgCaptioned.path],
-        samples: [{ name: imgCaptioned.name, before: "ridge", after: "peak" }],
-      },
-      false,
-    );
-    expect(replacePlan.actionCount).toBe(1);
-    const drafts = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
-    for (const job of ["edit_captions", "check_caption_rules", "verify_captions"] as const) {
-      expect(planJob(job, all, drafts, {}).actionCount).toBe(2);
-    }
-  });
-
-  it("sets audio apart in every job, whatever its caption", () => {
+  it("sets audio apart in every legacy job, whatever its caption", () => {
     const drafts = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
     const captioned = { has_description: true, has_caption_file: true, description: "A voice." };
     const files = [
@@ -350,16 +273,13 @@ describe("outcome planners", () => {
       );
 
     const jobs = JOB_TYPES.filter(
-      (type): type is LegacyOperationId => type !== "comfy_showcase" && type !== "trim_video",
+      (type): type is LegacyOperationId =>
+        !OPERATIONS[type].usesServerPlan && type !== "comfy_showcase",
     );
     expect(jobs.filter((job) => legendOf(job, files)["Skip, audio"] !== 1)).toEqual([]);
     // No empty row in a folder without audio.
     const still = files.slice(0, 2);
     expect(jobs.filter((job) => "Skip, audio" in legendOf(job, still))).toEqual([]);
-    for (const job of ["edit_captions", "check_caption_rules", "verify_captions"] as const) {
-      expect(legendOf(job, files)["Skip, no caption"]).toBe(1);
-    }
-    expect(legendOf("backup_captions", files)["Skip, no caption"]).toBe(1);
   });
 
   it("warns that a resize may differ for files that are already edited", () => {
@@ -411,11 +331,11 @@ describe("outcome planners", () => {
     });
 
     it("changes only the frame rate of a video that has this fit at another rate", () => {
-      const clip = item("clip.mp4", { media_type: "video", has_backup: true });
+      const video = item("clip.mp4", { media_type: "video", has_backup: true });
       const fit = { megapixels: 1, multiple: 16, mode: "larger" as const };
-      const stored = { [clip.path]: { width: 1920, height: 1080, fit, scale: 1, frame_rate: 24 } };
+      const stored = { [video.path]: { width: 1920, height: 1080, fit, scale: 1, frame_rate: 24 } };
       const count = (frame_rate: 16 | 24) =>
-        planResize([clip], { ...draft, frame_rate }, stored as Record<string, ResizeSource>)
+        planResize([video], { ...draft, frame_rate }, stored as Record<string, ResizeSource>)
           .actionCount;
       expect([count(16), count(24)]).toEqual([1, 0]);
     });
@@ -451,36 +371,7 @@ describe("outcome planners", () => {
 
     expect(planSplitVideo(all).actionCount).toBe(1);
     expect(planWatermark(all).actionCount).toBe(5);
-    // Audio is counted, and shown as skipped.
-    expect(planBatchRename(all).actionCount).toBe(5);
-    expect(planBatchRename(all).legend.find((e) => e.key === "audio")?.count).toBe(1);
     expect(planStripMetadata(all).actionCount).toBe(4);
-    expect(planBackupCaptions(all).actionCount).toBe(2);
-
-    const restorePlan = planRestoreCaptions(
-      [imgCaptioned, imgUncaptioned],
-      {
-        total: 2,
-        changed: 1,
-        missing: 0,
-        unchanged: 1,
-        unchanged_paths: [imgUncaptioned.path],
-        orphaned: 1,
-        updated_at: "2026-01-01T12:00:00Z",
-        samples: [
-          {
-            name: imgCaptioned.name,
-            path: imgCaptioned.path,
-            current: "now",
-            backup: "before",
-            error: null,
-          },
-        ],
-      },
-      false,
-    );
-    expect(restorePlan.actionCount).toBe(1);
-    expect(restorePlan.note).toMatch(/1 backup has no media/);
 
     const preset: ComfyPresetSummary = {
       name: "Upscale",

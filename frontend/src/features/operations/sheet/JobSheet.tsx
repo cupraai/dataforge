@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { planOperation } from "@/entities/operation/api/operations";
 import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/entities/operation/api/startJob";
-import { useOperationCatalog } from "@/entities/operation/operationCatalog";
+import {
+  operationSampleQueryOptions,
+  useOperationCatalog,
+} from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
 import { visionModelLabel } from "@/entities/service/visionLlm";
-import {
-  AutoCaptionSample,
-  BatchRenameSample,
-  EditCaptionsDryRunSample,
-  ReplaceCaptionsSample,
-  RestoreCaptionsSample,
-} from "@/features/operations/sheet/JobFormsGroupA";
 import {
   AutoAdjustSample,
   ComfyRunSample,
@@ -32,12 +28,7 @@ import {
   comfyPresetsQueryOptions,
   visionModelQueryOptions,
 } from "@/entities/service/automationQueries";
-import {
-  autoCaptionPreviewOptions,
-  replacePreviewOptions,
-  resizePreviewOptions,
-  restorePreviewOptions,
-} from "@/features/operations/jobPreviews";
+import { resizePreviewOptions } from "@/features/operations/jobPreviews";
 import type {
   DraftContext,
   OperationDrafts,
@@ -61,6 +52,7 @@ import {
 } from "@/features/operations/operationPlan";
 import {
   OPERATIONS,
+  blocksServerPlan,
   isOperationId,
   operationProblem,
   operationToSettings,
@@ -86,13 +78,7 @@ import { iconFolder, iconInfo, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS, matchesShortcut } from "@/shared/lib/shortcuts";
-import type {
-  ComfyLora,
-  GalleryItem,
-  JobType,
-  OperationSettings,
-  ReplaceCaptionsPreviewRequest,
-} from "@/shared/types";
+import type { ComfyLora, GalleryItem, JobType, OperationSettings } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
@@ -425,49 +411,14 @@ export function JobSheet({
   });
   const watermarkImageReady = Boolean(pickedPng || watermarkInfoQuery.data?.available);
 
-  /* ---------- Backend preview queries (Auto-caption, Replace, Restore/Backup) ---------- */
+  /* ---------- Backup metadata & legacy resize preview ---------- */
 
-  const autoCaptionPreviewQuery = useQuery({
-    ...autoCaptionPreviewOptions(
-      folderPath,
-      activePaths,
-      resolvedDrafts.auto_caption.caption_format,
-    ),
-    enabled: activeJob === "auto_caption" && activeItems.length > 0,
-    placeholderData: keepPreviousData,
-  });
-
-  const replaceDraft = resolvedDrafts.replace_captions;
-  const replaceHasQuery =
-    replaceDraft.mode === "replace"
-      ? Boolean(replaceDraft.search)
-      : Boolean(replaceDraft.replacement.trim());
-  // Settled as text: the draft's fields are new objects on every render.
-  const debouncedReplaceBody = useDebouncedValue(
-    JSON.stringify({
-      mode: replaceDraft.mode,
-      search: replaceDraft.search,
-      replacement: replaceDraft.replacement,
-      use_regex: replaceDraft.use_regex,
-      case_sensitive: replaceDraft.case_sensitive,
-      paths: activePaths,
-    } satisfies ReplaceCaptionsPreviewRequest),
-    250,
-  );
-  const replacePreviewQuery = useQuery({
-    ...replacePreviewOptions(
-      folderPath,
-      JSON.parse(debouncedReplaceBody) as ReplaceCaptionsPreviewRequest,
-    ),
-    enabled: activeJob === "replace_captions" && activeItems.length > 0 && replaceHasQuery,
-    placeholderData: keepPreviousData,
-  });
-
-  const restorePreviewPaths = activeJob === "restore_captions" ? activePaths : undefined;
-  const restorePreviewQuery = useQuery({
-    ...restorePreviewOptions(folderPath, restorePreviewPaths),
+  const restoreSamplePaths = activeJob === "restore_captions" ? activePaths : undefined;
+  const restoreSampleQuery = useQuery({
+    ...operationSampleQueryOptions("restore_captions", folderPath, {}, restoreSamplePaths),
     enabled:
       hasCaptionBackup && (activeJob === "restore_captions" || activeJob === "backup_captions"),
+    retry: false,
   });
 
   const resizePreviewQuery = useQuery({
@@ -507,13 +458,31 @@ export function JobSheet({
     [activeJob, draftContext, resolvedDrafts, usesServerPlan],
   );
 
-  const serverPlanSettings = useMemo(
+  const planBlocked = usesServerPlan && blocksServerPlan(activeJob, resolvedDrafts);
+  const replaceSettingsJson = useMemo(
     () =>
-      usesServerPlan && localProblem === null
-        ? operationToSettings(activeJob, resolvedDrafts, draftContext)
-        : null,
-    [activeJob, draftContext, localProblem, resolvedDrafts, usesServerPlan],
+      JSON.stringify(
+        OPERATIONS.replace_captions.toSettings(resolvedDrafts.replace_captions, draftContext),
+      ),
+    [draftContext, resolvedDrafts.replace_captions],
   );
+  const debouncedReplaceSettingsJson = useDebouncedValue(replaceSettingsJson, 250);
+  const replacePlanSettled = replaceSettingsJson === debouncedReplaceSettingsJson;
+
+  const serverPlanSettings = useMemo(() => {
+    if (!usesServerPlan || planBlocked) return null;
+    if (activeJob === "replace_captions") {
+      return JSON.parse(debouncedReplaceSettingsJson) as OperationSettings["replace_captions"];
+    }
+    return operationToSettings(activeJob, resolvedDrafts, draftContext);
+  }, [
+    activeJob,
+    debouncedReplaceSettingsJson,
+    draftContext,
+    planBlocked,
+    resolvedDrafts,
+    usesServerPlan,
+  ]);
 
   // Scoped plan requests include audio so the server classifies skipped audio in its legend.
   const serverPlanPaths = useMemo<string[] | undefined>(() => {
@@ -524,7 +493,7 @@ export function JobSheet({
 
   const serverPlanHasScope = serverPlanPaths === undefined || serverPlanPaths.length > 0;
   const serverPlanEnabled = Boolean(
-    usesServerPlan && localProblem === null && serverPlanSettings !== null && serverPlanHasScope,
+    usesServerPlan && !planBlocked && serverPlanSettings !== null && serverPlanHasScope,
   );
 
   const serverPlanQuery = useQuery({
@@ -561,6 +530,22 @@ export function JobSheet({
     },
   });
 
+  const prevVisionStateRef = useRef<ServiceState>(visionServiceState);
+  useEffect(() => {
+    const previous = prevVisionStateRef.current;
+    prevVisionStateRef.current = visionServiceState;
+    if (
+      needsVision &&
+      usesServerPlan &&
+      previous !== visionServiceState &&
+      previous !== "checking"
+    ) {
+      void queryClient.invalidateQueries({
+        queryKey: ["operations", "plan", activeJob, folderPath],
+      });
+    }
+  }, [activeJob, folderPath, needsVision, queryClient, usesServerPlan, visionServiceState]);
+
   const plan = useMemo<JobOutcomePlan>(() => {
     if (usesServerPlan) {
       if (!serverPlanHasScope) return emptyOutcomePlan(false);
@@ -574,26 +559,16 @@ export function JobSheet({
       return emptyOutcomePlan(serverPlanEnabled && serverPlanQuery.isPending);
     }
     return planJob(activeJob as LegacyOperationId, activeItems, resolvedDrafts, {
-      autoCaption: autoCaptionPreviewQuery.data,
-      replace: replaceHasQuery ? replacePreviewQuery.data : undefined,
-      restore: restorePreviewQuery.data,
       resize: resizePreviewQuery.data,
-      loading: replacePreviewQuery.isFetching || restorePreviewQuery.isFetching,
       comfyPreset: selectedComfyRunPreset,
       comfyGenerates: comfyRunGenerating,
     });
   }, [
     activeItems,
     activeJob,
-    autoCaptionPreviewQuery.data,
     comfyRunGenerating,
-    replaceHasQuery,
-    replacePreviewQuery.data,
-    replacePreviewQuery.isFetching,
     resizePreviewQuery.data,
     resolvedDrafts,
-    restorePreviewQuery.data,
-    restorePreviewQuery.isFetching,
     selectedComfyRunPreset,
     serverPlanEnabled,
     serverPlanHasScope,
@@ -606,7 +581,10 @@ export function JobSheet({
   /* ---------- Validation, time estimate & submit ---------- */
 
   const serverPlanData = serverPlanQuery.data;
-  const serverPlanProblem = serverPlanData?.problem ?? null;
+  const serverPlanProblem =
+    activeJob === "replace_captions" && (!replacePlanSettled || serverPlanQuery.isPlaceholderData)
+      ? null
+      : (serverPlanData?.problem ?? null);
   const serverPlanErrorMessage =
     serverPlanEnabled && serverPlanQuery.isError && !serverPlanQuery.isFetching
       ? formatApiError(serverPlanQuery.error)
@@ -620,18 +598,12 @@ export function JobSheet({
     }
     return validateJobDraft(activeJob as LegacyOperationId, resolvedDrafts, {
       folderName: folderLeafName(folderPath),
-      syspromptReady,
-      rulesReady,
-      hasCaptionBackup,
-      visionReady,
-      visionUnreachable,
       comfyReady,
       comfyPreset: selectedComfyRunPreset,
       comfyEmbedded: Boolean(embedded),
       comfyGenerating: comfyRunGenerating,
       comfyPresetMissing,
       watermarkImageReady,
-      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
     });
   }, [
     activeJob,
@@ -640,29 +612,17 @@ export function JobSheet({
     comfyRunGenerating,
     embedded,
     folderPath,
-    hasCaptionBackup,
     localProblem,
-    replaceHasQuery,
-    replacePreviewQuery.data?.error,
     resolvedDrafts,
-    rulesReady,
     selectedComfyRunPreset,
     serverPlanErrorMessage,
     serverPlanProblem,
-    syspromptReady,
     usesServerPlan,
-    visionReady,
-    visionUnreachable,
     watermarkImageReady,
   ]);
 
   const busy = startingJobType === activeJob || uploadingPng;
-  const allowRestoreOnError =
-    activeJob === "restore_captions" &&
-    hasCaptionBackup &&
-    (restorePreviewQuery.isPending || restorePreviewQuery.isError);
-  const canSubmit =
-    !busy && validationError === null && (plan.actionCount > 0 || allowRestoreOnError);
+  const canSubmit = !busy && validationError === null && plan.actionCount > 0;
 
   const estimatedSeconds = useMemo(() => {
     if (!estimate || plan.actionCount <= 0) return null;
@@ -781,8 +741,9 @@ export function JobSheet({
       rulesText: rulesFile?.text ?? null,
       rulesPath: rulesFile?.state.relative_path ?? null,
       hasCaptionBackup,
-      backupPreview: restorePreviewQuery.data,
-      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
+      backupPreview: restoreSampleQuery.data,
+      replacePreviewError:
+        activeJob === "replace_captions" && localProblem === null ? serverPlanProblem : null,
       watermarkStoredImage: watermarkInfoQuery.data,
       pickedPng,
       onPickPng: handlePickPng,
@@ -801,6 +762,7 @@ export function JobSheet({
     }),
     [
       activeItems,
+      activeJob,
       activePaths,
       allComfyPresets,
       comfyPresetMissing,
@@ -810,16 +772,16 @@ export function JobSheet({
       handleClearPickedPng,
       handlePickPng,
       hasCaptionBackup,
+      localProblem,
       onClose,
       onOpenInstructions,
       pickedPng,
-      replaceHasQuery,
-      replacePreviewQuery.data?.error,
-      restorePreviewQuery.data,
+      restoreSampleQuery.data,
       rulesFile?.state.relative_path,
       rulesFile?.text,
       rulesReady,
       selectedComfyRunPreset,
+      serverPlanProblem,
       settings,
       showcaseLoras,
       syspromptFile?.state.relative_path,
@@ -840,21 +802,6 @@ export function JobSheet({
         activeItems={plan.activeItems}
         context={formContext}
         plan={plan}
-        disabled={busy}
-      />
-    );
-  } else if (activeJob === "auto_caption" && plan.actionCount > 0) {
-    sample = <AutoCaptionSample activeItems={plan.activeItems} />;
-  } else if (activeJob === "replace_captions" && plan.actionCount > 0) {
-    sample = <ReplaceCaptionsSample preview={replacePreviewQuery.data} />;
-  } else if (activeJob === "edit_captions" && plan.actionCount > 0) {
-    sample = (
-      <EditCaptionsDryRunSample
-        folderPath={folderPath}
-        paths={activePaths}
-        value={resolvedDrafts.edit_captions}
-        visionReady={visionReady}
-        visionUnreachable={visionUnreachable}
         disabled={busy}
       />
     );
@@ -880,22 +827,6 @@ export function JobSheet({
         value={resolvedDrafts.watermark}
         storedImage={watermarkInfoQuery.data}
         pickedPng={pickedPng}
-      />
-    );
-  } else if (activeJob === "batch_rename" && plan.actionCount > 0) {
-    sample = (
-      <BatchRenameSample activeItems={plan.activeItems} value={resolvedDrafts.batch_rename} />
-    );
-  } else if (activeJob === "restore_captions" && hasCaptionBackup) {
-    sample = (
-      <RestoreCaptionsSample
-        folderPath={folderPath}
-        preview={restorePreviewQuery.data}
-        loading={restorePreviewQuery.isFetching}
-        error={restorePreviewQuery.isError ? formatApiError(restorePreviewQuery.error) : null}
-        canRestoreOne={!busy}
-        onRetry={() => void restorePreviewQuery.refetch()}
-        onRestoredOne={() => void restorePreviewQuery.refetch()}
       />
     );
   } else if (activeJob === "comfy_run") {
@@ -938,9 +869,7 @@ export function JobSheet({
     ? "Add to queue"
     : plan.generates
       ? `Make ${pluralFiles(plan.makes)}`
-      : allowRestoreOnError
-        ? "Restore captions"
-        : (plan.verb ?? `Run on ${pluralFiles(plan.actionCount)}`);
+      : (plan.verb ?? `Run on ${pluralFiles(plan.actionCount)}`);
 
   const dirty = useMemo(() => {
     if (activeJob === "watermark" && pickedPng !== null) return true;
@@ -1092,7 +1021,7 @@ export function JobSheet({
                 <Icon icon={iconInfo} className="job-sheet__warn-icon" />
                 <span>{footerError}</span>
               </span>
-            ) : plan.actionCount > 0 || allowRestoreOnError ? (
+            ) : plan.actionCount > 0 ? (
               <>
                 <b className="job-sheet__est-main">
                   {queuedAfter

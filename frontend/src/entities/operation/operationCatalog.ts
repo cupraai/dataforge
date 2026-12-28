@@ -1,6 +1,11 @@
 import { useMemo } from "react";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { fetchOperationCatalog, planOperation } from "@/entities/operation/api/operations";
+import {
+  fetchOperationCatalog,
+  planOperation,
+  sampleOperation,
+  type SampleOperationId,
+} from "@/entities/operation/api/operations";
 import type {
   OperationCatalogEntry,
   OperationCatalogResponse,
@@ -37,6 +42,28 @@ export function operationPlanQueryOptions<Id extends OperationId>(
   return queryOptions({
     queryKey: operationPlanQueryKey(operationId, folderPath, settings, paths),
     queryFn: ({ signal }) => planOperation(operationId, folderPath, settings, paths, signal),
+    staleTime: 0,
+  });
+}
+
+export function operationSampleQueryKey<Id extends SampleOperationId>(
+  operationId: Id,
+  folderPath: string,
+  settings: OperationSettings[Id],
+  paths?: readonly string[],
+) {
+  return ["operations", "sample", operationId, folderPath, paths ?? null, settings] as const;
+}
+
+export function operationSampleQueryOptions<Id extends SampleOperationId>(
+  operationId: Id,
+  folderPath: string,
+  settings: OperationSettings[Id],
+  paths?: readonly string[],
+) {
+  return queryOptions({
+    queryKey: operationSampleQueryKey(operationId, folderPath, settings, paths),
+    queryFn: ({ signal }) => sampleOperation(operationId, folderPath, settings, paths, signal),
     staleTime: 0,
   });
 }

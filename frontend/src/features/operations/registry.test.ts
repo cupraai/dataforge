@@ -9,6 +9,7 @@ import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
 import { emptyOutcomePlan, operationPlanToOutcomePlan } from "@/features/operations/operationPlan";
 import {
   OPERATIONS,
+  blocksServerPlan,
   getOperation,
   isOperationId,
   operationProblem,
@@ -43,7 +44,60 @@ describe("Operation UI registry and contract", () => {
     expect(isOperationId("not_an_operation")).toBe(false);
     expect(OPERATIONS.trim_video).toBe(trimVideoOperation);
     expect(OPERATIONS.trim_video.usesServerPlan).toBe(true);
+    for (const nativeId of [
+      "auto_caption",
+      "set_captions",
+      "replace_captions",
+      "edit_captions",
+      "verify_captions",
+      "check_caption_rules",
+      "backup_captions",
+      "restore_captions",
+      "batch_rename",
+      "trim_video",
+    ] as const) {
+      expect(OPERATIONS[nativeId].usesServerPlan).toBe(true);
+    }
+    for (const legacyId of [
+      "find_duplicates",
+      "check_quality",
+      "auto_adjust",
+      "resize",
+      "split_video",
+      "watermark",
+      "strip_metadata",
+      "comfy_run",
+      "comfy_showcase",
+    ] as const) {
+      expect(OPERATIONS[legacyId].usesServerPlan).toBeUndefined();
+    }
     expect(OPERATIONS.comfy_showcase.toStep).toBeUndefined();
+  });
+
+  it("blocks /plan only for wire-schema numeric bounds, never for empty text fields", () => {
+    const drafts = createInitialJobDrafts(emptyAutomationSettings(HOME_PATH));
+    expect(blocksServerPlan("batch_rename", drafts)).toBe(false);
+    expect(blocksServerPlan("set_captions", drafts)).toBe(false);
+    expect(blocksServerPlan("replace_captions", drafts)).toBe(false);
+    expect(blocksServerPlan("edit_captions", drafts)).toBe(false);
+    expect(
+      blocksServerPlan("batch_rename", {
+        ...drafts,
+        batch_rename: { stem: "alpine", start_number: -1 },
+      }),
+    ).toBe(true);
+    expect(
+      blocksServerPlan("trim_video", {
+        ...drafts,
+        trim_video: { max_seconds: 0.25, keep: "start", reset_trim: false },
+      }),
+    ).toBe(true);
+    expect(
+      blocksServerPlan("trim_video", {
+        ...drafts,
+        trim_video: { max_seconds: 0.25, keep: "start", reset_trim: true },
+      }),
+    ).toBe(false);
   });
 
   it("implements trim_video draft, validation, settings, step, and summary rules", () => {

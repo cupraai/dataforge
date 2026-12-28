@@ -2,20 +2,13 @@ import { postJson, requestJson } from "@/shared/api/http";
 import { withJobPaths } from "@/entities/operation/api/jobPaths";
 import type { JobStartBodies } from "@/entities/operation/api/jobStartBodies";
 import type {
-  AutoCaptionPreviewResponse,
-  CaptionFormat,
   ComfyLogsResponse,
   ComfyPresetMapResponse,
   ComfyPresetsResponse,
   ComfyWorkflowMapRequest,
   Job,
   JobType,
-  EditCaptionsPreviewRequest,
-  EditCaptionsPreviewResponse,
-  ReplaceCaptionsPreviewRequest,
-  ReplaceCaptionsPreviewResponse,
   ResizePreviewResponse,
-  RestoreCaptionsPreviewResponse,
   WatermarkImageInfo,
 } from "@/shared/types";
 
@@ -33,32 +26,6 @@ export async function startAutomationJob<T extends JobType>(
   return postJson<Job>(jobUrl(jobType, folderPath), withJobPaths(body, paths));
 }
 
-export async function previewCaptionReplacements(
-  folderPath: string,
-  body: ReplaceCaptionsPreviewRequest,
-  signal?: AbortSignal,
-): Promise<ReplaceCaptionsPreviewResponse> {
-  const params = new URLSearchParams({ path: folderPath });
-  return postJson<ReplaceCaptionsPreviewResponse>(
-    `/api/automation/replace-captions/preview?${params}`,
-    body,
-    { signal },
-  );
-}
-
-export async function previewCaptionRestore(
-  folderPath: string,
-  paths: string[] | undefined,
-  signal?: AbortSignal,
-): Promise<RestoreCaptionsPreviewResponse> {
-  const params = new URLSearchParams({ path: folderPath });
-  return postJson<RestoreCaptionsPreviewResponse>(
-    `/api/automation/restore-captions/preview?${params}`,
-    { paths },
-    { signal },
-  );
-}
-
 /** What Resize starts from for the files in scope that are already edited. */
 export async function previewResize(
   folderPath: string,
@@ -69,34 +36,6 @@ export async function previewResize(
   return postJson<ResizePreviewResponse>(
     `/api/automation/resize/preview?${params}`,
     { paths },
-    { signal },
-  );
-}
-
-/** How many captions in scope Auto-caption would expand, write from scratch, or leave alone. */
-export async function previewAutoCaption(
-  folderPath: string,
-  paths: string[] | undefined,
-  captionFormat: CaptionFormat,
-  signal?: AbortSignal,
-): Promise<AutoCaptionPreviewResponse> {
-  const params = new URLSearchParams({ path: folderPath });
-  return postJson<AutoCaptionPreviewResponse>(
-    `/api/automation/auto-caption/preview?${params}`,
-    { paths, caption_format: captionFormat },
-    { signal },
-  );
-}
-
-export async function previewCaptionEdits(
-  folderPath: string,
-  body: EditCaptionsPreviewRequest,
-  signal?: AbortSignal,
-): Promise<EditCaptionsPreviewResponse> {
-  const params = new URLSearchParams({ path: folderPath });
-  return postJson<EditCaptionsPreviewResponse>(
-    `/api/automation/edit-captions/preview?${params}`,
-    body,
     { signal },
   );
 }

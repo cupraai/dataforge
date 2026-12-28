@@ -3,7 +3,6 @@ import { emptyAutomationSettings } from "@/entities/operation/automationPreferen
 import { parseInput } from "@/entities/operation/comfyInputs";
 import { JOB_TYPE_META } from "@/entities/operation/jobMeta";
 import { stepSummary } from "@/entities/operation/stepSummary";
-import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
 import {
   defineOperation,
   type ComfyRunSheetDraft,
@@ -15,7 +14,16 @@ import {
   type OperationUi,
   type SummaryContext,
 } from "@/features/operations/defineOperation";
+import { autoCaptionOperation } from "@/features/operations/forms/autoCaption";
+import { backupCaptionsOperation } from "@/features/operations/forms/backupCaptions";
+import { batchRenameOperation } from "@/features/operations/forms/batchRename";
+import { checkCaptionRulesOperation } from "@/features/operations/forms/checkCaptionRules";
+import { editCaptionsOperation } from "@/features/operations/forms/editCaptions";
+import { replaceCaptionsOperation } from "@/features/operations/forms/replaceCaptions";
+import { restoreCaptionsOperation } from "@/features/operations/forms/restoreCaptions";
+import { setCaptionsOperation } from "@/features/operations/forms/setCaptions";
 import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
+import { verifyCaptionsOperation } from "@/features/operations/forms/verifyCaptions";
 import {
   JOB_SHEET_META,
   comfyDraftFromSaved,
@@ -46,19 +54,7 @@ function createLegacyForm<Id extends LegacyOperationId>(
       onPatchDraft: (_jobType, patch) => {
         onChange(patch as unknown as Partial<OperationDrafts[Id]>);
       },
-      folderPath: context.folderPath,
       folderItems: context.folderItems,
-      scopeItemCount: context.scopeItemCount,
-      visionInfo: context.visionInfo,
-      visionReady: context.visionReady,
-      syspromptReady: context.syspromptReady,
-      syspromptPath: context.syspromptPath,
-      rulesReady: context.rulesReady,
-      rulesText: context.rulesText,
-      rulesPath: context.rulesPath,
-      hasCaptionBackup: context.hasCaptionBackup,
-      backupPreview: context.backupPreview,
-      replacePreviewError: context.replacePreviewError,
       watermarkStoredImage: context.watermarkStoredImage,
       pickedPng: context.pickedPng,
       onPickPng: context.onPickPng,
@@ -70,7 +66,6 @@ function createLegacyForm<Id extends LegacyOperationId>(
       showcaseLoras: context.showcaseLoras,
       editingStep: context.editingStep,
       disabled,
-      onOpenInstructions: context.onOpenInstructions,
     });
   }
   LegacyOperationForm.displayName = `LegacyOperationForm(${id})`;
@@ -84,18 +79,12 @@ function legacyFormProblem<Id extends LegacyOperationId>(
 ): string | null {
   return validateJobDraft(id, { [id]: draft } as unknown as OperationDrafts, {
     folderName: "",
-    syspromptReady: true,
-    rulesReady: true,
-    hasCaptionBackup: true,
-    visionReady: true,
-    visionUnreachable: false,
     comfyReady: true,
     comfyPreset: context.comfyPreset ?? null,
     comfyEmbedded: Boolean(context.comfyEmbedded),
     comfyGenerating: Boolean(context.comfyGenerating),
     comfyPresetMissing: Boolean(context.comfyPresetMissing),
     watermarkImageReady: Boolean(context.watermarkImageReady),
-    replacePreviewError: null,
     editingStep: true,
   });
 }
@@ -188,105 +177,16 @@ function legacyBase<Id extends LegacyOperationId>(id: Id) {
 
 /**
  * Exhaustive map of all 19 operations. A missing `OperationId` is a compile error.
- * `trim_video` uses the native `defineOperation` + server plan path; the other 18
- * stay bridged to `JobFormSwitch` / `jobSheetRegistry` until T3.10 ports their forms.
+ * Ten operations (`trim_video`, `batch_rename`, and all 8 caption operations) run on the native
+ * `defineOperation` + server plan path; the remaining 9 stay bridged until Part 2 ports them.
  */
 export const OPERATIONS: OperationRegistry = {
-  auto_caption: defineOperation({
-    ...legacyBase("auto_caption"),
-    toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.auto_caption, ...settings }),
-    toSettings: (draft, context) => ({
-      ...draft,
-      thinking: supportedThinking(
-        draft.thinking,
-        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
-      ),
-    }),
-    toStep: (draft) => ({ ...draft }),
-    summary: (settings, context) => legacySummary("auto_caption", settings, context),
-  }),
-
-  set_captions: defineOperation({
-    ...legacyBase("set_captions"),
-    toDraft: (saved) => ({ ...saved, overwrite: false }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.set_captions, overwrite: false, ...settings }),
-    toSettings: (draft) => ({
-      caption: draft.caption,
-      overwrite: Boolean(draft.overwrite),
-      caption_format: draft.caption_format,
-    }),
-    toStep: (draft) => ({
-      caption: draft.caption,
-      overwrite: Boolean(draft.overwrite),
-      caption_format: draft.caption_format,
-    }),
-    summary: (settings, context) => legacySummary("set_captions", settings, context),
-  }),
-
-  replace_captions: defineOperation({
-    ...legacyBase("replace_captions"),
-    toDraft: (saved) => ({ ...saved, backup: true }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.replace_captions, backup: true, ...settings }),
-    toSettings: (draft) => ({
-      mode: draft.mode,
-      search: draft.search,
-      replacement: draft.replacement,
-      use_regex: draft.use_regex,
-      case_sensitive: draft.case_sensitive,
-      backup: draft.backup ?? true,
-    }),
-    toStep: (draft) => ({
-      mode: draft.mode,
-      search: draft.search,
-      replacement: draft.replacement,
-      use_regex: draft.use_regex,
-      case_sensitive: draft.case_sensitive,
-      backup: draft.backup ?? true,
-    }),
-    summary: (settings, context) => legacySummary("replace_captions", settings, context),
-  }),
-
-  edit_captions: defineOperation({
-    ...legacyBase("edit_captions"),
-    toDraft: (saved) => ({ ...saved, backup: true }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.edit_captions, backup: true, ...settings }),
-    toSettings: (draft, context) => ({
-      ...draft,
-      thinking: supportedThinking(
-        draft.thinking,
-        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
-      ),
-      instruction: draft.instruction.trim(),
-      backup: draft.backup ?? true,
-    }),
-    toStep: (draft) => ({ ...draft }),
-    summary: (settings, context) => legacySummary("edit_captions", settings, context),
-  }),
-
-  check_caption_rules: defineOperation({
-    ...legacyBase("check_caption_rules"),
-    toDraft: () => ({}),
-    fromRun: () => ({}),
-    toSettings: () => ({}),
-    toStep: () => ({}),
-    summary: (settings, context) => legacySummary("check_caption_rules", settings, context),
-  }),
-
-  verify_captions: defineOperation({
-    ...legacyBase("verify_captions"),
-    toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.verify_captions, ...settings }),
-    toSettings: (draft, context) => ({
-      ...draft,
-      thinking: supportedThinking(
-        draft.thinking,
-        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
-      ),
-    }),
-    toStep: (draft) => ({ ...draft }),
-    summary: (settings, context) => legacySummary("verify_captions", settings, context),
-  }),
+  auto_caption: autoCaptionOperation,
+  set_captions: setCaptionsOperation,
+  replace_captions: replaceCaptionsOperation,
+  edit_captions: editCaptionsOperation,
+  check_caption_rules: checkCaptionRulesOperation,
+  verify_captions: verifyCaptionsOperation,
 
   find_duplicates: defineOperation({
     ...legacyBase("find_duplicates"),
@@ -392,14 +292,7 @@ export const OPERATIONS: OperationRegistry = {
     summary: (settings, context) => legacySummary("watermark", settings, context),
   }),
 
-  batch_rename: defineOperation({
-    ...legacyBase("batch_rename"),
-    toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.batch_rename, ...settings }),
-    toSettings: (draft) => ({ stem: draft.stem.trim(), start_number: draft.start_number }),
-    toStep: (draft) => ({ ...draft }),
-    summary: (settings, context) => legacySummary("batch_rename", settings, context),
-  }),
+  batch_rename: batchRenameOperation,
 
   strip_metadata: defineOperation({
     ...legacyBase("strip_metadata"),
@@ -410,23 +303,8 @@ export const OPERATIONS: OperationRegistry = {
     summary: (settings, context) => legacySummary("strip_metadata", settings, context),
   }),
 
-  backup_captions: defineOperation({
-    ...legacyBase("backup_captions"),
-    toDraft: () => ({}),
-    fromRun: () => ({}),
-    toSettings: () => ({}),
-    toStep: () => ({}),
-    summary: (settings, context) => legacySummary("backup_captions", settings, context),
-  }),
-
-  restore_captions: defineOperation({
-    ...legacyBase("restore_captions"),
-    toDraft: () => ({}),
-    fromRun: () => ({}),
-    toSettings: () => ({}),
-    toStep: () => ({}),
-    summary: (settings, context) => legacySummary("restore_captions", settings, context),
-  }),
+  backup_captions: backupCaptionsOperation,
+  restore_captions: restoreCaptionsOperation,
 
   comfy_run: defineOperation({
     ...legacyBase("comfy_run"),
@@ -505,6 +383,22 @@ export function isOperationId(value: string): value is OperationId {
   return Object.hasOwn(OPERATIONS, value);
 }
 
+/**
+ * Whether `drafts[id]` breaks wire-schema numeric bounds that `/plan` would reject with HTTP 422.
+ * Text/empty-field errors still go to `/plan` so the strip, legend, and file count stay live.
+ */
+export function blocksServerPlan<Id extends OperationId>(id: Id, drafts: OperationDrafts): boolean {
+  if (id === "trim_video") {
+    const draft = drafts.trim_video;
+    return !draft.reset_trim && OPERATIONS.trim_video.problem(draft, {}) !== null;
+  }
+  if (id === "batch_rename") {
+    const start = drafts.batch_rename.start_number;
+    return !Number.isInteger(start) || start < 0;
+  }
+  return false;
+}
+
 export function operationProblem<Id extends OperationId>(
   id: Id,
   drafts: OperationDrafts,
@@ -531,6 +425,24 @@ export function operationToStep<Id extends OperationId>(
 
 export function operationSummary(step: WorkflowStep, context: SummaryContext): string {
   switch (step.job_type) {
+    case "auto_caption":
+      return OPERATIONS.auto_caption.summary(step.settings, context);
+    case "set_captions":
+      return OPERATIONS.set_captions.summary(step.settings, context);
+    case "replace_captions":
+      return OPERATIONS.replace_captions.summary(step.settings, context);
+    case "edit_captions":
+      return OPERATIONS.edit_captions.summary(step.settings, context);
+    case "check_caption_rules":
+      return OPERATIONS.check_caption_rules.summary(step.settings, context);
+    case "verify_captions":
+      return OPERATIONS.verify_captions.summary(step.settings, context);
+    case "batch_rename":
+      return OPERATIONS.batch_rename.summary(step.settings, context);
+    case "backup_captions":
+      return OPERATIONS.backup_captions.summary(step.settings, context);
+    case "restore_captions":
+      return OPERATIONS.restore_captions.summary(step.settings, context);
     case "trim_video":
       return OPERATIONS.trim_video.summary(step.settings, context);
     default:

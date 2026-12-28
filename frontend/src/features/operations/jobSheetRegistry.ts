@@ -23,10 +23,18 @@ import {
   type AutomationSettings,
 } from "@/entities/operation/automationPreferences";
 import { fitScale, fittedSize, type FitSize } from "@/entities/edit/sizeFit";
-import { formatCount } from "@/shared/lib/format";
-import { DESCRIPTION_KEY } from "@/entities/caption/ideogramCaption";
 import type { ComfyRunSheetDraft, OperationDrafts } from "@/features/operations/defineOperation";
+import { autoCaptionOperation } from "@/features/operations/forms/autoCaption";
+import { backupCaptionsOperation } from "@/features/operations/forms/backupCaptions";
+import { batchRenameOperation } from "@/features/operations/forms/batchRename";
+import { hasControlChars } from "@/features/operations/forms/captionHelpers";
+import { checkCaptionRulesOperation } from "@/features/operations/forms/checkCaptionRules";
+import { editCaptionsOperation } from "@/features/operations/forms/editCaptions";
+import { replaceCaptionsOperation } from "@/features/operations/forms/replaceCaptions";
+import { restoreCaptionsOperation } from "@/features/operations/forms/restoreCaptions";
+import { setCaptionsOperation } from "@/features/operations/forms/setCaptions";
 import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
+import { verifyCaptionsOperation } from "@/features/operations/forms/verifyCaptions";
 import {
   makeOutcomeTick,
   type JobOutcomePlan,
@@ -36,7 +44,6 @@ import {
 import type {
   AutoAdjustRunSettings,
   AutoCaptionJobSettings,
-  AutoCaptionPreviewResponse,
   BatchRenameJobSettings,
   CheckQualityJobSettings,
   ComfyPresetSummary,
@@ -47,13 +54,10 @@ import type {
   EditCaptionsRunSettings,
   GalleryItem,
   JobType,
-  OperationId,
-  ReplaceCaptionsPreviewResponse,
   ReplaceCaptionsRunSettings,
   ResizePreviewResponse,
   ResizeRunSettings,
   ResizeSource,
-  RestoreCaptionsPreviewResponse,
   SetCaptionsRunSettings,
   SizeFit,
   SplitVideoJobSettings,
@@ -62,7 +66,16 @@ import type {
   WatermarkJobSettings,
 } from "@/shared/types";
 
-export type LegacyOperationId = Exclude<OperationId, "trim_video">;
+export type LegacyOperationId =
+  | "find_duplicates"
+  | "check_quality"
+  | "auto_adjust"
+  | "resize"
+  | "split_video"
+  | "watermark"
+  | "strip_metadata"
+  | "comfy_run"
+  | "comfy_showcase";
 export type JobUndoKind = "undo" | "originals" | "none" | "irreversible";
 export type JobServiceNeed = "vision" | "comfy";
 
@@ -198,27 +211,6 @@ export function undoKindNote(kind: JobUndoKind): string {
 }
 
 const INVALID_FILENAME_CHARS = /[<>:"/\\|?*]/;
-
-function hasControlChars(text: string): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code < 32 || code === 127) return true;
-  }
-  return false;
-}
-
-function ideogramDescriptionText(text: string): string | null {
-  if (!text.trimStart().startsWith("{")) return null;
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    const record = parsed as Record<string, unknown>;
-    if (!(DESCRIPTION_KEY in record)) return null;
-    return typeof record[DESCRIPTION_KEY] === "string" ? record[DESCRIPTION_KEY].trim() : "";
-  } catch {
-    return null;
-  }
-}
 const WATERMARK_EXTENSIONS = [...IMAGE_EDIT_EXTENSIONS, ...VIDEO_EDIT_EXTENSIONS, GIF_EXTENSION];
 const EDITABLE_EXTENSIONS = [...IMAGE_EDIT_EXTENSIONS, ...VIDEO_EDIT_EXTENSIONS];
 const TRAINER_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"] as const;
@@ -226,16 +218,6 @@ const TRAINER_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"] as const;
 export function hasAnyExtension(name: string, extensions: readonly string[]): boolean {
   const lower = name.toLowerCase();
   return extensions.some((ext) => lower.endsWith(ext));
-}
-
-function fileStem(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot).toLowerCase() : name.toLowerCase();
-}
-
-function fileSuffix(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot).toLowerCase() : "";
 }
 
 function isAudioOrModel(item: GalleryItem): boolean {
@@ -307,12 +289,12 @@ export function createInitialJobDrafts(
     comfy_showcase: { ...defaults.comfy_showcase, ...rawSettings.comfy_showcase },
   };
   const drafts: OperationDrafts = {
-    auto_caption: { ...settings.auto_caption },
-    set_captions: { ...settings.set_captions, overwrite: false },
-    replace_captions: { ...settings.replace_captions, backup: true },
-    edit_captions: { ...settings.edit_captions, backup: true },
-    check_caption_rules: {},
-    verify_captions: { ...settings.verify_captions },
+    auto_caption: autoCaptionOperation.toDraft(settings.auto_caption, {}),
+    set_captions: setCaptionsOperation.toDraft(settings.set_captions, {}),
+    replace_captions: replaceCaptionsOperation.toDraft(settings.replace_captions, {}),
+    edit_captions: editCaptionsOperation.toDraft(settings.edit_captions, {}),
+    check_caption_rules: checkCaptionRulesOperation.toDraft({}, {}),
+    verify_captions: verifyCaptionsOperation.toDraft(settings.verify_captions, {}),
     find_duplicates: { ...settings.find_duplicates },
     check_quality: { ...settings.check_quality },
     auto_adjust: { replace_adjustments: false, reset_adjustments: false },
@@ -324,10 +306,10 @@ export function createInitialJobDrafts(
     trim_video: trimVideoOperation.toDraft(settings.trim_video, {}),
     split_video: { ...settings.split_video, frame_rate: settings.split_video.frame_rate ?? null },
     watermark: { ...settings.watermark },
-    batch_rename: { ...settings.batch_rename },
+    batch_rename: batchRenameOperation.toDraft(settings.batch_rename, {}),
     strip_metadata: {},
-    backup_captions: {},
-    restore_captions: {},
+    backup_captions: backupCaptionsOperation.toDraft({}, {}),
+    restore_captions: restoreCaptionsOperation.toDraft({}, {}),
     comfy_run: comfyDraftFromSaved(settings.comfy_run, undefined, folderItems),
     comfy_showcase: {
       ...settings.comfy_showcase,
@@ -348,34 +330,34 @@ export function createInitialJobDrafts(
     const patch = override.initialSettings as Record<string, unknown>;
     switch (override.jobType) {
       case "auto_caption":
-        drafts.auto_caption = {
-          ...drafts.auto_caption,
-          ...(patch as Partial<AutoCaptionJobSettings>),
-        };
+        drafts.auto_caption = autoCaptionOperation.fromRun(
+          { ...drafts.auto_caption, ...(patch as Partial<AutoCaptionJobSettings>) },
+          {},
+        );
         break;
       case "set_captions":
-        drafts.set_captions = {
-          ...drafts.set_captions,
-          ...(patch as Partial<SetCaptionsRunSettings>),
-        };
+        drafts.set_captions = setCaptionsOperation.fromRun(
+          { ...drafts.set_captions, ...(patch as Partial<SetCaptionsRunSettings>) },
+          {},
+        );
         break;
       case "replace_captions":
-        drafts.replace_captions = {
-          ...drafts.replace_captions,
-          ...(patch as Partial<ReplaceCaptionsRunSettings>),
-        };
+        drafts.replace_captions = replaceCaptionsOperation.fromRun(
+          { ...drafts.replace_captions, ...(patch as Partial<ReplaceCaptionsRunSettings>) },
+          {},
+        );
         break;
       case "edit_captions":
-        drafts.edit_captions = {
-          ...drafts.edit_captions,
-          ...(patch as Partial<EditCaptionsRunSettings>),
-        };
+        drafts.edit_captions = editCaptionsOperation.fromRun(
+          { ...drafts.edit_captions, ...(patch as Partial<EditCaptionsRunSettings>) },
+          {},
+        );
         break;
       case "verify_captions":
-        drafts.verify_captions = {
-          ...drafts.verify_captions,
-          ...(patch as Partial<VerifyCaptionsJobSettings>),
-        };
+        drafts.verify_captions = verifyCaptionsOperation.fromRun(
+          { ...drafts.verify_captions, ...(patch as Partial<VerifyCaptionsJobSettings>) },
+          {},
+        );
         break;
       case "find_duplicates":
         drafts.find_duplicates = {
@@ -414,10 +396,10 @@ export function createInitialJobDrafts(
         drafts.watermark = { ...drafts.watermark, ...(patch as Partial<WatermarkJobSettings>) };
         break;
       case "batch_rename":
-        drafts.batch_rename = {
-          ...drafts.batch_rename,
-          ...(patch as Partial<BatchRenameJobSettings>),
-        };
+        drafts.batch_rename = batchRenameOperation.fromRun(
+          { ...drafts.batch_rename, ...(patch as Partial<BatchRenameJobSettings>) },
+          {},
+        );
         break;
       case "comfy_run":
         if ("by_preset" in patch) {
@@ -475,49 +457,16 @@ export function createInitialJobDrafts(
   return drafts;
 }
 
-/** Sorts media the exact way `backend/automation/rename_media.py` sequences them. */
-export function renamePreviewOrder(items: readonly GalleryItem[]): GalleryItem[] {
-  return items
-    .filter((item) => !isAudioOrModel(item))
-    .slice()
-    .sort((a, b) => {
-      const timeA = a.modified_at ? Date.parse(a.modified_at) : 0;
-      const timeB = b.modified_at ? Date.parse(b.modified_at) : 0;
-      if (timeA !== timeB) return timeA - timeB;
-      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-    });
-}
-
-export function formatRenameTarget(
-  stem: string,
-  startNumber: number,
-  index: number,
-  total: number,
-  originalName: string,
-): string {
-  const safeStem = stem.trim() || "mountain";
-  const lastNumber = Math.max(startNumber + Math.max(total - 1, 0), startNumber);
-  const digits = Math.max(3, String(lastNumber).length);
-  const num = String(startNumber + index).padStart(digits, "0");
-  return `${safeStem}_${num}${fileSuffix(originalName)}`;
-}
-
 /* ---------- Per-job validation ---------- */
 
 export interface JobValidationContext {
   folderName: string;
-  syspromptReady: boolean;
-  rulesReady: boolean;
-  hasCaptionBackup: boolean;
-  visionReady: boolean;
-  visionUnreachable: boolean;
   comfyReady: boolean;
   comfyPreset: ComfyPresetSummary | null;
   comfyEmbedded: boolean;
   comfyGenerating: boolean;
   comfyPresetMissing: boolean;
   watermarkImageReady: boolean;
-  replacePreviewError?: string | null;
   editingStep?: boolean;
 }
 
@@ -557,46 +506,6 @@ export function validateJobDraft(
   ctx: JobValidationContext,
 ): string | null {
   switch (jobType) {
-    case "auto_caption": {
-      if (!ctx.editingStep) {
-        if (!ctx.syspromptReady) return "Add a system prompt in Instructions first.";
-        if (ctx.visionUnreachable) return "Vision server is not reachable.";
-        if (!ctx.visionReady) return "Checking the vision server...";
-      }
-      return null;
-    }
-    case "set_captions": {
-      const v = drafts.set_captions;
-      return !v.caption.trim() && !v.overwrite ? "Enter the caption text." : null;
-    }
-    case "replace_captions": {
-      const v = drafts.replace_captions;
-      if (v.mode === "replace") {
-        if (!v.search) return "Enter something to search for.";
-      } else if (!v.replacement.trim()) {
-        return "Enter the text to add.";
-      }
-      if (ctx.replacePreviewError) return ctx.replacePreviewError;
-      return null;
-    }
-    case "edit_captions": {
-      const v = drafts.edit_captions;
-      if (!v.instruction.trim()) return "Enter an instruction.";
-      if (!ctx.editingStep) {
-        if (ctx.visionUnreachable) return "Vision server is not reachable.";
-        if (!ctx.visionReady) return "Checking the vision server...";
-      }
-      return null;
-    }
-    case "check_caption_rules":
-      if (!ctx.editingStep && !ctx.rulesReady) return "Add caption rules in Instructions first.";
-      return null;
-    case "verify_captions":
-      if (!ctx.editingStep) {
-        if (ctx.visionUnreachable) return "Vision server is not reachable.";
-        if (!ctx.visionReady) return "Checking the vision server...";
-      }
-      return null;
     case "find_duplicates":
       return null;
     case "check_quality": {
@@ -691,29 +600,7 @@ export function validateJobDraft(
       }
       return null;
     }
-    case "batch_rename": {
-      const v = drafts.batch_rename;
-      const stem = v.stem.trim();
-      if (!stem) return "Enter a name stem.";
-      if (
-        stem === "." ||
-        stem === ".." ||
-        INVALID_FILENAME_CHARS.test(stem) ||
-        hasControlChars(stem)
-      ) {
-        return 'A name cannot contain < > : " / \\ | ? *';
-      }
-      if (!Number.isInteger(v.start_number) || v.start_number < 0) {
-        return "Start number must be 0 or higher.";
-      }
-      return null;
-    }
     case "strip_metadata":
-      return null;
-    case "backup_captions":
-      return null;
-    case "restore_captions":
-      if (!ctx.editingStep && !ctx.hasCaptionBackup) return "No caption backup in this folder.";
       return null;
     case "comfy_run": {
       const v = drafts.comfy_run;
@@ -830,143 +717,6 @@ function legendOf(
     .map(({ key, tone, label, rare }) => ({ key, tone, label, rare, count: counts[key] ?? 0 }))
     .filter(({ rare, count }) => count > 0 || !rare)
     .map(({ rare: _rare, ...entry }) => entry);
-}
-
-const audioCount = (items: readonly GalleryItem[]) => items.filter(isAudioOrModel).length;
-
-export function planAutoCaption(
-  items: readonly GalleryItem[],
-  preview: AutoCaptionPreviewResponse | undefined,
-  captionFormat: AutoCaptionJobSettings["caption_format"],
-): JobOutcomePlan {
-  const entries: PlanEntry[] = [
-    { key: "from_scratch", tone: "run", label: "Write a caption", acts: true },
-    { key: "draft", tone: "attn", label: "Expand a short draft", acts: true },
-    {
-      key: "keep",
-      tone: "dim",
-      label: captionFormat === "ideogram" ? "Keep, complete" : "Keep, long enough",
-    },
-    UNSUPPORTED,
-  ];
-  if (preview && Object.keys(preview.outcomes).length > 0) {
-    const plan = buildPlan(items, entries, (item) => {
-      const outcome = preview.outcomes[item.path];
-      if (outcome === "from_scratch" || outcome === "draft") return outcome;
-      return outcome === "long_enough" || outcome === "complete" ? "keep" : UNSUPPORTED.key;
-    });
-    return {
-      ...plan,
-      // The server counts files that share a caption once.
-      legend: legendOf([...entries, AUDIO], {
-        from_scratch: preview.from_scratch,
-        draft: preview.drafts,
-        keep: preview.long_enough + preview.complete,
-        [UNSUPPORTED.key]: preview.videos + preview.unreadable,
-        [AUDIO.key]: audioCount(items),
-      }),
-      actionCount: preview.from_scratch + preview.drafts,
-    };
-  }
-
-  // Until the server has answered.
-  const plan = buildPlan(items, entries, (item) => {
-    if (captionFormat === "ideogram" && item.media_type === "video") return UNSUPPORTED.key;
-    if (item.caption_status === "unreadable") return UNSUPPORTED.key;
-    return item.has_description ? "keep" : "from_scratch";
-  });
-  return { ...plan, loading: true };
-}
-
-export function planSetCaptions(
-  items: readonly GalleryItem[],
-  draft: SetCaptionsRunSettings,
-): JobOutcomePlan {
-  const seenStems = new Set<string>();
-  const uniqueActionStems = new Set<string>();
-  // An empty text over existing captions takes them away.
-  const clearing = !draft.caption.trim() && Boolean(draft.overwrite);
-
-  const classify = (item: GalleryItem): string => {
-    if (item.caption_status === "unreadable") return draft.overwrite ? "over" : "keep";
-    const text = item.description ?? "";
-    const ideogramText = ideogramDescriptionText(text);
-    const effective = ideogramText !== null ? ideogramText : text.trim();
-    if (!effective) return clearing ? "keep" : "write";
-    return draft.overwrite ? "over" : "keep";
-  };
-
-  for (const item of items) {
-    if (isAudioOrModel(item)) continue;
-    const stem = fileStem(item.name);
-    if (seenStems.has(stem)) continue;
-    seenStems.add(stem);
-    const kind = classify(item);
-    if (kind === "write" || kind === "over") uniqueActionStems.add(stem);
-  }
-
-  const plan = buildPlan(
-    items,
-    clearing
-      ? [
-          { key: "over", tone: "attn", label: "Clear the caption", acts: true },
-          { key: "keep", tone: "dim", label: "Has no caption" },
-        ]
-      : [
-          { key: "write", tone: "run", label: "Write", acts: true },
-          { key: "over", tone: "attn", label: "Overwrite", acts: true },
-          { key: "keep", tone: "dim", label: "Keep the existing caption" },
-        ],
-    classify,
-  );
-  const count = uniqueActionStems.size;
-  return {
-    ...plan,
-    actionCount: count,
-    ...(clearing && {
-      verb: `Clear ${formatCount(count)} ${count === 1 ? "caption" : "captions"}`,
-    }),
-  };
-}
-
-export function planReplaceCaptions(
-  items: readonly GalleryItem[],
-  preview: ReplaceCaptionsPreviewResponse | undefined,
-  loading: boolean,
-): JobOutcomePlan {
-  const matchedSet = new Set(preview?.matched_paths ?? []);
-  const entries: PlanEntry[] = [
-    { key: "write", tone: "run", label: "Caption changes", acts: true },
-    { key: "keep", tone: "dim", label: "No match" },
-  ];
-  const plan = buildPlan(items, entries, (item) => (matchedSet.has(item.path) ? "write" : "keep"));
-  const audio = audioCount(items);
-  const found = preview && !preview.error ? preview : { matched: 0, total: items.length - audio };
-  return {
-    ...plan,
-    legend: legendOf([...entries, AUDIO], {
-      write: found.matched,
-      keep: Math.max(0, found.total - found.matched),
-      [AUDIO.key]: audio,
-    }),
-    actionCount: found.matched,
-    loading,
-  };
-}
-
-/** For the jobs that read the caption a file already has. */
-function planCaptioned(
-  items: readonly GalleryItem[],
-  verb: "Rewrite" | "Check" | "Verify",
-): JobOutcomePlan {
-  return buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: verb, acts: true },
-      { key: "keep", tone: "dim", label: "Skip, no caption" },
-    ],
-    (item) => (item.has_description && item.caption_status !== "unreadable" ? "write" : "keep"),
-  );
 }
 
 export function planFindDuplicates(items: readonly GalleryItem[]): JobOutcomePlan {
@@ -1147,14 +897,6 @@ export function planWatermark(items: readonly GalleryItem[]): JobOutcomePlan {
   );
 }
 
-export function planBatchRename(items: readonly GalleryItem[]): JobOutcomePlan {
-  return buildPlan(
-    items,
-    [{ key: "write", tone: "run", label: "Rename", acts: true }],
-    () => "write",
-  );
-}
-
 export function planStripMetadata(items: readonly GalleryItem[]): JobOutcomePlan {
   return buildPlan(
     items,
@@ -1164,53 +906,6 @@ export function planStripMetadata(items: readonly GalleryItem[]): JobOutcomePlan
     ],
     (item) => (hasAnyExtension(item.name, EDITABLE_EXTENSIONS) ? "write" : "skip"),
   );
-}
-
-export function planBackupCaptions(items: readonly GalleryItem[]): JobOutcomePlan {
-  return buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: "Copy", acts: true },
-      { key: "skip", tone: "dim", label: "Skip, no caption" },
-    ],
-    (item) => (item.has_caption_file ? "write" : "skip"),
-  );
-}
-
-export function planRestoreCaptions(
-  items: readonly GalleryItem[],
-  preview: RestoreCaptionsPreviewResponse | undefined,
-  loading: boolean,
-): JobOutcomePlan {
-  const differingPaths = new Set(preview?.samples.map((sample) => sample.path) ?? []);
-  const unchangedPaths = new Set(preview?.unchanged_paths ?? []);
-  const entries: PlanEntry[] = [
-    { key: "write", tone: "run", label: "Restore", acts: true },
-    { key: "keep", tone: "dim", label: "Same as the backup" },
-    { key: "skip", tone: "dim", label: "Not in the backup" },
-  ];
-  const plan = buildPlan(items, entries, (item) => {
-    if (differingPaths.has(item.path)) return "write";
-    return unchangedPaths.has(item.path) ? "keep" : "skip";
-  });
-  if (!preview) return { ...plan, loading };
-  const restoreCount = preview.changed + preview.missing;
-  const audio = audioCount(items);
-  return {
-    ...plan,
-    legend: legendOf([...entries, AUDIO], {
-      write: restoreCount,
-      keep: preview.unchanged,
-      skip: Math.max(0, items.length - audio - restoreCount - preview.unchanged),
-      [AUDIO.key]: audio,
-    }),
-    note:
-      preview.orphaned > 0
-        ? `${preview.orphaned} ${preview.orphaned === 1 ? "backup has" : "backups have"} no media and will be skipped.`
-        : undefined,
-    actionCount: restoreCount,
-    loading,
-  };
 }
 
 /** Whether an editing preset can load the file; ComfyUI would only fail on any other. */
@@ -1264,13 +959,9 @@ export function planComfyShowcase(draft: ComfyShowcaseJobSettings): JobOutcomePl
   };
 }
 
-/** What the server and ComfyUI add to a plan; each job reads only its own. */
+/** What the server and ComfyUI add to a legacy plan; each job reads only its own. */
 export interface JobPlanSources {
-  autoCaption?: AutoCaptionPreviewResponse;
-  replace?: ReplaceCaptionsPreviewResponse;
-  restore?: RestoreCaptionsPreviewResponse;
   resize?: ResizePreviewResponse;
-  loading?: boolean;
   comfyPreset?: ComfyPresetSummary | null;
   comfyGenerates?: boolean;
 }
@@ -1280,21 +971,9 @@ export function planJob(
   jobType: LegacyOperationId,
   items: readonly GalleryItem[],
   drafts: OperationDrafts,
-  { autoCaption, replace, restore, resize, loading = false, ...comfy }: JobPlanSources,
+  { resize, ...comfy }: JobPlanSources,
 ): JobOutcomePlan {
   switch (jobType) {
-    case "auto_caption":
-      return planAutoCaption(items, autoCaption, drafts.auto_caption.caption_format);
-    case "set_captions":
-      return planSetCaptions(items, drafts.set_captions);
-    case "replace_captions":
-      return planReplaceCaptions(items, replace, loading);
-    case "edit_captions":
-      return planCaptioned(items, "Rewrite");
-    case "check_caption_rules":
-      return planCaptioned(items, "Check");
-    case "verify_captions":
-      return planCaptioned(items, "Verify");
     case "find_duplicates":
       return planFindDuplicates(items);
     case "check_quality":
@@ -1307,14 +986,8 @@ export function planJob(
       return planSplitVideo(items);
     case "watermark":
       return planWatermark(items);
-    case "batch_rename":
-      return planBatchRename(items);
     case "strip_metadata":
       return planStripMetadata(items);
-    case "backup_captions":
-      return planBackupCaptions(items);
-    case "restore_captions":
-      return planRestoreCaptions(items, restore, loading);
     case "comfy_run":
       return planComfyRun(
         items,
