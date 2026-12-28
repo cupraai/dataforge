@@ -7,6 +7,7 @@ import threading
 from collections import OrderedDict, deque
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypedDict
@@ -14,6 +15,8 @@ from typing import Any, TypedDict
 from dataforge.assets.companions import (
     Companion,
     CompanionRegistry,
+    ExactNameRule,
+    PairedNameRule,
     SuffixRule,
     any_media,
     current_companions,
@@ -35,6 +38,8 @@ from dataforge.assets.wire import FolderCoverOrder
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import FolderFile
 from dataforge.library.colors import ColorRow, folder_color_rows, forget_media_colors
+from dataforge.platform.context import current_service
+from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.revisions import next_revision
 from dataforge.platform.time_format import format_iso_timestamp, optional_iso_timestamp
 
@@ -45,7 +50,7 @@ MAX_REVISION_HISTORY = 64
 _COVER_MEDIA_TYPES = frozenset({"image", "gif", "video"})
 FOLDER_COVER_SIZE = 4
 
-_ABSENT_STAMP: tuple[int, int] = (-1, -1)
+_ABSENT_STAMP: tuple[str, int, int] = ("", -1, -1)
 
 
 class FolderCoverEntry(TypedDict):
@@ -164,8 +169,9 @@ def folder_cover(
 
 
 def _folder_key(folder: Path) -> str:
+    # Match preference_folder_key / watch_key so mapped Windows drive letters stay aligned.
     try:
-        resolved = str(folder.resolve())
+        resolved = str(resolve_path(folder))
     except OSError:
         resolved = str(folder)
     return os.path.normcase(resolved)
@@ -185,7 +191,12 @@ def _placeholder_color(row: ColorRow | None, media: ScannedEntry) -> str | None:
     return row.color
 
 
-type _CompanionResolver = Callable[[FolderScan, ScannedEntry], ScannedEntry | None]
+def _stem_of(name: str) -> str:
+    dot = name.rfind(".")
+    return name[:dot] if dot > 0 else name
+
+
+type _CompanionResolver = Callable[[FolderScan, ScannedEntry, str], ScannedEntry | None]
 
 
 def _compile_resolver(
@@ -193,37 +204,77 @@ def _compile_resolver(
     companion: Companion,
     non_caption_json_suffixes: tuple[str, ...],
 ) -> _CompanionResolver:
-    """Build a fast per-refresh lookup matching ``CompanionRegistry.resolve_from_scan``."""
-    if companion.pair is None and isinstance(companion.name, SuffixRule):
-        suffix = companion.name.suffix
-        if companion.folder is None:
-            if (
-                companion.keyed_by == "name"
-                and not companion.name.exclude_suffixes
-                and companion.applies_to is any_media
-            ):
-                return lambda scan, media, s=suffix: scan.files.get(f"{media.name}{s}")
-            if (
-                companion.keyed_by == "stem"
-                and not companion.name.exclude_suffixes
-                and (suffix.lower() != ".json" or not non_caption_json_suffixes)
-            ):
-                applies = companion.applies_to
-                return lambda scan, media, s=suffix, fn=applies: (
-                    scan.files.get(f"{media.path.stem}{s}") if fn(media.path) else None
-                )
-        elif companion.folder == WATERMARK_DIR_NAME and companion.keyed_by == "name":
-            applies = companion.applies_to
-            return lambda scan, media, s=suffix, fn=applies: (
-                scan.watermarked.get(f"{media.name}{s}") if fn(media.path) else None
+    """Build a fast per-refresh lookup matching ``CompanionRegistry.resolve_from_scan``.
+
+    All callers invoke these resolvers only for non-model media entries.
+    """
+    rule = companion.name
+    if companion.pair is not None:
+        if companion.folder == STAGING_DIR_NAME:
+            return lambda scan, media, _stem, c=companion: (
+                None if not scan.candidates else companions.resolve_from_scan(c, media, scan)
             )
-        elif companion.folder == STAGING_DIR_NAME and companion.keyed_by == "name":
-            applies = companion.applies_to
-            return lambda scan, media, s=suffix, fn=applies: (
-                scan.candidates.get(f"{media.name}{s}") if fn(media.path) else None
+        if companion.folder == WATERMARK_DIR_NAME:
+            return lambda scan, media, _stem, c=companion: (
+                None if not scan.watermarked else companions.resolve_from_scan(c, media, scan)
+            )
+        return lambda scan, media, _stem, c=companion: companions.resolve_from_scan(c, media, scan)
+
+    if isinstance(rule, ExactNameRule) and companion.keyed_by == "name":
+        if companion.folder == WATERMARK_DIR_NAME:
+            return lambda scan, media, _stem: (
+                scan.watermarked.get(media.name) if scan.watermarked else None
+            )
+        if companion.folder == STAGING_DIR_NAME:
+            return lambda scan, media, _stem: (
+                scan.candidates.get(media.name) if scan.candidates else None
             )
 
-    return lambda scan, media, c=companion: companions.resolve_from_scan(c, media, scan)
+    if isinstance(rule, PairedNameRule) and companion.folder == STAGING_DIR_NAME:
+        return lambda scan, media, _stem, c=companion: (
+            None if not scan.candidates else companions.resolve_from_scan(c, media, scan)
+        )
+
+    if isinstance(rule, SuffixRule):
+        suffix = rule.suffix
+        extra_excludes = (
+            non_caption_json_suffixes
+            if companion.keyed_by == "stem" and suffix.lower() == ".json"
+            else ()
+        )
+        excluded = tuple(item.lower() for item in rule.exclude_suffixes + extra_excludes)
+        if companion.folder is None:
+            if companion.keyed_by == "name" and not excluded and companion.applies_to is any_media:
+                return lambda scan, media, _stem, s=suffix: scan.files.get(f"{media.name}{s}")
+            if companion.keyed_by == "stem":
+                # `_item_stamp` skips models, so all standard caption/finding companions apply.
+                if not excluded:
+                    return lambda scan, _media, stem, s=suffix: scan.files.get(f"{stem}{s}")
+
+                def _stem_lookup(
+                    scan: FolderScan,
+                    _media: ScannedEntry,
+                    stem: str,
+                    s: str = suffix,
+                    ex: tuple[str, ...] = excluded,
+                ) -> ScannedEntry | None:
+                    candidate = f"{stem}{s}"
+                    entry = scan.files.get(candidate)
+                    if entry is None:
+                        return None
+                    return None if candidate.lower().endswith(ex) else entry
+
+                return _stem_lookup
+        elif companion.folder == WATERMARK_DIR_NAME and companion.keyed_by == "name":
+            return lambda scan, media, _stem, s=suffix: (
+                scan.watermarked.get(f"{media.name}{s}") if scan.watermarked else None
+            )
+        elif companion.folder == STAGING_DIR_NAME and companion.keyed_by == "name":
+            return lambda scan, media, _stem, s=suffix: (
+                scan.candidates.get(f"{media.name}{s}") if scan.candidates else None
+            )
+
+    return lambda scan, media, _stem, c=companion: companions.resolve_from_scan(c, media, scan)
 
 
 def _compile_companion_plan(
@@ -259,9 +310,11 @@ def _item_stamp(
 ) -> tuple[tuple[Any, ...], list[ScannedEntry | None]]:
     if media_type == "model":
         return (media_type, media.mtime_ns, media.size, media.birthtime), []
-    resolved = [resolver(scan, media) for resolver in resolvers]
+    stem = _stem_of(media.name)
+    resolved = [resolver(scan, media, stem) for resolver in resolvers]
     comp_stamps = tuple(
-        _ABSENT_STAMP if entry is None else (entry.mtime_ns, entry.size) for entry in resolved
+        _ABSENT_STAMP if entry is None else (entry.name, entry.mtime_ns, entry.size)
+        for entry in resolved
     )
     if media_type == "audio" or color_row is None:
         color_stamp = None
@@ -493,8 +546,33 @@ class SnapshotService:
         self._max_snapshots = max_snapshots
         self._max_history = max_history
         self._lock = threading.Lock()
+        self._key_locks: dict[str, tuple[threading.Lock, int]] = {}
         self._snapshots: OrderedDict[str, FolderSnapshot] = OrderedDict()
         self._watched: set[str] = set()
+
+    @contextmanager
+    def _folder_lock(self, key: str):
+        with self._lock:
+            entry = self._key_locks.get(key)
+            if entry is None:
+                lock = threading.Lock()
+                self._key_locks[key] = (lock, 1)
+            else:
+                lock, count = entry
+                self._key_locks[key] = (lock, count + 1)
+        lock.acquire()
+        try:
+            yield
+        finally:
+            lock.release()
+            with self._lock:
+                current = self._key_locks.get(key)
+                if current is not None:
+                    cur_lock, count = current
+                    if count <= 1:
+                        self._key_locks.pop(key, None)
+                    else:
+                        self._key_locks[key] = (cur_lock, count - 1)
 
     def _registry_pair(self) -> tuple[FacetRegistry, CompanionRegistry]:
         facets = self._facets if self._facets is not None else current_facets()
@@ -614,79 +692,84 @@ class SnapshotService:
 
     def refresh(self, folder: Path, *, scan: FolderScan | None = None) -> FolderSnapshot | None:
         key = _folder_key(folder)
-        with self._lock:
-            prev = self._snapshots.get(key)
-
-        current_scan = scan_folder(folder) if scan is None else scan
-        if current_scan is None:
+        with self._folder_lock(key):
             with self._lock:
-                self._snapshots.pop(key, None)
-            return None
+                prev = self._snapshots.get(key)
 
-        prev_entries = None if prev is None else prev.entries
-        entries_list, added, updated = self._build_entries(
-            current_scan, current_scan.media, prev_entries
-        )
-        entries_map = {
-            media.name: entry for media, entry in zip(current_scan.media, entries_list, strict=True)
-        }
-        removed = [] if prev is None else sorted(prev.entries.keys() - entries_map.keys())
-        changed = bool(added or updated or removed)
+            current_scan = scan_folder(folder) if scan is None else scan
+            if current_scan is None:
+                with self._lock:
+                    self._snapshots.pop(key, None)
+                return None
 
-        if prev is not None and not changed:
-            refreshed = FolderSnapshot(
-                folder=current_scan.folder,
-                revision=prev.revision,
-                scan=current_scan,
-                items=prev.items,
-                entries=entries_map,
-                counts=prev.counts,
-                base_revision=prev.base_revision,
-                history=prev.history,
+            prev_entries = None if prev is None else prev.entries
+            entries_list, added, updated = self._build_entries(
+                current_scan, current_scan.media, prev_entries
             )
-            with self._lock:
-                current_prev = self._snapshots.get(key)
-                if current_prev is prev:
+            changed = bool(added or updated)
+            if (
+                not changed
+                and prev is not None
+                and len(entries_list) == len(prev.entries)
+                and all(media.name in prev.entries for media in current_scan.media)
+            ):
+                refreshed = FolderSnapshot(
+                    folder=current_scan.folder,
+                    revision=prev.revision,
+                    scan=current_scan,
+                    items=prev.items,
+                    entries=prev.entries,
+                    counts=prev.counts,
+                    base_revision=prev.base_revision,
+                    history=prev.history,
+                )
+                with self._lock:
                     self._snapshots[key] = refreshed
                     self._snapshots.move_to_end(key)
-                    return refreshed
-                return current_prev if current_prev is not None else refreshed
+                return refreshed
 
-        items = [entry.item for entry in entries_list]
-        counts = _counts_from_entries(entries_list)
-        revision = next_revision()
-        with self._lock:
-            current_prev = self._snapshots.get(key)
-            if current_prev is not None and current_prev is prev:
-                history = deque(current_prev.history, maxlen=self._max_history)
-                base_revision = current_prev.base_revision
-                if len(history) == self._max_history:
-                    base_revision = history[0].revision
-                history.append(
-                    FolderDelta(
-                        revision=revision,
-                        added=tuple(added),
-                        updated=tuple(updated),
-                        removed=tuple(removed),
+            entries_map = {
+                media.name: entry
+                for media, entry in zip(current_scan.media, entries_list, strict=True)
+            }
+            removed = [] if prev is None else sorted(prev.entries.keys() - entries_map.keys())
+            changed = bool(added or updated or removed)
+
+            items = [entry.item for entry in entries_list]
+            counts = _counts_from_entries(entries_list)
+            revision = next_revision()
+            with self._lock:
+                current_prev = self._snapshots.get(key)
+                if current_prev is not None and current_prev is prev:
+                    history = deque(current_prev.history, maxlen=self._max_history)
+                    base_revision = current_prev.base_revision
+                    if len(history) == self._max_history:
+                        base_revision = history[0].revision
+                    history.append(
+                        FolderDelta(
+                            revision=revision,
+                            added=tuple(added),
+                            updated=tuple(updated),
+                            removed=tuple(removed),
+                        )
                     )
+                else:
+                    history = deque(maxlen=self._max_history)
+                    base_revision = revision
+                snapshot = FolderSnapshot(
+                    folder=current_scan.folder,
+                    revision=revision,
+                    scan=current_scan,
+                    items=items,
+                    entries=entries_map,
+                    counts=counts,
+                    base_revision=base_revision,
+                    history=history,
                 )
-            else:
-                history = deque(maxlen=self._max_history)
-                base_revision = revision
-            snapshot = FolderSnapshot(
-                folder=current_scan.folder,
-                revision=revision,
-                scan=current_scan,
-                items=items,
-                entries=entries_map,
-                counts=counts,
-                base_revision=base_revision,
-                history=history,
-            )
-            self._snapshots[key] = snapshot
-            self._snapshots.move_to_end(key)
-            self._evict_locked()
-        return snapshot
+                self._snapshots[key] = snapshot
+                self._snapshots.move_to_end(key)
+                self._evict_locked()
+            return snapshot
 
     def get_or_refresh(self, folder: Path) -> FolderSnapshot | None:
         return self.refresh(folder)
@@ -747,6 +830,9 @@ class SnapshotService:
         return [entry.item for entry in entries]
 
     def folder_view(self, folder: Path) -> SnapshotFolderView:
+        # Unopened folders stay on lazy ScanFolderView so /plan never pays a cold 5-facet build.
+        if self.get(folder) is None:
+            return SnapshotFolderView(folder, None)
         snapshot = self.refresh(folder)
         return SnapshotFolderView(folder, snapshot)
 
@@ -768,14 +854,22 @@ def set_default_snapshots(service: SnapshotService | None) -> None:
         _default_snapshots = service
 
 
-def current_snapshots() -> SnapshotService:
-    """Return the bound :class:`SnapshotService`, building it lazily via the app factory."""
+def _fallback_snapshots() -> SnapshotService:
     global _default_snapshots
     with _default_lock:
+        if _default_snapshots is not None:
+            return _default_snapshots
+        factory = _default_snapshots_factory
+    built = SnapshotService() if factory is None else factory()
+    with _default_lock:
         if _default_snapshots is None:
-            factory = _default_snapshots_factory
-            _default_snapshots = SnapshotService() if factory is None else factory()
+            _default_snapshots = built
         return _default_snapshots
+
+
+def current_snapshots() -> SnapshotService:
+    """Return the active :class:`SnapshotService` (from context, else lazy default)."""
+    return current_service("snapshots", _fallback_snapshots)
 
 
 def clear_snapshots_for_tests() -> None:

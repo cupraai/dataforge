@@ -9,6 +9,7 @@ from typing import Any
 
 from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.scan import FolderScan, ScannedEntry
+from dataforge.platform.context import current_service
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,13 +92,21 @@ def set_default_facets(registry: FacetRegistry | None) -> None:
         _default_facets = registry
 
 
-def current_facets() -> FacetRegistry:
-    """Return the bound :class:`FacetRegistry`, building it lazily via the app factory."""
+def _fallback_facets() -> FacetRegistry:
     global _default_facets
     with _default_lock:
+        if _default_facets is not None:
+            return _default_facets
+        factory = _default_facets_factory
+    if factory is None:
+        return FacetRegistry()
+    built = factory()
+    with _default_lock:
         if _default_facets is None:
-            factory = _default_facets_factory
-            if factory is None:
-                return FacetRegistry()
-            _default_facets = factory()
+            _default_facets = built
         return _default_facets
+
+
+def current_facets() -> FacetRegistry:
+    """Return the active :class:`FacetRegistry` (from context, else lazy default)."""
+    return current_service("facets", _fallback_facets)
