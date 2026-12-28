@@ -21,9 +21,23 @@ from dataforge.assets.constants import (
     WATERMARK_DIR_NAME,
     WEBP_EXTENSION,
 )
-from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    SettingsMemory,
+    Verdict,
+    build_plan,
+)
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.constants import (
     WATERMARK_EXTENSIONS,
     WATERMARK_IMAGE_SCALES,
@@ -31,12 +45,13 @@ from dataforge.modules.editing.constants import (
     WATERMARK_TEXT_SCALES,
 )
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
+from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
     iter_webp_chunks,
     strip_file_metadata,
 )
-from dataforge.modules.editing.wire import WatermarkImageInfo
+from dataforge.modules.editing.wire import WatermarkImageInfo, WatermarkJobSettings
 from dataforge.platform.db import get_db_path
 from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
@@ -1107,3 +1122,133 @@ def watermark_error_message(stats: dict[str, int]) -> str | None:
 
 
 OUTCOME_RULES = NO_WARNING_OUTCOME_RULES
+
+_WATERMARK_EXT_SET = frozenset(WATERMARK_EXTENSIONS)
+
+_WATERMARK_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Mark a copy", active=True),
+    PlanOutcome(key="unsupported", tone="dim", label="Skip, format not supported", rare=True),
+)
+
+
+def _watermark_problem(
+    ctx: PlanContext, scope: Scope, settings: WatermarkJobSettings
+) -> str | None:
+    if not scope.as_step and scope.folder.name.lower() == WATERMARK_DIR_NAME:
+        return f"Cannot watermark inside a {WATERMARK_DIR_NAME} folder."
+    if not settings.text_enabled and not settings.image_enabled:
+        return "Turn on the text or the image."
+    if settings.text_enabled:
+        if not settings.text.strip():
+            return "Enter the watermark text."
+        if _CONTROL_CHARACTERS.search(settings.text):
+            return "Watermark text cannot contain control characters."
+    if settings.image_enabled and not ctx.services.watermark_image_ready:
+        return "Choose a PNG for the watermark."
+    return None
+
+
+def plan_watermark(ctx: PlanContext, scope: Scope, settings: WatermarkJobSettings) -> OperationPlan:
+    """Classify scoped files into markable formats and unsupported formats."""
+    problem = _watermark_problem(ctx, scope, settings)
+    items = ctx.folder_view.files(scope)
+
+    def classify(item: FolderFile) -> str:
+        name = item.name
+        dot = name.rfind(".")
+        return "write" if dot > 0 and name[dot:].lower() in _WATERMARK_EXT_SET else "unsupported"
+
+    return build_plan(items, _WATERMARK_OUTCOMES, classify, problem=problem)
+
+
+def _prepare_watermark(
+    _ctx: RunContext, scope: Scope, settings: WatermarkJobSettings
+) -> str | None:
+    validate_watermark_folder(
+        scope.folder,
+        text_enabled=settings.text_enabled,
+        text=settings.text,
+        size=settings.size,
+        opacity=settings.opacity,
+        position=settings.position,
+        image_enabled=settings.image_enabled,
+        image_size=settings.image_size,
+        image_opacity=settings.image_opacity,
+        image_position=settings.image_position,
+        selected_paths=scope.files,
+    )
+    return ffmpeg_path()
+
+
+def _run_watermark(
+    ctx: RunContext,
+    scope: Scope,
+    settings: WatermarkJobSettings,
+    prepared: object,
+) -> RunResult:
+    resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    raw = run_watermark_job(
+        scope.folder,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        text_enabled=settings.text_enabled,
+        text=settings.text,
+        size=settings.size,
+        opacity=settings.opacity,
+        position=settings.position,
+        image_enabled=settings.image_enabled,
+        image_size=settings.image_size,
+        image_opacity=settings.image_opacity,
+        image_position=settings.image_position,
+        strip_metadata=settings.strip_metadata,
+        ffmpeg=resolved_ffmpeg,
+        selected_paths=scope.files,
+    )
+    raw_total = raw.get("total")
+    raw_processed = raw.get("processed")
+    raw_stats = raw.get("stats")
+    raw_results = raw.get("results")
+    return RunResult(
+        total=raw_total if isinstance(raw_total, int) else 0,
+        processed=raw_processed if isinstance(raw_processed, int) else 0,
+        stats=dict(raw_stats) if isinstance(raw_stats, dict) else {},
+        results=list(raw_results) if isinstance(raw_results, list) else [],
+    )
+
+
+def verdict_watermark(stats: RunStats, _generates: bool) -> Verdict:
+    error = watermark_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    rule_map = {"watermark": OUTCOME_RULES}
+    clean = finished_cleanly("watermark", "completed", stats, rules=rule_map)
+    warning = warning_message("watermark", "completed", stats, rules=rule_map)
+    return Verdict(status="completed", warning=warning, lets_next_start=clean)
+
+
+WATERMARK_MEMORY: SettingsMemory[WatermarkJobSettings] = SettingsMemory(
+    response=WatermarkJobSettings,
+    load=lambda folder_key: SETTINGS_STORES["watermark"].get(folder_key),
+    save=lambda folder_key, settings: SETTINGS_STORES["watermark"].save(folder_key, settings),
+    folder_keys=lambda: SETTINGS_STORES["watermark"].folder_keys(),
+    forget_folders=lambda: SETTINGS_STORES["watermark"].forget_folders(),
+)
+
+
+WATERMARK_OPERATION: Operation[WatermarkJobSettings] = Operation(
+    id="watermark",
+    label="Watermark",
+    settings=WatermarkJobSettings,
+    plan=plan_watermark,
+    prepare=_prepare_watermark,
+    run=_run_watermark,
+    verdict=verdict_watermark,
+    memory=WATERMARK_MEMORY,
+    step_settings=WatermarkJobSettings,
+    undo=None,
+    undo_kind="none",
+    slot="cpu",
+    recover=recover_watermark_folder,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="watermark",
+)
