@@ -21,6 +21,10 @@ from dataforge.modules.captions.operations.restore_captions import RESTORE_CAPTI
 from dataforge.modules.captions.operations.set_captions import SET_CAPTIONS_OPERATION
 from dataforge.modules.captions.operations.verify_captions import VERIFY_CAPTIONS_OPERATION
 from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
+from dataforge.modules.generation.operations.comfy_run import COMFY_RUN_OPERATION
+from dataforge.modules.generation.operations.comfy_showcase import COMFY_SHOWCASE_OPERATION
+from dataforge.modules.review.operations.check_quality import CHECK_QUALITY_OPERATION
+from dataforge.modules.review.operations.find_duplicates import FIND_DUPLICATES_OPERATION
 from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
 #: Canonical display and generation order for the 19 queued operations.
@@ -90,10 +94,14 @@ def create_catalog() -> OperationCatalog:
         EDIT_CAPTIONS_OPERATION,
         CHECK_CAPTION_RULES_OPERATION,
         VERIFY_CAPTIONS_OPERATION,
+        FIND_DUPLICATES_OPERATION,
+        CHECK_QUALITY_OPERATION,
         BACKUP_CAPTIONS_OPERATION,
         RESTORE_CAPTIONS_OPERATION,
         BATCH_RENAME_OPERATION,
         TRIM_VIDEO_OPERATION,
+        COMFY_RUN_OPERATION,
+        COMFY_SHOWCASE_OPERATION,
     ):
         by_id[native.id] = native
     ordered = [by_id[op_id] for op_id in OPERATION_ORDER]

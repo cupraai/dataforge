@@ -15,7 +15,6 @@ isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog, create_catalog, get_default_catalog
 from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
-from dataforge.app.wire import ComfyRunRunSettings
 from dataforge.assets.changes import Changes
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine import store as jobs_store
@@ -37,7 +36,11 @@ from dataforge.engine.operation import Operation, RunContext, RunResult, Scope, 
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.wire import OperationPlan
 from dataforge.library.wire import BatchRenameJobSettings
-from dataforge.modules.generation.wire import ComfyEditJobSettings, ComfyShowcaseJobSettings
+from dataforge.modules.generation.wire import (
+    ComfyEditJobSettings,
+    ComfyRunRunSettings,
+    ComfyShowcaseJobSettings,
+)
 from dataforge.platform.compute import InlineComputePool
 from dataforge.platform.files.paths import normalize_user_path
 from dataforge.platform.model_server.served_model import ServedModel
@@ -177,8 +180,13 @@ class JobManagerExecutionTests(unittest.TestCase):
         for job_type, params, expected in cases:
             with self.subTest(job_type=job_type, params=params):
                 reset_job_manager()
-                spec = replace(JOB_SPECS[job_type], run=finish, validate=accept)
-                with TempMediaFolder() as root, patch.dict(JOB_SPECS, {job_type: spec}):
+                catalog = get_default_catalog()
+                op = replace(
+                    catalog.get(job_type),
+                    prepare=None,
+                    run=_op_run_adapter(finish),
+                )
+                with TempMediaFolder() as root, _patch_catalog_ops({job_type: op}):
                     write_media(root, "photo.png")
                     finished = wait_for_job(job_manager.queue_job(job_type, root, **params).id)
                     stored = get_job_from_store(finished.id)
@@ -198,19 +206,17 @@ class JobManagerExecutionTests(unittest.TestCase):
                 "results": [],
             }
 
-        def accept(_folder, **_params):
-            return None
-
         for generates, wording in ((True, "generation"), (False, "process 1 file")):
             with self.subTest(generates=generates):
                 reset_job_manager()
-                spec = replace(
-                    JOB_SPECS["comfy_run"],
-                    run=fail_one,
-                    validate=accept,
-                    generates=lambda _params, made=generates: made,
+                catalog = get_default_catalog()
+                op = replace(
+                    catalog.get("comfy_run"),
+                    prepare=None,
+                    run=_op_run_adapter(fail_one),
+                    generates=lambda _settings, made=generates: made,
                 )
-                with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"comfy_run": spec}):
+                with TempMediaFolder() as root, _patch_catalog_ops({"comfy_run": op}):
                     write_media(root, "photo.png")
                     queued = job_manager.queue_job("comfy_run", root, preset="txt2img")
                     finished = wait_for_job(queued.id)
@@ -310,18 +316,21 @@ class FolderQueueTests(unittest.TestCase):
         clear_notifications_for_tests()
 
     def _queue(self, root, first: _Gate, second_run, third_run=None):
-        from contextlib import ExitStack
-
         catalog = get_default_catalog()
-        set_op = replace(catalog.get("set_captions"), run=_op_run_adapter(second_run))
-        runners = {
-            "strip_metadata": replace(JOB_SPECS["strip_metadata"], run=first),
-            "find_duplicates": replace(JOB_SPECS["find_duplicates"], run=third_run or second_run),
-        }
-        stack = ExitStack()
-        stack.enter_context(patch.dict(JOB_SPECS, runners))
-        stack.enter_context(_patch_catalog_ops({"set_captions": set_op}))
-        return stack
+        return _patch_catalog_ops(
+            {
+                "strip_metadata": replace(
+                    catalog.get("strip_metadata"), run=_op_run_adapter(first)
+                ),
+                "set_captions": replace(
+                    catalog.get("set_captions"), run=_op_run_adapter(second_run)
+                ),
+                "find_duplicates": replace(
+                    catalog.get("find_duplicates"),
+                    run=_op_run_adapter(third_run or second_run),
+                ),
+            }
+        )
 
     def test_a_job_started_while_another_runs_waits_and_then_runs(self) -> None:
         first = _Gate()
@@ -528,26 +537,20 @@ class ComputeSlotTests(unittest.TestCase):
         reset_job_manager()
 
     def _specs(self, first, later):
-        from contextlib import ExitStack
-
         catalog = get_default_catalog()
-        set_op = replace(
-            catalog.get("set_captions"),
-            prepare=None,
-            run=_op_run_adapter(later),
+        return _patch_catalog_ops(
+            {
+                "set_captions": replace(
+                    catalog.get("set_captions"), prepare=None, run=_op_run_adapter(later)
+                ),
+                "find_duplicates": replace(
+                    catalog.get("find_duplicates"), prepare=None, run=_op_run_adapter(first)
+                ),
+                "check_quality": replace(
+                    catalog.get("check_quality"), prepare=None, run=_op_run_adapter(later)
+                ),
+            }
         )
-        specs = {
-            "find_duplicates": replace(
-                JOB_SPECS["find_duplicates"], run=first, validate=_no_validation
-            ),
-            "check_quality": replace(
-                JOB_SPECS["check_quality"], run=later, validate=_no_validation
-            ),
-        }
-        stack = ExitStack()
-        stack.enter_context(patch.dict(JOB_SPECS, specs))
-        stack.enter_context(_patch_catalog_ops({"set_captions": set_op}))
-        return stack
 
     def _later(self, ran: list[str]):
         def later(_folder, **_params):
@@ -1308,25 +1311,24 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                     "Bad comfy step",
                 )
 
-            # Valid ComfyEditJobSettings passes edits_only via Scope(as_step=True) without hardcoding.
-            received: dict[str, object] = {}
+            # Valid ComfyEditJobSettings passes Scope(as_step=True) without hardcoding.
+            seen_scopes: list[Scope] = []
 
-            def run_comfy(_folder: Path, **params: object) -> dict[str, object]:
-                received.update(params)
-                return {"total": 1, "processed": 1, "stats": {"success": 1}, "results": []}
+            def run_comfy(_ctx: RunContext, scope: Scope, _settings, _prepared) -> RunResult:
+                seen_scopes.append(scope)
+                return RunResult(total=1, processed=1, stats={"success": 1})
 
-            comfy_spec = replace(
-                JOB_SPECS["comfy_run"], run=run_comfy, validate=lambda *_a, **_k: None
+            comfy_op = replace(
+                get_default_catalog().get("comfy_run"),
+                prepare=None,
+                run=run_comfy,
             )
             rename_op = replace(
                 get_default_catalog().get("batch_rename"),
                 prepare=None,
                 run=lambda *_a: RunResult(total=1, processed=1, stats={"success": 1}),
             )
-            with (
-                patch.dict(JOB_SPECS, {"comfy_run": comfy_spec}),
-                _patch_catalog_ops({"batch_rename": rename_op}),
-            ):
+            with _patch_catalog_ops({"comfy_run": comfy_op, "batch_rename": rename_op}):
                 runs = manager.start_chain(
                     root,
                     [
@@ -1338,7 +1340,8 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 for run_handle in runs:
                     self.assertEqual(self._wait_for_terminal(manager, run_handle.id), "completed")
 
-            self.assertIs(received["edits_only"], True)
+            self.assertEqual(len(seen_scopes), 1)
+            self.assertIs(seen_scopes[0].as_step, True)
 
     def test_persists_verdict_warning_and_lets_next_start_in_sqlite(self) -> None:
         catalog = create_catalog()

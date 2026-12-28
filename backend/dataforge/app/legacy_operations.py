@@ -14,7 +14,6 @@ from typing import Any
 from pydantic import BaseModel
 
 from dataforge.app import operation_settings as app_operation_settings
-from dataforge.app.wire import ComfyRunRunSettings, ComfyRunSettingsResponse
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from dataforge.assets.edit_state import sweep_edit_temp_files
 from dataforge.engine.constants import JOB_TYPE_LABELS
@@ -170,11 +169,6 @@ from dataforge.modules.editing.wire import (
     SplitVideoJobSettings,
     WatermarkJobSettings,
 )
-from dataforge.modules.generation.operation_settings import (
-    COMFY_FOLDER_STORE,
-    get_comfy_run_settings_payload,
-    remember_comfy_run_settings,
-)
 from dataforge.modules.generation.operations.comfy_run import (
     OUTCOME_RULES as COMFY_RUN_OUTCOME_RULES,
 )
@@ -193,11 +187,7 @@ from dataforge.modules.generation.operations.comfy_showcase import (
     run_comfy_showcase_job,
 )
 from dataforge.modules.generation.showcase_plan import plan_showcase
-from dataforge.modules.generation.wire import (
-    ComfyEditJobSettings,
-    ComfyRunMode,
-    ComfyShowcaseJobSettings,
-)
+from dataforge.modules.generation.wire import ComfyRunMode
 from dataforge.modules.review.operations.check_quality import (
     OUTCOME_RULES as CHECK_QUALITY_OUTCOME_RULES,
 )
@@ -217,7 +207,6 @@ from dataforge.modules.review.operations.find_duplicates import (
     run_find_duplicates_job,
     validate_find_duplicates_folder,
 )
-from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
 from dataforge.platform.files.paths import path_leaf_name
 from dataforge.workflows.wire import EmptyJobSettings, WorkflowStep
 
@@ -561,18 +550,6 @@ def _folder_memory[S: BaseModel](
     )
 
 
-def _comfy_run_memory() -> SettingsMemory[ComfyRunRunSettings]:
-    return SettingsMemory(
-        response=ComfyRunSettingsResponse,
-        load=lambda folder_key: ComfyRunSettingsResponse(
-            **get_comfy_run_settings_payload(folder_key)
-        ),
-        save=lambda folder_key, settings: remember_comfy_run_settings(settings, folder_key),
-        folder_keys=lambda: COMFY_FOLDER_STORE.folder_keys(),
-        forget_folders=lambda: COMFY_FOLDER_STORE.forget_folders(),
-    )
-
-
 def _legacy_params(
     job_type: JobType, ctx: RunContext, scope: Scope, settings: BaseModel
 ) -> dict[str, object]:
@@ -702,20 +679,6 @@ def build_legacy_operations() -> tuple[Operation[Any], ...]:
     """Build adapted :class:`Operation` definitions for remaining unported jobs."""
     return (
         adapt_legacy_operation(
-            "find_duplicates",
-            settings=FindDuplicatesJobSettings,
-            memory=_folder_memory("find_duplicates", FindDuplicatesJobSettings),
-            step_settings=FindDuplicatesJobSettings,
-            undo_kind="none",
-        ),
-        adapt_legacy_operation(
-            "check_quality",
-            settings=CheckQualityJobSettings,
-            memory=_folder_memory("check_quality", CheckQualityJobSettings),
-            step_settings=CheckQualityJobSettings,
-            undo_kind="none",
-        ),
-        adapt_legacy_operation(
             "auto_adjust",
             settings=AutoAdjustRunSettings,
             step_settings=AutoAdjustRunSettings,
@@ -747,21 +710,5 @@ def build_legacy_operations() -> tuple[Operation[Any], ...]:
             settings=EmptyJobSettings,
             step_settings=EmptyJobSettings,
             undo_kind="irreversible",
-        ),
-        adapt_legacy_operation(
-            "comfy_run",
-            settings=ComfyRunRunSettings,
-            memory=_comfy_run_memory(),
-            step_settings=ComfyEditJobSettings,
-            undo_kind="none",
-            needs="comfy",
-        ),
-        adapt_legacy_operation(
-            "comfy_showcase",
-            settings=ComfyShowcaseJobSettings,
-            memory=_folder_memory("comfy_showcase", ComfyShowcaseJobSettings),
-            step_settings=None,
-            undo_kind="none",
-            needs="comfy",
         ),
     )

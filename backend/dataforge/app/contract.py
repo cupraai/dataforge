@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from dataforge.app.catalog import get_default_catalog
 from dataforge.app.constants import DEFAULT_GALLERY_CARD_ACTIONS
-from dataforge.app.wire import ComfyRunRunSettings, ServerEvent
+from dataforge.app.wire import ServerEvent
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     CAPTION_BACKUP_DIR_NAME,
@@ -78,6 +78,7 @@ from dataforge.modules.generation.constants import (
     MAX_SHOWCASE_SET_NAME_LENGTH,
     MAX_SHOWCASE_SUBJECT_LORAS,
 )
+from dataforge.modules.generation.wire import ComfyRunRunSettings
 from dataforge.modules.review.constants import (
     MAX_QUALITY_CLIP_SECONDS,
     MAX_QUALITY_RESOLUTION,

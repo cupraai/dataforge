@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from dataforge.app.wire import AutomationSettingsResponse, ComfyRunSettingsResponse
+from dataforge.app.wire import AutomationSettingsResponse
 from dataforge.engine.operation_settings import (
     AUTOMATION_SETTINGS_KEY_PREFIX,
     automation_settings_key,
@@ -19,6 +19,7 @@ from dataforge.modules.generation.operation_settings import (
     get_comfy_run_settings_payload,
     remember_comfy_run_settings,
 )
+from dataforge.modules.generation.wire import ComfyRunSettingsResponse
 from dataforge.modules.review import operation_settings as review_settings
 from dataforge.platform.files.paths import preference_folder_key
 from dataforge.platform.preferences import FolderScopedPreference

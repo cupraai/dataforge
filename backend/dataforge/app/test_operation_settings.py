@@ -14,7 +14,7 @@ from dataforge.app.operation_settings import (
     get_automation_settings,
     remember_job_settings,
 )
-from dataforge.app.wire import AutomationSettingsResponse, ComfyRunSettingsResponse
+from dataforge.app.wire import AutomationSettingsResponse
 from dataforge.library.wire import BatchRenameStartRequest
 from dataforge.modules.captions.wire import (
     AutoCaptionStartRequest,
@@ -30,7 +30,11 @@ from dataforge.modules.editing.wire import (
     TrimVideoStartRequest,
     WatermarkStartRequest,
 )
-from dataforge.modules.generation.wire import ComfyRunStartRequest, ComfyShowcaseStartRequest
+from dataforge.modules.generation.wire import (
+    ComfyRunSettingsResponse,
+    ComfyRunStartRequest,
+    ComfyShowcaseStartRequest,
+)
 from dataforge.modules.review.wire import CheckQualityStartRequest, FindDuplicatesStartRequest
 from dataforge.platform.db import get_connection
 
