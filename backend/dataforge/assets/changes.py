@@ -1184,14 +1184,12 @@ class Changes:
             payload = json.loads(row["payload"])
         except ValueError:
             payload = {}
-        if discard_staged:
-            for temp_path in temp_paths_for_payload(payload):
-                unlink_quietly(temp_path)
         self._delete_row(change_id)
+        if not self._volumes_match(payload, row):
+            return
         active_ids = self._active_snapshot()
-        keep_staged = (
-            set() if discard_staged else {norm_key(p) for p in temp_paths_for_payload(payload)}
-        )
+        other_protected_by_folder: dict[Path, set[str]] = {}
+        all_other_protected: set[str] = set()
         for folder in folders:
             if not folder.is_dir():
                 continue
@@ -1199,11 +1197,22 @@ class Changes:
                 item for item in self._list_open_rows(folder=folder) if item["id"] in active_ids
             ]
             other_attention = self._list_rows_by_status(("needs_attention",), folder=folder)
-            self._sweep_folder(
-                folder,
-                protected_staged=protected_staged_paths([*live_rows, *other_attention])
-                | keep_staged,
-            )
+            folder_protected = protected_staged_paths([*live_rows, *other_attention])
+            other_protected_by_folder[folder] = folder_protected
+            all_other_protected |= folder_protected
+        temps = temp_paths_for_payload(payload)
+        protected_for_sweep: set[str] = set()
+        if discard_staged:
+            for temp_path in temps:
+                key = norm_key(temp_path)
+                if key in all_other_protected or self._claims.is_claimed(temp_path):
+                    protected_for_sweep.add(key)
+                else:
+                    unlink_quietly(temp_path)
+        else:
+            protected_for_sweep = {norm_key(p) for p in temps}
+        for folder, folder_protected in other_protected_by_folder.items():
+            self._sweep_folder(folder, protected_staged=folder_protected | protected_for_sweep)
 
     def _volumes_match(self, payload: dict[str, Any], row: dict[str, Any]) -> bool:
         recorded_volumes: dict[str, str] = dict(payload.get("volumes") or {})
