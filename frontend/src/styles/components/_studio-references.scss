@@ -1,0 +1,735 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// References in Studio: their pictures, the shelf on top, the slots of a prompt, and the names in
+// its text.
+
+.reference-picture {
+  position: relative;
+  display: grid;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-media);
+  background: var(--bg-media);
+  color: var(--text-subtle);
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &--audio {
+    background: var(--clip-audio-soft);
+
+    .media-preview__wave {
+      background: var(--clip-audio);
+    }
+  }
+
+  &--missing {
+    place-items: center;
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  &__time {
+    position: absolute;
+    right: 0.1875rem;
+    bottom: 0.1875rem;
+    padding: 0 0.25rem;
+    border-radius: var(--radius-xs);
+    background: var(--media-scrim);
+    color: var(--media-text);
+    font-size: var(--text-2xs);
+    --line: 0.9375rem;
+    @include tabular-nums;
+  }
+
+  &__play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--media-text);
+    filter: drop-shadow(0 0 2px var(--media-scrim));
+    @include icon-scope-xs;
+  }
+}
+
+// A slot's number, on its picture.
+.studio-number {
+  position: absolute;
+  top: 0.3125rem;
+  left: 0.3125rem;
+  z-index: 1;
+  min-width: 0.875rem;
+  padding: 0 0.1875rem;
+  border-radius: var(--radius-xs);
+  background: var(--media-scrim);
+  color: var(--media-text);
+  font-size: var(--text-2xs);
+  font-weight: var(--font-normal);
+  --line: 0.875rem;
+  text-align: center;
+  @include tabular-nums;
+}
+
+// The shelf. Its tiles get smaller as there are more of them, and scroll once they are small.
+
+.studio-shelf {
+  --gap: 0.625rem;
+  --tile: clamp(3.5rem, calc((100cqw - 9.5rem) / var(--count) - var(--gap)), 5rem);
+  display: flex;
+  flex: none;
+  gap: 1.25rem;
+  padding: 0.625rem 1rem 0.5rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  scrollbar-width: thin;
+
+  &__group {
+    display: grid;
+    flex: none;
+    align-content: end;
+
+    h3 {
+      margin: 0 0 0.3125rem;
+      font-size: var(--text-xs);
+      font-weight: var(--font-label);
+
+      span {
+        margin-left: 0.125rem;
+        color: var(--text-subtle);
+        font-weight: var(--font-normal);
+        @include tabular-nums;
+      }
+    }
+
+    // Stays in reach, however far the tiles go.
+    &--add {
+      position: sticky;
+      right: -1rem;
+      z-index: 2;
+      margin: -0.625rem -1rem -0.5rem auto;
+      padding: 0.625rem 1rem 0.5rem 0.75rem;
+      background: linear-gradient(90deg, transparent, var(--bg-elevated) 0.75rem);
+
+      .studio-reference {
+        width: 3rem;
+      }
+    }
+  }
+
+  &__tiles {
+    display: flex;
+    gap: var(--gap);
+  }
+
+  &__none {
+    align-self: end;
+    margin: 0 0 1.375rem 0.25rem;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+
+    b {
+      display: block;
+      color: var(--text);
+      font-weight: var(--font-label);
+    }
+  }
+}
+
+.studio-reference {
+  position: relative;
+  flex: none;
+  width: var(--tile);
+
+  &__main {
+    @include control-interactive;
+    @include fade-bg(transparent);
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-media);
+    color: var(--text);
+    @include inherit-font;
+    text-align: left;
+    cursor: grab;
+    // Inside the edge it would run through the name.
+    @include focus-ring-detached;
+
+    &:hover .reference-picture,
+    &[aria-expanded="true"] .reference-picture {
+      box-shadow:
+        0 0 0 2px var(--bg-elevated),
+        0 0 0 3.5px var(--text);
+    }
+  }
+
+  &__name {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem;
+    height: 1.375rem;
+    padding-top: 0.25rem;
+    font-size: var(--text-xs);
+
+    b {
+      flex: 1;
+      min-width: 0;
+      @include truncate;
+      font-weight: var(--font-label);
+    }
+
+    em {
+      color: var(--text-subtle);
+      font-style: normal;
+      @include tabular-nums;
+    }
+  }
+
+  &__add {
+    cursor: pointer;
+
+    .studio-reference__name b {
+      text-align: center;
+    }
+
+    &:hover .studio-reference__plus {
+      background: var(--fill-2);
+      color: var(--text);
+    }
+  }
+
+  &__plus {
+    display: grid;
+    place-items: center;
+    height: calc(var(--tile) * 9 / 16);
+    border-radius: var(--radius-media);
+    background: var(--surface-hover);
+    color: var(--text-muted);
+  }
+
+  &--first &__plus {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  &--missing b {
+    color: var(--warning);
+  }
+
+  &--before::before,
+  &--after::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 1.375rem;
+    left: calc(var(--gap) / -2 - 1px);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+
+  &--after::before {
+    right: calc(var(--gap) / -2 - 1px);
+    left: auto;
+  }
+
+  // How often it is used gives way to its name.
+  @container studio-main (max-width: 1000px) {
+    em {
+      display: none;
+    }
+  }
+}
+
+// The panels of a reference and of a slot
+
+.studio-popover {
+  @include dropdown-menu-surface(null);
+  gap: 0.75rem;
+  padding: 0.75rem;
+
+  .field {
+    margin: 0;
+  }
+
+  &--reference {
+    width: min(20rem, calc(100vw - 2rem));
+  }
+
+  &--slots {
+    width: min(22rem, calc(100vw - 2rem));
+  }
+
+  // A fixed height, so searching never moves the panel under the pointer.
+  &--files {
+    width: min(24rem, calc(100vw - 2rem));
+    height: 32rem;
+    overflow: hidden;
+  }
+
+  &__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+
+    .icon-button {
+      margin: -0.25rem -0.375rem -0.25rem -0.25rem;
+    }
+
+    h4 {
+      flex: 1;
+      @include truncate;
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--font-semibold);
+    }
+
+    span {
+      flex: none;
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+      @include tabular-nums;
+    }
+  }
+
+  &__files {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  &__picture .reference-picture img {
+    object-fit: contain;
+  }
+
+  &__uses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+
+    button {
+      @include control-interactive;
+      @include fade-bg(var(--surface-hover));
+      min-width: 1.625rem;
+      height: 1.625rem;
+      padding: 0 0.25rem;
+      border: 0;
+      border-radius: var(--radius-xs);
+      color: var(--text);
+      @include inherit-font;
+      font-size: var(--text-xs);
+      @include tabular-nums;
+
+      &:hover {
+        @include fade-bg(var(--fill-3));
+      }
+    }
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  &__slots {
+    display: grid;
+    grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+
+  &__slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 1.625rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+
+    b {
+      margin-right: 0.25rem;
+      color: var(--text);
+      font-weight: var(--font-label);
+    }
+  }
+}
+
+.studio-choices {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  max-height: 22rem;
+  margin: -2px;
+  padding: 2px;
+  overflow-y: auto;
+  @include app-scrollbar;
+
+  &__choice {
+    @include control-interactive;
+    position: relative;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    @include fade-bg(transparent);
+    color: var(--text);
+    @include inherit-font;
+    text-align: left;
+
+    b {
+      display: block;
+      margin-top: 0.1875rem;
+      @include truncate;
+      font-size: var(--text-xs);
+      font-weight: var(--font-label);
+    }
+
+    small {
+      color: var(--text-subtle);
+      font-size: var(--text-2xs);
+    }
+
+    &:hover:not(:disabled) .reference-picture {
+      box-shadow: 0 0 0 1.5px var(--text);
+    }
+
+    &--on .reference-picture,
+    &--on:hover:not(:disabled) .reference-picture {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    &:disabled {
+      cursor: default;
+
+      .reference-picture {
+        opacity: 0.6;
+      }
+    }
+  }
+}
+
+.studio-slot {
+  @include control-interactive;
+  position: relative;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  @include fade-bg(var(--surface-hover));
+  box-shadow: inset 0 0 0 1px var(--border);
+
+  .reference-picture {
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: inherit;
+  }
+
+  .studio-number {
+    top: 0.1875rem;
+    left: 0.1875rem;
+  }
+
+  &:not(:has(.reference-picture)) .studio-number {
+    background: transparent;
+    color: var(--text-subtle);
+  }
+
+  &:hover {
+    @include fade-bg(var(--fill-2));
+  }
+
+  &[aria-pressed="true"] {
+    box-shadow:
+      0 0 0 1px var(--bg-pop),
+      0 0 0 3px var(--accent);
+  }
+
+  &--shared .reference-picture {
+    opacity: 0.5;
+  }
+
+  &--over {
+    @include fade-bg(var(--accent-soft));
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+}
+
+// What is plugged into a prompt
+
+.studio-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3125rem 0.875rem;
+  min-height: 2.125rem;
+
+  &__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3125rem;
+    min-width: 0;
+  }
+}
+
+.studio-plug {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+
+  &:hover,
+  &--open {
+    background: var(--fill-2);
+  }
+
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-width: 0;
+    height: 2.125rem;
+    padding: 0.1875rem 0.5625rem 0.1875rem 0.1875rem;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-xs);
+    text-align: left;
+    cursor: grab;
+
+    b {
+      max-width: 8rem;
+      @include truncate;
+      font-weight: var(--font-label);
+    }
+
+    small {
+      margin-right: 0.3125rem;
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+      font-weight: var(--font-normal);
+    }
+  }
+
+  .reference-picture {
+    flex: none;
+    width: 3.125rem;
+    border-radius: var(--radius-xs);
+  }
+
+  &__clear.icon-button {
+    position: absolute;
+    top: 50%;
+    right: 0.1875rem;
+    z-index: 1;
+    background: var(--bg-pop);
+    opacity: 0;
+    transform: translateY(-50%);
+  }
+
+  &:hover &__clear,
+  &__clear:focus-visible {
+    opacity: 1;
+  }
+
+  // One for every prompt, which is not this prompt's to change.
+  &--shared,
+  &--shared:hover {
+    padding: 0.1875rem;
+    background: transparent;
+    opacity: 0.8;
+  }
+
+  &--over {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+
+  @media (pointer: coarse) {
+    &__main {
+      padding-right: 1.75rem;
+    }
+
+    &__clear.icon-button {
+      opacity: 1;
+    }
+  }
+}
+
+.studio-gap {
+  position: relative;
+
+  &__slot {
+    @include control-interactive;
+    @include fade-bg(transparent);
+    position: relative;
+    display: block;
+    width: 3.5rem;
+    height: 2.125rem;
+    padding: 0;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+
+    &:hover {
+      @include fade-bg(var(--surface-hover));
+    }
+  }
+
+  .studio-number {
+    background: var(--fill-2);
+    color: var(--text-subtle);
+  }
+
+  .studio-plug__clear.icon-button {
+    top: -0.3125rem;
+    right: -0.3125rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    box-shadow: 0 0 0 1px var(--border-strong);
+    transform: none;
+  }
+
+  &:hover .studio-plug__clear,
+  .studio-plug__clear:focus-visible {
+    opacity: 1;
+  }
+
+  &--open &__slot {
+    @include fade-bg(var(--fill-2));
+  }
+
+  &--over &__slot {
+    @include fade-bg(var(--accent-soft));
+    border: 1.5px solid var(--accent);
+  }
+}
+
+.studio-next-slot {
+  @include control-interactive;
+  @include fade-bg(transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.625rem;
+  padding: 0 0.4375rem 0 0.3125rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-subtle);
+  @include inherit-font;
+  font-size: var(--text-xs);
+  @include icon-scope-xs;
+
+  &:hover,
+  &--open {
+    @include fade-bg(var(--surface-hover));
+    color: var(--text);
+  }
+
+  .studio-slots__group--fits & {
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+    color: var(--accent-ink);
+  }
+
+  .studio-slots__group--fits &--over {
+    @include fade-bg(var(--accent-soft));
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+}
+
+// A prompt's text. What is marked lies under the textarea, letter for letter.
+
+.studio-text {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--caption-input-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  @include focus-ring-within;
+
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  textarea,
+  &__under {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: calc(var(--rows) * 1.25rem + 0.875rem);
+    max-height: 13rem;
+    margin: 0;
+    padding: 0.4375rem 0.625rem;
+    border: 0;
+    @include inherit-font;
+    font-size: var(--text-base);
+    letter-spacing: 0;
+    --line: 1.25rem;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  textarea {
+    position: relative;
+    field-sizing: content;
+    resize: none;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+
+    &::placeholder {
+      color: var(--text-placeholder);
+    }
+  }
+
+  &__under {
+    position: absolute;
+    inset: 0;
+    color: transparent;
+    pointer-events: none;
+
+    mark {
+      border-radius: var(--radius-xs);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent-soft);
+      color: transparent;
+    }
+
+    &--caret {
+      visibility: hidden;
+    }
+  }
+
+  // Named, but not plugged in.
+  &__under &__loose {
+    background: var(--warning-soft);
+    box-shadow: 0 0 0 1px var(--warning-soft);
+  }
+}
+
+.studio-offers {
+  width: 13rem;
+
+  .reference-picture {
+    flex: none;
+    width: 2.25rem;
+    border-radius: var(--radius-xs);
+  }
+
+  .studio-offers__on {
+    background: var(--fill-2);
+  }
+}

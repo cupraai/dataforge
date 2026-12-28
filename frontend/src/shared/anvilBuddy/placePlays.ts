@@ -7,6 +7,7 @@ import {
   TUMBLEWEED,
   STAMP,
   LENS,
+  SLATE,
   photo,
 } from "./props";
 import { art, FLOOR, STAGE, turn, type ColorKey, type Play, type Point, type Stage } from "./stage";
@@ -690,6 +691,85 @@ export const lens: Play = {
         11,
         rise,
       );
+    }
+  },
+};
+
+// An empty Studio project.
+
+/** The clapperboard's striped arm, hinged on the left; its free end stands ``up`` pixels open. */
+function clapperArm(s: Stage, x: number, y: number, up: number) {
+  for (let i = 0; i < 16; i += 1) {
+    const rise = Math.round((i / 15) * up);
+    const end = i === 0 || i === 15;
+    const stripe = end ? "o" : Math.floor((i + 1) / 3) % 2 ? "k" : "l";
+    s.dot(x + i, y - rise, "o");
+    s.dot(x + i, y + 1 - rise, stripe);
+    s.dot(x + i, y + 2 - rise, stripe);
+    s.dot(x + i, y + 3 - rise, "o");
+  }
+}
+
+const FIRST_PICTURES = [photo("hills"), photo("sunset"), photo("buddy")];
+
+/** A clapperboard comes in and snaps; the buddy starts, and the first pictures roll in on film. */
+export const clapper: Play = {
+  ticks: 134,
+  draw(s, t) {
+    const x = t < 100 ? glide(t, 2, 14, -50, -21, easeOut) : glide(t, 112, 124, -21, -52, easeIn);
+    const up = step(t, [
+      [0, 0],
+      [18, 2],
+      [20, 4],
+      [22, 6],
+      [24, 7],
+      [34, 0],
+    ]);
+    const start = jump(t, 35, 3, 6);
+    const film = t < 104 ? glide(t, 46, 66, 54, 26, easeOut) : glide(t, 108, 122, 26, 56, easeIn);
+    const proud = within(t, 70, 104);
+    const nod = proud && Math.floor(t / 6) % 3 === 0 ? 1 : 0;
+    s.buddy({
+      y: start.y,
+      feet: start.air ? "air" : "stand",
+      head: start.head || (within(t, 28, 34) ? -1 : nod),
+      look: t < 4 || t >= 108 ? [0, 0] : t < 44 ? lookAt(x + 8, 6) : lookAt(film + 10, 8),
+      eyes: within(t, 34, 38)
+        ? "squint"
+        : within(t, 26, 34)
+          ? "wide"
+          : proud
+            ? "happy"
+            : blinks(t, 10, 58, 116)
+              ? "closed"
+              : "open",
+      blush: proud,
+    });
+    if (t < 125) {
+      const y = FLOOR + 2 - SLATE.length;
+      s.art(SLATE, x, y);
+      clapperArm(s, x, y - 3, up);
+      s.burst(x + 14, y - 3, t - 34, 0.9);
+    }
+    if (within(t, 46, 123)) {
+      const y = 6;
+      s.rect(film, y, 28, 12, "k");
+      s.rect(film, y, 28, 1, "o");
+      s.rect(film, y + 11, 28, 1, "o");
+      s.rect(film, y, 1, 12, "o");
+      for (let i = 0; i < 9; i += 1) {
+        s.dot(film + 2 + i * 3, y + 1, "l");
+        s.dot(film + 2 + i * 3, y + 10, "l");
+      }
+      FIRST_PICTURES.forEach((rows, i) =>
+        s.art(
+          rows.slice(1, 6).map((row) => row.slice(1, 7)),
+          film + 2 + i * 9,
+          y + 3,
+        ),
+      );
+      if (within(t, 72, 80)) s.spark(film + 7, y - 2, t < 74 ? 0 : 1);
+      if (within(t, 82, 90)) s.spark(film + 16, y - 2, t < 84 ? 0 : 1);
     }
   },
 };

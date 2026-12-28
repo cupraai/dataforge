@@ -61,6 +61,7 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 | [Getting started](docs/getting-started.md) | Requirements, install, run, update, and startup troubleshooting |
 | [User guide](docs/user-guide.md) | Browse, caption, review, edit, and run jobs; formats, files, and shortcuts |
 | [Video editor](docs/video-editor.md) | Edit timelines, manage projects, preview, export, and editor shortcuts |
+| [Studio](docs/studio.md) | Write stories of many prompts with shared references and settings for ComfyUI |
 | [Configuration](docs/configuration.md) | Recommended models, Settings, input budgets, and environment variables |
 | [ComfyUI](docs/comfyui.md) | Process media, review results, generate media, showcase LoRAs, write presets, and set up generative fill |
 | [AI-Toolkit](docs/ai-toolkit.md) | Follow and stop AI-Toolkit training runs from Activity |

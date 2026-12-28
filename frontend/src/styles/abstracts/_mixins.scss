@@ -720,6 +720,96 @@
 }
 
 /// What needs the user in the video editor: what is wrong in bold, below it what follows from it.
+/// A list that scrolls inside its dialog, up to the dialog's own edges.
+@mixin dialog-list($height) {
+  max-height: $height;
+  margin: 0 -0.5rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  @include app-scrollbar;
+}
+
+/// A full-window editor over the gallery: the root of its dialog, and the layers all of them share.
+@mixin editor-window {
+  // As high as the status bar of the gallery, whose buttons a finger needs taller.
+  --editor-status-height: 27px;
+  position: fixed;
+  inset: 0;
+  z-index: $z-index-editor;
+  display: flex;
+
+  @media (pointer: coarse) {
+    --editor-status-height: 2.375rem;
+  }
+
+  &__backdrop {
+    display: none;
+  }
+
+  &__panel {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-media);
+    color: var(--text);
+    outline: none;
+
+    // The workspace mounts twice, loading then loaded: the window fades in over the gallery once,
+    // and the loaded tools rise into the window that is already there.
+    @include motion-safe {
+      &:has(> .project-opening) {
+        animation: dialog-backdrop-enter var(--duration-move) var(--ease);
+      }
+
+      &:not(:has(> .project-opening)) > * {
+        animation: content-enter var(--duration-move) var(--ease);
+      }
+    }
+  }
+
+  // The app's Activity panel, over everything between the two bars. The layer itself lets every
+  // press through to the editor.
+  &__activity {
+    position: absolute;
+    inset: $editor-topbar-height 0 var(--editor-status-height);
+    z-index: 26;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
+
+  &__veil {
+    display: none;
+
+    // Behind a panel that lies over the work.
+    @media (max-width: $editor-narrow) {
+      display: block;
+      position: absolute;
+      inset: $editor-topbar-height 0 var(--editor-status-height);
+      z-index: 24;
+      padding: 0;
+      border: 0;
+      background: color-mix(in srgb, var(--dialog-backdrop) 45%, transparent);
+      cursor: default;
+      @include focus-ring-none;
+    }
+  }
+}
+
+@mixin editor-topbar {
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  container: editor-topbar / inline-size;
+}
+
 @mixin video-editor-notice {
   display: flex;
   align-items: center;

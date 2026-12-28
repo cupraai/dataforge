@@ -8,11 +8,19 @@ import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { modelSummary } from "@/entities/asset/model/modelInfo";
 import { modelKindLabel } from "@/entities/asset/model/modelKind";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
+import type { ProjectSummary } from "@/entities/project/projectSummary";
+import { useStudioProjectList } from "@/entities/project/useStudioProjectList";
 import { useVideoProjectList } from "@/entities/project/useVideoProjectList";
-import { iconClapperboard, iconFolder, iconModel } from "@/shared/icons";
+import {
+  iconBookImage,
+  iconClapperboard,
+  iconFolder,
+  iconModel,
+  type AppIcon,
+} from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatClockDuration, formatCount, formatFileSize } from "@/shared/lib/format";
-import type { FolderCoverItem, GalleryItem, Subfolder, VideoProjectSummary } from "@/shared/types";
+import type { FolderCoverItem, GalleryItem, Subfolder } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 
 const SHELF_COVER_THUMB_WIDTH = 96;
@@ -104,21 +112,22 @@ function ShelfFolderItem({
   );
 }
 
-function ShelfProjectItem({
-  project,
-  onOpen,
-}: {
-  project: VideoProjectSummary;
+interface ShelfProjectItemProps {
+  project: ProjectSummary;
+  icon: AppIcon;
+  /** Completes "Open ...". */
+  what: string;
+  detail: string;
   onOpen: (projectPath: string) => void;
-}) {
-  const clips = `${project.clip_count} ${project.clip_count === 1 ? "clip" : "clips"}`;
+}
 
+function ShelfProjectItem({ project, icon, what, detail, onOpen }: ShelfProjectItemProps) {
   return (
     <button
       type="button"
       className="gallery-shelf__item"
       onClick={() => onOpen(project.path)}
-      aria-label={`Open the video project ${project.name} in the video editor`}
+      aria-label={`Open ${what}`}
     >
       <span
         className={classNames(
@@ -130,16 +139,14 @@ function ShelfProjectItem({
         {project.thumbnail_path ? (
           <img src={optionalThumbnailUrl(project.thumbnail_path, 200)} alt="" loading="lazy" />
         ) : (
-          <Icon icon={iconClapperboard} className="gallery-shelf__tile-icon" />
+          <Icon icon={icon} className="gallery-shelf__tile-icon" />
         )}
       </span>
       <span className="gallery-shelf__body">
         <b className="gallery-shelf__name">{project.name}</b>
         <small className="gallery-shelf__sub">
-          <Icon icon={iconClapperboard} className="gallery-shelf__sub-icon" />
-          <span>
-            {formatClockDuration(project.duration)} · {clips}
-          </span>
+          <Icon icon={icon} className="gallery-shelf__sub-icon" />
+          <span>{detail}</span>
         </small>
       </span>
     </button>
@@ -195,10 +202,11 @@ interface GalleryShelfProps {
   searchQuery: string;
   onOpenFolder: (path: string) => void;
   onOpenVideoProject?: (projectPath: string) => void;
+  onOpenStudioProject?: (projectPath: string) => void;
   onOpenModel: (path: string) => void;
 }
 
-/** One horizontal row holding subfolders, video projects, and model files above the gallery. */
+/** One horizontal row above the gallery: subfolders, Studio and video projects, and models. */
 export function GalleryShelf({
   folderPath,
   revision,
@@ -208,25 +216,31 @@ export function GalleryShelf({
   searchQuery,
   onOpenFolder,
   onOpenVideoProject,
+  onOpenStudioProject,
   onOpenModel,
 }: GalleryShelfProps) {
   const inspectedPath = useInspectedPath();
-  const { data: projects = [] } = useVideoProjectList(
+  const { data: videoProjects = [] } = useVideoProjectList(
     folderPath,
-    Boolean(folderPath && onOpenVideoProject),
+    Boolean(onOpenVideoProject),
+    revision,
+  );
+  const { data: stories = [] } = useStudioProjectList(
+    folderPath,
+    Boolean(onOpenStudioProject),
     revision,
   );
   const needle = searchQuery.trim().toLowerCase();
-  const filteredProjects = needle
-    ? projects.filter((project) => project.name.toLowerCase().includes(needle))
-    : projects;
+  const matches = ({ name }: ProjectSummary) => name.toLowerCase().includes(needle);
+  const shownVideoProjects = videoProjects.filter(matches);
+  const shownStories = stories.filter(matches);
 
   const hasSubfolders = subfolders.length > 0;
-  const hasProjects = Boolean(onOpenVideoProject) && projects.length > 0;
   const hasModels = models.length > 0;
-  if (!hasSubfolders && !hasProjects && !hasModels) return null;
+  if (!hasSubfolders && !stories.length && !videoProjects.length && !hasModels) return null;
 
-  const visibleCount = subfolders.length + filteredProjects.length + filteredModels.length;
+  const visibleCount =
+    subfolders.length + shownStories.length + shownVideoProjects.length + filteredModels.length;
 
   return (
     <div className={classNames("gallery-shelf", visibleCount === 0 && "gallery-shelf--empty")}>
@@ -238,10 +252,32 @@ export function GalleryShelf({
         </section>
       )}
 
-      {hasProjects && onOpenVideoProject && (
+      {stories.length > 0 && onOpenStudioProject && (
+        <section className="gallery-shelf__group" aria-label="Studio projects">
+          {shownStories.map((project) => (
+            <ShelfProjectItem
+              key={project.path}
+              project={project}
+              icon={iconBookImage}
+              what={`the story ${project.name} in Studio`}
+              detail={`${formatCount(project.prompt_count)} ${project.prompt_count === 1 ? "prompt" : "prompts"}`}
+              onOpen={onOpenStudioProject}
+            />
+          ))}
+        </section>
+      )}
+
+      {videoProjects.length > 0 && onOpenVideoProject && (
         <section className="gallery-shelf__group" aria-label="Video projects">
-          {filteredProjects.map((project) => (
-            <ShelfProjectItem key={project.path} project={project} onOpen={onOpenVideoProject} />
+          {shownVideoProjects.map((project) => (
+            <ShelfProjectItem
+              key={project.path}
+              project={project}
+              icon={iconClapperboard}
+              what={`the video project ${project.name} in the video editor`}
+              detail={`${formatClockDuration(project.duration)} · ${project.clip_count} ${project.clip_count === 1 ? "clip" : "clips"}`}
+              onOpen={onOpenVideoProject}
+            />
           ))}
         </section>
       )}

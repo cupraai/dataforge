@@ -27,7 +27,8 @@ function renderSidebar(
         onOpenSettings={vi.fn<() => void>()}
         onOpenStarred={vi.fn<() => void>()}
         onOpenVideoEditor={vi.fn<() => void>()}
-        videoEditorDisabled={false}
+        onNewStudioProject={vi.fn<() => void>()}
+        projectsDisabled={false}
         createDisabled={false}
         {...props}
       />

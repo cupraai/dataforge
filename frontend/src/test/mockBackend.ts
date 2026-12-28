@@ -54,6 +54,8 @@ import type {
   StarFailure,
   StarState,
   StarUpdateRequest,
+  StudioProjectDocument,
+  StudioProjectSaveRequest,
   Thinking,
   VideoProjectSummary,
   Workflow,
@@ -105,6 +107,8 @@ export interface MockBackendOptions {
   duplicateGroups?: DuplicateGroup[];
   /** Video editor drafts keyed by folder path; none unless a test needs them. */
   videoProjects?: Record<string, VideoProjectSummary[]>;
+  /** Studio projects on disk; saving and deleting change what is listed after. */
+  studioProjects?: StudioProjectDocument[];
   /** Paths of related files a delete of the keyed media path reports as left behind. */
   retainedOnDelete?: Record<string, string[]>;
   /** Deletes go to a trash, as on Windows: they report what they recycled and can be restored. */
@@ -636,6 +640,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   let showcaseSets: { name: string }[] = [];
   let workflows: Workflow[] = options.workflows ?? [];
   let watermarkImageAvailable = Boolean(options.watermarkImageAvailable);
+  const stories = new Map((options.studioProjects ?? []).map((entry) => [entry.path, entry]));
   let thumbnailCache = {
     directory: "C:/DataForge/thumbnails",
     file_count: 1200,
@@ -1018,6 +1023,40 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     if (url.pathname === "/api/video-projects") {
       const folder = normalizeFolderKey(url.searchParams.get("folder"));
       return jsonResponse({ projects: (folder && options.videoProjects?.[folder]) || [] });
+    }
+
+    if (url.pathname === "/api/studio-projects" || url.pathname === "/api/studio-projects/all") {
+      const folder = url.searchParams.get("folder");
+      const listed = [...stories.values()].filter((entry) => !folder || entry.folder === folder);
+      return jsonResponse({
+        projects: listed.map(({ path, project }) => ({
+          path,
+          name: project.name,
+          updated_at: project.updated_at,
+          thumbnail_path: null,
+          prompt_count: project.items.filter((item) => item.type === "prompt").length,
+        })),
+      });
+    }
+
+    if (url.pathname === "/api/studio-projects/project") {
+      if (method === "PUT") {
+        const save = JSON.parse(init?.body as string) as StudioProjectSaveRequest;
+        const path = save.path ?? `${save.folder}\\${save.project.name}.studio-project.json`;
+        const known = stories.get(path);
+        if (known && known.project.revision !== save.base_revision) {
+          return jsonResponse({ detail: "This project was saved from another window" }, 409);
+        }
+        const project = { ...save.project, revision: save.project.revision + 1 };
+        if (known) project.revision = known.project.revision + 1;
+        stories.set(path, { path, folder: save.folder, project });
+        return jsonResponse({ path, revision: project.revision, updated_at: project.updated_at });
+      }
+      const path = url.searchParams.get("path") ?? "";
+      const found = stories.get(path);
+      if (!found) return jsonResponse({ detail: "Project not found" }, 404);
+      if (method === "DELETE") stories.delete(path);
+      return method === "DELETE" ? new Response(null, { status: 204 }) : jsonResponse(found);
     }
 
     if (url.pathname === "/api/video-projects/all") {
@@ -2754,5 +2793,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       ([input, init]) => String(input) === url && (init?.method ?? "GET") === method,
     );
 
-  return { fetchMock, requestsTo, removeFolder, renameItem };
+  /** A Studio project as it was last saved. */
+  const savedStory = (path: string) => stories.get(path)?.project;
+
+  return { fetchMock, requestsTo, removeFolder, renameItem, savedStory };
 }

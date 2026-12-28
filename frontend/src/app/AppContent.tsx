@@ -19,13 +19,18 @@ import { useFolderShellDialogs } from "@/app/hooks/useFolderShellDialogs";
 import { usePendingGalleryOpen } from "@/app/hooks/usePendingGalleryOpen";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
 import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
+import { VIDEO_EDITOR_ADDRESS } from "@/entities/navigation/editorLocation";
+import { STUDIO_ADDRESS } from "@/entities/navigation/studioLocation";
+import { useEditorRoute } from "@/entities/navigation/useEditorRoute";
 import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
+import { STUDIO_PROJECTS_QUERY_KEY } from "@/entities/project/useStudioProjectList";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
 import { ActivityPanel } from "@/features/activity/ActivityPanel";
 import { useJobUndoNotifications } from "@/features/activity/useJobUndoNotifications";
 import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { useWorkspaceTransitions } from "@/shared/hooks/useWorkspaceTransitions";
 import { classNames } from "@/shared/lib/classNames";
@@ -38,12 +43,18 @@ import { useGallerySessionSnapshot } from "@/workspaces/library/gallerySessionSt
 import { LibraryWorkspace } from "@/workspaces/library/LibraryWorkspace";
 import { useLibraryFolder } from "@/workspaces/library/useLibraryFolder";
 import { useReviewActions } from "@/workspaces/review/useReviewActions";
+import { openNewStudioProject } from "@/workspaces/studio/openNewStudioProject";
 import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNotifications";
-import { useVideoEditorRoute } from "@/workspaces/timeline/hooks/useVideoEditorRoute";
 
 const VideoEditorWorkspace = lazy(() =>
   import("@/workspaces/timeline/components/VideoEditorWorkspace").then((module) => ({
     default: module.VideoEditorWorkspace,
+  })),
+);
+
+const StudioWorkspace = lazy(() =>
+  import("@/workspaces/studio/components/StudioWorkspace").then((module) => ({
+    default: module.StudioWorkspace,
   })),
 );
 
@@ -114,15 +125,24 @@ function ActivityPanelHost({
   );
 }
 
+/** Offers finished video exports from inside Studio, which saves before it is left. */
+function StudioExportNotifications({ onOpen }: { onOpen: (path: string) => void }) {
+  const onOpenRef = useLatestRef(onOpen);
+  useExportNotifications(useCallback((path: string) => onOpenRef.current(path), [onOpenRef]));
+  return null;
+}
+
 /** Frame-only app shell: holds zero dialog, filter, or selection state. */
 export function AppContent() {
   const { transitionRef, requestTransition } = useWorkspaceTransitions();
   const sidebarToggleRef = useRef<(() => void) | null>(null);
   const openVideoEditorRef = useRef<(() => void) | null>(null);
+  const newStudioProjectRef = useRef<(() => void) | null>(null);
   const openPaletteRef = useRef<(() => void) | null>(null);
   const editReviewItemRef = useRef<((item: GalleryItem) => void) | null>(null);
   const toggleSidebar = useCallback(() => sidebarToggleRef.current?.(), []);
   const openVideoEditor = useCallback(() => openVideoEditorRef.current?.(), []);
+  const newStudioProject = useCallback(() => newStudioProjectRef.current?.(), []);
   const openPalette = useCallback(() => openPaletteRef.current?.(), []);
   const handleEditReviewItem = useCallback(
     (item: GalleryItem) => editReviewItemRef.current?.(item),
@@ -165,17 +185,36 @@ export function AppContent() {
 
   const queryClient = useQueryClient();
   // Leaving the editor re-reads drafts so freshly saved or renamed projects appear promptly.
-  const editor = useVideoEditorRoute(
+  const editor = useEditorRoute(
+    VIDEO_EDITOR_ADDRESS,
     useCallback(() => {
       void queryClient.invalidateQueries({ queryKey: VIDEO_PROJECTS_QUERY_KEY });
     }, [queryClient]),
   );
+  const studio = useEditorRoute(
+    STUDIO_ADDRESS,
+    useCallback(() => {
+      void queryClient.invalidateQueries({ queryKey: STUDIO_PROJECTS_QUERY_KEY });
+    }, [queryClient]),
+  );
   const editorRequest = editor.request;
-  const { open: openEditor, close: closeEditor, switchTo: switchEditor } = editor;
+  const studioPath = studio.request;
+  /** The video editor or Studio lies over the gallery. */
+  const editorOpen = editorRequest !== null || studioPath !== null;
+  const { open: openEditor, close: closeVideoEditor, switchTo: switchEditor } = editor;
+  const { open: openStudio, close: closeStudio, switchTo: switchStudio } = studio;
+  /** Goes back to the gallery from whichever of the two is open. */
+  const closeEditor = useCallback(
+    (then?: () => void) => closeVideoEditor(() => closeStudio(then)),
+    [closeStudio, closeVideoEditor],
+  );
   useInsertionEffect(() => {
-    sidebarToggleRef.current = editorRequest === null ? sidebar.toggle : null;
+    sidebarToggleRef.current = editorOpen ? null : sidebar.toggle;
     openVideoEditorRef.current = folder
       ? () => openEditor({ kind: "new", path: folder.path })
+      : null;
+    newStudioProjectRef.current = folder
+      ? () => openNewStudioProject({ folder: folder.path, items, onCreated: openStudio })
       : null;
   });
 
@@ -204,6 +243,10 @@ export function AppContent() {
       switchEditor({ kind: "project", path }, () => showFolderUnderEditor(parentFolderPath(path))),
     [showFolderUnderEditor, switchEditor],
   );
+  const openStoryElsewhere = useCallback(
+    (path: string) => switchStudio(path, () => showFolderUnderEditor(parentFolderPath(path))),
+    [showFolderUnderEditor, switchStudio],
+  );
   const showInFolder = useCallback(
     (path: string, target: string) => {
       void navigateTo(target);
@@ -217,7 +260,7 @@ export function AppContent() {
   );
   const openStatisticsTab = useCallback(() => void selectTab("statistics"), [selectTab]);
 
-  useExportNotifications(editorRequest === null ? openExport : null);
+  useExportNotifications(editorOpen ? null : openExport);
   useJobUndoNotifications();
   const openActivity = useActivityPanelStore((state) => state.openActivity);
 
@@ -285,6 +328,7 @@ export function AppContent() {
         onDeleteFolder={folderDialogs.deleteFolder.openDialog}
         onEditCaptionRules={openCaptionRulesTab}
         onOpenVideoEditor={openVideoEditor}
+        onNewStudioProject={newStudioProject}
         onShowStats={openStatisticsTab}
         onToggleSidebar={toggleSidebar}
       />
@@ -311,8 +355,9 @@ export function AppContent() {
               onOpenSettings={() => openSettingsDialog()}
               onOpenStarred={lib.openStarred}
               starredActive={starredView}
-              onOpenVideoEditor={() => folder && openEditor({ kind: "new", path: folder.path })}
-              videoEditorDisabled={!folder || folderNotFound}
+              onOpenVideoEditor={openVideoEditor}
+              onNewStudioProject={newStudioProject}
+              projectsDisabled={!folder || folderNotFound}
               createDisabled={!folder || folderNotFound || folderDialogs.createFolder.busy}
             />
 
@@ -357,6 +402,7 @@ export function AppContent() {
                       folderActions={folderActions}
                       onNavigate={navigateTo}
                       onOpenVideoProject={editorLauncher.openProject}
+                      onOpenStudioProject={openStudio}
                       onOpenInVideoEditor={editorLauncher.open}
                       reviewActions={reviewCardActions}
                       requestTransition={requestTransition}
@@ -391,7 +437,7 @@ export function AppContent() {
                       onEditItem={handleEditReviewItem}
                       onRefreshFolder={lib.refreshFolder}
                       transitionRef={transitionRef}
-                      editorOpen={editorRequest !== null}
+                      editorOpen={editorOpen}
                     />
                   )}
                 </div>
@@ -402,7 +448,7 @@ export function AppContent() {
                   starredView={starredView}
                   hasCaptionBackup={folder?.has_caption_backup ?? false}
                   transitionRef={transitionRef}
-                  editorOpen={editorRequest !== null}
+                  editorOpen={editorOpen}
                   onResolveIssue={review.resolveIssue}
                   onReviewCandidate={review.reviewCandidate}
                   onResolveDuplicate={review.resolveDuplicate}
@@ -410,7 +456,7 @@ export function AppContent() {
                   onShowInFolder={showInFolder}
                 />
 
-                {editorRequest === null && (
+                {!editorOpen && (
                   <ActivityPanelHost
                     activeTab={activeTab}
                     narrowActivity={narrowActivity}
@@ -460,6 +506,43 @@ export function AppContent() {
                     onOpenInGallery={openExport}
                     onRelocate={editor.relocate}
                     onOpenProject={openProjectElsewhere}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+
+            {studioPath !== null && (
+              <ErrorBoundary
+                title="Studio ran into an error"
+                description="Studio could not finish drawing this project. Saved changes remain on disk."
+                resetLabel="Back to gallery"
+                onReset={() => closeEditor()}
+              >
+                <Suspense fallback={null}>
+                  <StudioWorkspace
+                    path={studioPath}
+                    items={loading ? null : items}
+                    activity={{
+                      button: <ActivityButton />,
+                      panel: (leave: (then: () => void) => void) => (
+                        <>
+                          <ActivityPanel
+                            currentFolder={folder?.path}
+                            onOpenFolder={(path) =>
+                              leave(() => closeEditor(() => void navigateTo(path)))
+                            }
+                            overlay
+                            dialogDepth={1}
+                          />
+                          <StudioExportNotifications
+                            onOpen={(path) => leave(() => openExport(path))}
+                          />
+                        </>
+                      ),
+                    }}
+                    onExit={() => closeEditor()}
+                    onRelocate={studio.relocate}
+                    onOpenProject={openStoryElsewhere}
                   />
                 </Suspense>
               </ErrorBoundary>

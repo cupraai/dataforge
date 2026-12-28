@@ -1,6 +1,7 @@
 import type { Command } from "@/shared/commands/command";
 import {
   iconArrowUpRight,
+  iconBookImage,
   iconClapperboard,
   iconCopy,
   iconFolderPlus,
@@ -177,4 +178,20 @@ export const OPEN_VIDEO_EDITOR_COMMAND: Command<OpenVideoEditorCommandContext> =
   keywords: "video editor timeline cut edit clip project compose",
   state: (context) => (context.folderFound && context.onOpenVideoEditor ? "enabled" : "hidden"),
   run: (context) => context.onOpenVideoEditor?.(),
+};
+
+export interface NewStudioProjectCommandContext {
+  folderFound: boolean;
+  onNewStudioProject?: () => void;
+}
+
+export const NEW_STUDIO_PROJECT_COMMAND: Command<NewStudioProjectCommandContext> = {
+  id: "cmd:new-studio-project",
+  title: () => "New Studio project",
+  section: "app",
+  icon: iconBookImage,
+  detail: () => "Write a story of many prompts with shared references",
+  keywords: "studio story prompts references comfyui workflow write",
+  state: (context) => (context.folderFound && context.onNewStudioProject ? "enabled" : "hidden"),
+  run: (context) => context.onNewStudioProject?.(),
 };

@@ -1,7 +1,7 @@
 import { useState, type RefObject } from "react";
 import { withAuto, withoutAuto } from "@/entities/edit/autoAdjust";
 import { suggestVideoProjectAdjust } from "@/entities/project/api/videoProjects";
-import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import { notice, type EditorNotice } from "@/entities/project/editorNotice";
 import type { SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipLabel,

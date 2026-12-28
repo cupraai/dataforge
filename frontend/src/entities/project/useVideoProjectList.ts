@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { listAllVideoProjects, listVideoProjects } from "@/entities/project/api/videoProjects";
+import { useFolderProjects } from "@/entities/project/useFolderProjects";
 
 /** Prefix of every draft list, for invalidating them all at once. */
 export const VIDEO_PROJECTS_QUERY_KEY = ["video-projects"] as const;
 
-/** Drafts from every folder, for the editor's Projects tab; re-read each time the tab shows. */
+/** Drafts from every folder, for the editor's list; re-read each time it opens. */
 export function useAllVideoProjects() {
   return useQuery({
     queryKey: [...VIDEO_PROJECTS_QUERY_KEY, "all"],
@@ -13,25 +13,12 @@ export function useAllVideoProjects() {
   });
 }
 
-/** Drafts in ``folder``; they count toward the revision, so outside changes re-read the list. */
 export function useVideoProjectList(folder: string | undefined, enabled = true, revision?: number) {
-  const queryClient = useQueryClient();
-  const queryKey = [...VIDEO_PROJECTS_QUERY_KEY, folder];
-  const seen = useRef({ folder, revision });
-
-  useEffect(() => {
-    const previous = seen.current;
-    seen.current = { folder, revision };
-    if (previous.folder !== folder || previous.revision === revision) return;
-    void queryClient.invalidateQueries({
-      queryKey: [...VIDEO_PROJECTS_QUERY_KEY, folder],
-      exact: true,
-    });
-  }, [queryClient, folder, revision]);
-
-  return useQuery({
-    queryKey,
-    queryFn: async () => (await listVideoProjects(folder ?? "")).projects,
-    enabled: enabled && Boolean(folder),
+  return useFolderProjects({
+    listKey: VIDEO_PROJECTS_QUERY_KEY,
+    read: async (path) => (await listVideoProjects(path)).projects,
+    folder,
+    revision,
+    enabled,
   });
 }

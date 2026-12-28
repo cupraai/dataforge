@@ -1,8 +1,9 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as videoProjectApi from "@/entities/project/api/videoProjects";
 import type { listVideoProjects } from "@/entities/project/api/videoProjects";
+import * as studioProjectApi from "@/entities/project/api/studioProjects";
 import type { Subfolder, VideoProjectSummary } from "@/shared/types";
 import { mediaItem } from "@/test/fixtures";
 import { renderWithQueryClient } from "@/test/queryClient";
@@ -88,5 +89,37 @@ describe("GalleryShelf", () => {
     await user.hover(modelButton);
     await act(() => vi.advanceTimersByTimeAsync(450));
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("opens a story, and keeps the ones the search finds", async () => {
+    vi.spyOn(studioProjectApi, "listStudioProjects").mockResolvedValue({
+      projects: ["Harbor nights", "Summit"].map((name) => ({
+        path: `C:\\dataset\\${name}.studio-project.json`,
+        name,
+        updated_at: "2026-10-12T10:00:00Z",
+        prompt_count: name === "Summit" ? 1 : 22,
+      })),
+    });
+    const onOpen = vi.fn<(path: string) => void>();
+    renderWithQueryClient(
+      <GalleryShelf
+        folderPath="C:\dataset"
+        subfolders={[]}
+        models={[]}
+        filteredModels={[]}
+        searchQuery="night"
+        onOpenFolder={vi.fn<(path: string) => void>()}
+        onOpenStudioProject={onOpen}
+        onOpenModel={vi.fn<(path: string) => void>()}
+      />,
+    );
+
+    const stories = await screen.findByRole("region", { name: "Studio projects" });
+    expect(within(stories).getAllByRole("button")).toHaveLength(1);
+    expect(within(stories).getByText("22 prompts")).toBeInTheDocument();
+    await userEvent.click(
+      within(stories).getByRole("button", { name: "Open the story Harbor nights in Studio" }),
+    );
+    expect(onOpen).toHaveBeenCalledWith("C:\\dataset\\Harbor nights.studio-project.json");
   });
 });

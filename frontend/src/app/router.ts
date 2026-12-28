@@ -13,11 +13,13 @@ import {
   type ReviewQueueId,
 } from "@/entities/navigation/folderHistory";
 import { EDITOR_ROUTE, isEditorKind } from "@/entities/navigation/editorLocation";
+import { STUDIO_ROUTE } from "@/entities/navigation/studioLocation";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { installHistoryPopGate } from "@/shared/lib/historyPopGate";
 
 /**
- * The folder's four tabs (files, review, statistics, instructions), Starred, and the video editor.
+ * The folder's four tabs (files, review, statistics, instructions), Starred, the video editor and
+ * Studio.
  * The routes render nothing: the always-mounted shell reads the location.
  */
 
@@ -47,7 +49,7 @@ export interface InstructionsSearch extends GallerySearch {
 }
 
 export interface EditorSearch {
-  /** The video or draft edited, or for a new project the folder it is made in. */
+  /** The video or project edited, or for a new video project the folder it is made in. */
   path: string;
 }
 
@@ -103,6 +105,14 @@ export function createAppRouter(history?: RouterHistory) {
       if (!isEditorKind(params.kind) || !search.path) throw redirect({ to: "/", replace: true });
     },
   });
+  const studioRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: STUDIO_ROUTE,
+    validateSearch: (search): EditorSearch => ({ path: pathParam(search) ?? "" }),
+    beforeLoad: ({ search }) => {
+      if (!search.path) throw redirect({ to: "/", replace: true });
+    },
+  });
   // Any other address opens the gallery rather than an empty page.
   const fallbackRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -120,6 +130,7 @@ export function createAppRouter(history?: RouterHistory) {
       instructionsRoute,
       starredRoute,
       editorRoute,
+      studioRoute,
       fallbackRoute,
     ]),
     history,

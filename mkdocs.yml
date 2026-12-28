@@ -15,6 +15,7 @@ nav:
   - Getting started: getting-started.md
   - User guide: user-guide.md
   - Video editor: video-editor.md
+  - Studio: studio.md
   - Configuration: configuration.md
   - Integrations:
       - ComfyUI: comfyui.md

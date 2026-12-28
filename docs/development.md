@@ -101,7 +101,7 @@ Packages under `backend/dataforge/` import strictly downward:
 | 6 | `app` | FastAPI app factory (`factory.py`), `AppContext`, HTTP routes (`app/api/`), registries (`catalog.py`, `companions.py`, `facets.py`, `contract.py`) |
 | 5 | `workflows` | Saved multi-step workflow storage and catalog-based validation |
 | 4 | `library` | Live folder snapshots (`SnapshotService`), revision/delta sync, watching, starred view, colors, favorites, `batch_rename` |
-| 3 | `modules/*` | Domain packages: `captions`, `editing`, `review`, `generation`, `timeline`, `training`, `models`, `system` |
+| 3 | `modules/*` | Domain packages: `captions`, `editing`, `review`, `generation`, `timeline`, `studio`, `training`, `models`, `system` |
 | 2 | `engine` | Operation contracts (`Operation`, `Catalog`, `FolderView`), queue/resource manager (`JobManager`), direct runs, notifications, retention |
 | 1 | `assets` | Folder scanning, `CompanionRegistry`, journaled file writes (`Changes`), `FacetRegistry`, claims, probes, thumbnails, stars |
 | 0 | `platform` | SQLite (`Database`), SSE (`EventHub`), settings (`SettingsStore`), `ComputePool`, FFmpeg, imaging, ComfyUI/model-server clients, trash, revisions |
@@ -121,14 +121,14 @@ Modules under `frontend/src/` import strictly downward (no sibling imports):
 | Level | Folder | Owns |
 | --- | --- | --- |
 | 4 | `app` | Providers, router, frame layout (`AppContent`), global palette/shortcut wiring |
-| 3 | `workspaces/*` | Self-composed workspaces: `library`, `review`, `instructions`, `statistics`, `timeline` |
+| 3 | `workspaces/*` | Self-composed workspaces: `library`, `review`, `instructions`, `statistics`, `timeline`, `studio` |
 | 2 | `features/*` | `gallery`, `viewer`, `captions`, `editing`, `files`, `review`, `operations`, `activity`, `settings`, `command-palette`, `shortcuts`, `comfy-workflow` |
 | 1 | `entities/*` | Queries, stores, types, and pure domain rules |
 | 0 | `shared` | UI primitives, hooks, helpers, `Command` contract, `OverlayHost`, generated API types |
 
 - **Entity order.** Entities may import only earlier entities in this order: `preferences`, `caption`, `asset`, `edit`, `folder`, `service`, `operation`, `comfy`, `project`, `navigation`.
 - **State split.** Server data lives in TanStack Query (with revision-based folder delta sync and unified `run_progress` SSE updates); UI state lives in small Zustand stores (selection, search/filters, overlays, viewer, activity panel) consumed directly via granular selectors (`useSelectionMode`, `useIsPathSelected`, `useHasActiveFilters`, `useInspectedPath`). `AppContent` lays out the frame and mounts `ShellHosts` (`GallerySessionSync`, `FolderAutomationSync`, `OverlayHost`) without holding dialog, filter, or selection state.
-- **Contracts.** Operations register metadata in `entities/operation/definitions/` and typed `OperationUi` forms via `defineOperation` in `features/operations/registry.ts`; palette, toolbar, card actions, selection bar, and shortcuts share `Command<Context>`; all dialogs compose `DialogShell` through `OverlayHost` (`overlays.open` / `useOverlaySlot`, with review suspension derived from `hasOpenOverlay || editorOpen`); image, video, and audio editors share `useEditSession`; a project kept in its own file (the timeline's) builds on `useStoredProject` in `entities/project` for undo, autosave, and conflicts, and on `useLeaveProject` to save before it closes; Review shares only the editor-free `features/viewer/MediaStage.tsx`.
+- **Contracts.** Operations register metadata in `entities/operation/definitions/` and typed `OperationUi` forms via `defineOperation` in `features/operations/registry.ts`; palette, toolbar, card actions, selection bar, and shortcuts share `Command<Context>`; all dialogs compose `DialogShell` through `OverlayHost` (`overlays.open` / `useOverlaySlot`, with review suspension derived from `hasOpenOverlay || editorOpen`); image, video, and audio editors share `useEditSession`; a project kept in its own file (the timeline's and Studio's) builds on `useStoredProject` in `entities/project` for undo, autosave, and conflicts, and on `useLeaveProject` to save before it closes; Review shares only the editor-free `features/viewer/MediaStage.tsx`.
 
 ## Extension guides
 

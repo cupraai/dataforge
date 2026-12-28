@@ -2,6 +2,7 @@ import { NetworkError, parseApiError, postJson, putJson, requestJson } from "@/s
 import type {
   AutoAdjustResponse,
   ColorAdjust,
+  ProjectSaveResponse,
   VideoProject,
   VideoProjectAutoAdjustRequest,
   VideoProjectDocument,
@@ -12,7 +13,6 @@ import type {
   VideoProjectGrade,
   VideoProjectGradesResponse,
   VideoProjectListResponse,
-  VideoProjectSaveResponse,
   VideoProjectSourceInfo,
   VideoProjectTitle,
   VideoProjectVersionDocument,
@@ -48,7 +48,7 @@ export function saveVideoProject(
   path: string | null,
   baseRevision: number | null,
   project: VideoProject,
-): Promise<VideoProjectSaveResponse> {
+): Promise<ProjectSaveResponse> {
   return putJson(`${BASE}/project`, { folder, path, base_revision: baseRevision, project });
 }
 

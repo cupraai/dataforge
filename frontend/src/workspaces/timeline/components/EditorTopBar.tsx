@@ -1,14 +1,12 @@
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { PanelToggle } from "@/entities/project/ui/PanelToggle";
+import { ProjectHeading } from "@/entities/project/ui/ProjectHeading";
 import { ProjectSaveStatus } from "@/entities/project/ui/ProjectSaveStatus";
-import { folderLeafName } from "@/shared/lib/folderPath";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
-import { useChanged } from "@/shared/hooks/useChanged";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
-  iconArrowLeft,
   iconChevronDown,
-  iconChevronRight,
   iconClapperboard,
   iconCopy,
   iconHistory,
@@ -20,15 +18,12 @@ import {
   iconCircleAlert,
   iconUpload,
 } from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
-import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
-import { Tooltip } from "@/shared/ui/Tooltip";
 
 export interface ProjectActions {
   onOpenProject: () => void;
@@ -80,20 +75,15 @@ export function EditorTopBar({
 }: EditorTopBarProps) {
   return (
     <header className="video-editor__topbar">
-      <div className="video-editor__topbar-start">
-        <IconButton icon={iconArrowLeft} label="Back to gallery" variant="ghost" onClick={onBack} />
-        <button type="button" className="video-editor__folder" onClick={onBack}>
-          {folderLeafName(state.folder)}
-        </button>
-        <Icon icon={iconChevronRight} className="video-editor__crumb-sep" />
-        <ProjectName state={state} />
+      <ProjectHeading
+        folder={state.folder}
+        name={state.project.name}
+        onRename={(name) => state.commit({ ...state.project, name })}
+        onBack={onBack}
+      >
         <ProjectMenu saved={state.path !== null} actions={project} />
-        <ProjectSaveStatus
-          state={state}
-          copyLabel="Save as a new draft"
-          className="video-editor__save"
-        />
-      </div>
+        <ProjectSaveStatus state={state} copyLabel="Save as a new draft" />
+      </ProjectHeading>
 
       <SegmentedControl
         className="video-editor__monitor-switch"
@@ -126,20 +116,18 @@ export function EditorTopBar({
             </span>
           </Button>
         )}
-        <div className="video-editor__panel-toggles" role="group" aria-label="Panels">
-          <IconButton
+        <div className="panel-toggles" role="group" aria-label="Panels">
+          <PanelToggle
             icon={iconPanelLeft}
-            label={browserOpen ? "Hide Media" : "Show Media"}
-            variant="ghost"
-            className={classNames(!browserOpen && "video-editor__panel-off")}
-            onClick={onToggleBrowser}
+            name="Media"
+            open={browserOpen}
+            onToggle={onToggleBrowser}
           />
-          <IconButton
+          <PanelToggle
             icon={iconPanelRight}
-            label={inspectorOpen ? "Hide the inspector" : "Show the inspector"}
-            variant="ghost"
-            className={classNames(!inspectorOpen && "video-editor__panel-off")}
-            onClick={onToggleInspector}
+            name="the inspector"
+            open={inspectorOpen}
+            onToggle={onToggleInspector}
           />
         </div>
         {activity}
@@ -155,46 +143,6 @@ export function EditorTopBar({
         </Button>
       </div>
     </header>
-  );
-}
-
-/** Renamed in place; the edit lands as one undo step when the field is left. */
-function ProjectName({ state }: { state: VideoProjectState }) {
-  const { project } = state;
-  const [name, setName] = useState(project.name);
-  const cancelledRef = useRef(false);
-  if (useChanged(project.name)) {
-    setName(project.name);
-  }
-  return (
-    <Tooltip content="Rename the project">
-      <input
-        className="video-editor__name"
-        value={name}
-        aria-label="Project name"
-        maxLength={120}
-        size={Math.min(28, Math.max(6, name.length))}
-        spellCheck={false}
-        onChange={(event) => setName(event.target.value)}
-        onBlur={() => {
-          if (cancelledRef.current) {
-            cancelledRef.current = false;
-            return;
-          }
-          const trimmed = name.trim();
-          if (trimmed && trimmed !== project.name) state.commit({ ...project, name: trimmed });
-          else setName(project.name);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-          if (event.key === "Escape") {
-            cancelledRef.current = true;
-            setName(project.name);
-            event.currentTarget.blur();
-          }
-        }}
-      />
-    </Tooltip>
   );
 }
 
@@ -214,12 +162,7 @@ function ProjectMenu({ saved, actions }: { saved: boolean; actions: ProjectActio
         variant="ghost"
         {...triggerProps}
       />
-      <Menu
-        menu={menu}
-        label="Project"
-        placement="bottom-start"
-        className="video-editor__project-menu"
-      >
+      <Menu menu={menu} label="Project" placement="bottom-start" className="project-menu">
         <MenuItem
           icon={iconClapperboard}
           label="Open a project..."

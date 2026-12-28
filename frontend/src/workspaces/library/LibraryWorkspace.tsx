@@ -53,6 +53,7 @@ interface LibraryWorkspaceProps {
   folderActions: LibraryFolderActions;
   onNavigate: (path?: string) => void;
   onOpenVideoProject: (path: string) => void;
+  onOpenStudioProject: (path: string) => void;
   onOpenInVideoEditor: (path: string) => void;
   automationActions: AutomationActions | undefined;
   reviewActions: LibraryCardReviewActions;
@@ -114,6 +115,7 @@ export function LibraryWorkspace({
   folderActions,
   onNavigate,
   onOpenVideoProject,
+  onOpenStudioProject,
   onOpenInVideoEditor,
   automationActions,
   reviewActions,
@@ -309,6 +311,7 @@ export function LibraryWorkspace({
               onCardAction={cardActions.run}
               onCopyCaptionFailed={selectionActions.notifyCopyCaptionFailed}
               onOpenVideoProject={onOpenVideoProject}
+              onOpenStudioProject={onOpenStudioProject}
               searchQuery={query.searchQuery}
               displayMode={displayMode}
               pictureSize={pictureSize}

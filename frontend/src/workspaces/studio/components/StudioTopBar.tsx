@@ -1,0 +1,129 @@
+import type { ReactNode } from "react";
+import { PanelToggle } from "@/entities/project/ui/PanelToggle";
+import { ProjectHeading } from "@/entities/project/ui/ProjectHeading";
+import { ProjectSaveStatus } from "@/entities/project/ui/ProjectSaveStatus";
+import type { StoredProjectState } from "@/entities/project/useStoredProject";
+import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import {
+  iconBookImage,
+  iconChevronDown,
+  iconCopy,
+  iconKeyboard,
+  iconPanelRight,
+  iconPanelTop,
+  iconTrash2,
+} from "@/shared/icons";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
+import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
+import type { Story } from "@/workspaces/studio/lib/story";
+
+export interface StudioProjectActions {
+  onOpenProject: () => void;
+  onDuplicate: () => void;
+  onShortcuts: () => void;
+  onDelete: () => void;
+}
+
+interface StudioTopBarProps {
+  state: StoredProjectState<Story>;
+  onRename: (name: string) => void;
+  onBack: () => void;
+  shelfOpen: boolean;
+  panelOpen: boolean;
+  onToggleShelf: () => void;
+  onTogglePanel: () => void;
+  /** The app's Activity button. */
+  activity?: ReactNode;
+  project: StudioProjectActions;
+}
+
+export function StudioTopBar({
+  state,
+  onRename,
+  onBack,
+  shelfOpen,
+  panelOpen,
+  onToggleShelf,
+  onTogglePanel,
+  activity,
+  project,
+}: StudioTopBarProps) {
+  return (
+    <header className="studio__topbar">
+      <ProjectHeading
+        folder={state.folder}
+        name={state.project.name}
+        onRename={onRename}
+        onBack={onBack}
+      >
+        <ProjectMenu actions={project} />
+        <ProjectSaveStatus state={state} copyLabel="Save as a new project" />
+      </ProjectHeading>
+      <div className="studio__topbar-end">
+        <div className="panel-toggles" role="group" aria-label="Panels">
+          <PanelToggle
+            icon={iconPanelTop}
+            name="references"
+            open={shelfOpen}
+            onToggle={onToggleShelf}
+          />
+          <PanelToggle
+            icon={iconPanelRight}
+            name="render settings"
+            open={panelOpen}
+            onToggle={onTogglePanel}
+          />
+        </div>
+        {activity}
+      </div>
+    </header>
+  );
+}
+
+function ProjectMenu({ actions }: { actions: StudioProjectActions }) {
+  const menu = usePopupMenu();
+  const pick = (action: () => void) => () => {
+    menu.close();
+    action();
+  };
+  return (
+    <div ref={menu.rootRef}>
+      <IconButton
+        icon={iconChevronDown}
+        label="Project"
+        size="sm"
+        variant="ghost"
+        {...menu.triggerProps}
+      />
+      <Menu menu={menu} label="Project" placement="bottom-start" className="project-menu">
+        <MenuItem
+          icon={iconBookImage}
+          label="Open a project..."
+          onSelect={pick(actions.onOpenProject)}
+        />
+        <MenuItem
+          icon={iconCopy}
+          label="Duplicate project"
+          description="Keeps this one and continues in the copy"
+          onSelect={pick(actions.onDuplicate)}
+        />
+        <MenuSeparator />
+        <MenuItem
+          icon={iconKeyboard}
+          label="Shortcuts"
+          trailing={<ShortcutKeys shortcut={SHORTCUTS.shortcuts} />}
+          onSelect={pick(actions.onShortcuts)}
+        />
+        <MenuSeparator />
+        <MenuItem
+          icon={iconTrash2}
+          label="Delete project..."
+          tone="danger"
+          onSelect={pick(actions.onDelete)}
+        />
+      </Menu>
+    </div>
+  );
+}

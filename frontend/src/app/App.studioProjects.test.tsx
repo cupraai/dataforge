@@ -1,0 +1,119 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import * as studioProjectsApi from "@/entities/project/api/studioProjects";
+import { ApiError } from "@/shared/api/http";
+import type { StudioProjectDocument } from "@/shared/types";
+import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderApp } from "@/test/renderApp";
+import { makePreset, makePrompt, makeStory } from "@/test/studio";
+
+afterEach(() => vi.restoreAllMocks());
+
+const at = () => ({
+  pathname: window.location.pathname,
+  path: new URLSearchParams(window.location.search).get("path"),
+});
+const projectName = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Project name" });
+const pathOf = (folder: string, name: string) => `${folder}\\${name}.studio-project.json`;
+
+function storyIn(folder: string, name: string): StudioProjectDocument {
+  return {
+    path: pathOf(folder, name),
+    folder,
+    project: makeStory({ id: name, name, items: [makePrompt("p1", { text: "At dawn." })] }),
+  };
+}
+
+async function openStory(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const section = await screen.findByRole("region", { name: "Studio projects" });
+  await user.click(
+    within(section).getByRole("button", { name: `Open the story ${name} in Studio` }),
+  );
+  return projectName();
+}
+
+describe("App Studio projects", () => {
+  it("starts one from the sidebar with the folder's files, and lists it in the gallery", async () => {
+    const user = userEvent.setup();
+    const { savedStory } = installMockBackend({ comfyPresets: [makePreset()] });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Studio" }));
+    const dialog = await screen.findByRole("dialog", { name: "New Studio project" });
+    await within(dialog).findByRole("option", { name: "story_refs" });
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Harbor nights");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    expect(await projectName()).toHaveValue("Harbor nights");
+    const path = pathOf(HOME_PATH, "Harbor nights");
+    await waitFor(() => expect(at()).toEqual({ pathname: "/studio", path }));
+    expect(savedStory(path)?.references.length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+    const section = await screen.findByRole("region", { name: "Studio projects" });
+    expect(within(section).getByText("0 prompts")).toBeInTheDocument();
+  });
+
+  it("names what is missing when no preset takes a prompt", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ comfyPresets: [makePreset({ accepts_prompt: false })] });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Studio" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "New Studio project" });
+    expect(await within(dialog).findByText(/None of your presets takes a prompt/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
+  it("opens a story from another folder there, as its gallery would", async () => {
+    const user = userEvent.setup();
+    installMockBackend({
+      comfyPresets: [makePreset()],
+      studioProjects: [storyIn(HOME_PATH, "Harbor"), storyIn(VACATION_PATH, "Summit")],
+    });
+    renderApp();
+    expect(await openStory(user, "Harbor")).toHaveValue("Harbor");
+
+    await user.click(screen.getByRole("button", { name: "Project" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open a project..." }));
+    await user.click(await screen.findByRole("button", { name: "Open Summit" }));
+
+    await waitFor(() =>
+      expect(at()).toEqual({ pathname: "/studio", path: pathOf(VACATION_PATH, "Summit") }),
+    );
+    expect(await projectName()).toHaveValue("Summit");
+    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: VACATION_PATH }));
+  });
+
+  it("asks before leaving a story that could not be saved", async () => {
+    const user = userEvent.setup();
+    installMockBackend({
+      comfyPresets: [makePreset()],
+      studioProjects: [storyIn(HOME_PATH, "Harbor")],
+    });
+    vi.spyOn(studioProjectsApi, "saveStudioProject").mockRejectedValue(
+      new ApiError(503, "Save unavailable"),
+    );
+    renderApp();
+    await openStory(user, "Harbor");
+
+    await user.click(screen.getByRole("textbox", { name: "Title of prompt 1" }));
+    await user.paste("First light");
+    window.history.back();
+    const question = await screen.findByRole("alertdialog", {
+      name: "Your latest changes are not saved",
+    });
+    expect(question).toHaveTextContent("Save unavailable");
+    await waitFor(() => expect(at().pathname).toBe("/studio"));
+    await user.click(within(question).getByRole("button", { name: "Exit" }));
+
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+  });
+});

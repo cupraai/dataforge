@@ -56,5 +56,6 @@ export const ANVIL_BUDDY_SCENES = {
   "queue-cleared": { ...EMPTY_PLACE, idles: ["party", "fireworks"], again: null },
   statistics: { ...EMPTY_PLACE, idles: ["lens"] },
   training: { ...EMPTY_PLACE, idles: ["reps"] },
+  studio: { ...EMPTY_PLACE, idles: ["clapper"] },
 } as const satisfies Record<string, AnvilBuddyScene>;
 export type AnvilBuddySceneName = keyof typeof ANVIL_BUDDY_SCENES;

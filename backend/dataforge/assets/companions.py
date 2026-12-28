@@ -18,6 +18,7 @@ from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTIONED_EXTENSIONS,
     STAGING_DIR_NAME,
+    STUDIO_PROJECT_SUFFIX,
     WATERMARK_DIR_NAME,
 )
 from dataforge.assets.scan import FolderScan, ScannedEntry, is_model_path
@@ -314,11 +315,12 @@ class CompanionRegistry:
         return self._items.get(companion_id)
 
     def non_caption_json_suffixes(self) -> tuple[str, ...]:
-        """Whole-filename ``.json`` suffixes registered by name-keyed companions."""
+        """Whole-filename ``.json`` suffixes that never name a caption."""
         cached = self._non_caption_json_cache
         if cached is not None:
             return cached
-        found: list[str] = []
+        # A story project belongs to no single file, so no companion declares it.
+        found: list[str] = [STUDIO_PROJECT_SUFFIX]
         for companion in self._items.values():
             if companion.leftover is not None or companion.keyed_by != "name":
                 continue

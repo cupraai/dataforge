@@ -48,6 +48,7 @@ def register_all_tables(db: Database) -> None:
     from dataforge.engine import notifications_store
     from dataforge.engine import store as jobs_store
     from dataforge.library import colors as media_colors
+    from dataforge.modules.studio.project import STUDIO_PROJECT_INDEX
     from dataforge.modules.timeline import grades as timeline_grades
     from dataforge.modules.timeline import versions as timeline_versions
     from dataforge.modules.timeline.project import DRAFT_INDEX
@@ -60,6 +61,7 @@ def register_all_tables(db: Database) -> None:
     timeline_versions.register_tables(db)
     timeline_grades.register_tables(db)
     DRAFT_INDEX.register_tables(db)
+    STUDIO_PROJECT_INDEX.register_tables(db)
 
 
 type FeedStarter = Callable[[], Coroutine[Any, Any, None]]

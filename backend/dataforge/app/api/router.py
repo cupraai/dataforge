@@ -26,6 +26,7 @@ from dataforge.app.api import (
     settings,
     sidecars,
     stars,
+    studio_projects,
     system,
     video_edits,
     video_projects,
@@ -65,6 +66,7 @@ for module in (
     external_jobs,
     events,
     video_projects,
+    studio_projects,
     workflows,
 ):
     router.include_router(module.router)

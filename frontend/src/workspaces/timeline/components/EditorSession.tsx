@@ -6,7 +6,7 @@ import { useAutoAdjust } from "@/workspaces/timeline/hooks/useAutoAdjust";
 import { useEditorCommands } from "@/workspaces/timeline/hooks/useEditorCommands";
 import { useEditorKeys } from "@/workspaces/timeline/hooks/useEditorKeys";
 import { useEditorLayout } from "@/workspaces/timeline/hooks/useEditorLayout";
-import { useEditorNotice } from "@/workspaces/timeline/hooks/useEditorNotice";
+import { useEditorNotice } from "@/entities/project/useEditorNotice";
 import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNotifications";
 import { useMonitorView } from "@/workspaces/timeline/hooks/useMonitorView";
 import { useMediaProblems } from "@/workspaces/timeline/hooks/usePlayhead";
@@ -22,8 +22,9 @@ import { pasteAttributes } from "@/workspaces/timeline/lib/clipboard";
 import { useEditorClipboard } from "@/workspaces/timeline/lib/clipboardStore";
 import { editorHint } from "@/workspaces/timeline/lib/editorHints";
 import { EDITOR_ROUTE } from "@/entities/navigation/editorLocation";
-import { notice } from "@/workspaces/timeline/lib/editorNotice";
+import { notice } from "@/entities/project/editorNotice";
 import { editorMediaKind } from "@/entities/project/mediaKinds";
+import { DeleteProjectDialog } from "@/entities/project/ui/DeleteProjectDialog";
 import { LeaveUnsavedProjectDialog } from "@/entities/project/ui/LeaveUnsavedProjectDialog";
 import { useLeaveProject } from "@/entities/project/useLeaveProject";
 import { PreviewEngine, type SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
@@ -62,14 +63,13 @@ import { DialogShell } from "@/shared/ui/DialogShell";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ClipInspector } from "./ClipInspector";
-import { DeleteVideoProjectDialog } from "./DeleteVideoProjectDialog";
 import { EditorStatusBar } from "./EditorStatusBar";
 import { EditorTopBar } from "./EditorTopBar";
 import { ExportDialog } from "./ExportDialog";
 import { FilesDialog } from "./FilesDialog";
 import { MediaBrowser } from "./MediaBrowser";
 import { PasteAttributesDialog } from "./PasteAttributesDialog";
-import { ProjectsDialog } from "./ProjectsDialog";
+import { VideoProjectsDialog } from "./VideoProjectsDialog";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { SourceMonitor } from "./SourceMonitor";
 import { Splitter } from "./Splitter";
@@ -387,7 +387,7 @@ export function EditorSession({
       label={`Video editor: ${project.name}`}
       onClose={() => leave(onExit)}
       escape="none"
-      scrollLock="video-editor-open"
+      scrollLock="editor-open"
       enterAnimation="none"
       suspended={dialog !== null || projectExport.open || leavePrompt !== null}
     >
@@ -701,7 +701,7 @@ export function EditorSession({
           />
         )}
         {dialog === "projects" && (
-          <ProjectsDialog
+          <VideoProjectsDialog
             currentPath={state.path}
             onOpen={(path) => {
               closeDialog();
@@ -732,8 +732,10 @@ export function EditorSession({
           />
         )}
         {dialog === "delete" && state.path && (
-          <DeleteVideoProjectDialog
+          <DeleteProjectDialog
+            title="Delete this video project?"
             name={project.name}
+            keeps="Its source media and any videos exported from it stay where they are."
             onClose={closeDialog}
             onDelete={async () => {
               const path = state.path;

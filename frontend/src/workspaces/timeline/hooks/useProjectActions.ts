@@ -1,16 +1,13 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { folderPathsEqual } from "@/shared/lib/folderPath";
 import {
   openVideoProject,
   readVideoProjectVersion,
   saveVideoProject,
 } from "@/entities/project/api/videoProjects";
-import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import type { EditorNotice } from "@/entities/project/editorNotice";
+import { useProjectSwitch } from "@/entities/project/useProjectSwitch";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
-import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
-import { newId, type Project } from "@/workspaces/timeline/lib/timeline";
-import { formatApiError } from "@/shared/api/http";
 import type { VideoProjectVersionSummary } from "@/shared/types";
 
 /** Opening another project, continuing in a copy, and going back to a kept version. */
@@ -29,47 +26,20 @@ export function useProjectActions({
   /** Moves the app to the project's folder first, as if opened from its gallery. */
   onOpenProject?: (path: string) => Promise<void>;
 }) {
-  const queryClient = useQueryClient();
-
-  const open = async (path: string) => {
-    if (!(await state.flush())) {
-      say(notice.refusal("This project could not be saved, so no other one was opened."));
-      return;
-    }
-    try {
-      const opened = await openVideoProject(path);
-      if (onOpenProject && !folderPathsEqual(opened.folder, state.folder)) {
-        await onOpenProject(path);
-      }
+  const { open, duplicate } = useProjectSwitch({
+    state,
+    read: openVideoProject,
+    save: saveVideoProject,
+    listKey: VIDEO_PROJECTS_QUERY_KEY,
+    say,
+    onOpened: (opened) => {
       engine.pause();
       state.load(opened);
       onReplaced();
       engine.seek(0);
-    } catch (caught) {
-      say(notice.error(formatApiError(caught)));
-    }
-  };
-
-  /** Saves a copy under a new id and name, then carries on editing the copy. */
-  const duplicate = async () => {
-    if (!(await state.flush())) {
-      say(notice.refusal("This project could not be saved, so it was not duplicated."));
-      return;
-    }
-    try {
-      const copy: Project = {
-        ...state.project,
-        id: newId(),
-        name: `${state.project.name} copy`.slice(0, 120),
-        revision: 0,
-      };
-      const saved = await saveVideoProject(state.folder, null, null, copy);
-      void queryClient.invalidateQueries({ queryKey: VIDEO_PROJECTS_QUERY_KEY });
-      await open(saved.path);
-    } catch (caught) {
-      say(notice.error(formatApiError(caught)));
-    }
-  };
+    },
+    onOpenElsewhere: onOpenProject,
+  });
 
   /** A stored version replaces the timeline as one undoable edit of this same project. */
   const restore = async (version: VideoProjectVersionSummary) => {

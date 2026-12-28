@@ -1955,6 +1955,10 @@
     }
   },
   "07_video_projects_and_export": {
+    "DELETE /api/studio-projects/project": {
+      "body": null,
+      "status": 204
+    },
     "DELETE /api/video-projects/grades/{grade_id}": {
       "body": null,
       "status": 204
@@ -2141,6 +2145,20 @@
         "label": "Checkpoint 1",
         "name": "golden_draft",
         "revision": 0
+      },
+      "status": 200
+    },
+    "PUT /api/studio-projects/project (conflict)": {
+      "body": {
+        "detail": "This project was saved from another window since you opened it, so saving here would discard those edits"
+      },
+      "status": 409
+    },
+    "PUT /api/studio-projects/project (create)": {
+      "body": {
+        "path": "<dataset>/golden_story.studio-project.json",
+        "revision": 1,
+        "updated_at": "<timestamp>"
       },
       "status": 200
     },

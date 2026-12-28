@@ -670,6 +670,13 @@
         "keywords": "video editor timeline cut edit clip project compose"
       },
       {
+        "id": "cmd:new-studio-project",
+        "section": "app",
+        "label": "New Studio project",
+        "detail": "Write a story of many prompts with shared references",
+        "keywords": "studio story prompts references comfyui workflow write"
+      },
+      {
         "id": "cmd:select-all",
         "section": "app",
         "label": "Select all",
@@ -996,6 +1003,7 @@
           "cmd:favorite-folder",
           "cmd:refresh-folder",
           "cmd:open-video-editor",
+          "cmd:new-studio-project",
           "cmd:select-all",
           "cmd:invert-selection",
           "cmd:star-selected",

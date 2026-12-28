@@ -7,13 +7,15 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import ValidationError
 
+from dataforge.app.api.project_errors import project_open_errors, project_write_errors
 from dataforge.app.api.resolve import resolve_folder, resolve_media_file
 from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.video import probe_stream_color
-from dataforge.assets.project_files import ProjectConflictError
+from dataforge.assets.project_files import summarize_projects
+from dataforge.assets.wire import ProjectSaveResponse
 from dataforge.modules.editing.color.auto import (
     suggest_image_adjust,
     suggest_video_adjust,
@@ -75,7 +77,6 @@ from dataforge.modules.timeline.wire import (
     VideoProjectGradesResponse,
     VideoProjectListResponse,
     VideoProjectSaveRequest,
-    VideoProjectSaveResponse,
     VideoProjectSourceInfo,
     VideoProjectTitle,
     VideoProjectVersionDocument,
@@ -152,13 +153,8 @@ def list_video_projects(
 @router.get("/video-projects/all", response_model=VideoProjectListResponse)
 def list_all_video_projects(context: ContextDep) -> VideoProjectListResponse:
     """Newest first."""
-    projects = [
-        summary
-        for path in DRAFT_INDEX.known(context.db)
-        if is_draft_file(path) and (summary := summarize_draft(path))
-    ]
-    projects.sort(key=lambda summary: summary.updated_at, reverse=True)
-    return VideoProjectListResponse(projects=projects)
+    known = (path for path in DRAFT_INDEX.known(context.db) if is_draft_file(path))
+    return VideoProjectListResponse(projects=summarize_projects(known, summarize_draft))
 
 
 @router.get("/video-projects/project", response_model=VideoProjectDocument)
@@ -168,31 +164,19 @@ def read_video_project(
     project_path = _project_file(path)
     if not is_draft_file(project_path):
         raise HTTPException(status_code=400, detail="Open an export's record from its video")
-    try:
+    with project_open_errors():
         project = read_project_file(project_path)
-    except (ValueError, OSError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return document_for(project_path, project_path.parent, project)
 
 
-@router.put("/video-projects/project", response_model=VideoProjectSaveResponse)
-def save_video_project(
-    body: VideoProjectSaveRequest, context: ContextDep
-) -> VideoProjectSaveResponse:
+@router.put("/video-projects/project", response_model=ProjectSaveResponse)
+def save_video_project(body: VideoProjectSaveRequest, context: ContextDep) -> ProjectSaveResponse:
     folder = resolve_folder(body.folder)
     path = normalize_user_path(body.path) if body.path else None
-    try:
+    with project_write_errors("saved"):
         saved_path, saved = save_project(
             folder, path, body.base_revision, body.project, changes=context.changes
         )
-    except ProjectConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(
-            status_code=500, detail=f"The project could not be saved: {exc}"
-        ) from exc
     try:
         record_checkpoint(context.db, saved)
     except Exception:
@@ -203,7 +187,7 @@ def save_video_project(
     except Exception:
         # Indexed again when its folder is listed.
         logger.warning("Could not index %s", saved_path.name, exc_info=True)
-    return VideoProjectSaveResponse(
+    return ProjectSaveResponse(
         path=str(saved_path), revision=saved.revision, updated_at=saved.updated_at
     )
 
@@ -218,12 +202,8 @@ def delete_video_project(
         project_id = read_project_file(project_path).id
     except ValueError, OSError:
         project_id = None
-    try:
+    with project_write_errors("deleted"):
         delete_draft(project_path.parent, project_path, changes=context.changes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
     DRAFT_INDEX.forget(context.db, project_path)
     if project_id is not None:
         delete_project_versions(context.db, project_id)

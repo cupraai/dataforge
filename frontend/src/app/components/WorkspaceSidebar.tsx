@@ -19,6 +19,7 @@ import { useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimati
 import { formatApiError } from "@/shared/api/http";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import {
+  iconBookImage,
   iconClapperboard,
   iconFolderPlus,
   iconHeart,
@@ -67,7 +68,9 @@ interface WorkspaceSidebarProps {
   starredActive?: boolean;
   /** Starts an empty project in the open folder; off while no folder is open. */
   onOpenVideoEditor: () => void;
-  videoEditorDisabled: boolean;
+  /** Asks for a new story project in the open folder; off while no folder is open. */
+  onNewStudioProject: () => void;
+  projectsDisabled: boolean;
   createDisabled: boolean;
 }
 
@@ -104,7 +107,8 @@ export function WorkspaceSidebar({
   onOpenStarred,
   starredActive = false,
   onOpenVideoEditor,
-  videoEditorDisabled,
+  onNewStudioProject,
+  projectsDisabled,
   createDisabled,
 }: WorkspaceSidebarProps) {
   useEscapeKey(onHide, open && overlay);
@@ -301,7 +305,7 @@ export function WorkspaceSidebar({
             <button
               type="button"
               className="workspace-sidebar__nav"
-              disabled={videoEditorDisabled}
+              disabled={projectsDisabled}
               onClick={() => {
                 onOpenVideoEditor();
                 closeIfOverlay();
@@ -309,6 +313,19 @@ export function WorkspaceSidebar({
             >
               <Icon icon={iconClapperboard} />
               <span className="workspace-sidebar__label">Video editor</span>
+            </button>
+
+            <button
+              type="button"
+              className="workspace-sidebar__nav"
+              disabled={projectsDisabled}
+              onClick={() => {
+                onNewStudioProject();
+                closeIfOverlay();
+              }}
+            >
+              <Icon icon={iconBookImage} />
+              <span className="workspace-sidebar__label">Studio</span>
             </button>
           </div>
 

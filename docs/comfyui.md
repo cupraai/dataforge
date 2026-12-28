@@ -243,7 +243,7 @@ Not supported:
 
 ### References
 
-A loader titled `DataForge <name>` takes a file of its own beside the source. [Run ComfyUI workflow](#choose-references) shows a slot called `<name>` for it.
+A loader titled `DataForge <name>` takes a file of its own beside the source. [Run ComfyUI workflow](#choose-references) shows a slot called `<name>` for it, and so does every prompt in [Studio](studio.md#slots).
 
 | Slot takes | Loader |
 | --- | --- |

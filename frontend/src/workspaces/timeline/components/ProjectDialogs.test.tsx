@@ -10,7 +10,7 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
 import { ExportDialog } from "./ExportDialog";
 import { FilesDialog } from "./FilesDialog";
-import { ProjectsDialog } from "./ProjectsDialog";
+import { VideoProjectsDialog } from "./VideoProjectsDialog";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import type { Project } from "@/workspaces/timeline/lib/timeline";
 import type { VideoProjectExportSettings, VideoProjectExportSpan } from "@/shared/types";
@@ -346,7 +346,11 @@ describe("ProjectsDialog", () => {
     installMockBackend({ videoProjects: { [HOME_PATH]: [party], [VACATION_PATH]: [trip] } });
     const onOpen = vi.fn<(path: string) => void>();
     renderWithProviders(
-      <ProjectsDialog currentPath={party.path} onOpen={onOpen} onClose={vi.fn<() => void>()} />,
+      <VideoProjectsDialog
+        currentPath={party.path}
+        onOpen={onOpen}
+        onClose={vi.fn<() => void>()}
+      />,
     );
 
     await user.click(await screen.findByRole("button", { name: "Open Trip" }));
@@ -362,7 +366,7 @@ describe("ProjectsDialog", () => {
   it("says so when there are none yet", async () => {
     installMockBackend();
     renderWithProviders(
-      <ProjectsDialog
+      <VideoProjectsDialog
         currentPath={null}
         onOpen={vi.fn<(path: string) => void>()}
         onClose={vi.fn<() => void>()}

@@ -8,12 +8,12 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
-from dataforge.assets.wire import ProjectRecord
+from dataforge.assets.wire import ProjectRecord, ProjectSummary
 from dataforge.platform.files.paths import is_plain_filename, sanitize_entry_name
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,34 @@ def resolve_project_source_path(folder: Path, name: str) -> Path:
     if resolved.parent != root:
         raise ValueError("A project source must reside inside the project folder")
     return candidate
+
+
+def first_source_file(folder: Path, names: Iterable[str]) -> str | None:
+    """The first of a project's sources that is still there."""
+    for name in names:
+        try:
+            candidate = resolve_project_source_path(folder, name)
+        except ValueError:
+            continue
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def summarize_projects[S: ProjectSummary](
+    paths: Iterable[Path], summarize: Callable[[Path], S | None]
+) -> list[S]:
+    """Newest first, without the files that cannot be read."""
+    summaries = [summary for path in paths if (summary := summarize(path))]
+    summaries.sort(key=lambda summary: summary.updated_at, reverse=True)
+    return summaries
+
+
+def project_files_in(folder: Path, matches: Callable[[Path], bool]) -> list[Path]:
+    try:
+        return [entry for entry in folder.iterdir() if matches(entry)]
+    except OSError:
+        return []
 
 
 def read_project[P: ProjectRecord](path: Path, model: type[P]) -> P:

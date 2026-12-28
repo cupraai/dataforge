@@ -121,6 +121,7 @@ function makeScenarios(): Record<string, PaletteCommandOptions> {
       onEditSysprompt: noop,
       onEditCaptionRules: noop,
       onOpenVideoEditor: noop,
+      onNewStudioProject: noop,
       startContext: {
         hasFolder: true,
         starting: false,
@@ -347,6 +348,7 @@ function makeScenarios(): Record<string, PaletteCommandOptions> {
       onEditSysprompt: noop,
       onEditCaptionRules: noop,
       onOpenVideoEditor: noop,
+      onNewStudioProject: noop,
       startContext: {
         hasFolder: false,
         starting: false,

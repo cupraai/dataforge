@@ -25,7 +25,7 @@ const together = (label: string, ...ids: ShortcutId[]): ListedShortcut => ({
   chords: ids.map((id) => SHORTCUTS[id].chords[0]),
 });
 
-/** By place, in the order a session meets them. The video editor has a list of its own. */
+/** By place, in the order a session meets them. The two project editors have lists of their own. */
 export const SHORTCUT_LIST: readonly ShortcutListGroup[] = [
   {
     title: "Anywhere",
@@ -198,6 +198,27 @@ export const VIDEO_EDITOR_SHORTCUT_LIST: readonly ShortcutListGroup[] = [
       from("editorSelectForwardOnTracks", "The same, on these tracks"),
       from("editorInspectorTab", "Tabs of the inspector"),
       from("editorClearMarks"),
+    ],
+  },
+];
+
+/** Studio's keys, shown from inside it. */
+export const STUDIO_SHORTCUT_LIST: readonly ShortcutListGroup[] = [
+  {
+    title: "Prompts",
+    rows: [
+      together("Previous, next prompt", "studioPreviousPrompt", "studioNextPrompt"),
+      together("Undo, redo", "studioUndo", "studioRedo"),
+      own("Add the first prompt", { key: "Enter", mod: true }),
+    ],
+  },
+  {
+    title: "While writing",
+    rows: [
+      own("Name a reference", { key: "@" }),
+      own("Move through the names", { key: "ArrowUp" }, { key: "ArrowDown" }),
+      own("Take the name", { key: "Enter" }, { key: "Tab" }),
+      own("Close the names, or take a new part back", { key: "Escape" }),
     ],
   },
 ];

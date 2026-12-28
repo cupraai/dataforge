@@ -15,7 +15,11 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from dataforge.assets.constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX
+from dataforge.assets.constants import (
+    STAGING_DIR_NAME,
+    STUDIO_PROJECT_SUFFIX,
+    VIDEO_PROJECT_SUFFIX,
+)
 from dataforge.assets.stars import set_star_times
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import Scope
@@ -416,6 +420,22 @@ class SnapshotMetadataTests(unittest.TestCase):
             assert s3 is not None
             self.assertGreater(s3.revision, s2.revision)
             self.assertIsNone(service.changes_since(root, s2.revision))
+
+    def test_story_project_changes_bump_revision(self) -> None:
+        service = _new_service()
+        with TempMediaFolder() as root:
+            write_media(root, "alpha.png")
+            project = root / f"story{STUDIO_PROJECT_SUFFIX}"
+            seen = [service.refresh(root)]
+            for text in ("{}", '{"items": []}'):
+                project.write_text(text, encoding="utf-8")
+                seen.append(service.refresh(root))
+            project.unlink()
+            seen.append(service.refresh(root))
+
+            revisions = [snapshot.revision for snapshot in seen if snapshot is not None]
+            self.assertEqual(len(set(revisions)), 4)
+            self.assertEqual(revisions, sorted(revisions))
 
     def test_subfolder_gaining_or_losing_a_file_bumps_revision(self) -> None:
         service = _new_service()

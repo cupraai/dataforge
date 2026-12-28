@@ -26,6 +26,22 @@ class ProjectRecord(_FiniteModel):
     updated_at: str
 
 
+class ProjectSummary(_FiniteModel):
+    """What every list of projects shows."""
+
+    path: str
+    name: str
+    updated_at: str
+    #: The first picture or video of the project whose file still exists; None if there is none.
+    thumbnail_path: str | None = None
+
+
+class ProjectSaveResponse(BaseModel):
+    path: str
+    revision: int
+    updated_at: str
+
+
 class RetainedFile(BaseModel):
     """A related file a delete could not remove; the media itself is already gone."""
 

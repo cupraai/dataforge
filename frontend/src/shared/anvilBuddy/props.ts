@@ -101,6 +101,15 @@ export type Picture = keyof typeof PICTURE;
 export function photo(picture: Picture): PixelRows {
   return ["oooooooo", ...PICTURE[picture].map((row) => `o${row}o`), "ollllllo", "oooooooo"];
 }
+export const SLATE = art(`
+  oooooooooooooooo
+  okkkkkkkkkkkkkko
+  oklllllkkkllllko
+  okkkkkkkkkkkkkko
+  oklllkklllllkkko
+  okkkkkkkkkkkkkko
+  .oooooooooooooo.
+`);
 export const FEATHER = art(`
   .....lll
   ...lllLl

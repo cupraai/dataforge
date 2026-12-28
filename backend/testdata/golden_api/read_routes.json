@@ -1910,6 +1910,91 @@
     },
     "status": 200
   },
+  "GET /api/studio-projects": {
+    "body": {
+      "projects": [
+        {
+          "name": "golden_story",
+          "path": "<dataset>/golden_story.studio-project.json",
+          "prompt_count": 1,
+          "thumbnail_path": "<dataset>/beach_rays.mp4",
+          "updated_at": "<timestamp>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/studio-projects/all": {
+    "body": {
+      "projects": [
+        {
+          "name": "golden_story",
+          "path": "<dataset>/golden_story.studio-project.json",
+          "prompt_count": 1,
+          "thumbnail_path": "<dataset>/beach_rays.mp4",
+          "updated_at": "<timestamp>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/studio-projects/project": {
+    "body": {
+      "folder": "<dataset>",
+      "path": "<dataset>/golden_story.studio-project.json",
+      "project": {
+        "created_at": "<timestamp>",
+        "format_version": 1,
+        "id": "golden-story",
+        "items": [
+          {
+            "id": "a1",
+            "name": "Arrival",
+            "type": "part"
+          },
+          {
+            "id": "p1",
+            "inputs": {
+              "Length": 4.5,
+              "Seed": 7
+            },
+            "references": {
+              "Video 2": "r1"
+            },
+            "text": "Camera as in @Beach.",
+            "title": "",
+            "type": "prompt",
+            "workflow_id": "w1"
+          }
+        ],
+        "name": "golden_story",
+        "references": [
+          {
+            "description": "",
+            "file": "beach_rays.mp4",
+            "id": "r1",
+            "in_every_prompt": false,
+            "kind": "video",
+            "name": "Beach"
+          }
+        ],
+        "revision": 1,
+        "shared_text": "",
+        "updated_at": "<timestamp>",
+        "workflows": [
+          {
+            "id": "w1",
+            "inputs": {},
+            "per_prompt": [
+              "Seed"
+            ],
+            "preset": "story_refs"
+          }
+        ]
+      }
+    },
+    "status": 200
+  },
   "GET /api/system/about": {
     "body": {
       "database_path": "<data-dir>/golden.db",

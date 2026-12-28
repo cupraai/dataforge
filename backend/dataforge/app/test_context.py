@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
     "video_project_versions",
     "video_project_grades",
     "video_project_drafts",
+    "studio_projects",
 }
 
 EXPECTED_INDEXES = {

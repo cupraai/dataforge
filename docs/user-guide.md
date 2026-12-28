@@ -17,16 +17,16 @@ A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by 
 - [Files DataForge creates](#files-dataforge-creates)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 
-For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-track editing, see the [Video editor guide](video-editor.md).
+For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-track editing, see the [Video editor guide](video-editor.md); for stories of many prompts, see [Studio](studio.md).
 
 ## Browse and organize
 
 ### Layout
 
 - **Top bar.** Shows folder breadcrumbs (with a drive/volume switcher and a folder menu to copy the path, open in your file manager, import files, edit the folder note, or rename/delete an empty folder), folder tabs (**Files**, **Review**, **Statistics**, **Instructions**), **Quick actions** (`Ctrl+P`), **Activity** (Jobs, Training, Notifications), and the **Run job** split button (opens the Job sheet, or its menu runs and edits Workflows).
-- **Sidebar** (`Ctrl+B`). Holds **Starred**, **Video editor**, **Favorites** (drag to reorder), **Recent** folders with caption-coverage rings, **New folder**, and **Settings**. Below 1200 px wide it starts collapsed and opens over the workspace. Middle-click any folder in the sidebar, breadcrumbs, or gallery shelf to open it in a new browser tab.
+- **Sidebar** (`Ctrl+B`). Holds **Starred**, **Video editor**, **Studio**, **Favorites** (drag to reorder), **Recent** folders with caption-coverage rings, **New folder**, and **Settings**. Below 1200 px wide it starts collapsed and opens over the workspace. Middle-click any folder in the sidebar, breadcrumbs, or gallery shelf to open it in a new browser tab.
 - **Status bar.** Runs along the bottom with file and caption counts, a live progress strip for active jobs (click to open **Activity**), Vision model and ComfyUI connection status, and live CPU, RAM, and GPU readings.
-- **Gallery shelf and inspector.** Subfolders, video editor drafts, and `.safetensors` models sit in a collapsible shelf above the media grid (or fill a folder overview when a folder holds only subfolders). Clicking a file docks the **Inspector** beside the gallery (drag its left edge to resize, or press `F` for full-bleed **Focus** view with a filmstrip).
+- **Gallery shelf and inspector.** Subfolders, Studio projects, video editor drafts, and `.safetensors` models sit in a collapsible shelf above the media grid (or fill a folder overview when a folder holds only subfolders). Clicking a file docks the **Inspector** beside the gallery (drag its left edge to resize, or press `F` for full-bleed **Focus** view with a filmstrip).
 - **Quick actions** (`Ctrl+P`) finds jobs, workflows, review queues, folders, filters (**Filter: With issues**), views and sorts (**View: List**), and every Settings page. The starts of words match too: `acap` finds **Auto-caption**. The last row hands what you typed to the gallery search. Paste a folder path to go there. Press `?` for the [shortcut list](#keyboard-shortcuts).
 
 ### Find files
@@ -489,6 +489,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `<name>.fills` | The pixels of [generative fills](#generative-fill) | Applying an edit with fills | **Revert original**, or accepting a ComfyUI result |
 | `<stem>-edit.video-project.json` | A video editor draft, beside its first video | The video editor | **Delete project**; its media and exports stay |
 | `<name>.video-project.json` | The edit an export came from, beside the exported video | Exporting from the video editor | It moves, copies, and deletes with the video |
+| `<name>.studio-project.json` | A [Studio](studio.md) project | Studio | **Delete project**; the files it refers to stay |
 
 **In the dataset folder**
 
@@ -584,4 +585,4 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | Hold the picture | Fill: show a result's picture before it |
 | `Home` / `End` | Move a video trim handle to the start / end |
 
-A video trim handle moves one frame per arrow press, or one second with `Shift`. For the video editor, see its [shortcuts](video-editor.md#keyboard-shortcuts).
+A video trim handle moves one frame per arrow press, or one second with `Shift`. The [video editor](video-editor.md#keyboard-shortcuts) and [Studio](studio.md#keyboard-shortcuts) have shortcuts of their own.

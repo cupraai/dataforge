@@ -61,6 +61,7 @@ type AppFolderContentProps = {
   onCopyCaptionFailed?: () => void;
   /** Opens a saved editor draft; drafts stay hidden without it. */
   onOpenVideoProject?: (projectPath: string) => void;
+  onOpenStudioProject?: (projectPath: string) => void;
   searchQuery?: string;
   displayMode: GalleryDisplayMode;
   pictureSize?: number;
@@ -97,6 +98,7 @@ export function AppFolderContent({
   onCardAction,
   onCopyCaptionFailed,
   onOpenVideoProject,
+  onOpenStudioProject,
   searchQuery = "",
   displayMode,
   pictureSize = PICTURE_SIZE_DEFAULT,
@@ -175,6 +177,7 @@ export function AppFolderContent({
                           searchQuery={searchQuery}
                           onOpenFolder={onNavigate}
                           onOpenVideoProject={onOpenVideoProject}
+                          onOpenStudioProject={onOpenStudioProject}
                           onOpenModel={onOpenGalleryItem}
                         />
                       )}

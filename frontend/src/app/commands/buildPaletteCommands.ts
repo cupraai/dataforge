@@ -13,6 +13,7 @@ import type { QuickActionItem } from "@/features/command-palette/types";
 import {
   FOLDER_COMMANDS,
   FOLDER_PATH_COMMANDS,
+  NEW_STUDIO_PROJECT_COMMAND,
   OPEN_VIDEO_EDITOR_COMMAND,
 } from "@/features/files/folderCommands";
 import {
@@ -74,6 +75,7 @@ export interface PaletteCommandOptions {
   onEditSysprompt: () => void;
   onEditCaptionRules?: () => void;
   onOpenVideoEditor?: () => void;
+  onNewStudioProject?: () => void;
   startContext: JobStartContext;
   onRequestStart: (jobType: JobType) => void;
   workflows: ManageWorkflowsCommandContext & { onRunWorkflow?: (name: string) => void };
@@ -182,6 +184,7 @@ export function buildPaletteItems(options: PaletteCommandOptions): QuickActionIt
     onEditSysprompt,
     onEditCaptionRules,
     onOpenVideoEditor,
+    onNewStudioProject,
     startContext,
     onRequestStart,
     workflows,
@@ -240,6 +243,10 @@ export function buildPaletteItems(options: PaletteCommandOptions): QuickActionIt
         ...resolveQuickActionCommands([OPEN_VIDEO_EDITOR_COMMAND], {
           folderFound,
           onOpenVideoEditor,
+        }),
+        ...resolveQuickActionCommands([NEW_STUDIO_PROJECT_COMMAND], {
+          folderFound,
+          onNewStudioProject,
         }),
         ...resolveQuickActionCommands(REVIEW_COMMANDS, review),
         ...resolveQuickActionCommands(SETTLE_ALL_CANDIDATES_COMMANDS, {

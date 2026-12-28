@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { NARROW_QUERY } from "@/entities/project/editorLayout";
 import { CLIP_TAB_LABELS, type ClipTab } from "@/workspaces/timeline/lib/clipTabs";
 import { LANE_SIZES, type LaneSize } from "@/workspaces/timeline/lib/lanes";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
@@ -50,9 +51,6 @@ const SIZE_LIMITS: Record<PaneSize, readonly [low: number, high: number]> = {
 /** Room for the tools, the ruler and five tracks; a low window keeps more for the picture. */
 const USUAL_TIMELINE_PX = 322;
 const USUAL_TIMELINE_SHARE = 0.46;
-
-/** Below this the panels lie over the picture, one at a time. */
-const NARROW_QUERY = "(max-width: 1099px)";
 
 function within(size: number, [low, high]: readonly [number, number]): number {
   return Math.min(high, Math.max(low, size));

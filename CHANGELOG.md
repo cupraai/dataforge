@@ -11,11 +11,12 @@ version heading when a minor or major version is cut.
 ### Added
 
 - ComfyUI presets can take image, video, and audio references. Title a loader `DataForge Image 1`, `DataForge Video 1`, `DataForge Audio 1`, or any name of your own, and **Run ComfyUI workflow** shows a slot to choose its file; empty slots keep their place and are left out of the run. ComfyUI's own `LoadVideo` now also works as the source loader.
+- **Studio** in the sidebar is a new workspace for stories made of many prompts. Images, videos, and sounds from the folder stand along the top as references; drag them onto a prompt or name them with `@`. Prompts are sorted into parts, share the settings of a ComfyUI workflow, and get fields of their own for the settings you choose. Projects save themselves and are listed on the gallery's shelf. Studio cannot render its prompts yet. See the [Studio guide](docs/studio.md).
 
 ### Changed
 
 - The gallery snowfall is subtler, with smaller snowflakes that build into snowy dunes along the bottom edge before occasional gusts sweep both the falling snow and the dune crests away.
-- The anvil buddy is now made of blue-tinted steel, also in the browser tab, and has 36 animations, most of them longer than before. It joins in while jobs run, and plays scenes of its own on the loading screen, in empty folders and empty **Statistics**, in **Activity**, and when you clear a review queue. Press it several times in a row, or rest the pointer on it.
+- The anvil buddy is now made of blue-tinted steel, also in the browser tab, and has 37 animations, most of them longer than before. It joins in while jobs run, and plays scenes of its own on the loading screen, in empty folders, empty **Statistics**, and empty Studio projects, in **Activity**, and when you clear a review queue. Press it several times in a row, or rest the pointer on it.
 - Opening large folders, syncing live updates, and previewing job plans are substantially faster: folders stay cached in live snapshots synced by revision deltas, job plans run on the server with instant previews on large selections, and **Auto-adjust** analysis runs in background worker processes so the UI stays responsive.
 - **Activity** shows active jobs, video exports, and external training runs together in one live list with shared progress updates.
 

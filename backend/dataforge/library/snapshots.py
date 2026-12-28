@@ -27,6 +27,7 @@ from dataforge.assets.constants import (
     IMAGE_EXTENSIONS,
     MODEL_EXTENSIONS,
     STAGING_DIR_NAME,
+    STUDIO_PROJECT_SUFFIX,
     SYSPROMPT_FILENAME,
     VIDEO_EXTENSIONS,
     VIDEO_PROJECT_SUFFIX,
@@ -43,6 +44,7 @@ from dataforge.library.colors import ColorRow, MediaColorStore
 from dataforge.modules.captions.instructions import find_instruction_file
 from dataforge.modules.captions.operations.backup_captions import has_caption_backup
 from dataforge.modules.captions.sysprompt import load_sysprompt
+from dataforge.modules.studio.project import is_studio_project_file
 from dataforge.modules.timeline.project import is_draft_file
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.revisions import RevisionCounter
@@ -123,12 +125,12 @@ def _shell_from_scan(scan: FolderScan) -> tuple[_ShellEntry, ...]:
         )
     if scan.note is not None:
         shell.append(("note", scan.note.name, scan.note.mtime_ns, scan.note.size))
-    # Drafts added, edited, or deleted outside the app must refresh the drafts shelf.
+    # Projects added, edited, or deleted outside the app must refresh the shelf.
     for name in sorted(scan.files):
-        if name.lower().endswith(VIDEO_PROJECT_SUFFIX):
+        if name.lower().endswith((VIDEO_PROJECT_SUFFIX, STUDIO_PROJECT_SUFFIX)):
             entry = scan.files[name]
-            if is_draft_file(entry.path):
-                shell.append(("video_project", name, entry.mtime_ns, entry.size))
+            if is_draft_file(entry.path) or is_studio_project_file(entry.path):
+                shell.append(("project", name, entry.mtime_ns, entry.size))
     return tuple(shell)
 
 

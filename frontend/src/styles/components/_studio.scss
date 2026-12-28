@@ -1,0 +1,719 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// Studio's window: a bar on top, the references, the overview strip and the prompts below each
+// other, the render settings on the right, and the status bar.
+
+$side-width: 21rem;
+/// Where a row's content starts, behind its number.
+$row-indent: 3.125rem;
+
+.studio {
+  @include editor-window;
+
+  &__frame {
+    position: relative;
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    grid-template:
+      "top top" $editor-topbar-height
+      "main side" minmax(0, 1fr)
+      "status status" var(--editor-status-height) / minmax(0, 1fr) var(--side-column, 0);
+    background: var(--bg);
+
+    &--side {
+      --side-column: #{$side-width};
+    }
+  }
+
+  &__topbar {
+    grid-area: top;
+    display: flex;
+    justify-content: space-between;
+    @include editor-topbar;
+  }
+
+  &__topbar-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__main {
+    grid-area: main;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    container: studio-main / inline-size;
+  }
+
+  &__side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__side-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.5rem;
+    padding: 0 0.875rem;
+    border-bottom: 1px solid var(--border);
+
+    h2 {
+      flex: 1;
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--font-semibold);
+      font-stretch: var(--width-wide);
+    }
+
+    span {
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+      @include tabular-nums;
+    }
+  }
+
+  &__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1rem;
+    height: var(--bar-height);
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  &__strip.strip {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  &__history {
+    display: flex;
+    flex: none;
+    gap: 0.125rem;
+    margin-left: auto;
+  }
+
+  &__scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    @include app-scrollbar;
+  }
+
+  &__status {
+    grid-area: status;
+    padding-inline: 0.75rem;
+    gap: 0.875rem;
+
+    .button {
+      height: 21px;
+    }
+  }
+
+  &__count {
+    flex: none;
+    @include tabular-nums;
+  }
+
+  @media (max-width: $editor-narrow) {
+    &__frame--side {
+      --side-column: 0;
+    }
+
+    // Over the prompts, which stay as they are.
+    &__side {
+      grid-area: auto;
+      position: absolute;
+      inset: $editor-topbar-height 0 var(--editor-status-height) auto;
+      z-index: 25;
+      width: min(#{$side-width}, 94vw);
+      box-shadow: var(--elevation-3);
+    }
+  }
+}
+
+// The prompts
+
+.studio-list {
+  padding-bottom: 3rem;
+
+  &__end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 1rem 1rem 0 $row-indent;
+  }
+}
+
+// The line a drop would put something on.
+@mixin drop-line {
+  &--before::before,
+  &--after::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  &--after::before {
+    inset: auto 0 -1px;
+  }
+}
+
+.studio-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0 0.875rem;
+  padding: 0.75rem 1rem 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  // Room for the heading that stays on top.
+  scroll-margin-top: 2.5rem;
+  @include drop-line;
+
+  &--current {
+    background: var(--bg-elevated);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 2px;
+      background: var(--text);
+    }
+  }
+
+  &--lit {
+    background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  }
+
+  &--into {
+    box-shadow: inset 0 0 0 1.5px var(--accent-border);
+  }
+
+  &__number {
+    @include flex-center;
+    align-self: start;
+    width: 1.75rem;
+    height: 1.5rem;
+    margin-left: 0.5rem;
+    border-radius: var(--radius-xs);
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+    cursor: grab;
+    user-select: none;
+    @include tabular-nums;
+
+    &:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4375rem;
+    min-width: 0;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 1.5rem;
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 4rem;
+    height: 1.5rem;
+    margin-left: -0.25rem;
+    padding: 0 0.25rem;
+    @include video-editor-quiet-input;
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    font-stretch: var(--width-wide);
+    text-overflow: ellipsis;
+
+    &::placeholder {
+      color: var(--text-placeholder);
+      font-weight: var(--font-normal);
+    }
+  }
+
+  &__settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+
+    .number-field {
+      width: auto;
+    }
+
+    .number-field__label {
+      white-space: nowrap;
+    }
+
+    .number-field__input {
+      width: 5rem;
+    }
+  }
+}
+
+.studio-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+
+  &--text {
+    flex: 1 1 12rem;
+
+    .text-input {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+}
+
+// Between two rows: what can be added there, shown under the pointer or for the keyboard.
+.studio-insert {
+  position: absolute;
+  right: 1rem;
+  bottom: -0.75rem;
+  left: $row-indent;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding-left: 0.625rem;
+  opacity: 0;
+  transition: opacity var(--transition);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1px) 0 auto;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+
+  button {
+    @include control-interactive;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.375rem;
+    padding: 0 0.5rem 0 0.375rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    @include fade-bg(var(--bg-pop));
+    box-shadow: 0 0 0 1px var(--accent-border);
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-xs);
+    @include icon-scope-xs;
+
+    &:hover {
+      @include fade-bg(var(--accent-fill));
+      color: var(--on-accent);
+    }
+  }
+
+  &:hover,
+  &:focus-within {
+    z-index: 8;
+    opacity: 1;
+  }
+
+  // A heading's own line would hide the field its name is typed in.
+  .studio-list--naming & {
+    display: none;
+  }
+}
+
+// Parts
+
+.studio-part {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.5rem;
+  padding: 0 1rem 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: var(--text-sm);
+  @include drop-line;
+
+  // Between other headings, all of them are only their lines.
+  .studio-list--carrying & {
+    position: relative;
+  }
+
+  &--into {
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+
+  &--carried {
+    opacity: 0.5;
+  }
+
+  &__grip {
+    position: absolute;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 0.875rem;
+    height: 1.625rem;
+    color: var(--text-subtle);
+    cursor: grab;
+    opacity: 0;
+    @include icon-scope-sm;
+  }
+
+  &:hover &__grip {
+    opacity: 1;
+  }
+
+  &__name {
+    min-width: 7rem;
+    max-width: 24rem;
+    height: 1.625rem;
+    padding: 0 0.3125rem;
+    @include video-editor-quiet-input;
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: var(--font-semibold);
+    font-stretch: var(--width-wide);
+    text-overflow: ellipsis;
+    field-sizing: content;
+
+    &:not(:placeholder-shown) {
+      min-width: 2rem;
+    }
+
+    &::placeholder {
+      color: var(--text-placeholder);
+      font-weight: var(--font-label);
+    }
+  }
+
+  &__count {
+    flex: none;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+  }
+
+  &__drop {
+    color: var(--accent-ink);
+    font-size: var(--text-xs);
+    @include truncate;
+  }
+
+  &__more {
+    flex: none;
+    margin-left: auto;
+  }
+
+  &__menu {
+    width: min(17rem, calc(100vw - 2rem));
+  }
+}
+
+.studio-part-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.75rem 1rem 0.75rem $row-indent;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+
+  p {
+    margin: 0;
+  }
+
+  .button {
+    flex: none;
+  }
+
+  &--over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+}
+
+// A project without a prompt: a strip of film, the buddy on it, and the first prompt's field.
+
+.studio-first {
+  display: flex;
+  flex-direction: column;
+  container: studio-first / size;
+
+  &__in {
+    position: relative;
+    display: grid;
+    gap: 0.625rem;
+    width: min(42rem, 100% - 2rem);
+    margin: auto;
+    padding-bottom: 6cqh;
+
+    .empty-state {
+      position: relative;
+      gap: 0.25rem;
+      padding: 2.0625rem 0 0.75rem;
+    }
+
+    // Four screen pixels per pixel of the drawing.
+    .empty-state__buddy {
+      width: 6rem;
+      height: 4.5rem;
+    }
+
+    .empty-state__title {
+      margin-top: 2.5rem;
+      font-size: var(--text-lg);
+    }
+  }
+
+  &__film {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.875rem 0;
+    transform: translateX(-50%);
+    mask-image: linear-gradient(90deg, transparent 4%, var(--text) 34% 66%, transparent 96%);
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      left: 0;
+      height: 0.3125rem;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--border-strong) 0 0.4375rem,
+        transparent 0.4375rem 1rem
+      );
+    }
+
+    &::before {
+      top: 0.25rem;
+    }
+
+    &::after {
+      bottom: 0.25rem;
+    }
+
+    span {
+      flex: none;
+      width: 11rem;
+      height: 6.5rem;
+      border-radius: var(--radius-xs);
+      background: var(--bg-media);
+      box-shadow: inset 0 0 0 1px var(--border);
+
+      // The one the buddy stands in.
+      &:nth-child(5) {
+        background: var(--bg-elevated);
+        box-shadow: inset 0 0 0 1px var(--border-strong);
+      }
+    }
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__workflow {
+    flex: 1;
+    min-width: 0;
+    @include truncate;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+  }
+}
+
+// The render settings
+
+.studio-settings {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 1.125rem;
+  min-height: 0;
+  padding: 0.875rem 0.875rem 1.75rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  @include app-scrollbar;
+
+  .field {
+    margin: 0;
+  }
+
+  &__section {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    height: 1.5rem;
+    margin-bottom: -0.125rem;
+
+    h3 {
+      flex: 1;
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--font-semibold);
+    }
+
+    .icon-button {
+      margin-right: -0.3125rem;
+    }
+  }
+
+  &__per-prompt {
+    width: 3.75rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &__rows {
+    display: grid;
+    gap: 0.3125rem;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 7rem 3.75rem;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.875rem;
+    font-size: var(--text-sm);
+
+    .number-field,
+    .studio-field,
+    .select {
+      width: 100%;
+    }
+
+    .checkbox {
+      justify-self: center;
+      margin: 0;
+    }
+  }
+
+  &__name {
+    @include truncate;
+    color: var(--text-muted);
+  }
+
+  &__hidden {
+    @include visually-hidden;
+  }
+
+  &__hint {
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: 1.0625rem;
+    text-wrap: pretty;
+
+    &--warning {
+      color: var(--warning);
+    }
+  }
+}
+
+// Dialogs
+
+.studio-new-dialog {
+  &__form {
+    display: grid;
+    gap: 0.875rem;
+    margin-top: 0.75rem;
+
+    .field {
+      margin: 0;
+    }
+  }
+
+  &__files {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  &__pictures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    transition: opacity var(--transition);
+
+    // Kept in place, so the choice does not move the buttons below it.
+    &[data-off] {
+      opacity: 0.35;
+    }
+
+    .reference-picture {
+      width: 4rem;
+    }
+
+    small {
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+      @include tabular-nums;
+    }
+  }
+}
+
+.studio-paste-dialog .text-input {
+  margin-top: 0.5rem;
+}

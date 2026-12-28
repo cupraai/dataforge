@@ -1,6 +1,7 @@
 /** Revising a cut: replacing takes, inserting, frame-exact moves and trims, each one undo step. */
 import type { VideoProjectSourceInfo } from "@/shared/types";
 import { MAX_SPEED, MIN_SPEED } from "@/shared/geometry/editSpec";
+import { newId } from "@/shared/lib/newId";
 import type { NotedResult } from "./ripple";
 import {
   clampFades,
@@ -14,7 +15,6 @@ import {
   lockedTrackOf,
   MIN_CLIP_SECONDS,
   moveClips,
-  newId,
   placeSource,
   pruneTransitions,
   restingClipSettings,

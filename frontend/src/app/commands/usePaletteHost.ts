@@ -48,6 +48,7 @@ export interface UsePaletteHostOptions {
   onDeleteFolder?: () => void;
   onEditCaptionRules?: () => void;
   onOpenVideoEditor?: () => void;
+  onNewStudioProject?: () => void;
   panel: AutomationActions;
   selection: GallerySelectionBatchActions;
   selectedCount: number;
@@ -84,6 +85,7 @@ export function usePaletteHost({
   onDeleteFolder,
   onEditCaptionRules,
   onOpenVideoEditor,
+  onNewStudioProject,
   panel,
   selection,
   selectedCount,
@@ -266,6 +268,7 @@ export function usePaletteHost({
             onEditSysprompt: panel.onEditSysprompt,
             onEditCaptionRules,
             onOpenVideoEditor,
+            onNewStudioProject,
             startContext: panel.startContext,
             onRequestStart: panel.onRequestStart,
             workflows: {
@@ -357,6 +360,7 @@ export function usePaletteHost({
       onOpenSettingsPage,
       onOpenStarred,
       onOpenVideoEditor,
+      onNewStudioProject,
       onRenameFolder,
       onSelectAll,
       onShowStats,

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from dataforge.assets.wire import ProjectId, ProjectRecord
+from dataforge.assets.wire import ProjectId, ProjectRecord, ProjectSummary
 from dataforge.modules.editing.constants import AUDIO_EQ_MAX_DB, VIDEO_PROJECT_TIME_EPSILON
 from dataforge.modules.editing.wire import (
     MAX_EDIT_SPEED,
@@ -458,16 +458,11 @@ class VideoProjectDocument(BaseModel):
     opened_from_export: str | None = None
 
 
-class VideoProjectSummary(_FiniteModel):
-    path: str
-    name: str
-    updated_at: str
+class VideoProjectSummary(ProjectSummary):
     duration: float
     frame_rate: float
     clip_count: int
     initial_source_name: str | None = None
-    #: The first video while its file exists, else the earliest video or still shown; None if none.
-    thumbnail_path: str | None = None
 
 
 class VideoProjectListResponse(BaseModel):
@@ -481,12 +476,6 @@ class VideoProjectSaveRequest(BaseModel):
     #: The revision the client last read or saved; a newer one on disk refuses the save.
     base_revision: int | None = None
     project: VideoProject
-
-
-class VideoProjectSaveResponse(BaseModel):
-    path: str
-    revision: int
-    updated_at: str
 
 
 class VideoProjectFontFamily(BaseModel):

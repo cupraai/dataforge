@@ -2,18 +2,23 @@ import { useState } from "react";
 import { formatApiError } from "@/shared/api/http";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 
-interface DeleteVideoProjectDialogProps {
+interface DeleteProjectDialogProps {
+  title: string;
   name: string;
-  /** Deletes the draft; a rejection stays in the dialog so it can be retried. */
+  /** A sentence on what stays, after the one on what goes. */
+  keeps: string;
+  /** Deletes the project; a rejection stays in the dialog so it can be retried. */
   onDelete: () => Promise<void>;
   onClose: () => void;
 }
 
-export function DeleteVideoProjectDialog({
+export function DeleteProjectDialog({
+  title,
   name,
+  keeps,
   onDelete,
   onClose,
-}: DeleteVideoProjectDialogProps) {
+}: DeleteProjectDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,11 +33,10 @@ export function DeleteVideoProjectDialog({
 
   return (
     <ConfirmDialog
-      title="Delete this video project?"
+      title={title}
       description={
         <>
-          Deletes the project <strong>{name}</strong> and closes the editor. Its source media and
-          any videos exported from it stay where they are.
+          Deletes the project <strong>{name}</strong> and closes the editor. {keeps}
           {error && <span className="dialog__error">{error}</span>}
         </>
       }

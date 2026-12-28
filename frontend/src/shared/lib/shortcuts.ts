@@ -18,7 +18,8 @@ export type ShortcutGroup =
   | "viewer"
   | "review"
   | "editors"
-  | "videoEditor";
+  | "videoEditor"
+  | "studio";
 
 export interface ShortcutDefinition {
   group: ShortcutGroup;
@@ -459,6 +460,26 @@ export const SHORTCUTS = {
   editorUndo: { group: "videoEditor", label: "Undo", chords: [{ key: "z", mod: true }] },
   editorRedo: {
     group: "videoEditor",
+    label: "Redo",
+    chords: [
+      { key: "z", mod: true, shift: true },
+      { key: "y", mod: true },
+    ],
+  },
+
+  studioPreviousPrompt: {
+    group: "studio",
+    label: "Previous prompt",
+    chords: [{ key: "ArrowUp", alt: true }],
+  },
+  studioNextPrompt: {
+    group: "studio",
+    label: "Next prompt",
+    chords: [{ key: "ArrowDown", alt: true }],
+  },
+  studioUndo: { group: "studio", label: "Undo", chords: [{ key: "z", mod: true }] },
+  studioRedo: {
+    group: "studio",
     label: "Redo",
     chords: [
       { key: "z", mod: true, shift: true },

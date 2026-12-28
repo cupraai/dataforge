@@ -154,6 +154,7 @@ interface PaletteHostProps {
   onDeleteFolder?: () => void;
   onEditCaptionRules: () => void;
   onOpenVideoEditor: () => void;
+  onNewStudioProject: () => void;
   onShowStats: () => void;
   onToggleSidebar: () => void;
 }
@@ -174,6 +175,7 @@ export function PaletteHost({
   onDeleteFolder,
   onEditCaptionRules,
   onOpenVideoEditor,
+  onNewStudioProject,
   onShowStats,
   onToggleSidebar,
 }: PaletteHostProps) {
@@ -297,6 +299,7 @@ export function PaletteHost({
     onDeleteFolder,
     onEditCaptionRules,
     onOpenVideoEditor,
+    onNewStudioProject,
     panel: automation?.actions ?? fallbackAutomationActions,
     selection: selectionActions,
     selectedCount: activeSelectionPaths?.size ?? 0,

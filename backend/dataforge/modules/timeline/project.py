@@ -12,12 +12,15 @@ from dataforge.assets.probe.video_frames import media_has_audio
 from dataforge.assets.project_files import (
     allocate_project_path,
     delete_project_file,
+    first_source_file,
     new_id,
     now_iso,
     project_file_stem,
+    project_files_in,
     read_project,
     resolve_project_source_path,
     save_project_file,
+    summarize_projects,
 )
 from dataforge.assets.project_index import ProjectIndex
 from dataforge.modules.timeline.constants import (
@@ -346,16 +349,7 @@ def thumbnail_path(folder: Path, project: VideoProject) -> str | None:
         key=lambda clip: clip.start,
     )
     candidates += [sources.get(clip.source_id or "") for clip in pictured]
-    for source in candidates:
-        if source is None:
-            continue
-        try:
-            candidate = resolve_project_source_path(folder, source.name)
-        except ValueError:
-            continue
-        if candidate.is_file():
-            return str(candidate)
-    return None
+    return first_source_file(folder, (source.name for source in candidates if source is not None))
 
 
 def summarize_draft(path: Path) -> VideoProjectSummary | None:
@@ -378,13 +372,7 @@ def summarize_draft(path: Path) -> VideoProjectSummary | None:
 
 
 def list_drafts(folder: Path) -> list[VideoProjectSummary]:
-    try:
-        entries = [entry for entry in folder.iterdir() if is_draft_file(entry)]
-    except OSError:
-        return []
-    summaries = [summary for entry in entries if (summary := summarize_draft(entry))]
-    summaries.sort(key=lambda summary: summary.updated_at, reverse=True)
-    return summaries
+    return summarize_projects(project_files_in(folder, is_draft_file), summarize_draft)
 
 
 def delete_draft(folder: Path, path: Path, *, changes: Changes) -> None:

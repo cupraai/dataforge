@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { editorHasKeys } from "@/entities/project/editorKeys";
 import type { EditorCommands } from "@/workspaces/timeline/hooks/useEditorCommands";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { TimelinePanelHandle } from "@/workspaces/timeline/components/TimelinePanel";
@@ -8,11 +9,7 @@ import { snapToFrame } from "@/workspaces/timeline/lib/timeline";
 import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineTools";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { isEditableTarget, isTextEntryTarget } from "@/shared/lib/isEditableTarget";
-import { getTopModalDialog } from "@/shared/lib/modalDialogs";
 import { matchesShortcut, SHORTCUTS, type ShortcutDefinition } from "@/shared/lib/shortcuts";
-
-/** An open menu or picker, which has the keys to itself. */
-const OPEN_POPUP = '.anchored[data-state="open"]:not([role="tooltip"])';
 
 interface EditorKeysOptions {
   /** An element of the editor, to tell whether a dialog lies over it. */
@@ -58,8 +55,7 @@ export function useEditorKeys({
   const { frame_rate: frameRate } = state.project;
   const handlerRef = useLatestRef((event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
-    const dialog = frameRef.current?.closest("dialog");
-    if (getTopModalDialog() !== dialog || dialog?.querySelector(OPEN_POPUP)) return;
+    if (!editorHasKeys(frameRef.current)) return;
     const run = (action: () => void) => {
       event.preventDefault();
       action();

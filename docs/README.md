@@ -9,6 +9,7 @@ New here? Start with [Getting started](getting-started.md), then the [User guide
 | [Getting started](getting-started.md) | Requirements, installing, running, and updating DataForge |
 | [User guide](user-guide.md) | Browsing, captioning, reviewing, editing, and jobs |
 | [Video editor](video-editor.md) | Editing and exporting multi-track video projects |
+| [Studio](studio.md) | Writing stories of many prompts with shared references for ComfyUI |
 | [Configuration](configuration.md) | Settings, vision models, environment variables, and troubleshooting |
 | [ComfyUI](comfyui.md) | Processing, generating, and reviewing media with ComfyUI |
 | [AI-Toolkit](ai-toolkit.md) | Following AI-Toolkit training runs |
@@ -30,5 +31,5 @@ New here? Start with [Getting started](getting-started.md), then the [User guide
 | Show CPU temperature and power on Windows | [Hardware sensors on Windows](configuration.md#hardware-sensors-on-windows) |
 | Check which formats each feature supports | [Supported formats](user-guide.md#supported-formats) |
 | Find out what a sidecar file is for | [Files DataForge creates](user-guide.md#files-dataforge-creates) |
-| Look up keyboard shortcuts | [Keyboard shortcuts](user-guide.md#keyboard-shortcuts), [Video editor shortcuts](video-editor.md#keyboard-shortcuts) |
+| Look up keyboard shortcuts | [Keyboard shortcuts](user-guide.md#keyboard-shortcuts), [Video editor shortcuts](video-editor.md#keyboard-shortcuts), [Studio shortcuts](studio.md#keyboard-shortcuts) |
 | Read third-party notices or report a vulnerability | [Third-party notices](THIRD_PARTY_NOTICES.md), [Security policy](../SECURITY.md) |

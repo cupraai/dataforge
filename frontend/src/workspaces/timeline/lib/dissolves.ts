@@ -1,4 +1,5 @@
 /** Cross-dissolves: one is as long as its clips overlap, so changing it slides what follows. */
+import { newId } from "@/shared/lib/newId";
 import type { VideoProjectTransition } from "@/shared/types";
 import { shiftLater } from "./ripple";
 import {
@@ -10,7 +11,6 @@ import {
   lockedTrackOf,
   shortestClip,
   snapToFrame,
-  newId,
   nextNeighbour,
   withLinked,
   type Clip,

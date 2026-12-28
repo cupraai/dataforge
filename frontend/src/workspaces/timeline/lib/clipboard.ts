@@ -1,11 +1,11 @@
 /** Clips copied for pasting in this or a later project, and settings pasted onto other clips. */
+import { newId } from "@/shared/lib/newId";
 import type { VideoProjectSource, VideoProjectTransition } from "@/shared/types";
 import {
   clampFades,
   clipEnd,
   finish,
   lockedMessage,
-  newId,
   trackById,
   tracksOfKind,
   withLinked,

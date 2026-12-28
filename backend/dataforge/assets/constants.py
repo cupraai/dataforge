@@ -38,6 +38,8 @@ ISOBMFF_EXTENSIONS = {".mp4", ".mov", ".m4v"}
 # A draft is `<stem>-edit<suffix>`; an export snapshot is `<name>.mp4<suffix>`.
 VIDEO_PROJECT_SUFFIX = ".video-project.json"
 
+STUDIO_PROJECT_SUFFIX = ".studio-project.json"
+
 # On the whole filename, so `clip.mp4` and `clip.mov` keep distinct backups.
 EDIT_BACKUP_SUFFIX = ".bak"
 
@@ -127,6 +129,7 @@ NON_CAPTION_JSON_SUFFIXES = (
     EDIT_SIDECAR_SUFFIX,
     COMFY_CANDIDATE_SIDECAR_SUFFIX,
     VIDEO_PROJECT_SUFFIX,
+    STUDIO_PROJECT_SUFFIX,
 )
 
 COMFY_STALE_SUFFIX = ".comfy-stale"

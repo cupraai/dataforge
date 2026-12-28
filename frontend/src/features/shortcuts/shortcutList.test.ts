@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { SHORTCUTS, type KeyChord } from "@/shared/lib/shortcuts";
-import { SHORTCUT_LIST, VIDEO_EDITOR_SHORTCUT_LIST, type ShortcutListGroup } from "./shortcutList";
+import {
+  SHORTCUT_LIST,
+  STUDIO_SHORTCUT_LIST,
+  VIDEO_EDITOR_SHORTCUT_LIST,
+  type ShortcutListGroup,
+} from "./shortcutList";
 
 function keysOf(list: readonly ShortcutListGroup[]): Set<KeyChord> {
   return new Set(list.flatMap((group) => group.rows.flatMap((row) => [...row.chords])));
@@ -16,10 +21,10 @@ function namedTwice(list: readonly ShortcutListGroup[]): string[] {
 }
 
 describe("SHORTCUT_LIST", () => {
-  it("shows every key of every shortcut outside the video editor", () => {
+  it("shows every key of every shortcut outside the project editors", () => {
     const listed = keysOf(SHORTCUT_LIST);
     const missing = Object.entries(SHORTCUTS)
-      .filter(([, shortcut]) => shortcut.group !== "videoEditor")
+      .filter(([, { group }]) => group !== "videoEditor" && group !== "studio")
       .filter(([, shortcut]) => shortcut.chords.some((chord) => !listed.has(chord)))
       .map(([id]) => id);
 
@@ -31,12 +36,15 @@ describe("SHORTCUT_LIST", () => {
   });
 });
 
-describe("VIDEO_EDITOR_SHORTCUT_LIST", () => {
+describe.each([
+  ["videoEditor", VIDEO_EDITOR_SHORTCUT_LIST],
+  ["studio", STUDIO_SHORTCUT_LIST],
+])("the shortcut list of %s", (group, list) => {
   // One key each keeps the list to one page.
-  it("shows the first key of every shortcut of the video editor", () => {
-    const listed = keysOf(VIDEO_EDITOR_SHORTCUT_LIST);
+  it("shows the first key of every shortcut of its editor", () => {
+    const listed = keysOf(list);
     const missing = Object.entries(SHORTCUTS)
-      .filter(([, shortcut]) => shortcut.group === "videoEditor")
+      .filter(([, shortcut]) => shortcut.group === group)
       .filter(([, shortcut]) => !listed.has(shortcut.chords[0]))
       .map(([id]) => id);
 
@@ -44,6 +52,6 @@ describe("VIDEO_EDITOR_SHORTCUT_LIST", () => {
   });
 
   it("names each action once within its place", () => {
-    expect(namedTwice(VIDEO_EDITOR_SHORTCUT_LIST)).toEqual([]);
+    expect(namedTwice(list)).toEqual([]);
   });
 });

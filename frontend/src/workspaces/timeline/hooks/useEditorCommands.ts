@@ -21,7 +21,7 @@ import {
   removeDissolve,
   setDissolveDuration,
 } from "@/workspaces/timeline/lib/dissolves";
-import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import { notice, type EditorNotice } from "@/entities/project/editorNotice";
 import { closeGap, deleteAndClose } from "@/workspaces/timeline/lib/gaps";
 import { transformPatchAt } from "@/workspaces/timeline/lib/keyframes";
 import { addMarker, markerBeside } from "@/workspaces/timeline/lib/markers";

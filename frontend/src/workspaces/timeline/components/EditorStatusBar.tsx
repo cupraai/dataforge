@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import type { EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import type { EditorNotice } from "@/entities/project/editorNotice";
+import { EditorMessage } from "@/entities/project/ui/EditorMessage";
 import { seconds } from "@/entities/edit/sliderUnits";
 import {
   clipEnd,
@@ -7,18 +8,11 @@ import {
   type Project,
   type TimeRange,
 } from "@/workspaces/timeline/lib/timeline";
-import { iconCircleAlert, iconInfo, iconLoader2, iconTriangleAlert } from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
+import { iconLoader2 } from "@/shared/icons";
 import type { VideoProjectExportState } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
-
-const NOTICE_ICONS = {
-  info: iconInfo,
-  warning: iconTriangleAlert,
-  error: iconCircleAlert,
-} as const;
 
 /** What the selection or the marked range covers. */
 function measured(clips: readonly Clip[], range: TimeRange | null): string | null {
@@ -57,15 +51,7 @@ export function EditorStatusBar({
   const format = `${project.width} × ${project.height}, ${Number(project.frame_rate.toFixed(3))} fps`;
   return (
     <footer className="status-bar video-editor__status" aria-label="Status">
-      <p
-        className={classNames("video-editor__say", notice && `video-editor__say--${notice.tone}`)}
-        role={notice?.tone === "error" ? "alert" : "status"}
-      >
-        {notice && <Icon icon={NOTICE_ICONS[notice.tone]} />}
-        <Tooltip content={notice?.text ?? hint} placement="top" whenTruncated>
-          <span className="video-editor__say-text">{notice?.text ?? hint}</span>
-        </Tooltip>
-      </p>
+      <EditorMessage hint={hint} notice={notice} />
       <span className="status-bar__grow" aria-hidden="true" />
       {exporting && (
         <span className="video-editor__exporting" role="status">

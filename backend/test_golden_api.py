@@ -88,6 +88,27 @@ SAMPLE_MTIME_US: dict[str, int] = {
 }
 DEFAULT_FILE_MTIME_NS = 1_767_225_600_000_000_000  # 2026-01-01T00:00:00Z
 
+#: A story as Studio saves it: a part, a prompt, and a reference in its second slot.
+STUDIO_STORY: dict[str, Any] = {
+    "id": "golden-story",
+    "name": "golden_story",
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-01T00:00:00Z",
+    "workflows": [{"id": "w1", "preset": "story_refs", "per_prompt": ["Seed"]}],
+    "references": [{"id": "r1", "name": "Beach", "kind": "video", "file": "beach_rays.mp4"}],
+    "items": [
+        {"type": "part", "id": "a1", "name": "Arrival"},
+        {
+            "type": "prompt",
+            "id": "p1",
+            "workflow_id": "w1",
+            "text": "Camera as in @Beach.",
+            "references": {"Video 2": "r1"},
+            "inputs": {"Seed": 7, "Length": 4.5},
+        },
+    ],
+}
+
 #: Committed fixture IDs in ``sample.video-project.json`` that stay verbatim.
 STATIC_VIDEO_PROJECT_IDS = frozenset(
     {
@@ -1581,6 +1602,26 @@ class GoldenApiTests(unittest.TestCase):
                 norm,
             )
 
+            # Studio projects read routes
+            story_path = client.put(
+                "/api/studio-projects/project",
+                json={"folder": str(dataset), "project": STUDIO_STORY},
+            ).json()["path"]
+            results["GET /api/studio-projects"] = self._json_entry(
+                get("/api/studio-projects", _query("/api/studio-projects", folder=dataset)), norm
+            )
+            results["GET /api/studio-projects/all"] = self._json_entry(
+                get("/api/studio-projects/all", "/api/studio-projects/all"), norm
+            )
+            results["GET /api/studio-projects/project"] = self._json_entry(
+                get(
+                    "/api/studio-projects/project",
+                    _query("/api/studio-projects/project", path=story_path),
+                ),
+                norm,
+            )
+            client.delete(_query("/api/studio-projects/project", path=story_path))
+
             # Read-only POST preview, analysis, and probe routes
             results["POST /api/operations/replace_captions/sample"] = self._json_entry(
                 client.post(
@@ -2391,6 +2432,21 @@ class GoldenApiTests(unittest.TestCase):
             }
             s7["DELETE /api/video-projects/project"] = self._json_entry(
                 client.delete(_query("/api/video-projects/project", path=saved_path)), norm
+            )
+
+            story_body = {"folder": str(dataset), "project": STUDIO_STORY}
+            story_resp = client.put("/api/studio-projects/project", json=story_body)
+            story_path = story_resp.json()["path"]
+            s7["PUT /api/studio-projects/project (create)"] = self._json_entry(story_resp, norm)
+            s7["PUT /api/studio-projects/project (conflict)"] = self._json_entry(
+                client.put(
+                    "/api/studio-projects/project",
+                    json={**story_body, "path": story_path, "base_revision": 0},
+                ),
+                norm,
+            )
+            s7["DELETE /api/studio-projects/project"] = self._json_entry(
+                client.delete(_query("/api/studio-projects/project", path=story_path)), norm
             )
 
             write_results["07_video_projects_and_export"] = s7

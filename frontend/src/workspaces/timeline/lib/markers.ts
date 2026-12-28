@@ -1,6 +1,7 @@
 /** Named timeline points that stay put whatever the clips do; snapping edits snap to them. */
+import { newId } from "@/shared/lib/newId";
 import type { VideoProjectMarker } from "@/shared/types";
-import { EPSILON, newId, type EditResult, type Project } from "./timeline";
+import { EPSILON, type EditResult, type Project } from "./timeline";
 
 export type Marker = VideoProjectMarker;
 

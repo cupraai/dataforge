@@ -252,10 +252,15 @@
 .dialog__panel:is(
   .video-settings-dialog,
   .video-versions-dialog,
-  .video-projects-dialog,
-  .video-files-dialog
+  .projects-dialog,
+  .video-files-dialog,
+  .studio-paste-dialog
 ) {
   width: min($dialog-width-md, 100%);
+}
+
+.dialog__panel.studio-map-dialog {
+  width: min($dialog-width-lg, 100%);
 }
 
 // A form beside a picture of what it makes.

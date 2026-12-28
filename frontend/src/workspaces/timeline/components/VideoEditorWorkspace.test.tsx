@@ -270,7 +270,7 @@ describe("VideoEditorWorkspace", () => {
     const refusal = within(statusBar()).getByText(
       "No video track is free at 00:00:00 for a title.",
     );
-    expect(refusal.closest("[role=status]")).toHaveClass("video-editor__say--warning");
+    expect(refusal.closest("[role=status]")).toHaveClass("editor-message--warning");
     expect(screen.getAllByRole("button", { name: /^Title, / })).toHaveLength(1);
   });
   it("marks a range with I and O, clears on Escape, and takes it out", async () => {
@@ -784,7 +784,7 @@ describe("VideoEditorWorkspace", () => {
 
     pressKey("Delete");
     const hint = await within(statusBar()).findByText(/^Select clips to delete/);
-    expect(hint.closest("[role=status]")).toHaveClass("video-editor__say--info");
+    expect(hint.closest("[role=status]")).toHaveClass("editor-message--info");
   });
 
   it("adds a cross-dissolve between two stills and removes it with Delete", async () => {

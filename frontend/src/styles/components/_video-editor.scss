@@ -4,89 +4,13 @@
 // The editor's window: a bar on top, Media, the monitor and the inspector side by side, the
 // timeline below the first two, and the status bar. Flat panels with one line between them.
 
-$topbar-height: 3rem;
+$topbar-height: $editor-topbar-height;
 $statusbar-height: var(--editor-status-height);
-/// Below this the side panels lie over the picture; `NARROW_QUERY` in `useEditorLayout.ts`.
-$narrow: 1099px;
+$narrow: $editor-narrow;
 $phone: 640px;
 
 .video-editor {
-  // As high as the status bar of the gallery, whose buttons a finger needs taller.
-  --editor-status-height: 27px;
-  position: fixed;
-  inset: 0;
-  z-index: $z-index-video-editor;
-  display: flex;
-
-  @media (pointer: coarse) {
-    --editor-status-height: 2.375rem;
-  }
-
-  &__backdrop {
-    display: none;
-  }
-
-  &__panel {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    background: var(--bg-media);
-    color: var(--text);
-    outline: none;
-
-    // The workspace mounts twice, loading then loaded: the window fades in over the gallery once,
-    // and the loaded tools rise into the window that is already there.
-    @include motion-safe {
-      &:has(> .video-editor__loading) {
-        animation: dialog-backdrop-enter var(--duration-move) var(--ease);
-      }
-
-      &:not(:has(> .video-editor__loading)) > * {
-        animation: content-enter var(--duration-move) var(--ease);
-      }
-    }
-  }
-
-  &__loading {
-    @include flex-center(column);
-    flex: 1;
-    padding: 1rem;
-    color: var(--text-muted);
-  }
-
-  &__loading-card {
-    @include flex-center(column, 1rem);
-    max-width: 28rem;
-    padding: 2rem 2.25rem;
-    border-radius: var(--radius-lg);
-    background: var(--bg-elevated);
-    text-align: center;
-
-    p {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin: 0;
-      font-size: var(--text-sm);
-      --line: var(--leading-normal);
-    }
-  }
-
-  &__loading-mark {
-    @include flex-center;
-    width: 3rem;
-    height: 3rem;
-    border-radius: var(--radius-md);
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    --icon-size: #{$icon-size-lg};
-
-    &--error {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-  }
+  @include editor-window;
 
   &__frame {
     position: relative;
@@ -152,23 +76,6 @@ $phone: 640px;
     background: var(--bg-elevated);
   }
 
-  // The app's Activity panel, over everything between the two bars. The layer itself lets every
-  // press through to the editor.
-  &__activity {
-    position: absolute;
-    inset: $topbar-height 0 $statusbar-height;
-    z-index: 26;
-    pointer-events: none;
-
-    > * {
-      pointer-events: auto;
-    }
-  }
-
-  &__veil {
-    display: none;
-  }
-
   // The line between two panels is its own handle: wide to grab, drawn only when it can be used.
   &__splitter {
     position: absolute;
@@ -229,8 +136,7 @@ $phone: 640px;
   }
 
   // Menus whose entries explain themselves on a second line.
-  &__menu-wide,
-  &__project-menu {
+  &__menu-wide {
     width: min(17rem, calc(100vw - 2rem));
   }
 
@@ -261,18 +167,6 @@ $phone: 640px;
     &__inspector {
       right: 0;
       width: min(var(--inspector-width), 94vw);
-    }
-
-    &__veil {
-      display: block;
-      position: absolute;
-      inset: $topbar-height 0 $statusbar-height;
-      z-index: 24;
-      padding: 0;
-      border: 0;
-      background: color-mix(in srgb, var(--dialog-backdrop) 45%, transparent);
-      cursor: default;
-      @include focus-ring-none;
     }
   }
 
@@ -310,82 +204,15 @@ $phone: 640px;
   &__topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-    padding: 0 0.75rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-elevated);
-    container: video-editor-topbar / inline-size;
+    @include editor-topbar;
   }
 
-  &__topbar-start,
   &__topbar-end {
     display: flex;
     align-items: center;
     min-width: 0;
-  }
-
-  &__topbar-end {
     gap: 0.5rem;
     justify-content: flex-end;
-  }
-
-  &__folder {
-    @include control-interactive;
-    flex: 0 1 auto;
-    min-width: 2rem;
-    max-width: 12rem;
-    margin-left: 0.125rem;
-    padding: 0.1875rem 0.375rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    @include fade-bg(transparent);
-    color: var(--text-subtle);
-    @include inherit-font;
-    font-size: var(--text-sm);
-    @include truncate;
-
-    &:hover {
-      color: var(--text);
-      @include fade-bg(var(--surface-hover));
-    }
-  }
-
-  &__crumb-sep {
-    flex: none;
-    @include icon-size-xs;
-    color: var(--text-subtle);
-  }
-
-  &__name {
-    flex: 0 1 auto;
-    min-width: 2.5rem;
-    height: var(--control-height-xs);
-    padding: 0 0.375rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text);
-    @include inherit-font;
-    font-size: var(--text-md);
-    font-weight: var(--font-semibold);
-    font-stretch: var(--width-wide);
-    text-overflow: ellipsis;
-    // As wide as its text; `size` stands in for browsers without it.
-    field-sizing: content;
-
-    &:hover {
-      background: var(--surface-hover);
-    }
-
-    &:focus {
-      background: var(--caption-input-bg);
-    }
-  }
-
-  &__save {
-    margin-left: 0.625rem;
   }
 
   &__monitor-switch .segmented__option {
@@ -397,47 +224,25 @@ $phone: 640px;
     @include truncate;
   }
 
-  // Ink while its panel is open; the accent is for tools that change something.
-  &__panel-toggles {
-    display: flex;
-    gap: 0.125rem;
-
-    .icon-button {
-      color: var(--text);
-    }
-
-    .video-editor__panel-off:not(:hover) {
-      color: var(--text-subtle);
-    }
-  }
-
   &__problems {
     @include fade-bg(var(--warning-soft));
   }
 
-  @container video-editor-topbar (max-width: 1000px) {
-    &__folder,
-    &__crumb-sep,
-    &__save:not(.project-save--failed) .project-save__label,
+  @container editor-topbar (max-width: 1000px) {
     &__problems-rest {
       display: none;
     }
-
-    &__save {
-      margin-left: 0.375rem;
-    }
   }
 
-  @container video-editor-topbar (max-width: 760px) {
+  @container editor-topbar (max-width: 760px) {
     &__monitor-switch .segmented__option {
       min-width: 0;
       max-width: 6.5rem;
     }
   }
 
-  @container video-editor-topbar (max-width: #{$phone}) {
+  @container editor-topbar (max-width: #{$phone}) {
     &__monitor-switch,
-    &__save:not(.project-save--failed),
     .activity-button {
       display: none;
     }
@@ -450,10 +255,6 @@ $phone: 640px;
       padding: 0 0.5rem;
     }
 
-    &__name {
-      font-size: var(--text-sm);
-    }
-
     // The arrow alone, so that the project's name keeps its room.
     &__export-label {
       display: none;
@@ -464,36 +265,6 @@ $phone: 640px;
 // Status bar
 
 .video-editor {
-  &__say {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4375rem;
-    min-width: 0;
-    height: 21px;
-    margin: 0 0 0 -0.25rem;
-    padding: 0 0.5rem 0 0.25rem;
-    border-radius: var(--radius-xs);
-    @include icon-scope-xs;
-
-    &--info {
-      color: var(--text);
-    }
-
-    &--warning {
-      background: var(--warning-soft);
-      color: var(--warning);
-    }
-
-    &--error {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-  }
-
-  &__say-text {
-    @include truncate;
-  }
-
   &__exporting {
     display: inline-flex;
     align-items: center;

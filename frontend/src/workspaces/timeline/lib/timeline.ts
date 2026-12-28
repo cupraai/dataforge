@@ -7,6 +7,7 @@ import {
   VIDEO_PROJECT_STILL_SECONDS,
   VIDEO_PROJECT_TIME_EPSILON,
 } from "@/shared/constants";
+import { newId } from "@/shared/lib/newId";
 import type {
   VideoProject,
   VideoProjectClip,
@@ -32,12 +33,6 @@ export const EPSILON = VIDEO_PROJECT_TIME_EPSILON;
 export const MIN_CLIP_SECONDS = VIDEO_PROJECT_MIN_CLIP_SECONDS;
 export const STILL_SECONDS = VIDEO_PROJECT_STILL_SECONDS;
 export const TITLE_SECONDS = 3;
-
-/** `getRandomValues`, not `randomUUID`: the latter is absent over plain HTTP on a LAN address. */
-export function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function clipEnd(clip: Clip): number {
   return clip.start + clip.duration;

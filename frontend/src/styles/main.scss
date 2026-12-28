@@ -78,6 +78,7 @@
 @use "components/saved-menu";
 @use "components/search-select";
 @use "components/showcase";
+@use "components/media-tiles";
 @use "components/media-file-picker";
 @use "components/workflow-map";
 @use "components/workflows";
@@ -95,12 +96,16 @@
 @use "components/video-edit-timeline";
 @use "components/video-frame-bar";
 @use "components/project-save";
+@use "components/project-editor";
+@use "components/projects-dialog";
 @use "components/video-editor";
 @use "components/video-editor-monitor";
 @use "components/video-editor-media";
 @use "components/video-editor-inspector";
 @use "components/video-editor-dialogs";
 @use "components/video-timeline";
+@use "components/studio";
+@use "components/studio-references";
 @use "components/zoomable-image";
 @use "components/zoom-badge";
 @use "components/ideogram-boxes";

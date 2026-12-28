@@ -1,0 +1,180 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// What the video editor and Studio have in common: the window before a project is open, the
+// project's name in the top bar, the panel buttons and the status bar's message.
+
+.project-opening {
+  @include flex-center(column);
+  flex: 1;
+  padding: 1rem;
+  color: var(--text-muted);
+
+  &__card {
+    @include flex-center(column, 1rem);
+    max-width: 28rem;
+    padding: 2rem 2.25rem;
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    text-align: center;
+
+    p {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0;
+      font-size: var(--text-sm);
+      --line: var(--leading-normal);
+    }
+  }
+
+  &__mark {
+    @include flex-center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    --icon-size: #{$icon-size-lg};
+
+    &--error {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+  }
+}
+
+.project-heading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+
+  &__folder {
+    @include control-interactive;
+    flex: 0 1 auto;
+    min-width: 2rem;
+    max-width: 12rem;
+    margin-left: 0.125rem;
+    padding: 0.1875rem 0.375rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    @include fade-bg(transparent);
+    color: var(--text-subtle);
+    @include inherit-font;
+    font-size: var(--text-sm);
+    @include truncate;
+
+    &:hover {
+      color: var(--text);
+      @include fade-bg(var(--surface-hover));
+    }
+  }
+
+  &__sep {
+    flex: none;
+    @include icon-size-xs;
+    color: var(--text-subtle);
+  }
+
+  &__name {
+    flex: 0 1 auto;
+    min-width: 2.5rem;
+    height: var(--control-height-xs);
+    padding: 0 0.375rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-md);
+    font-weight: var(--font-semibold);
+    font-stretch: var(--width-wide);
+    text-overflow: ellipsis;
+    // As wide as its text; `size` stands in for browsers without it.
+    field-sizing: content;
+
+    &:hover {
+      background: var(--surface-hover);
+    }
+
+    &:focus {
+      background: var(--caption-input-bg);
+    }
+  }
+
+  .project-save {
+    margin-left: 0.625rem;
+  }
+
+  @container editor-topbar (max-width: 1000px) {
+    &__folder,
+    &__sep,
+    .project-save:not(.project-save--failed) .project-save__label {
+      display: none;
+    }
+
+    .project-save {
+      margin-left: 0.375rem;
+    }
+  }
+
+  @container editor-topbar (max-width: 640px) {
+    .project-save:not(.project-save--failed) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    &__name {
+      font-size: var(--text-sm);
+    }
+  }
+}
+
+.project-menu {
+  width: min(17rem, calc(100vw - 2rem));
+}
+
+// Ink while its panel is open; the accent is for tools that change something.
+.panel-toggles {
+  display: flex;
+  gap: 0.125rem;
+
+  .icon-button {
+    color: var(--text);
+  }
+
+  .panel-toggles__off:not(:hover) {
+    color: var(--text-subtle);
+  }
+}
+
+.editor-message {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-width: 0;
+  height: 21px;
+  margin: 0 0 0 -0.25rem;
+  padding: 0 0.5rem 0 0.25rem;
+  border-radius: var(--radius-xs);
+  @include icon-scope-xs;
+
+  &--info {
+    color: var(--text);
+  }
+
+  &--warning {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  &--error {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  &__text {
+    @include truncate;
+  }
+}

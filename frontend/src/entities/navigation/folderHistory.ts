@@ -1,7 +1,9 @@
 import type { HistoryLocation, RegisteredRouter } from "@tanstack/react-router";
 import { editorFolder, editorRequestAt } from "@/entities/navigation/editorLocation";
+import { studioProjectAt } from "@/entities/navigation/studioLocation";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
+import { parentFolderPath } from "@/shared/lib/folderPath";
 
 /** Which folder and tab a history entry shows, and its scroll key. */
 
@@ -49,14 +51,22 @@ function mintEntryKey(): string {
   return `${ENTRY_KEY_PREFIX}-${entryKeyCounter}`;
 }
 
+/** The folder an open editor works in; null where the gallery itself shows. */
+function folderUnderEditor(pathname: string, search: Record<string, unknown>): string | null {
+  const request = editorRequestAt(pathname, search);
+  if (request) return editorFolder(request);
+  const project = studioProjectAt(pathname, search);
+  return project && parentFolderPath(project);
+}
+
 export function folderOfLocation(
   router: RegisteredRouter,
   location: HistoryLocation = router.history.location,
 ): string | undefined {
   const search = router.options.parseSearch(location.search);
   if (location.pathname === STARRED_PATHNAME) return STARRED_VIEW_KEY;
-  const editor = editorRequestAt(location.pathname, search);
-  if (editor) return editorFolder(editor);
+  const underEditor = folderUnderEditor(location.pathname, search);
+  if (underEditor !== null) return underEditor;
   return typeof search.path === "string" && search.path ? search.path : undefined;
 }
 
@@ -117,7 +127,7 @@ export function syncFolderHistory(
 
   if (mode === "replace") {
     const entryKey = entryKeyOf(location) ?? mintEntryKey();
-    if (!editorRequestAt(location.pathname, currentSearch)) {
+    if (folderUnderEditor(location.pathname, currentSearch) === null) {
       void router.navigate({ to, search, replace: true, state: (s) => ({ ...s, entryKey }) });
     } else {
       router.history.replace(location.href, { ...location.state, entryKey });

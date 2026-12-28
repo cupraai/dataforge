@@ -8,7 +8,7 @@ const SCROLL_LOCK_CLASSES = [
   "dialog-open",
   "training-sample-dialog-open",
   "quick-action-open",
-  "video-editor-open",
+  "editor-open",
 ] as const;
 
 export type ScrollLockClass = (typeof SCROLL_LOCK_CLASSES)[number];

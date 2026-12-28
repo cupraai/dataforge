@@ -1,7 +1,8 @@
-import { parentFolderPath } from "@/shared/lib/folderPath";
+import type { EditorAddress } from "@/entities/navigation/useEditorRoute";
 import type { VideoEditorRequest } from "@/entities/project/VideoEditorContext";
+import { parentFolderPath } from "@/shared/lib/folderPath";
 
-/** The editor's address: `/editor/<kind>?path=<file>`, the file being a new project's folder. */
+/** The video editor's address: `/editor/<kind>?path=<file>`, for a new project its folder. */
 export const EDITOR_ROUTE = "/editor/$kind";
 export const EDITOR_KINDS = [
   "video",
@@ -31,6 +32,13 @@ export function editorFolder(request: VideoEditorRequest): string {
   return request.kind === "new" ? request.path : parentFolderPath(request.path);
 }
 
-export function sameRequest(a: VideoEditorRequest | null, b: VideoEditorRequest | null): boolean {
+function sameRequest(a: VideoEditorRequest | null, b: VideoEditorRequest | null): boolean {
   return a === b || (a !== null && b !== null && a.kind === b.kind && a.path === b.path);
 }
+
+export const VIDEO_EDITOR_ADDRESS: EditorAddress<VideoEditorRequest> = {
+  at: editorRequestAt,
+  to: ({ kind, path }) => ({ to: EDITOR_ROUTE, params: { kind }, search: { path } }),
+  same: sameRequest,
+  folder: editorFolder,
+};

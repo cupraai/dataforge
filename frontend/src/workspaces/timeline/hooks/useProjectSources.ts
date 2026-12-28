@@ -2,7 +2,7 @@ import { useCallback, useState, type RefObject } from "react";
 import { makeCompatibleCopy, probeVideoProjectSource } from "@/entities/project/api/videoProjects";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import { placeSources, replaceClip, type ReplacePolicy } from "@/workspaces/timeline/lib/assembly";
-import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import { notice, type EditorNotice } from "@/entities/project/editorNotice";
 import type { NotedResult } from "@/workspaces/timeline/lib/ripple";
 import type { SourceRange } from "@/workspaces/timeline/lib/sourceMonitor";
 import type { Project } from "@/workspaces/timeline/lib/timeline";

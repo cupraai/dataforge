@@ -1,26 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
   newVideoProject,
   openVideoProject,
   startVideoProject,
 } from "@/entities/project/api/videoProjects";
+import type { EditorActivity } from "@/entities/project/editorActivity";
+import { ProjectOpening } from "@/entities/project/ui/ProjectOpening";
 import type { VideoEditorRequest } from "@/entities/project/VideoEditorContext";
 import { formatApiError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { iconArrowLeft, iconClapperboard, iconLoader2, iconTriangleAlert } from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
+import { iconClapperboard } from "@/shared/icons";
 import type { GalleryItem, VideoProjectDocument } from "@/shared/types";
-import { Button } from "@/shared/ui/Button";
-import { DialogShell } from "@/shared/ui/DialogShell";
-import { Icon } from "@/shared/ui/Icon";
 import { EditorSession } from "./EditorSession";
-
-/** The app's Activity, which the editor shows itself: it covers the gallery's own. */
-export interface EditorActivity {
-  button: ReactNode;
-  /** Following a link to a folder leaves the editor, which saves first. */
-  panel: (leave: (then: () => void) => void) => ReactNode;
-}
 
 export interface VideoEditorWorkspaceProps {
   request: VideoEditorRequest;
@@ -64,44 +55,16 @@ export function VideoEditorWorkspace({ request, ...session }: VideoEditorWorkspa
   }, [request.kind, request.path]);
 
   if (document) return <EditorSession {...session} document={document} />;
-  const { onExit } = session;
   return (
-    <DialogShell
+    <ProjectOpening
       block="video-editor"
       label="Video editor"
-      onClose={onExit}
-      escape="none"
-      scrollLock="video-editor-open"
-      enterAnimation="none"
-    >
-      <div className="video-editor__loading">
-        <div className="video-editor__loading-card">
-          <span
-            className={classNames(
-              "video-editor__loading-mark",
-              error && "video-editor__loading-mark--error",
-            )}
-            aria-hidden="true"
-          >
-            <Icon icon={error ? iconTriangleAlert : iconClapperboard} />
-          </span>
-          {error ? (
-            <>
-              <p role="alert">
-                The editor could not open {request.kind === "video" ? "this video" : "the project"}:{" "}
-                {error}
-              </p>
-              <Button icon={iconArrowLeft} onClick={onExit} variant="primary" size="sm">
-                Back to gallery
-              </Button>
-            </>
-          ) : (
-            <p role="status">
-              <Icon icon={iconLoader2} spin /> Opening the editor...
-            </p>
-          )}
-        </div>
-      </div>
-    </DialogShell>
+      icon={iconClapperboard}
+      error={
+        error &&
+        `The editor could not open ${request.kind === "video" ? "this video" : "the project"}: ${error}`
+      }
+      onExit={session.onExit}
+    />
   );
 }
