@@ -49,8 +49,8 @@ def register_all_tables(db: Database) -> None:
     from dataforge.engine import store as jobs_store
     from dataforge.library import colors as media_colors
     from dataforge.modules.timeline import grades as timeline_grades
-    from dataforge.modules.timeline import index as timeline_index
     from dataforge.modules.timeline import versions as timeline_versions
+    from dataforge.modules.timeline.project import DRAFT_INDEX
 
     file_changes.register_tables(db)
     jobs_store.register_tables(db)
@@ -59,7 +59,7 @@ def register_all_tables(db: Database) -> None:
     notifications_store.register_tables(db)
     timeline_versions.register_tables(db)
     timeline_grades.register_tables(db)
-    timeline_index.register_tables(db)
+    DRAFT_INDEX.register_tables(db)
 
 
 type FeedStarter = Callable[[], Coroutine[Any, Any, None]]

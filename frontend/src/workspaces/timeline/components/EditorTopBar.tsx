@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { ProjectSaveStatus } from "@/entities/project/ui/ProjectSaveStatus";
 import { folderLeafName } from "@/shared/lib/folderPath";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
@@ -6,14 +7,12 @@ import { useChanged } from "@/shared/hooks/useChanged";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconArrowLeft,
-  iconCheck,
   iconChevronDown,
   iconChevronRight,
   iconClapperboard,
   iconCopy,
   iconHistory,
   iconKeyboard,
-  iconLoader2,
   iconPanelLeft,
   iconPanelRight,
   iconSettings,
@@ -89,7 +88,11 @@ export function EditorTopBar({
         <Icon icon={iconChevronRight} className="video-editor__crumb-sep" />
         <ProjectName state={state} />
         <ProjectMenu saved={state.path !== null} actions={project} />
-        <SaveStatus state={state} />
+        <ProjectSaveStatus
+          state={state}
+          copyLabel="Save as a new draft"
+          className="video-editor__save"
+        />
       </div>
 
       <SegmentedControl
@@ -191,47 +194,6 @@ function ProjectName({ state }: { state: VideoProjectState }) {
           }
         }}
       />
-    </Tooltip>
-  );
-}
-
-function SaveStatus({ state }: { state: VideoProjectState }) {
-  const { saveState, saveError } = state;
-  const failed = saveState === "error" || saveState === "conflict";
-  const labels: Record<VideoProjectState["saveState"], string> = {
-    new: "Not saved yet",
-    unsaved: "Saving...",
-    saving: "Saving...",
-    saved: "Saved",
-    error: "Not saved",
-    conflict: "Changed in another window",
-  };
-  const hint = saveState === "new" ? "It is saved with your first change" : saveError;
-  return (
-    <Tooltip content={hint ?? undefined}>
-      <span
-        className={classNames("video-editor__save", failed && "video-editor__save--failed")}
-        role="status"
-      >
-        {failed ? (
-          <Icon icon={iconCircleAlert} />
-        ) : saveState === "saved" ? (
-          <Icon icon={iconCheck} />
-        ) : (
-          saveState !== "new" && <Icon icon={iconLoader2} spin />
-        )}
-        <span className="video-editor__save-label">{labels[saveState]}</span>
-        {saveState === "error" && (
-          <Button size="sm" onClick={() => void state.flush()}>
-            Try again
-          </Button>
-        )}
-        {saveState === "conflict" && (
-          <Button size="sm" onClick={() => void state.saveAsCopy()}>
-            Save as a new draft
-          </Button>
-        )}
-      </span>
     </Tooltip>
   );
 }

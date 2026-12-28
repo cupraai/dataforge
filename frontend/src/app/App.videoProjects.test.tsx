@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ApiError } from "@/shared/api/http";
 import type { VideoProjectDocument, VideoProjectSummary } from "@/shared/types";
 import * as videoProjectsApi from "@/entities/project/api/videoProjects";
-import { AUTOSAVE_DELAY_MS } from "@/workspaces/timeline/hooks/useVideoProject";
+import { AUTOSAVE_DELAY_MS } from "@/entities/project/useStoredProject";
 import { installFakeEventSource } from "@/test/fakeEventSource";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";

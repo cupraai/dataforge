@@ -20,6 +20,13 @@ from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.constants import GALLERY_EXTENSIONS
 from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.video import probe_stream_color
+from dataforge.assets.project_files import (
+    MAX_NUMBERED_NAMES,
+    now_iso,
+    numbered_name,
+    resolve_project_source_path,
+    serialize_project,
+)
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.operation import (
     DirectLimits,
@@ -41,11 +48,6 @@ from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_RANGE_EXPORT_TAG,
 )
 from dataforge.modules.timeline.project import (
-    MAX_NUMBERED_NAMES,
-    now_iso,
-    numbered_name,
-    resolve_project_source_path,
-    serialize_project,
     snapshot_path_for,
     source_states,
     used_source_ids,

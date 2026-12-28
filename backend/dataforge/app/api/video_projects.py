@@ -13,6 +13,7 @@ from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.video import probe_stream_color
+from dataforge.assets.project_files import ProjectConflictError
 from dataforge.modules.editing.color.auto import (
     suggest_image_adjust,
     suggest_video_adjust,
@@ -31,10 +32,9 @@ from dataforge.modules.timeline.export import (
     start_export,
 )
 from dataforge.modules.timeline.grades import delete_grade, list_grades, save_grade
-from dataforge.modules.timeline.index import forget_draft, known_draft_paths, remember_drafts
 from dataforge.modules.timeline.media import filmstrip, waveform
 from dataforge.modules.timeline.project import (
-    ProjectConflictError,
+    DRAFT_INDEX,
     delete_draft,
     document_for,
     is_draft_file,
@@ -145,19 +145,18 @@ def list_video_projects(
     folder: str = Query(..., description="Absolute path to the folder holding the drafts"),
 ) -> VideoProjectListResponse:
     projects = list_drafts(resolve_folder(folder))
-    remember_drafts(context.db, (Path(project.path) for project in projects))
+    DRAFT_INDEX.remember(context.db, (Path(project.path) for project in projects))
     return VideoProjectListResponse(projects=projects)
 
 
 @router.get("/video-projects/all", response_model=VideoProjectListResponse)
 def list_all_video_projects(context: ContextDep) -> VideoProjectListResponse:
     """Newest first."""
-    projects = []
-    for path in known_draft_paths(context.db):
-        if not path.is_file():
-            forget_draft(context.db, path)
-        elif is_draft_file(path) and (summary := summarize_draft(path)):
-            projects.append(summary)
+    projects = [
+        summary
+        for path in DRAFT_INDEX.known(context.db)
+        if is_draft_file(path) and (summary := summarize_draft(path))
+    ]
     projects.sort(key=lambda summary: summary.updated_at, reverse=True)
     return VideoProjectListResponse(projects=projects)
 
@@ -200,7 +199,7 @@ def save_video_project(
         # A missing checkpoint only shortens the history.
         logger.warning("Could not record a checkpoint of %s", saved_path.name, exc_info=True)
     try:
-        remember_drafts(context.db, [saved_path])
+        DRAFT_INDEX.remember(context.db, [saved_path])
     except Exception:
         # Indexed again when its folder is listed.
         logger.warning("Could not index %s", saved_path.name, exc_info=True)
@@ -225,7 +224,7 @@ def delete_video_project(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    forget_draft(context.db, project_path)
+    DRAFT_INDEX.forget(context.db, project_path)
     if project_id is not None:
         delete_project_versions(context.db, project_id)
     return Response(status_code=204)

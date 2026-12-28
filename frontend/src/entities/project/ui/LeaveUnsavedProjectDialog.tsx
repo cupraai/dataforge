@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/Button";
 import { Dialog } from "@/shared/ui/Dialog";
 
-interface LeaveUnsavedProjectDialogProps {
+export interface LeaveUnsavedProjectDialogProps {
   /** Why the last save failed, when the server said. */
   saveError: string | null;
-  /** The draft changed elsewhere, so saving writes a new one instead. */
+  /** The file changed elsewhere, so saving writes a new one instead. */
   conflict: boolean;
-  /** Saves again, or as a new draft on a conflict; resolves whether it worked. */
+  /** Saves again, or as a new file on a conflict; resolves whether it worked. */
   onSave: () => Promise<boolean>;
   onExit: () => void;
   onClose: () => void;

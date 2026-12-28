@@ -1,12 +1,29 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+from dataforge.platform.wire import _FiniteModel
 
 #: GIF renders as ``<img>``; ``model`` is a weights file, never captioned or shown as media.
 type MediaType = Literal["image", "video", "gif", "audio", "model"]
 
 #: Where a folder tree starts: ``home``, the POSIX ``root``, or a Windows drive by its type.
 type FolderRootKind = Literal["home", "root", "fixed", "removable", "network", "optical", "ram"]
+
+
+type ProjectId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class ProjectRecord(_FiniteModel):
+    """What every kind of project file holds, for ``assets/project_files.py`` to save it."""
+
+    format_version: Literal[1] = 1
+    id: ProjectId
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    #: Bumped by every save; a save naming an older revision is refused.
+    revision: int = Field(0, ge=0)
+    created_at: str
+    updated_at: str
 
 
 class RetainedFile(BaseModel):

@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import logging
-import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
@@ -13,6 +9,17 @@ from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video import probe_source
 from dataforge.assets.probe.video_frames import media_has_audio
+from dataforge.assets.project_files import (
+    allocate_project_path,
+    delete_project_file,
+    new_id,
+    now_iso,
+    project_file_stem,
+    read_project,
+    resolve_project_source_path,
+    save_project_file,
+)
+from dataforge.assets.project_index import ProjectIndex
 from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_AUDIO_EXTENSIONS,
     VIDEO_PROJECT_DRAFT_TAG,
@@ -31,47 +38,12 @@ from dataforge.modules.timeline.wire import (
     VideoProjectSummary,
     VideoProjectTrack,
 )
-from dataforge.platform.files.paths import is_plain_filename, sanitize_entry_name
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_FRAME_RATE = 24.0
 DEFAULT_CANVAS = (1920, 1080)
-#: Numbered names tried before giving up; far beyond anything a person makes by hand.
-MAX_NUMBERED_NAMES = 9999
-MAX_PROJECT_FILE_BYTES = 16 * 1024 * 1024
 
-UNREADABLE_PROJECT_MESSAGE = "This project file cannot be read"
-CONFLICT_MESSAGE = (
-    "This project was saved from another window since you opened it, so saving here would "
-    "discard those edits"
-)
-
-
-def resolve_project_source_path(folder: Path, name: str) -> Path:
-    """Resolve a project source strictly to a non-symlink file inside ``folder``."""
-    if not is_plain_filename(name) or sanitize_entry_name(name) is None:
-        raise ValueError("A project source must be a plain file name in the project folder")
-    root = folder.resolve()
-    candidate = root / name
-    if candidate.is_symlink():
-        raise ValueError("Project sources cannot be symbolic links")
-    resolved = candidate.resolve(strict=False)
-    if resolved.parent != root:
-        raise ValueError("A project source must reside inside the project folder")
-    return candidate
-
-
-class ProjectConflictError(Exception):
-    """A save named an older revision than the one on disk."""
-
-
-def now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
-
-
-def new_id() -> str:
-    return uuid.uuid4().hex[:12]
+#: The drafts of every folder the app has seen.
+DRAFT_INDEX = ProjectIndex("video_project_drafts")
 
 
 def source_kind_for(path: Path) -> VideoProjectSourceKind | None:
@@ -105,19 +77,6 @@ def is_snapshot_file(path: Path) -> bool:
 
 def is_draft_file(path: Path) -> bool:
     return is_project_file(path) and not is_snapshot_file(path)
-
-
-def numbered_name(stem: str, index: int, suffix: str) -> str:
-    return f"{stem}{suffix}" if index == 1 else f"{stem}-{index}{suffix}"
-
-
-def allocate_draft_path(folder: Path, stem: str) -> Path:
-    base = f"{stem}{VIDEO_PROJECT_DRAFT_TAG}"
-    for index in range(1, MAX_NUMBERED_NAMES + 1):
-        candidate = folder / numbered_name(base, index, VIDEO_PROJECT_SUFFIX)
-        if not candidate.exists():
-            return candidate
-    raise ValueError("No free name is left for another draft of this video")
 
 
 def _stat_pair(path: Path) -> tuple[int, int]:
@@ -314,18 +273,7 @@ def new_empty_project() -> VideoProject:
 
 def read_project_file(path: Path) -> VideoProject:
     """Raises ``ValueError`` for a file that is not a valid project, ``OSError`` if unreadable."""
-    if path.stat().st_size > MAX_PROJECT_FILE_BYTES:
-        raise ValueError(UNREADABLE_PROJECT_MESSAGE)
-    raw = path.read_text(encoding="utf-8")
-    try:
-        return VideoProject.model_validate(json.loads(raw))
-    except (ValueError, RecursionError) as exc:
-        logger.warning("Unreadable video project %s", path.name, exc_info=True)
-        raise ValueError(UNREADABLE_PROJECT_MESSAGE) from exc
-
-
-def serialize_project(project: VideoProject) -> str:
-    return json.dumps(project.model_dump(mode="json"), indent=2, allow_nan=False)
+    return read_project(path, VideoProject)
 
 
 def document_for(path: Path | None, folder: Path, project: VideoProject) -> VideoProjectDocument:
@@ -352,16 +300,9 @@ def start_document(media: Path) -> VideoProjectDocument:
     return document_for(None, media.parent, new_project_for_video(media))
 
 
-PROJECT_CREATE_LOCK_NAME = ".df-project-create.lock"
-
-
 def _draft_stem(project: VideoProject) -> str:
     initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
-    raw = Path(initial.name).stem if initial is not None else project.name
-    cleaned = "".join(ch if ch.isalnum() or ch in "-_ " else "-" for ch in raw).strip(" .")
-    if not cleaned:
-        return "project"
-    return sanitize_entry_name(cleaned) or "project"
+    return project_file_stem(Path(initial.name).stem if initial is not None else project.name)
 
 
 def checked_draft_path(folder: Path, path: Path) -> Path:
@@ -383,29 +324,17 @@ def save_project(
     run_id: str | None = None,
 ) -> tuple[Path, VideoProject]:
     """Write the next revision; a draft not at ``base_revision`` on disk is refused."""
-    if path is None:
-        with changes.claims.claim([folder / PROJECT_CREATE_LOCK_NAME], "caption", wait_s=5.0):
-            target = allocate_draft_path(folder, _draft_stem(project))
-            revision = 1
-            saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
-            with changes.begin(
-                [target], "caption", wait_s=5.0, run_id=run_id, direction="replace"
-            ) as ch:
-                ch.write(target, serialize_project(saved))
-        return target, saved
-
-    target = checked_draft_path(folder, path)
-    with changes.begin([target], "caption", wait_s=5.0, run_id=run_id, direction="replace") as ch:
-        if target.exists():
-            current = read_project_file(target)
-            if current.id != project.id or current.revision != base_revision:
-                raise ProjectConflictError(CONFLICT_MESSAGE)
-            revision = current.revision + 1
-        else:
-            revision = (base_revision or 0) + 1
-        saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
-        ch.write(target, serialize_project(saved))
-    return target, saved
+    return save_project_file(
+        folder,
+        None if path is None else checked_draft_path(folder, path),
+        base_revision,
+        project,
+        allocate=lambda: allocate_project_path(
+            folder, f"{_draft_stem(project)}{VIDEO_PROJECT_DRAFT_TAG}", VIDEO_PROJECT_SUFFIX
+        ),
+        changes=changes,
+        run_id=run_id,
+    )
 
 
 def thumbnail_path(folder: Path, project: VideoProject) -> str | None:
@@ -460,6 +389,4 @@ def list_drafts(folder: Path) -> list[VideoProjectSummary]:
 
 def delete_draft(folder: Path, path: Path, *, changes: Changes) -> None:
     """Only the draft's own file; its sources and earlier exports are not touched."""
-    target = checked_draft_path(folder, path)
-    with changes.begin([target], "delete", wait_s=5.0, direction="delete") as change:
-        change.remove(target, commit_point=True)
+    delete_project_file(checked_draft_path(folder, path), changes=changes)

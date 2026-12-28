@@ -5,15 +5,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from dataforge.assets.project_files import UNREADABLE_PROJECT_MESSAGE, serialize_project
 from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_CHECKPOINT_SECONDS,
     VIDEO_PROJECT_MAX_CHECKPOINTS,
 )
-from dataforge.modules.timeline.project import (
-    UNREADABLE_PROJECT_MESSAGE,
-    project_duration,
-    serialize_project,
-)
+from dataforge.modules.timeline.project import project_duration
 from dataforge.modules.timeline.wire import VideoProject, VideoProjectVersionSummary
 from dataforge.platform.db import Database
 

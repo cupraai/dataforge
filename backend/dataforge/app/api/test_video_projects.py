@@ -9,9 +9,8 @@ from urllib.parse import quote
 from dataforge.app.api._test_client import client
 from dataforge.assets.edit_state import backup_path_for
 from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS
-from dataforge.modules.timeline.index import known_draft_paths
 from dataforge.modules.timeline.media import waveform
-from dataforge.modules.timeline.project import new_empty_project, save_project
+from dataforge.modules.timeline.project import DRAFT_INDEX, new_empty_project, save_project
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
@@ -258,7 +257,9 @@ class AllProjectsEndpointTests(unittest.TestCase):
 
             elsewhere.unlink()
             self.assertEqual(self.all_paths(first, second), [])
-            self.assertNotIn(str(elsewhere), map(str, known_draft_paths(context.db)))
+            # Forgotten, not only hidden: a file back at that path waits for its folder's listing.
+            elsewhere.write_text("{}", encoding="utf-8")
+            self.assertNotIn(elsewhere, DRAFT_INDEX.known(context.db))
 
 
 class ExportEndpointTests(unittest.TestCase):

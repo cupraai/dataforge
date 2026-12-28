@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from dataforge.assets.wire import ProjectId, ProjectRecord
 from dataforge.modules.editing.constants import AUDIO_EQ_MAX_DB, VIDEO_PROJECT_TIME_EPSILON
 from dataforge.modules.editing.wire import (
     MAX_EDIT_SPEED,
@@ -79,8 +80,6 @@ _PROJECT_SOURCE_EXTENSIONS: dict[str, set[str]] = {
 }
 
 type HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
-
-type ProjectId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class VideoProjectSource(_FiniteModel):
@@ -320,16 +319,9 @@ class VideoProjectMix(_FiniteModel):
     duck_gain: float = Field(0.25, ge=0.0, le=1.0)
 
 
-class VideoProject(_FiniteModel):
+class VideoProject(ProjectRecord):
     """Tracks top to bottom as displayed: a video track composites above those listed after it."""
 
-    format_version: Literal[1] = 1
-    id: ProjectId
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    #: Bumped by every save; a save naming an older revision is refused.
-    revision: int = Field(0, ge=0)
-    created_at: str
-    updated_at: str
     width: int = Field(ge=MIN_PROJECT_DIMENSION, le=MAX_PROJECT_DIMENSION)
     height: int = Field(ge=MIN_PROJECT_DIMENSION, le=MAX_PROJECT_DIMENSION)
     frame_rate: float = Field(gt=0.0, le=MAX_PROJECT_FRAME_RATE)

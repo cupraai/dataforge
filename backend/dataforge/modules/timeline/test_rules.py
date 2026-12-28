@@ -14,8 +14,9 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.assets.probe.video import StreamColor
+from dataforge.assets.project_files import new_id
 from dataforge.modules.editing.wire import EditCropRect
-from dataforge.modules.timeline.project import new_id, probe_source_file, source_from_info
+from dataforge.modules.timeline.project import probe_source_file, source_from_info
 from dataforge.modules.timeline.render import build_render
 from dataforge.modules.timeline.rules import (
     MAX_RENDER_DIMENSION,

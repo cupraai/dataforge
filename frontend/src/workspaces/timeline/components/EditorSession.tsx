@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker } from "@tanstack/react-router";
 import { flushSync } from "react-dom";
 import { deleteVideoProject, renderVideoProjectFrame } from "@/entities/project/api/videoProjects";
 import { useAudioProxies } from "@/workspaces/timeline/hooks/useAudioProxies";
@@ -25,6 +24,8 @@ import { editorHint } from "@/workspaces/timeline/lib/editorHints";
 import { EDITOR_ROUTE } from "@/entities/navigation/editorLocation";
 import { notice } from "@/workspaces/timeline/lib/editorNotice";
 import { editorMediaKind } from "@/entities/project/mediaKinds";
+import { LeaveUnsavedProjectDialog } from "@/entities/project/ui/LeaveUnsavedProjectDialog";
+import { useLeaveProject } from "@/entities/project/useLeaveProject";
 import { PreviewEngine, type SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipSelection,
@@ -52,13 +53,11 @@ import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineT
 import { createTimelineView } from "@/workspaces/timeline/lib/timelineView";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { VIDEO_EDITOR_SHORTCUT_LIST } from "@/features/shortcuts/shortcutList";
-import { useDialogNavigationDraft } from "@/shared/hooks/useDialogNavigationDraft";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { classNames } from "@/shared/lib/classNames";
 import { isTextEntryTarget } from "@/shared/lib/isEditableTarget";
 import type { GalleryItem, VideoProjectDocument } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { DialogNavigationContext } from "@/shared/ui/dialogNavigationContext";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -68,7 +67,6 @@ import { EditorStatusBar } from "./EditorStatusBar";
 import { EditorTopBar } from "./EditorTopBar";
 import { ExportDialog } from "./ExportDialog";
 import { FilesDialog } from "./FilesDialog";
-import { LeaveUnsavedProjectDialog } from "./LeaveUnsavedProjectDialog";
 import { MediaBrowser } from "./MediaBrowser";
 import { PasteAttributesDialog } from "./PasteAttributesDialog";
 import { ProjectsDialog } from "./ProjectsDialog";
@@ -155,7 +153,6 @@ export function EditorSession({
   const [sourceRange, setSourceRange] = useState<SourceRange>(WHOLE_SOURCE);
   const [wantedPicks, setPicks] = useState<string[]>([]);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [leaveOpen, setLeaveOpen] = useState(false);
 
   const frameRef = useRef<HTMLDivElement>(null);
   const activityRef = useRef<HTMLDivElement>(null);
@@ -266,32 +263,10 @@ export function EditorSession({
   /* ---------- Leaving ---------- */
 
   const parentSuspended = useContext(DialogSuspendedContext);
-  const navigation = useContext(DialogNavigationContext);
-  /** Saves what is owed; when that fails, asks the user and resolves false. */
-  const confirmLeave = async () => {
-    engine.pause();
-    if (await state.flush()) return true;
-    setLeaveOpen(true);
-    return false;
-  };
-  const leave = (then: () => void) => void confirmLeave().then((saved) => saved && then());
-  // Every way out saves first; a reload or closed tab gets the browser's prompt instead.
-  const owesSaveRef = useLatestRef(state.saveState !== "new" && state.saveState !== "saved");
-  useDialogNavigationDraft({
-    unsavedChanges: false,
-    blocked: leaveOpen,
-    beforeLeave: confirmLeave,
-  });
-  useBlocker({
-    shouldBlockFn: ({ next, action }) => {
-      if (
-        next.routeId === EDITOR_ROUTE ||
-        (navigation && action !== "PUSH" && action !== "REPLACE")
-      )
-        return false;
-      return confirmLeave().then((saved) => !saved);
-    },
-    enableBeforeUnload: () => owesSaveRef.current,
+  const { leave, promptProps: leavePrompt } = useLeaveProject(state, {
+    staysOpenAt: (routeId) => routeId === EDITOR_ROUTE,
+    beforeLeave: () => engine.pause(),
+    onExit,
   });
   const draftPath = state.path;
   useEffect(() => {
@@ -414,7 +389,7 @@ export function EditorSession({
       escape="none"
       scrollLock="video-editor-open"
       enterAnimation="none"
-      suspended={dialog !== null || projectExport.open || leaveOpen}
+      suspended={dialog !== null || projectExport.open || leavePrompt !== null}
     >
       <div
         ref={frameRef}
@@ -700,7 +675,7 @@ export function EditorSession({
         </div>
       </div>
 
-      <DialogSuspendedContext.Provider value={parentSuspended || leaveOpen}>
+      <DialogSuspendedContext.Provider value={parentSuspended || leavePrompt !== null}>
         {projectExport.open && (
           <ExportDialog
             project={project}
@@ -800,18 +775,7 @@ export function EditorSession({
           />
         )}
       </DialogSuspendedContext.Provider>
-      {leaveOpen && (
-        <LeaveUnsavedProjectDialog
-          saveError={state.saveError}
-          conflict={state.saveState === "conflict"}
-          onSave={() => (state.saveState === "conflict" ? state.saveAsCopy() : state.flush())}
-          onExit={() => {
-            state.discard();
-            onExit();
-          }}
-          onClose={() => setLeaveOpen(false)}
-        />
-      )}
+      {leavePrompt && <LeaveUnsavedProjectDialog {...leavePrompt} />}
     </DialogShell>
   );
 }

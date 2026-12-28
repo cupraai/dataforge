@@ -385,23 +385,7 @@ $phone: 640px;
   }
 
   &__save {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 0.3125rem;
     margin-left: 0.625rem;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-    @include icon-scope-xs;
-
-    &--failed {
-      color: var(--danger);
-    }
-  }
-
-  &__save-label {
-    min-width: 2.375rem;
   }
 
   &__monitor-switch .segmented__option {
@@ -434,7 +418,7 @@ $phone: 640px;
   @container video-editor-topbar (max-width: 1000px) {
     &__folder,
     &__crumb-sep,
-    &__save:not(#{&}__save--failed) &__save-label,
+    &__save:not(.project-save--failed) .project-save__label,
     &__problems-rest {
       display: none;
     }
@@ -453,7 +437,7 @@ $phone: 640px;
 
   @container video-editor-topbar (max-width: #{$phone}) {
     &__monitor-switch,
-    &__save:not(#{&}__save--failed),
+    &__save:not(.project-save--failed),
     .activity-button {
       display: none;
     }

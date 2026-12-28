@@ -10,8 +10,9 @@ from unittest.mock import Mock, patch
 from PIL import ImageFont
 
 from dataforge.assets.probe.video import StreamColor
+from dataforge.assets.project_files import new_id
 from dataforge.modules.editing.wire import AudioEffects
-from dataforge.modules.timeline.project import new_id, probe_source_file, source_from_info
+from dataforge.modules.timeline.project import probe_source_file, source_from_info
 from dataforge.modules.timeline.render import (
     GRAPH_FILE_NAME,
     audible_tracks,

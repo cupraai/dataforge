@@ -13,7 +13,7 @@ import {
   startHistory,
   undoEdit,
 } from "./projectHistory";
-import type { Project } from "./timeline";
+import type { VideoProject as Project } from "@/shared/types";
 
 const renamed = (project: Project, name: string): Project => ({ ...project, name });
 

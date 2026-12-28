@@ -10,22 +10,24 @@ from pydantic import ValidationError
 
 from dataforge.assets.probe.dimensions import MediaInfo
 from dataforge.assets.probe.video import SourceProbe
-from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS
-from dataforge.modules.timeline.project import (
+from dataforge.assets.project_files import (
     MAX_PROJECT_FILE_BYTES,
     ProjectConflictError,
+    new_id,
+    resolve_project_source_path,
+    serialize_project,
+)
+from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS
+from dataforge.modules.timeline.project import (
     _draft_stem,
     delete_draft,
     is_draft_file,
     is_snapshot_file,
     list_drafts,
-    new_id,
     new_project_for_video,
     probe_source_file,
     read_project_file,
-    resolve_project_source_path,
     save_project,
-    serialize_project,
     snapshot_path_for,
     source_from_info,
     source_states,

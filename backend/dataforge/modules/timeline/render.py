@@ -11,6 +11,7 @@ from pathlib import Path
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from dataforge.assets.probe.video import StreamColor
+from dataforge.assets.project_files import resolve_project_source_path
 from dataforge.modules.editing.audio_effects import (
     EQ_BAND_FILTERS,
     audio_fade_filters,
@@ -47,7 +48,7 @@ from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_MIN_CLIP_SECONDS,
     VIDEO_PROJECT_QUALITY_PRESETS,
 )
-from dataforge.modules.timeline.project import project_duration, resolve_project_source_path
+from dataforge.modules.timeline.project import project_duration
 from dataforge.modules.timeline.rules import (
     MAX_RENDER_DIMENSION,
     cropped_size,
