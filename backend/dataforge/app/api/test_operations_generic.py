@@ -429,7 +429,11 @@ class GenericOperationRoutesTests(unittest.TestCase):
         self.assertIsInstance(seen[0].compute, InlineComputePool)
 
     def test_whole_folder_plans_exclude_model_files_cold_and_warm(self) -> None:
-        with TempMediaFolder() as root:
+        with (
+            TempMediaFolder() as root,
+            patch("dataforge.app.service_status.probe_available", return_value=True),
+            patch("dataforge.app.api.operations.list_comfy_presets", return_value=[]),
+        ):
             write_media(root, "photo.png")
             (root / "clip.wav").write_bytes(b"RIFF\x24\x00\x00\x00WAVEfmt ")
             write_safetensors(root, "demo_lora.safetensors")
@@ -455,6 +459,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 names = [entry["name"] for entry in resp.json()["files"]]
                 self.assertNotIn("demo_lora.safetensors", names, f"warm {op_id}")
                 self.assertIn("photo.png", names)
+            get_default_context().service_status.wait("comfy", timeout=2.0)
 
 
 if __name__ == "__main__":

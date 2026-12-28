@@ -6,6 +6,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import gc
 import json
 import time
 import unittest
@@ -422,12 +423,14 @@ class EditingPlanScalePerformanceTests(unittest.TestCase):
                 ("strip_metadata", STRIP_METADATA_OPERATION, StripMetadataJobSettings(), 10_000),
             ]
 
-            # Warm folder_view + dimension cache.
+            # Warm folder_view + dimension cache, then clear warmup garbage before timing.
             for _name, op, settings, _expected in cases:
                 op.plan(ctx, scope, settings)
+            gc.collect()
 
             for name, op, settings, expected_actions in cases:
                 with self.subTest(op=name):
+                    gc.collect()
                     started = time.perf_counter()
                     plan = op.plan(ctx, scope, settings)
                     elapsed_ms = (time.perf_counter() - started) * 1000.0

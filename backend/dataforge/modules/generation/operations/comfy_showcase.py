@@ -27,10 +27,11 @@ from dataforge.engine.operation import (
     SettingsMemory,
     SlotAcquirer,
     Verdict,
+    make_plan_file_entry,
 )
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
-from dataforge.engine.wire import OperationPlan, PlanFileEntry
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
 from dataforge.modules.generation.generator import (
     PROCESSED_STAT_KEYS,
@@ -421,8 +422,7 @@ def plan_comfy_showcase(
     )
     items = ctx.folder_view.files(scope)
     file_entries = [
-        PlanFileEntry.model_construct(name=item.name, effect="unused", text="Not used by this job")
-        for item in items
+        make_plan_file_entry(item.name, "unused", "Not used by this job") for item in items
     ]
     return OperationPlan.model_construct(
         problem=problem,

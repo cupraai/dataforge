@@ -304,7 +304,7 @@ _DEFAULT_NORMCASE = os.path.normcase
 _PLAN_FILE_FIELDS_SET = frozenset({"name", "effect", "text"})
 
 
-def _make_plan_file_entry(name: str, effect: str, text: str | None) -> PlanFileEntry:
+def make_plan_file_entry(name: str, effect: str, text: str | None) -> PlanFileEntry:
     entry = PlanFileEntry.__new__(PlanFileEntry)
     entry.__dict__ = {"name": name, "effect": effect, "text": text}
     object.__setattr__(entry, "__pydantic_fields_set__", _PLAN_FILE_FIELDS_SET)
@@ -349,7 +349,7 @@ def build_plan(
     counts: dict[str, int] = {entry.key: 0 for entry in all_outcomes}
     active_keys = frozenset(entry.key for entry in all_outcomes if entry.active)
     seen_groups: set[Hashable] = set()
-    make_entry = _make_plan_file_entry
+    make_entry = make_plan_file_entry
     is_windows = _IS_WINDOWS
 
     file_entries: list[PlanFileEntry] = []

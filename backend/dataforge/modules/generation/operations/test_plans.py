@@ -6,6 +6,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import gc
 import json
 import time
 import unittest
@@ -618,10 +619,11 @@ class GenerationPlanScalePerformanceTests(unittest.TestCase):
                 subject_loras=["a.safetensors", "b.safetensors"],
             )
 
-            # Warm folder_view scan.
+            # Warm folder_view scan, then clear warmup garbage before timing.
             COMFY_RUN_OPERATION.plan(ctx, scope, edit_settings)
             COMFY_RUN_OPERATION.plan(ctx, scope, gen_settings)
             COMFY_SHOWCASE_OPERATION.plan(ctx, scope, showcase_settings)
+            gc.collect()
 
             started = time.perf_counter()
             edit_plan = COMFY_RUN_OPERATION.plan(ctx, scope, edit_settings)
@@ -636,6 +638,7 @@ class GenerationPlanScalePerformanceTests(unittest.TestCase):
                 edit_ms, 200.0, f"comfy_run edit 10k plan took {edit_ms:.1f} ms (budget: < 200 ms)"
             )
 
+            gc.collect()
             started = time.perf_counter()
             gen_plan = COMFY_RUN_OPERATION.plan(ctx, scope, gen_settings)
             gen_ms = (time.perf_counter() - started) * 1000.0
@@ -647,6 +650,7 @@ class GenerationPlanScalePerformanceTests(unittest.TestCase):
                 f"comfy_run generate 10k plan took {gen_ms:.1f} ms (budget: < 200 ms)",
             )
 
+            gc.collect()
             started = time.perf_counter()
             show_plan = COMFY_SHOWCASE_OPERATION.plan(ctx, scope, showcase_settings)
             show_ms = (time.perf_counter() - started) * 1000.0

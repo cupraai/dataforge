@@ -32,10 +32,11 @@ from dataforge.engine.operation import (
     SlotAcquirer,
     Verdict,
     build_plan,
+    make_plan_file_entry,
 )
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import ProgressCallback, ShouldCancel
-from dataforge.engine.wire import OperationPlan, PlanFileEntry
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.generation.candidates import staging_dir
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, MAX_COMFY_GENERATE_COUNT
 from dataforge.modules.generation.generator import generation_result, validate_plan_prefix
@@ -411,10 +412,7 @@ def plan_comfy_run(ctx: PlanContext, scope: Scope, settings: ComfyRunRunSettings
             else 0
         )
         file_entries = [
-            PlanFileEntry.model_construct(
-                name=item.name, effect="unused", text="Not used by this run"
-            )
-            for item in items
+            make_plan_file_entry(item.name, "unused", "Not used by this run") for item in items
         ]
         return OperationPlan.model_construct(
             problem=problem,
