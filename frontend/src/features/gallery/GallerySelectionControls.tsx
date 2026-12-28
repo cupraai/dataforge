@@ -1,6 +1,11 @@
 import { useMemo } from "react";
+import type { MediaTransferMode } from "@/entities/asset/api/media";
+import {
+  useSelectedPaths,
+  useSelectionMode,
+  useSelectionStore,
+} from "@/entities/asset/selectionStore";
 import type { AutomationActions } from "@/entities/operation/automationActions";
-import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
 import {
   CLEAR_SELECTION_COMMAND,
   DELETE_SELECTED_COMMAND,
@@ -17,28 +22,51 @@ import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 
+/** Batch file operations the gallery selection bar and cards trigger; overlays live above. */
+export interface GallerySelectionBatchActions {
+  busy: boolean;
+  deleting: boolean;
+  transferring: MediaTransferMode | null;
+  openDeleteConfirm: () => void;
+  openDeleteConfirmFor: (path: string) => void;
+  notifyCopyCaptionFailed: () => void;
+  startTransfer: (mode: MediaTransferMode) => void;
+  startTransferFor: (path: string, mode: MediaTransferMode) => void;
+}
+
 interface GallerySelectionControlsProps {
-  totalCount: number;
+  /** Paths of the files currently visible in the gallery. */
+  visiblePaths: readonly string[];
+  actions: GallerySelectionBatchActions;
+  /** Every visible selected file is starred, so the selection's button unstars. */
+  selectionStarred?: boolean;
+  onStarSelection?: () => void;
   /** Folder automation actions for the floating bar's Run job menu; omitted in Starred. */
   automation?: AutomationActions;
 }
 
 /** Floating selection bar at the bottom center of the Files gallery. */
 export function GallerySelectionControls({
-  totalCount,
+  visiblePaths,
+  actions,
+  selectionStarred = false,
+  onStarSelection,
   automation,
 }: GallerySelectionControlsProps) {
-  const {
-    selectionMode,
-    selectedPaths,
-    visibleSelectedCount,
-    selectAllPaths,
-    invertSelectedPaths,
-    clearSelectedPaths,
-    selectionStarred = false,
-    onStarSelection,
-    actions,
-  } = useGallerySelectionContext();
+  const selectionMode = useSelectionMode();
+  const selectedPaths = useSelectedPaths();
+  const selectAll = useSelectionStore((state) => state.selectAll);
+  const invert = useSelectionStore((state) => state.invert);
+  const clearSelectedPaths = useSelectionStore((state) => state.clear);
+
+  const totalCount = visiblePaths.length;
+  const visibleSelectedCount = useMemo(() => {
+    let count = 0;
+    for (const path of visiblePaths) {
+      if (selectedPaths.has(path)) count += 1;
+    }
+    return count;
+  }, [selectedPaths, visiblePaths]);
 
   const { busy, deleting, transferring, openDeleteConfirm, startTransfer } = actions;
 
@@ -49,8 +77,8 @@ export function GallerySelectionControls({
       selectedCount: visibleSelectedCount,
       visibleCount: totalCount,
       busy,
-      onSelectAll: selectAllPaths,
-      onInvertSelection: invertSelectedPaths,
+      onSelectAll: () => selectAll(visiblePaths),
+      onInvertSelection: () => invert(visiblePaths),
       onClearSelection: clearSelectedPaths,
       onMove: () => startTransfer("move"),
       onCopy: () => startTransfer("copy"),
@@ -61,14 +89,15 @@ export function GallerySelectionControls({
     [
       busy,
       clearSelectedPaths,
-      invertSelectedPaths,
+      invert,
       onStarSelection,
       openDeleteConfirm,
-      selectAllPaths,
+      selectAll,
       selectionMode,
       selectionStarred,
       startTransfer,
       totalCount,
+      visiblePaths,
       visibleSelectedCount,
     ],
   );

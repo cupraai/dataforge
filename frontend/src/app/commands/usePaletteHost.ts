@@ -16,11 +16,12 @@ import {
   commandToQuickActionItem,
   createFolderCommand,
 } from "@/features/command-palette/navigationCommands";
+import { QuickActionDialog } from "@/features/command-palette/QuickActionDialog";
 import { resolveRecentActions } from "@/features/command-palette/quickActionResults";
-import type { QuickActionItem, QuickActionOverlayState } from "@/features/command-palette/types";
+import type { QuickActionItem } from "@/features/command-palette/types";
 import { useQuickAction } from "@/features/command-palette/useQuickAction";
 import type { FilterCommandContext } from "@/features/gallery/galleryCommands";
-import type { GallerySelectionBatchActions } from "@/features/gallery/GallerySelectionContext";
+import type { GallerySelectionBatchActions } from "@/features/gallery/GallerySelectionControls";
 import type { SettleAllCandidatesActions } from "@/features/review/useSettleAllCandidates";
 import type { SidecarSweepActions } from "@/features/review/useSidecarSweep";
 import { formatApiError } from "@/shared/api/http";
@@ -28,6 +29,7 @@ import { folderPathFromQuickActionId } from "@/shared/commands/commandIds";
 import { useCommandShortcuts } from "@/shared/commands/useCommandShortcuts";
 import { folderPathsEqual } from "@/shared/lib/folderPath";
 import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { FolderResponse, GalleryDisplayMode } from "@/shared/types";
 
 const EMPTY_QUICK_ACTIONS: QuickActionItem[] = [];
@@ -104,7 +106,7 @@ export function usePaletteHost({
   onToggleSidebar,
   onShowStats,
   onSearchGallery,
-}: UsePaletteHostOptions): QuickActionOverlayState {
+}: UsePaletteHostOptions): { show: () => void } {
   const { open, close, show } = useQuickAction();
   const { getJobs, getExternalJobs } = useJobsActions();
   const notify = useNotify();
@@ -407,13 +409,22 @@ export function usePaletteHost({
     [goTo, items, open, recentActionIds],
   );
 
-  return {
-    open,
-    close,
-    show,
-    items,
-    recentItems,
-    searchGallery: hasGallery ? onSearchGallery : undefined,
-    navigateFolder: goTo,
-  };
+  const overlayProps = useMemo(
+    () =>
+      open
+        ? {
+            items,
+            recentItems,
+            onSearchGallery: hasGallery ? onSearchGallery : undefined,
+            onNavigateFolder: goTo,
+          }
+        : null,
+    [goTo, hasGallery, items, onSearchGallery, open, recentItems],
+  );
+  useOverlaySlot(QuickActionDialog, overlayProps, {
+    key: "quick-action",
+    onDismiss: close,
+  });
+
+  return { show };
 }

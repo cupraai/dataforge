@@ -23,7 +23,13 @@ import {
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { formatCount } from "@/shared/lib/format";
 import { useUiSettings } from "@/entities/preferences/uiPreferences";
-import type { FolderResponse, GalleryDisplayMode, GalleryItem, Subfolder } from "@/shared/types";
+import type {
+  FolderResponse,
+  GalleryCardAction,
+  GalleryDisplayMode,
+  GalleryItem,
+  Subfolder,
+} from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -51,6 +57,8 @@ type AppFolderContentProps = {
   onResetFilters?: () => void;
   onOpenGalleryItem: (path: string) => void;
   onOpenFocusItem?: (path: string) => void;
+  onCardAction?: (action: GalleryCardAction, item: GalleryItem) => void;
+  onCopyCaptionFailed?: () => void;
   /** Opens a saved editor draft; drafts stay hidden without it. */
   onOpenVideoProject?: (projectPath: string) => void;
   searchQuery?: string;
@@ -86,6 +94,8 @@ export function AppFolderContent({
   onResetFilters,
   onOpenGalleryItem,
   onOpenFocusItem,
+  onCardAction,
+  onCopyCaptionFailed,
   onOpenVideoProject,
   searchQuery = "",
   displayMode,
@@ -185,6 +195,8 @@ export function AppFolderContent({
                           pictureSize={pictureSize}
                           scrollHandleRef={scrollHandleRef}
                           onVisibleRangeChange={onVisibleRangeChange}
+                          onCardAction={onCardAction}
+                          onCopyCaptionFailed={onCopyCaptionFailed}
                         />
                       ) : showEmptyFolder && starred ? (
                         <EmptyState

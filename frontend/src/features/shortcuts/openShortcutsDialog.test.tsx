@@ -3,12 +3,12 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
 import { OverlayHost } from "@/shared/overlays/OverlayHost";
-import { useHasOpenOverlay, useOverlayCount } from "@/shared/overlays/overlayStore";
+import { useHasOpenOverlay, useOverlayEntries } from "@/shared/overlays/overlayStore";
 import { openShortcutsDialog } from "./openShortcutsDialog";
 
 function OverlayStatusProbe() {
   const open = useHasOpenOverlay();
-  const count = useOverlayCount();
+  const count = useOverlayEntries().length;
   return <output data-testid="overlay-status">{`${open}:${count}`}</output>;
 }
 

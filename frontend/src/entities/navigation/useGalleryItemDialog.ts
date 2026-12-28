@@ -26,10 +26,12 @@ export function useGalleryItemDialog(
   const storedSelectedPath = useViewerStore((state) => state.selectedPath);
   const storedNavigationPaths = useViewerStore((state) => state.navigationPaths);
   const storedResetToken = useViewerStore((state) => state.resetToken);
+  const pendingRename = useViewerStore((state) => state.pendingRename);
   const openInStore = useViewerStore((state) => state.open);
   const setSelectedPath = useViewerStore((state) => state.setSelectedPath);
   const setAfterMissing = useViewerStore((state) => state.setAfterMissing);
   const syncResetToken = useViewerStore((state) => state.syncResetToken);
+  const clearPendingRename = useViewerStore((state) => state.clearPendingRename);
   const closeGalleryItem = useViewerStore((state) => state.close);
   const removeGalleryItems = useViewerStore((state) => state.removePaths);
   const renameGalleryItem = useViewerStore((state) => state.renamePath);
@@ -45,13 +47,25 @@ export function useGalleryItemDialog(
   const rawNavigationPaths = isResetting ? null : storedNavigationPaths;
 
   const present = useMemo(() => new Set(images.map((item) => item.file.path)), [images]);
-  const missingSelected = Boolean(rawSelectedPath && !present.has(rawSelectedPath));
+  const awaitingRenamePatch = Boolean(
+    pendingRename &&
+    rawSelectedPath === pendingRename.to &&
+    !present.has(pendingRename.to) &&
+    present.has(pendingRename.from),
+  );
+  const missingSelected = Boolean(
+    rawSelectedPath && !present.has(rawSelectedPath) && !awaitingRenamePatch,
+  );
 
   // A folder push can drop the open item before its delete request returns: advance, never close.
   const selectedPath = missingSelected
     ? successorPath(rawNavigationPaths ?? [], rawSelectedPath!, (path) => present.has(path))
     : rawSelectedPath;
   const dialogNavigationPaths = missingSelected && !selectedPath ? null : rawNavigationPaths;
+
+  useLayoutEffect(() => {
+    if (pendingRename && !awaitingRenamePatch) clearPendingRename();
+  }, [awaitingRenamePatch, clearPendingRename, pendingRename]);
 
   useLayoutEffect(() => {
     if (!missingSelected) return;

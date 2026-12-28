@@ -32,13 +32,3 @@ export interface QuickActionGroup {
   label: string;
   items: QuickActionItem[];
 }
-
-export interface QuickActionOverlayState {
-  open: boolean;
-  close: () => void;
-  show: () => void;
-  items: QuickActionItem[];
-  recentItems: QuickActionItem[];
-  searchGallery: ((query: string) => void) | undefined;
-  navigateFolder: (path: string) => void;
-}

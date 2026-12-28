@@ -1,15 +1,16 @@
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
-import { mediaItem } from "@/test/fixtures";
-import { useAutomationHost } from "./useAutomationHost";
-
 import type * as AutomationPreferences from "@/entities/operation/automationPreferences";
-import { renderHookWithQueryClient } from "@/test/queryClient";
 import type { loadAutomationSettings } from "@/entities/operation/automationPreferences";
+import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
+import type { JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import type { StartJob } from "@/features/operations/useJobStartConfirmation";
 import type * as Notifications from "@/shared/notifications/notifications";
+import { useOverlayStore } from "@/shared/overlays/overlayStore";
+import { mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
+import { renderHookWithQueryClient } from "@/test/queryClient";
+import { useAutomationHost } from "./useAutomationHost";
 
 vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
   ...(await importOriginal<typeof Notifications>()),
@@ -25,6 +26,19 @@ vi.mock("@/entities/operation/automationPreferences", async (importOriginal) => 
     ),
   };
 });
+
+function currentJobSheet(): (Omit<JobSheetProps, "onClose"> & { onClose: () => void }) | null {
+  const entry = useOverlayStore.getState().entries.find((item) => item.key === "job-sheet");
+  if (!entry) return null;
+  return {
+    ...(entry.props as unknown as Omit<JobSheetProps, "onClose">),
+    onClose: entry.close,
+  };
+}
+
+function hasJobStartConfirm(): boolean {
+  return useOverlayStore.getState().entries.some((item) => item.key === "job-start-confirm");
+}
 
 function setupHost(
   options: {
@@ -86,9 +100,10 @@ describe("useAutomationHost", () => {
       result.current.actions.onOpenJobSheet?.();
     });
 
-    expect(result.current.jobSheet).not.toBeNull();
-    expect(result.current.jobSheet?.initialJob).toBeNull();
-    expect(result.current.jobSheet?.folderPath).toBe("C:\\Photos");
+    const sheet = currentJobSheet();
+    expect(sheet).not.toBeNull();
+    expect(sheet?.initialJob).toBeNull();
+    expect(sheet?.folderPath).toBe("C:\\Photos");
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -99,17 +114,18 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("backup_captions");
     });
 
-    expect(result.current.jobStartConfirm.pending).toBeNull();
-    expect(result.current.jobSheet?.initialJob).toBe("backup_captions");
+    const sheet = currentJobSheet();
+    expect(hasJobStartConfirm()).toBe(false);
+    expect(sheet?.initialJob).toBe("backup_captions");
     expect(startJob).not.toHaveBeenCalled();
 
     await act(async () => {
-      await result.current.jobSheet?.onStartJob("backup_captions", {}, undefined);
-      result.current.jobSheet?.onClose();
+      await sheet?.onStartJob("backup_captions", {}, undefined);
+      sheet?.onClose();
     });
 
     expect(startJob).toHaveBeenCalledWith("backup_captions", "C:\\Photos", {}, undefined);
-    expect(result.current.jobSheet).toBeNull();
+    expect(currentJobSheet()).toBeNull();
   });
 
   it("opens the job sheet before restoring captions", async () => {
@@ -119,18 +135,19 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("restore_captions");
     });
 
-    expect(result.current.jobStartConfirm.pending).toBeNull();
-    expect(result.current.jobSheet?.initialJob).toBe("restore_captions");
-    expect(result.current.jobSheet?.folderPath).toBe("C:\\Photos");
+    const sheet = currentJobSheet();
+    expect(hasJobStartConfirm()).toBe(false);
+    expect(sheet?.initialJob).toBe("restore_captions");
+    expect(sheet?.folderPath).toBe("C:\\Photos");
     expect(startJob).not.toHaveBeenCalled();
 
     await act(async () => {
-      await result.current.jobSheet?.onStartJob("restore_captions", {}, undefined);
-      result.current.jobSheet?.onClose();
+      await sheet?.onStartJob("restore_captions", {}, undefined);
+      sheet?.onClose();
     });
 
     expect(startJob).toHaveBeenCalledWith("restore_captions", "C:\\Photos", {}, undefined);
-    expect(result.current.jobSheet).toBeNull();
+    expect(currentJobSheet()).toBeNull();
   });
 
   it("does not restore captions when the sheet is dismissed", async () => {
@@ -140,10 +157,10 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("restore_captions");
     });
     act(() => {
-      result.current.jobSheet?.onClose();
+      currentJobSheet()?.onClose();
     });
 
-    expect(result.current.jobSheet).toBeNull();
+    expect(currentJobSheet()).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -154,7 +171,7 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("restore_captions");
     });
 
-    expect(result.current.jobSheet).toBeNull();
+    expect(currentJobSheet()).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -185,6 +202,6 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("backup_captions");
     });
 
-    expect(result.current.jobSheet?.initialJob).toBe("backup_captions");
+    expect(currentJobSheet()?.initialJob).toBe("backup_captions");
   });
 });

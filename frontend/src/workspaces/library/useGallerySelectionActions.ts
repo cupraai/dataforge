@@ -1,5 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState } from "react";
 import { deleteSelectedMedia, type MediaTransferMode } from "@/entities/asset/api/media";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
+import {
+  SelectionActionOverlays,
+  type SelectionActionOverlaysProps,
+} from "@/features/files/SelectionActionOverlays";
 import { useDeleteLeftoversNotice } from "@/features/files/useDeleteLeftoversNotice";
 import { useDeleteUndoNotice } from "@/features/files/useDeleteUndoNotice";
 import { useMediaTransfer } from "@/features/files/useMediaTransfer";
@@ -10,40 +15,64 @@ import {
 } from "@/entities/asset/mediaActionMessages";
 import { parentFolderPath } from "@/shared/lib/folderPath";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+
+type SelectionActionOverlaysSlotProps = SelectionActionOverlaysProps & OverlayComponentProps;
+
+function SelectionActionOverlaysSlot({
+  onClose: _onClose,
+  ...props
+}: SelectionActionOverlaysSlotProps) {
+  return createElement(SelectionActionOverlays, props);
+}
 
 interface UseGallerySelectionActionsOptions {
   /** Without one, as in the Starred gallery, the picker starts at the first file's folder. */
   currentFolder: string | undefined;
-  visibleSelectedPaths: ReadonlySet<string>;
-  visibleSelectedCount: number;
+  /** Visible paths in gallery order; selected paths are read on demand from `useSelectionStore`. */
+  visiblePaths: readonly string[];
   onDeleted: (paths: string[]) => void | Promise<void>;
   onMoved: (paths: string[]) => void | Promise<void>;
   onCopied: () => void | Promise<void>;
+  /** Unique overlay slot key so simultaneous hook instances never collide. */
+  overlayKey?: string;
 }
+
+function visibleSelectedPathsFrom(visiblePaths: readonly string[]): string[] {
+  const selected = useSelectionStore.getState().selectedPaths;
+  if (selected.size === 0) return [];
+  const result: string[] = [];
+  for (const path of visiblePaths) {
+    if (selected.has(path)) result.push(path);
+  }
+  return result;
+}
+
+const EMPTY_PATHS: ReadonlySet<string> = new Set();
 
 export function useGallerySelectionActions({
   currentFolder,
-  visibleSelectedPaths,
-  visibleSelectedCount,
+  visiblePaths,
   onDeleted,
   onMoved,
   onCopied,
+  overlayKey = "selection-actions",
 }: UseGallerySelectionActionsOptions) {
   const notify = useNotify();
   const notifyDeleteLeftovers = useDeleteLeftoversNotice();
   const notifyDeleteUndo = useDeleteUndoNotice();
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  // Set by a card's own Delete; otherwise the confirm acts on the selection.
-  const [deleteTarget, setDeleteTarget] = useState<ReadonlySet<string> | null>(null);
+  // Snapshotted when opening so dialogs act on the files shown at confirmation time.
+  const [deleteTarget, setDeleteTarget] = useState<ReadonlySet<string>>(EMPTY_PATHS);
   const [deleting, setDeleting] = useState(false);
-  const deletePaths = deleteTarget ?? visibleSelectedPaths;
-  // Set by a card's own Move or Copy; otherwise the transfer acts on the selection.
+  // Set by a card's own Move or Copy; otherwise the transfer acts on the snapshotted selection.
   const [transferTarget, setTransferTarget] = useState<string | null>(null);
+  const [transferSelection, setTransferSelection] = useState<readonly string[]>([]);
 
-  const selectionPaths = useMemo(() => Array.from(visibleSelectedPaths), [visibleSelectedPaths]);
   const transferPaths = useMemo(
-    () => (transferTarget ? [transferTarget] : selectionPaths),
-    [selectionPaths, transferTarget],
+    () => (transferTarget ? [transferTarget] : transferSelection),
+    [transferSelection, transferTarget],
   );
 
   const transferOrigin =
@@ -61,10 +90,11 @@ export function useGallerySelectionActions({
   const busy = deleting || transferring !== null;
 
   const openDeleteConfirm = useCallback(() => {
-    if (busy || visibleSelectedCount === 0) return;
-    setDeleteTarget(null);
+    const selected = visibleSelectedPathsFrom(visiblePaths);
+    if (busy || selected.length === 0) return;
+    setDeleteTarget(new Set(selected));
     setDeleteConfirmOpen(true);
-  }, [busy, visibleSelectedCount]);
+  }, [busy, visiblePaths]);
 
   const openDeleteConfirmFor = useCallback(
     (path: string) => {
@@ -78,7 +108,7 @@ export function useGallerySelectionActions({
   const cancelDeleteConfirm = useCallback(() => {
     if (deleting) return;
     setDeleteConfirmOpen(false);
-    setDeleteTarget(null);
+    setDeleteTarget(EMPTY_PATHS);
   }, [deleting]);
 
   const notifyCopyCaptionFailed = useCallback(() => {
@@ -86,7 +116,7 @@ export function useGallerySelectionActions({
   }, [notify]);
 
   const confirmDelete = useCallback(async () => {
-    const paths = Array.from(deletePaths);
+    const paths = Array.from(deleteTarget);
     if (paths.length === 0 || deleting) return;
 
     setDeleting(true);
@@ -99,7 +129,7 @@ export function useGallerySelectionActions({
       }
 
       setDeleteConfirmOpen(false);
-      setDeleteTarget(null);
+      setDeleteTarget(EMPTY_PATHS);
 
       if (failed.length > 0) {
         notify({ variant: "danger", message: failureMessage("delete", failed) });
@@ -110,79 +140,108 @@ export function useGallerySelectionActions({
     } finally {
       setDeleting(false);
     }
-  }, [deleting, deletePaths, notify, notifyDeleteLeftovers, notifyDeleteUndo, onCopied, onDeleted]);
-
-  const canAct = visibleSelectedCount > 0 && !busy;
+  }, [
+    deleting,
+    deleteTarget,
+    notify,
+    notifyDeleteLeftovers,
+    notifyDeleteUndo,
+    onCopied,
+    onDeleted,
+  ]);
 
   const startTransfer = useCallback(
     (mode: MediaTransferMode) => {
+      const selected = visibleSelectedPathsFrom(visiblePaths);
       setTransferTarget(null);
-      openTransferPicker(mode, selectionPaths);
+      setTransferSelection(selected);
+      openTransferPicker(mode, selected);
     },
-    [openTransferPicker, selectionPaths],
+    [openTransferPicker, visiblePaths],
   );
 
   const startTransferFor = useCallback(
     (path: string, mode: MediaTransferMode) => {
       if (busy) return;
       setTransferTarget(path);
+      setTransferSelection([]);
       openTransferPicker(mode, [path]);
     },
     [busy, openTransferPicker],
   );
+
+  const hasOpenSelectionOverlay = Boolean(transferPicker || overwritePrompt || deleteConfirmOpen);
+  const overlayProps = useMemo<SelectionActionOverlaysProps | null>(
+    () =>
+      hasOpenSelectionOverlay
+        ? {
+            currentFolder: transferOrigin,
+            selectedCount: transferPaths.length,
+            transferPath: transferTarget,
+            transferPicker,
+            overwritePrompt,
+            transferring,
+            deleteConfirmOpen,
+            deletePaths: deleteTarget,
+            deleting,
+            onCloseTransferPicker: transfer.closeTransferPicker,
+            onSelectDestination: transfer.selectDestination,
+            onConfirmOverwrite: transfer.confirmOverwrite,
+            onCloseOverwritePrompt: transfer.closeOverwritePrompt,
+            onConfirmDelete: confirmDelete,
+            onCancelDelete: cancelDeleteConfirm,
+          }
+        : null,
+    [
+      cancelDeleteConfirm,
+      confirmDelete,
+      deleteConfirmOpen,
+      deleteTarget,
+      deleting,
+      hasOpenSelectionOverlay,
+      overwritePrompt,
+      transfer.closeOverwritePrompt,
+      transfer.closeTransferPicker,
+      transfer.confirmOverwrite,
+      transfer.selectDestination,
+      transferOrigin,
+      transferPaths.length,
+      transferPicker,
+      transferTarget,
+      transferring,
+    ],
+  );
+  const dismissSelectionOverlays = useCallback(() => {
+    if (deleting || transferring !== null) return;
+    transfer.closeTransferPicker();
+    transfer.closeOverwritePrompt();
+    cancelDeleteConfirm();
+  }, [cancelDeleteConfirm, deleting, transfer, transferring]);
+  useOverlaySlot(SelectionActionOverlaysSlot, overlayProps, {
+    key: overlayKey,
+    onDismiss: dismissSelectionOverlays,
+  });
 
   return useMemo(
     () => ({
       busy,
       deleting,
       transferring,
-      canAct,
       openDeleteConfirm,
       openDeleteConfirmFor,
       notifyCopyCaptionFailed,
       startTransfer,
       startTransferFor,
-      overlay: {
-        currentFolder: transferOrigin,
-        selectedCount: visibleSelectedCount,
-        transferPath: transferTarget,
-        transferPicker,
-        overwritePrompt,
-        transferring,
-        deleteConfirmOpen,
-        deletePaths,
-        deleting,
-        onCloseTransferPicker: transfer.closeTransferPicker,
-        onSelectDestination: transfer.selectDestination,
-        onConfirmOverwrite: transfer.confirmOverwrite,
-        onCloseOverwritePrompt: transfer.closeOverwritePrompt,
-        onConfirmDelete: confirmDelete,
-        onCancelDelete: cancelDeleteConfirm,
-      },
     }),
     [
       busy,
-      canAct,
-      cancelDeleteConfirm,
-      confirmDelete,
-      deleteConfirmOpen,
-      deletePaths,
       deleting,
       notifyCopyCaptionFailed,
       openDeleteConfirm,
       openDeleteConfirmFor,
-      overwritePrompt,
       startTransfer,
       startTransferFor,
-      transfer.closeOverwritePrompt,
-      transfer.closeTransferPicker,
-      transfer.confirmOverwrite,
-      transfer.selectDestination,
-      transferOrigin,
-      transferPicker,
-      transferTarget,
       transferring,
-      visibleSelectedCount,
     ],
   );
 }

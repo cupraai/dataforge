@@ -1,16 +1,32 @@
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState } from "react";
 import { acceptCandidates, rejectCandidates } from "@/entities/comfy/comfyCandidates";
 import { useKeepCandidateMetadata } from "@/features/review/useKeepCandidateMetadata";
 import {
   settleAllCandidatesOutcome,
   type SettleAllCandidatesAction,
 } from "@/features/review/settleAllCandidates";
+import {
+  SettleAllCandidatesDialog,
+  type SettleAllCandidatesDialogProps,
+} from "@/features/review/SettleAllCandidatesDialog";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { ComfyCandidateBatchResponse } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 
+type SettleAllCandidatesOverlayProps = SettleAllCandidatesDialogProps & OverlayComponentProps;
+
+function SettleAllCandidatesOverlay({
+  onClose: _onClose,
+  ...props
+}: SettleAllCandidatesOverlayProps) {
+  return createElement(SettleAllCandidatesDialog, props);
+}
+
 export interface UseSettleAllCandidatesOptions {
+  folderPath?: string;
   folderLabel: string;
   folderItemCount: number;
   /** Dataset files, never their staged candidates: the settle endpoints are keyed by source. */
@@ -35,6 +51,7 @@ const SETTLE_REQUESTS: Record<
 };
 
 export function useSettleAllCandidates({
+  folderPath,
   folderLabel,
   folderItemCount,
   candidatePaths,
@@ -100,34 +117,37 @@ export function useSettleAllCandidates({
     }
   }, [busy, keepMetadata, notify, onSettled, pending]);
 
+  const overlayProps = useMemo(
+    () =>
+      pending
+        ? {
+            action: pending.action,
+            scope: pending.scope,
+            folderPath,
+            busy,
+            keepMetadata,
+            onKeepMetadataChange: setKeepMetadata,
+            onConfirm: () => {
+              void confirm();
+            },
+            onCancel: cancelConfirm,
+          }
+        : null,
+    [busy, cancelConfirm, confirm, folderPath, keepMetadata, pending, setKeepMetadata],
+  );
+  useOverlaySlot(SettleAllCandidatesOverlay, overlayProps, {
+    key: "settle-all-candidates",
+    onDismiss: cancelConfirm,
+  });
+
   return useMemo(
     () => ({
       busy,
       count: scopedPaths.length,
       fromSelection,
       openConfirm,
-      overlay: {
-        action: pending?.action ?? null,
-        scope: pending?.scope ?? scope,
-        busy,
-        keepMetadata,
-        onKeepMetadataChange: setKeepMetadata,
-        onConfirm: confirm,
-        onCancel: cancelConfirm,
-      },
     }),
-    [
-      busy,
-      cancelConfirm,
-      confirm,
-      fromSelection,
-      keepMetadata,
-      openConfirm,
-      pending,
-      scope,
-      scopedPaths.length,
-      setKeepMetadata,
-    ],
+    [busy, fromSelection, openConfirm, scopedPaths.length],
   );
 }
 

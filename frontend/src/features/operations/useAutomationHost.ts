@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BulkScopeKind } from "@/shared/lib/bulkScope";
 import type {
@@ -16,9 +16,16 @@ import type { ReviewScope } from "@/entities/folder/reviewScope";
 import type { useFolderAutomation } from "@/features/operations/useFolderAutomation";
 import { useJobStartConfirmation } from "@/features/operations/useJobStartConfirmation";
 import { useWorkflowHost } from "@/features/operations/workflows/useWorkflowHost";
-import { jobStartBlock, type JobStartContext } from "@/entities/operation/jobMeta";
+import {
+  JOB_START_CONFIRM,
+  jobStartBlock,
+  jobTypeIconFor,
+  type ConfirmableJobType,
+  type JobStartContext,
+} from "@/entities/operation/jobMeta";
 import { isActiveJobStatus, jobTypeLabel } from "@/entities/operation/jobs";
 import { estimateSeconds, type JobEstimator } from "@/entities/operation/jobEstimate";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { quickActionRunJobId } from "@/shared/commands/commandIds";
 import { touchRecentAction } from "@/entities/preferences/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
@@ -26,10 +33,44 @@ import type { OperationStartSettings } from "@/entities/operation/api/operations
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+
+const LazyJobSheet = lazy(() =>
+  import("@/features/operations/sheet/JobSheet").then((module) => ({
+    default: module.JobSheet,
+  })),
+);
+
+interface JobStartConfirmOverlayProps extends OverlayComponentProps {
+  pending: ConfirmableJobType;
+  scope: DialogScopeInfo;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+function JobStartConfirmOverlay({
+  onClose: _onClose,
+  pending,
+  scope,
+  onConfirm,
+  onCancel,
+}: JobStartConfirmOverlayProps) {
+  return createElement(ConfirmDialog, {
+    title: JOB_START_CONFIRM[pending].title,
+    icon: jobTypeIconFor(pending),
+    scope,
+    description: JOB_START_CONFIRM[pending].description(),
+    confirmLabel: JOB_START_CONFIRM[pending].confirmLabel,
+    onConfirm,
+    onCancel,
+  });
+}
 
 type FolderAutomation = ReturnType<typeof useFolderAutomation>;
 
@@ -47,12 +88,15 @@ type UseAutomationHostOptions = {
   comfyRunPresetsAvailable: boolean;
   comfyShowcasePresetsAvailable: boolean;
   getJobPaths: () => string[] | undefined;
+  getScopeKind?: () => BulkScopeKind;
   jobScopeKind?: BulkScopeKind;
   requestTransition?: WorkspaceTransition;
   automation: FolderAutomation;
   onEditSysprompt: () => void;
   /** Opens Folder instructions from the Job sheet when a job needs them. */
   onEditInstructions?: (kind: InstructionKind) => void;
+  /** Opens Settings on a specific page from the Job sheet. */
+  onOpenSettingsPage?: (target: SettingsPageTarget) => void;
   /** What the review counts cover. */
   reviewScope?: ReviewScope;
   issueCount: number;
@@ -80,11 +124,13 @@ export function useAutomationHost({
   comfyRunPresetsAvailable,
   comfyShowcasePresetsAvailable,
   getJobPaths,
+  getScopeKind,
   jobScopeKind,
   requestTransition,
   automation,
   onEditSysprompt,
   onEditInstructions,
+  onOpenSettingsPage,
   reviewScope,
   issueCount,
   onResolveIssues,
@@ -130,6 +176,7 @@ export function useAutomationHost({
     folderItems: items,
     folderItemCount: eligibleCount,
     getJobPaths,
+    getScopeKind,
     queuedAfter,
     estimate,
     comfyEditPresetsAvailable,
@@ -291,7 +338,7 @@ export function useAutomationHost({
     return items.filter((item) => set.has(item.file.path));
   }, [items, jobPaths, scopeKind, selectedItems]);
 
-  const jobSheet = useMemo<JobSheetProps | null>(() => {
+  const jobSheet = useMemo<Omit<JobSheetProps, "onClose"> | null>(() => {
     if (!sheetSession || !folder) return null;
     return {
       folderPath: folder,
@@ -311,17 +358,17 @@ export function useAutomationHost({
       estimate,
       onStartJob: startJobFromSheet,
       onOpenInstructions: onEditInstructions,
-      onClose: closeJobSheet,
+      onOpenSettingsPage,
     };
   }, [
     automation.startingJobType,
-    closeJobSheet,
     estimate,
     folder,
     folderLabel,
     hasCaptionBackup,
     items,
     onEditInstructions,
+    onOpenSettingsPage,
     queuedAfter,
     resolvedSelectedItems,
     resolvedViewItems,
@@ -391,20 +438,36 @@ export function useAutomationHost({
     [folderLabel, jobItemCount, queuedAfter, scopeKind],
   );
 
-  return {
-    actions,
-    openJobSheet,
-    requestStart,
-    openEmbeddedGenerate,
-    jobSheet,
-    workflowOverlays: workflowHost.overlays,
-    jobStartConfirm: {
-      pending: pendingJobStart,
-      scope: confirmScope,
-      onConfirm: confirmPendingJobStart,
-      onCancel: cancelPendingJobStart,
-    },
-  };
+  const jobStartOverlayProps = useMemo(
+    () =>
+      pendingJobStart
+        ? {
+            pending: pendingJobStart,
+            scope: confirmScope,
+            onConfirm: confirmPendingJobStart,
+            onCancel: cancelPendingJobStart,
+          }
+        : null,
+    [cancelPendingJobStart, confirmPendingJobStart, confirmScope, pendingJobStart],
+  );
+  useOverlaySlot(LazyJobSheet, jobSheet, {
+    key: "job-sheet",
+    onDismiss: closeJobSheet,
+  });
+  useOverlaySlot(JobStartConfirmOverlay, jobStartOverlayProps, {
+    key: "job-start-confirm",
+    onDismiss: cancelPendingJobStart,
+  });
+
+  return useMemo(
+    () => ({
+      actions,
+      openJobSheet,
+      requestStart,
+      openEmbeddedGenerate,
+    }),
+    [actions, openEmbeddedGenerate, openJobSheet, requestStart],
+  );
 }
 
 /** What a job started now waits for: the active job, or how many jobs are ahead of it. */

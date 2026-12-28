@@ -15,6 +15,7 @@ import {
   type UsageLevel,
 } from "@/entities/service/systemLevels";
 import type { ActivityTab } from "@/entities/operation/activityPanelStore";
+import { useHasActiveFilters, useHasActiveSearch } from "@/entities/folder/searchFilterStore";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { externalJobProgressPercent } from "@/entities/operation/externalJobs";
 import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/entities/operation/jobs";
@@ -39,7 +40,6 @@ interface StatusBarProps {
   visibleFiles: number;
   captionedCount: number;
   subfolderCount?: number;
-  filtered: boolean;
   onOpenActivity: (tab: ActivityTab) => void;
   onOpenSettingsPage: (target: SettingsPageTarget) => void;
 }
@@ -196,10 +196,12 @@ export function StatusBar({
   visibleFiles,
   captionedCount,
   subfolderCount = 0,
-  filtered,
   onOpenActivity,
   onOpenSettingsPage,
 }: StatusBarProps) {
+  const hasActiveSearch = useHasActiveSearch();
+  const hasActiveFilters = useHasActiveFilters();
+  const filtered = hasActiveSearch || hasActiveFilters;
   const { jobs, externalJobs, videoExports } = useLiveActivity();
   const sysMenu = usePopupMenu();
   const specs = useSystemSpecs(true, sysMenu.open ? REFRESH_INTERVAL_MS : STATUS_SPECS_POLL_MS);

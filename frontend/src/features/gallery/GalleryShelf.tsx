@@ -3,7 +3,7 @@ import { useFolderPrefetch } from "@/entities/folder/useFolderPrefetch";
 import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
 import { folderCardLabel } from "@/entities/folder/folderCards";
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
-import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
+import { useInspectedPath } from "@/entities/navigation/viewerStore";
 import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { modelSummary } from "@/entities/asset/model/modelInfo";
 import { modelKindLabel } from "@/entities/asset/model/modelKind";
@@ -210,7 +210,7 @@ export function GalleryShelf({
   onOpenVideoProject,
   onOpenModel,
 }: GalleryShelfProps) {
-  const { inspectedPath } = useGallerySelectionContext();
+  const inspectedPath = useInspectedPath();
   const { data: projects = [] } = useVideoProjectList(
     folderPath,
     Boolean(folderPath && onOpenVideoProject),

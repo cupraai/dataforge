@@ -1,14 +1,20 @@
 import { act, renderHook, screen } from "@testing-library/react";
-import type { DragEvent } from "react";
+import userEvent from "@testing-library/user-event";
+import { createElement, type DragEvent, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/entities/folder/api/files";
+import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import type { FileImportPreviewResponse } from "@/shared/types";
 import { AppProviders } from "@/test/AppProviders";
-import { useFolderFileDrop } from "./useFolderFileDrop";
 import { installMockBackend } from "@/test/mockBackend";
+import { useFolderFileDrop } from "./useFolderFileDrop";
 
 const FOLDER_A = "/datasets/a";
 const FOLDER_B = "/datasets/b";
+
+function Wrapper({ children }: { children: ReactNode }) {
+  return createElement(AppProviders, null, children, createElement(OverlayHost));
+}
 
 function dropOf(files: File[]): DragEvent {
   return {
@@ -42,7 +48,7 @@ function renderDrop(folderPath: string, enabled = true) {
         enabled: isEnabled,
         onImported: () => {},
       }),
-    { initialProps: { path: folderPath, isEnabled: enabled }, wrapper: AppProviders },
+    { initialProps: { path: folderPath, isEnabled: enabled }, wrapper: Wrapper },
   );
 }
 
@@ -67,7 +73,7 @@ describe("useFolderFileDrop", () => {
     view.rerender({ path: FOLDER_B, isEnabled: true });
     await act(async () => preview.resolve(conflictPreview(["photo.png"])));
 
-    expect(view.result.current.overlay).toBeNull();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(importFiles).not.toHaveBeenCalled();
   });
 
@@ -77,17 +83,15 @@ describe("useFolderFileDrop", () => {
     const view = renderDrop(FOLDER_A);
 
     await act(async () => view.result.current.dropZone.onDrop(dropOf([photo()])));
-    const prompt = view.result.current.overlay;
-    expect(prompt).not.toBeNull();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
     view.rerender({ path: FOLDER_B, isEnabled: true });
-    expect(view.result.current.overlay).toBeNull();
-    // A confirm still in flight from the closed prompt imports nothing.
-    act(() => prompt?.onReplaceExisting());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(importFiles).not.toHaveBeenCalled();
   });
 
   it("imports into the folder the prompt was raised for", async () => {
+    const user = userEvent.setup();
     vi.spyOn(api, "previewFileImport").mockResolvedValue(conflictPreview(["photo.png"]));
     const importFiles = vi
       .spyOn(api, "importFiles")
@@ -95,7 +99,7 @@ describe("useFolderFileDrop", () => {
     const view = renderDrop(FOLDER_A);
 
     await act(async () => view.result.current.dropZone.onDrop(dropOf([photo()])));
-    await act(async () => view.result.current.overlay?.onReplaceExisting());
+    await user.click(screen.getByRole("button", { name: "Replace existing" }));
 
     expect(importFiles).toHaveBeenCalledTimes(1);
     expect(importFiles).toHaveBeenCalledWith(FOLDER_A, expect.any(Array), true);
@@ -127,17 +131,16 @@ describe("useFolderFileDrop", () => {
   });
 
   it("sends one import when confirm is pressed twice", async () => {
+    const user = userEvent.setup();
     vi.spyOn(api, "previewFileImport").mockResolvedValue(conflictPreview(["photo.png"]));
     const pending = deferred<Awaited<ReturnType<typeof api.importFiles>>>();
     const importFiles = vi.spyOn(api, "importFiles").mockReturnValue(pending.promise);
     const view = renderDrop(FOLDER_A);
 
     await act(async () => view.result.current.dropZone.onDrop(dropOf([photo()])));
-    const prompt = view.result.current.overlay;
-    act(() => {
-      prompt?.onReplaceExisting();
-      prompt?.onReplaceExisting();
-    });
+    const replaceButton = screen.getByRole("button", { name: "Replace existing" });
+    await user.click(replaceButton);
+    await user.click(replaceButton);
     await act(async () => pending.resolve({ copied: [], skipped: [], rejected: [] }));
 
     expect(importFiles).toHaveBeenCalledTimes(1);

@@ -1,13 +1,16 @@
-import { act, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { acceptCandidates, rejectCandidates } from "@/entities/comfy/comfyCandidates";
+import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import { AppProviders } from "@/test/AppProviders";
+import { installMockBackend } from "@/test/mockBackend";
 import type { ComfyCandidateBatchResponse } from "@/shared/types";
 import {
   useSettleAllCandidates,
   type UseSettleAllCandidatesOptions,
 } from "./useSettleAllCandidates";
-import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/entities/comfy/comfyCandidates", () => ({
   acceptCandidates: vi.fn<typeof acceptCandidates>(),
@@ -21,7 +24,14 @@ const LAKE = "C:\\Photos\\lake.png";
 const RIDGE = "C:\\Photos\\ridge.png";
 const FIELD = "C:\\Photos\\field.png";
 
-const wrapper = AppProviders;
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <AppProviders>
+      {children}
+      <OverlayHost />
+    </AppProviders>
+  );
+}
 
 function batchResult(
   overrides: Partial<ComfyCandidateBatchResponse> = {},
@@ -43,18 +53,8 @@ function renderSettleAll(
   };
   return renderHook(
     (current: Props) => useSettleAllCandidates({ ...current, folderLabel: "Photos", onSettled }),
-    { wrapper, initialProps },
+    { wrapper: Wrapper, initialProps },
   );
-}
-
-async function confirm(
-  result: { current: ReturnType<typeof useSettleAllCandidates> },
-  action: "accept" | "delete" = "accept",
-) {
-  act(() => result.current.openConfirm(action));
-  await act(async () => {
-    await result.current.overlay.onConfirm();
-  });
 }
 
 beforeEach(() => {
@@ -73,34 +73,31 @@ describe("useSettleAllCandidates", () => {
 
       act(() => result.current.openConfirm("accept"));
 
-      expect(result.current.overlay.action).toBe("accept");
-      expect(result.current.overlay.scope).toEqual({
-        itemCount: 5,
-        folderLabel: "Photos",
-        kind: "folder",
-        note: "2 of them have a staged candidate.",
-      });
+      expect(
+        screen.getByRole("alertdialog", { name: "Accept all staged candidates?" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/2 of them have a staged candidate\./)).toBeInTheDocument();
     });
 
     it("accepts every candidate in the folder", async () => {
+      const user = userEvent.setup();
       acceptCandidatesMock.mockResolvedValue(batchResult());
       const { result } = renderSettleAll();
 
-      await confirm(result);
+      act(() => result.current.openConfirm("accept"));
+      await user.click(screen.getByRole("button", { name: "Accept" }));
 
       expect(acceptCandidatesMock).toHaveBeenCalledWith([LAKE, RIDGE], true);
     });
 
     it("accepts without the original metadata once that is turned off", async () => {
+      const user = userEvent.setup();
       acceptCandidatesMock.mockResolvedValue(batchResult());
       const { result } = renderSettleAll();
 
       act(() => result.current.openConfirm("accept"));
-      act(() => result.current.overlay.onKeepMetadataChange(false));
-      await waitFor(() => expect(result.current.overlay.keepMetadata).toBe(false));
-      await act(async () => {
-        await result.current.overlay.onConfirm();
-      });
+      await user.click(screen.getByRole("checkbox", { name: "Keep original metadata" }));
+      await user.click(screen.getByRole("button", { name: "Accept" }));
 
       expect(acceptCandidatesMock).toHaveBeenCalledWith([LAKE, RIDGE], false);
     });
@@ -108,13 +105,15 @@ describe("useSettleAllCandidates", () => {
 
   describe("with files selected", () => {
     it("accepts only the selected files' candidates", async () => {
+      const user = userEvent.setup();
       acceptCandidatesMock.mockResolvedValue(batchResult({ settled: [RIDGE] }));
       const { result } = renderSettleAll({ selectedPaths: new Set([RIDGE, FIELD]) });
 
       expect(result.current.count).toBe(1);
       expect(result.current.fromSelection).toBe(true);
 
-      await confirm(result);
+      act(() => result.current.openConfirm("accept"));
+      await user.click(screen.getByRole("button", { name: "Accept" }));
 
       expect(acceptCandidatesMock).toHaveBeenCalledWith([RIDGE], true);
     });
@@ -124,18 +123,18 @@ describe("useSettleAllCandidates", () => {
 
       act(() => result.current.openConfirm("accept"));
 
-      expect(result.current.overlay.scope).toEqual({
-        itemCount: 2,
-        folderLabel: "Photos",
-        kind: "selected",
-        note: "1 of them has a staged candidate.",
-      });
+      expect(
+        screen.getByRole("alertdialog", { name: "Accept selected candidates?" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/1 of them has a staged candidate\./)).toBeInTheDocument();
     });
 
     it("drops the note when every selected file has a candidate", () => {
       const { result } = renderSettleAll({ selectedPaths: new Set([LAKE, RIDGE]) });
 
-      expect(result.current.overlay.scope.note).toBeUndefined();
+      act(() => result.current.openConfirm("accept"));
+
+      expect(screen.queryByText(/have a staged candidate/)).not.toBeInTheDocument();
     });
 
     it("does not open when no selected file has a candidate", () => {
@@ -144,7 +143,7 @@ describe("useSettleAllCandidates", () => {
       act(() => result.current.openConfirm("accept"));
 
       expect(result.current.count).toBe(0);
-      expect(result.current.overlay.action).toBeNull();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
   });
 
@@ -153,36 +152,37 @@ describe("useSettleAllCandidates", () => {
 
     act(() => result.current.openConfirm("accept"));
 
-    expect(result.current.overlay.action).toBeNull();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("closes on cancel without accepting anything", () => {
+  it("closes on cancel without accepting anything", async () => {
+    const user = userEvent.setup();
     const { result } = renderSettleAll();
 
     act(() => result.current.openConfirm("accept"));
-    act(() => result.current.overlay.onCancel());
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(result.current.overlay.action).toBeNull();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(acceptCandidatesMock).not.toHaveBeenCalled();
   });
 
   it("accepts what the dialog showed, not what changed while it was open", async () => {
+    const user = userEvent.setup();
     acceptCandidatesMock.mockResolvedValue(batchResult({ settled: [LAKE] }));
     const { result, rerender } = renderSettleAll({ candidatePaths: [LAKE] });
 
     act(() => result.current.openConfirm("accept"));
     rerender({ folderItemCount: 5, candidatePaths: [LAKE, RIDGE], selectedPaths: null });
 
-    expect(result.current.overlay.scope.note).toBe("1 of them has a staged candidate.");
+    expect(screen.getByText(/1 of them has a staged candidate\./)).toBeInTheDocument();
 
-    await act(async () => {
-      await result.current.overlay.onConfirm();
-    });
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
     expect(acceptCandidatesMock).toHaveBeenCalledWith([LAKE], true);
   });
 
   it("ignores cancel while the batch is in flight", async () => {
+    const user = userEvent.setup();
     let finish!: (value: ComfyCandidateBatchResponse) => void;
     acceptCandidatesMock.mockReturnValue(
       new Promise((resolve) => {
@@ -192,27 +192,23 @@ describe("useSettleAllCandidates", () => {
     const { result } = renderSettleAll();
 
     act(() => result.current.openConfirm("accept"));
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
-    let confirmPromise!: Promise<void>;
-    act(() => {
-      confirmPromise = result.current.overlay.onConfirm();
-    });
+    expect(screen.getByRole("button", { name: "Accepting..." })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
-    expect(result.current.overlay.busy).toBe(true);
-
-    act(() => result.current.overlay.onCancel());
-    expect(result.current.overlay.action).toBe("accept");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
     await act(async () => {
       finish(batchResult());
-      await confirmPromise;
     });
 
-    expect(result.current.overlay.action).toBeNull();
-    expect(result.current.overlay.busy).toBe(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("refreshes before notifying, so the toast and the grid agree", async () => {
+    const user = userEvent.setup();
     const order: string[] = [];
     acceptCandidatesMock.mockImplementation(async () => {
       order.push("api");
@@ -223,30 +219,35 @@ describe("useSettleAllCandidates", () => {
     });
     const { result } = renderSettleAll({}, onSettled);
 
-    await confirm(result);
+    act(() => result.current.openConfirm("accept"));
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
     expect(order).toEqual(["api", "refreshed"]);
     expect(screen.getByRole("status")).toHaveTextContent("Accepted 2 candidates.");
   });
 
   it("closes and notifies danger when the request fails", async () => {
+    const user = userEvent.setup();
     acceptCandidatesMock.mockRejectedValue(new Error("Permission denied"));
     const onSettled = vi.fn<() => void | Promise<void>>();
     const { result } = renderSettleAll({}, onSettled);
 
-    await confirm(result);
+    act(() => result.current.openConfirm("accept"));
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
     expect(onSettled).not.toHaveBeenCalled();
-    expect(result.current.overlay.action).toBeNull();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Permission denied");
   });
 
   describe("deleting", () => {
     it("deletes the scoped candidates and never accepts them", async () => {
+      const user = userEvent.setup();
       rejectCandidatesMock.mockResolvedValue(batchResult({ settled: [RIDGE] }));
       const { result } = renderSettleAll({ selectedPaths: new Set([RIDGE, FIELD]) });
 
-      await confirm(result, "delete");
+      act(() => result.current.openConfirm("delete"));
+      await user.click(screen.getByRole("button", { name: "Delete" }));
 
       expect(rejectCandidatesMock).toHaveBeenCalledWith([RIDGE]);
       expect(acceptCandidatesMock).not.toHaveBeenCalled();
@@ -257,19 +258,23 @@ describe("useSettleAllCandidates", () => {
 
       act(() => result.current.openConfirm("delete"));
 
-      expect(result.current.overlay.action).toBe("delete");
-      expect(result.current.overlay.scope.note).toBe("2 of them have a staged candidate.");
+      expect(
+        screen.getByRole("alertdialog", { name: "Delete all staged candidates?" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/2 of them have a staged candidate\./)).toBeInTheDocument();
     });
 
     it("refreshes, then reports what it deleted", async () => {
+      const user = userEvent.setup();
       rejectCandidatesMock.mockResolvedValue(batchResult());
       const onSettled = vi.fn<() => void | Promise<void>>();
       const { result } = renderSettleAll({}, onSettled);
 
-      await confirm(result, "delete");
+      act(() => result.current.openConfirm("delete"));
+      await user.click(screen.getByRole("button", { name: "Delete" }));
 
       expect(onSettled).toHaveBeenCalledTimes(1);
-      expect(result.current.overlay.action).toBeNull();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("Deleted 2 candidates.");
     });
   });

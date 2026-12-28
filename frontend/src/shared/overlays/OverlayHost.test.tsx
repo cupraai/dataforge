@@ -8,7 +8,7 @@ import { OverlayHost } from "./OverlayHost";
 import {
   overlays,
   useHasOpenOverlay,
-  useOverlayCount,
+  useOverlayEntries,
   type OverlayComponentProps,
 } from "./overlayStore";
 
@@ -64,7 +64,7 @@ function GuardedExitDialog({ onClose, onFirstClose }: GuardedExitDialogProps) {
 
 function OverlayStatusProbe() {
   const open = useHasOpenOverlay();
-  const count = useOverlayCount();
+  const count = useOverlayEntries().length;
   return <output data-testid="overlay-status">{`${open}:${count}`}</output>;
 }
 

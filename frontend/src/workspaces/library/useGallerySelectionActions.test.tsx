@@ -1,5 +1,6 @@
-import { act, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type * as MediaApi from "@/entities/asset/api/media";
 import {
@@ -8,10 +9,13 @@ import {
   restoreDeletedMedia,
   transferSelectedMedia,
 } from "@/entities/asset/api/media";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
+import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import { AppProviders } from "@/test/AppProviders";
-import { HOME_PATH } from "@/test/fixtures";
-import { useGallerySelectionActions } from "./useGallerySelectionActions";
+import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
+import { pickSubfolder } from "@/test/folderPicker";
 import { installMockBackend } from "@/test/mockBackend";
+import { useGallerySelectionActions } from "./useGallerySelectionActions";
 
 vi.mock("@/entities/asset/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
@@ -29,20 +33,31 @@ const transferMock = vi.mocked(transferSelectedMedia);
 const SELECTED = [`${HOME_PATH}\\a.png`, `${HOME_PATH}\\b.png`];
 const CARD = `${HOME_PATH}\\c.png`;
 
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <AppProviders>
+      {children}
+      <OverlayHost />
+    </AppProviders>
+  );
+}
+
 function renderActions(selected: string[] = SELECTED) {
   const onDeleted = vi.fn<(paths: string[]) => void>();
   const onCopied = vi.fn<() => void>();
+  act(() => {
+    useSelectionStore.setState({ selectedPaths: new Set(selected) });
+  });
   const hook = renderHook(
     () =>
       useGallerySelectionActions({
         currentFolder: HOME_PATH,
-        visibleSelectedPaths: new Set(selected),
-        visibleSelectedCount: selected.length,
+        visiblePaths: selected,
         onDeleted,
         onMoved: vi.fn<(paths: string[]) => void>(),
         onCopied,
       }),
-    { wrapper: AppProviders },
+    { wrapper: Wrapper },
   );
   return { ...hook, onDeleted, onCopied };
 }
@@ -63,63 +78,72 @@ describe("useGallerySelectionActions", () => {
   });
 
   describe("a card's own Move and Copy", () => {
-    const ARCHIVE = `${HOME_PATH}\\Archive`;
-
     beforeEach(() => {
       previewMock.mockReset();
       transferMock.mockReset();
     });
 
-    it("opens the picker with nothing selected", () => {
+    it("opens the picker with nothing selected", async () => {
       const { result } = renderActions([]);
 
       act(() => result.current.startTransferFor(CARD, "move"));
 
-      expect(result.current.overlay.transferPicker).toBe("move");
-      expect(result.current.overlay.transferPath).toBe(CARD);
+      const picker = await screen.findByRole("dialog", { name: "Move 1 file" });
+      expect(within(picker).getByText("c.png")).toBeInTheDocument();
     });
 
     it("acts on the card's file, whatever is selected", async () => {
+      const user = userEvent.setup();
       previewMock.mockResolvedValue({ eligible: [CARD], conflicts: [], skipped: [] });
       transferMock.mockResolvedValue({
         succeeded: [CARD],
         skipped: [],
         failed: [],
-        transferred: [{ source: CARD, destination: `${ARCHIVE}\\c.png` }],
+        transferred: [{ source: CARD, destination: `${VACATION_PATH}\\c.png` }],
       });
       const { result } = renderActions();
 
       act(() => result.current.startTransferFor(CARD, "copy"));
-      act(() => result.current.overlay.onSelectDestination("copy", ARCHIVE));
+      const picker = await screen.findByRole("dialog", { name: "Copy 1 file" });
+      await pickSubfolder(user, picker, "Vacation");
+      await user.click(within(picker).getByRole("button", { name: "Copy here" }));
 
       await waitFor(() =>
-        expect(transferMock).toHaveBeenCalledWith("copy", ARCHIVE, [CARD], false),
+        expect(transferMock).toHaveBeenCalledWith("copy", VACATION_PATH, [CARD], false),
       );
-      expect(await screen.findByText("Copied c.png to Archive.")).toBeInTheDocument();
+      expect(await screen.findByText("Copied c.png to Vacation.")).toBeInTheDocument();
     });
 
     it("names the file when it cannot go there", async () => {
+      const user = userEvent.setup();
       previewMock.mockResolvedValue({ eligible: [], conflicts: [], skipped: [] });
       const { result } = renderActions();
 
       act(() => result.current.startTransferFor(CARD, "move"));
-      act(() => result.current.overlay.onSelectDestination("move", ARCHIVE));
+      const picker = await screen.findByRole("dialog", { name: "Move 1 file" });
+      await pickSubfolder(user, picker, "Vacation");
+      await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
       expect(await screen.findByText("c.png cannot be moved to that folder.")).toBeInTheDocument();
     });
 
     it("hands the transfer back to the selection afterwards", async () => {
+      const user = userEvent.setup();
       previewMock.mockResolvedValue({ eligible: [], conflicts: [], skipped: [] });
       const { result } = renderActions();
 
       act(() => result.current.startTransferFor(CARD, "move"));
-      act(() => result.current.overlay.onCloseTransferPicker());
+      const firstPicker = await screen.findByRole("dialog", { name: "Move 1 file" });
+      await user.click(within(firstPicker).getByRole("button", { name: "Cancel" }));
+
       act(() => result.current.startTransfer("move"));
-      expect(result.current.overlay.transferPath).toBeNull();
+      const secondPicker = await screen.findByRole("dialog", { name: "Move 2 files" });
+      await pickSubfolder(user, secondPicker, "Vacation");
+      await user.click(within(secondPicker).getByRole("button", { name: "Move here" }));
 
-      act(() => result.current.overlay.onSelectDestination("move", ARCHIVE));
-
-      await waitFor(() => expect(previewMock).toHaveBeenCalledWith("move", ARCHIVE, SELECTED));
+      await waitFor(() =>
+        expect(previewMock).toHaveBeenCalledWith("move", VACATION_PATH, SELECTED),
+      );
     });
   });
 
@@ -152,7 +176,8 @@ describe("useGallerySelectionActions", () => {
     const { result, onCopied } = renderActions();
 
     act(() => result.current.openDeleteConfirmFor(CARD));
-    await act(() => result.current.overlay.onConfirmDelete());
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(restoreMock).toHaveBeenCalledWith([CARD, caption], starredAt));
@@ -160,6 +185,7 @@ describe("useGallerySelectionActions", () => {
   });
 
   it("offers no Undo where deletes are permanent", async () => {
+    const user = userEvent.setup();
     deleteMock.mockResolvedValue({
       succeeded: [CARD],
       failed: [],
@@ -168,31 +194,35 @@ describe("useGallerySelectionActions", () => {
     const { result } = renderActions();
 
     act(() => result.current.openDeleteConfirmFor(CARD));
-    await act(() => result.current.overlay.onConfirmDelete());
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("deletes only a card's own file, whatever is selected", async () => {
+    const user = userEvent.setup();
     const { result, onDeleted } = renderActions();
 
     act(() => result.current.openDeleteConfirmFor(CARD));
-    expect(result.current.overlay.deleteConfirmOpen).toBe(true);
-    expect([...result.current.overlay.deletePaths]).toEqual([CARD]);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+    expect(within(dialog).getByText("c.png")).toBeInTheDocument();
 
-    await act(() => result.current.overlay.onConfirmDelete());
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     expect(deleteMock).toHaveBeenCalledWith([CARD]);
     expect(onDeleted).toHaveBeenCalledWith([CARD]);
   });
 
-  it("returns to the selection once a card's confirm is cancelled", () => {
+  it("returns to the selection once a card's confirm is cancelled", async () => {
+    const user = userEvent.setup();
     const { result } = renderActions();
 
     act(() => result.current.openDeleteConfirmFor(CARD));
-    act(() => result.current.overlay.onCancelDelete());
-    act(() => result.current.openDeleteConfirm());
+    const firstDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+    await user.click(within(firstDialog).getByRole("button", { name: "Cancel" }));
 
-    expect([...result.current.overlay.deletePaths]).toEqual(SELECTED);
+    act(() => result.current.openDeleteConfirm());
+    expect(await screen.findByRole("alertdialog", { name: "Delete 2 files?" })).toBeInTheDocument();
   });
 });

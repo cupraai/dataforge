@@ -1,9 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState, type ComponentProps } from "react";
 import { renameFolder } from "@/entities/folder/api/folders";
 import { FAVORITES_QUERY_KEY } from "@/entities/folder/useFolderFavorites";
 import { forgetRecentFolder } from "@/entities/folder/folderPreferences";
 import { formatApiError } from "@/shared/api/http";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+import { RenameDialog } from "@/shared/ui/RenameDialog";
+
+type RenameFolderOverlayProps = ComponentProps<typeof RenameDialog> & OverlayComponentProps;
+
+function RenameFolderOverlay({ onClose: _onClose, ...props }: RenameFolderOverlayProps) {
+  return createElement(RenameDialog, props);
+}
 
 type UseRenameFolderDialogOptions = {
   folderPath: string | undefined;
@@ -58,16 +67,30 @@ export function useRenameFolderDialog({
     [busy, folderPath, onRenamed, queryClient],
   );
 
+  const overlayProps = useMemo(
+    () =>
+      open
+        ? {
+            title: "Rename folder",
+            initialName: folderName,
+            busy,
+            error,
+            onConfirm: confirm,
+            onCancel: closeDialog,
+          }
+        : null,
+    [busy, closeDialog, confirm, error, folderName, open],
+  );
+  useOverlaySlot(RenameFolderOverlay, overlayProps, {
+    key: "rename-folder",
+    onDismiss: closeDialog,
+  });
+
   return useMemo(
     () => ({
       busy,
       openDialog: enabled && folderPath ? openDialog : undefined,
-      overlay: open ? { folderName, busy, error, onConfirm: confirm, onCancel: closeDialog } : null,
     }),
-    [busy, closeDialog, confirm, enabled, error, folderName, folderPath, open, openDialog],
+    [busy, enabled, folderPath, openDialog],
   );
 }
-
-export type RenameFolderOverlayState = NonNullable<
-  ReturnType<typeof useRenameFolderDialog>["overlay"]
->;

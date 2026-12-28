@@ -165,7 +165,3 @@ export function useOverlayEntries(): readonly OverlayEntry[] {
 export function useHasOpenOverlay(): boolean {
   return useOverlayStore((state) => state.entries.length > 0);
 }
-
-export function useOverlayCount(): number {
-  return useOverlayStore((state) => state.entries.length);
-}

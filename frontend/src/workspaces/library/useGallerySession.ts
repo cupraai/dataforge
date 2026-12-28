@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
 import { useGalleryView } from "@/entities/folder/useGalleryView";
 import { useGalleryOverlays } from "@/workspaces/library/useGalleryOverlays";
 import { useGalleryQuery } from "@/features/gallery/hooks/useGalleryQuery";
-import type { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
 import {
   applyFolderCaptionSave,
   applyFolderItemRename,
@@ -21,14 +21,10 @@ import type {
   InstructionFileResponse,
 } from "@/shared/types";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
-import { useLatestRef } from "@/shared/hooks/useLatestRef";
-
-type GallerySelection = ReturnType<typeof useGallerySelection>;
 
 const NO_MODELS: GalleryItem[] = [];
 
 type UseGallerySessionOptions = {
-  selection: GallerySelection;
   items: GalleryItem[];
   /** Model files, listed in their own section; the item dialog pages through them apart. */
   models?: GalleryItem[];
@@ -43,8 +39,8 @@ type UseGallerySessionOptions = {
   requestTransition?: WorkspaceTransition;
 };
 
+/** Computes filtered items, models, and viewer state without subscribing to `selectedPaths`. */
 export function useGallerySession({
-  selection,
   items,
   models = NO_MODELS,
   folderPath,
@@ -55,29 +51,25 @@ export function useGallerySession({
   syncBaseline,
   requestTransition,
 }: UseGallerySessionOptions) {
-  const {
-    folderResetToken,
-    selectionMode,
-    selectedPaths,
-    selectedPathsList,
-    toggleSelectedPath,
-    selectPathRange,
-    replaceSelectedPaths,
-    selectAllPaths,
-    invertSelectedPaths,
-    removeSelectedPaths,
-    clearSelectedPaths,
-  } = selection;
+  const folderResetToken = useSelectionStore((state) => state.folderResetToken);
+  const removeSelectedPaths = useSelectionStore((state) => state.remove);
+  const replaceSelectedPaths = useSelectionStore((state) => state.replace);
+  const selectAllPaths = useSelectionStore((state) => state.selectAll);
+  const invertSelectedPaths = useSelectionStore((state) => state.invert);
 
-  // Prune paths gone from disk; filters never prune, `visibleSelectedPaths` scopes to the view.
+  // Prune paths gone from disk without subscribing this hook to every selection toggle.
   useEffect(() => {
-    if (selectedPathsList.length === 0) return;
+    const currentSelected = useSelectionStore.getState().selectedPaths;
+    if (currentSelected.size === 0) return;
     const present = new Set(items.map((item) => item.file.path));
-    const stale = selectedPathsList.filter((path) => !present.has(path));
+    const stale: string[] = [];
+    for (const path of currentSelected) {
+      if (!present.has(path)) stale.push(path);
+    }
     if (stale.length > 0) {
       removeSelectedPaths(stale);
     }
-  }, [items, removeSelectedPaths, selectedPathsList]);
+  }, [items, removeSelectedPaths]);
 
   const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(viewKey);
   const query = useGalleryQuery(items, folderQueryChoices, viewKey);
@@ -105,24 +97,27 @@ export function useGallerySession({
     [query.filteredItems, filteredModels],
   );
 
-  // Derived, not pruned: hidden paths stay so widening restores them and no delete reaches them.
-  const visibleSelectedPaths = useMemo(() => {
+  const getVisibleSelectedPaths = useCallback((): Set<string> => {
+    const selected = useSelectionStore.getState().selectedPaths;
     const visible = new Set<string>();
+    if (selected.size === 0) return visible;
     for (const item of query.filteredItems) {
-      if (selectedPaths.has(item.file.path)) {
-        visible.add(item.file.path);
-      }
+      if (selected.has(item.file.path)) visible.add(item.file.path);
     }
     return visible;
-  }, [query.filteredItems, selectedPaths]);
-
-  const visibleSelectedCount = visibleSelectedPaths.size;
+  }, [query.filteredItems]);
 
   const getJobPaths = useCallback((): string[] | undefined => {
-    if (!selectionMode || visibleSelectedCount === 0)
+    const visibleSelected = getVisibleSelectedPaths();
+    if (visibleSelected.size === 0) {
       return jobEligibleItems(query.filteredItems).map((item) => item.file.path);
-    return jobEligiblePaths(visibleSelectedPaths);
-  }, [query.filteredItems, selectionMode, visibleSelectedCount, visibleSelectedPaths]);
+    }
+    return jobEligiblePaths(visibleSelected);
+  }, [getVisibleSelectedPaths, query.filteredItems]);
+
+  const getJobScopeKind = useCallback((): "selected" | "visible" => {
+    return getVisibleSelectedPaths().size > 0 ? "selected" : "visible";
+  }, [getVisibleSelectedPaths]);
 
   const issueCount = countResolvableIssues(items);
 
@@ -183,21 +178,15 @@ export function useGallerySession({
       // The old path is gone, so the open item and the selection follow before the reload.
       patchItems((listing) => applyFolderItemRename(listing, path, renamedPath));
       renameGalleryItem(path, renamedPath);
-      if (selectedPaths.has(path)) {
+      const selected = useSelectionStore.getState().selectedPaths;
+      if (selected.has(path)) {
         replaceSelectedPaths(
-          selectedPathsList.map((entry) => (entry === path ? renamedPath : entry)),
+          Array.from(selected, (entry) => (entry === path ? renamedPath : entry)),
         );
       }
       void refreshFolder();
     },
-    [
-      patchItems,
-      refreshFolder,
-      renameGalleryItem,
-      replaceSelectedPaths,
-      selectedPaths,
-      selectedPathsList,
-    ],
+    [patchItems, refreshFolder, renameGalleryItem, replaceSelectedPaths],
   );
 
   // Deleted and moved files both leave the folder.
@@ -208,26 +197,6 @@ export function useGallerySession({
       await refreshFolder();
     },
     [removeGalleryItems, removeSelectedPaths, refreshFolder],
-  );
-
-  const handleToggleSelectPath = useCallback(
-    (path: string) => {
-      toggleSelectedPath(path);
-    },
-    [toggleSelectedPath],
-  );
-
-  // Ref so this handler keeps identity; a new function per folder change re-renders the grid.
-  const filteredItemsRef = useLatestRef(query.filteredItems);
-
-  const handleExtendSelectionTo = useCallback(
-    (path: string) => {
-      selectPathRange(
-        filteredItemsRef.current.map((item) => item.file.path),
-        path,
-      );
-    },
-    [filteredItemsRef, selectPathRange],
   );
 
   const handleSelectAllPaths = useCallback(() => {
@@ -247,43 +216,12 @@ export function useGallerySession({
     savedFocusView && !(selectedIndex >= 0 && isModel(dialogItems[selectedIndex].file));
 
   const handleInvertSelection = useCallback(() => {
-    if (!selectionMode) return;
+    if (useSelectionStore.getState().selectedPaths.size === 0) return;
     invertSelectedPaths(query.filteredItems.map((item) => item.file.path));
-  }, [invertSelectedPaths, query.filteredItems, selectionMode]);
+  }, [invertSelectedPaths, query.filteredItems]);
 
-  return {
-    selectionMode,
-    selectedPaths,
-    visibleSelectedPaths,
-    visibleSelectedCount,
-    getJobPaths,
-    jobScopeKind:
-      selectionMode && visibleSelectedCount > 0 ? ("selected" as const) : ("visible" as const),
-    handleToggleSelectPath,
-    handleExtendSelectionTo,
-    clearSelectedPaths,
-    handleSelectAllPaths,
-    handleInvertSelection,
-    selectOnlyPaths,
-    query,
-    models,
-    filteredModels,
-    displayMode,
-    setDisplayMode,
-    issueCount,
-    selectedPath,
-    focusView,
-    editExpanded,
-    openGalleryItem,
-    closeGalleryItem,
-    onCaptionSaved,
-    onInstructionsSaved,
-    onGalleryItemRenamed,
-    onGalleryItemsDeleted: onGalleryItemsRemoved,
-    onGalleryItemsMoved: onGalleryItemsRemoved,
-    onGalleryItemsCopied: refreshFolder,
-    /** The item viewer's props that the session owns; the app adds the rest. */
-    itemDialog: {
+  const itemDialog = useMemo(
+    () => ({
       selectedPath,
       items: dialogItems,
       index: selectedIndex,
@@ -301,6 +239,81 @@ export function useGallerySession({
       onRenamed: onGalleryItemRenamed,
       onMoved: onGalleryItemsRemoved,
       onCopied: refreshFolder,
-    },
-  };
+    }),
+    [
+      closeGalleryItem,
+      dialogItems,
+      focusView,
+      goToIndex,
+      goToNext,
+      goToPrevious,
+      onGalleryItemDeleted,
+      onGalleryItemRenamed,
+      onGalleryItemsRemoved,
+      openIntent,
+      query.highlightQuery,
+      query.searchRegex,
+      refreshFolder,
+      selectedIndex,
+      selectedPath,
+      setEditExpanded,
+      setFocusView,
+    ],
+  );
+
+  return useMemo(
+    () => ({
+      items,
+      models,
+      filteredModels,
+      query,
+      displayMode,
+      setDisplayMode,
+      issueCount,
+      selectedPath,
+      focusView,
+      editExpanded,
+      getJobPaths,
+      getJobScopeKind,
+      handleSelectAllPaths,
+      handleInvertSelection,
+      selectOnlyPaths,
+      openGalleryItem,
+      closeGalleryItem,
+      onCaptionSaved,
+      onInstructionsSaved,
+      onGalleryItemRenamed,
+      onGalleryItemsDeleted: onGalleryItemsRemoved,
+      onGalleryItemsMoved: onGalleryItemsRemoved,
+      onGalleryItemsCopied: refreshFolder,
+      itemDialog,
+    }),
+    [
+      closeGalleryItem,
+      displayMode,
+      editExpanded,
+      filteredModels,
+      focusView,
+      getJobPaths,
+      getJobScopeKind,
+      handleInvertSelection,
+      handleSelectAllPaths,
+      issueCount,
+      itemDialog,
+      items,
+      models,
+      onCaptionSaved,
+      onGalleryItemRenamed,
+      onGalleryItemsRemoved,
+      onInstructionsSaved,
+      openGalleryItem,
+      query,
+      refreshFolder,
+      selectOnlyPaths,
+      selectedPath,
+      setDisplayMode,
+    ],
+  );
 }
+
+export type GallerySession = ReturnType<typeof useGallerySession>;

@@ -1,10 +1,32 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type DragEvent,
+} from "react";
 import { importFiles, previewFileImport } from "@/entities/folder/api/files";
+import { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
 import { formatApiError } from "@/shared/api/http";
 import { isExternalFileDrag } from "@/shared/lib/dragTransfer";
 import { filterImportableFiles } from "@/entities/folder/importableFiles";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+
+type FileImportOverwriteOverlayProps = ComponentProps<typeof FileImportOverwriteDialog> &
+  OverlayComponentProps;
+
+function FileImportOverwriteOverlay({
+  onClose: _onClose,
+  ...props
+}: FileImportOverwriteOverlayProps) {
+  return createElement(FileImportOverwriteDialog, props);
+}
 
 type OverwritePrompt = {
   conflicts: string[];
@@ -234,6 +256,24 @@ export function useFolderFileDrop({
     setOverwritePrompt(null);
   }, []);
 
+  const overlayProps = useMemo(
+    () =>
+      overwritePrompt
+        ? {
+            conflicts: overwritePrompt.conflicts,
+            busy: importing,
+            onReplaceExisting: confirmOverwrite,
+            onCopyNewOnly: importNewFilesOnly,
+            onCancel: dismissOverwritePrompt,
+          }
+        : null,
+    [confirmOverwrite, dismissOverwritePrompt, importNewFilesOnly, importing, overwritePrompt],
+  );
+  useOverlaySlot(FileImportOverwriteOverlay, overlayProps, {
+    key: "file-import-overwrite",
+    onDismiss: dismissOverwritePrompt,
+  });
+
   return {
     importFiles: beginImport,
     dropZone: {
@@ -245,15 +285,5 @@ export function useFolderFileDrop({
       onDragLeave,
       onDrop,
     },
-    /** The overwrite question, while one is open. */
-    overlay: overwritePrompt
-      ? {
-          conflicts: overwritePrompt.conflicts,
-          busy: importing,
-          onReplaceExisting: confirmOverwrite,
-          onCopyNewOnly: importNewFilesOnly,
-          onCancel: dismissOverwritePrompt,
-        }
-      : null,
   };
 }

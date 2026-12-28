@@ -5,7 +5,6 @@ import * as videoProjectApi from "@/entities/project/api/videoProjects";
 import type { listVideoProjects } from "@/entities/project/api/videoProjects";
 import type { Subfolder, VideoProjectSummary } from "@/shared/types";
 import { mediaItem } from "@/test/fixtures";
-import { withGallerySelection } from "@/test/gallerySelection";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { GalleryShelf } from "./GalleryShelf";
 
@@ -56,19 +55,17 @@ describe("GalleryShelf", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
     renderWithQueryClient(
-      withGallerySelection(
-        <GalleryShelf
-          folderPath="C:\dataset"
-          revision={1}
-          subfolders={[FOLDER]}
-          models={[MODEL]}
-          filteredModels={[MODEL]}
-          searchQuery=""
-          onOpenFolder={vi.fn<(path: string) => void>()}
-          onOpenVideoProject={vi.fn<(path: string) => void>()}
-          onOpenModel={vi.fn<(path: string) => void>()}
-        />,
-      ),
+      <GalleryShelf
+        folderPath="C:\dataset"
+        revision={1}
+        subfolders={[FOLDER]}
+        models={[MODEL]}
+        filteredModels={[MODEL]}
+        searchQuery=""
+        onOpenFolder={vi.fn<(path: string) => void>()}
+        onOpenVideoProject={vi.fn<(path: string) => void>()}
+        onOpenModel={vi.fn<(path: string) => void>()}
+      />,
     );
 
     const folderButton = screen.getByRole("button", { name: /Portraits/ });
