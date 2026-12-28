@@ -21,8 +21,9 @@ from dataforge.engine.operation import (
     build_plan,
     per_file,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly
-from dataforge.engine.runner import FileOutcome, ProgressCallback
+from dataforge.engine.runner import FileOutcome
 from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.constants import (
     MAX_TRIM_LENGTH_SECONDS,
@@ -30,10 +31,8 @@ from dataforge.modules.editing.constants import (
     VIDEO_EDIT_EXTENSIONS,
 )
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
-from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
-    run_edit_spec_job,
     save_video_spec,
 )
 from dataforge.modules.editing.video import IDENTITY_EPSILON, read_edit_spec
@@ -154,39 +153,6 @@ def trim_video(
     )
 
 
-def run_trim_video_job(
-    folder: Path,
-    *,
-    on_progress: ProgressCallback | None = None,
-    should_cancel: ShouldCancel | None = None,
-    ffmpeg: str | None = None,
-    selected_paths: list[Path] | None = None,
-    max_seconds: float,
-    keep: TrimVideoKeep = "start",
-    reset_trim: bool = False,
-    changes: Changes,
-) -> dict[str, object]:
-    media_files = _trim_video_files(folder, selected_paths)
-    resolved_ffmpeg = ffmpeg or ffmpeg_path()
-    return run_edit_spec_job(
-        folder,
-        media_files,
-        lambda media: trim_video(
-            media,
-            max_seconds,
-            keep,
-            reset=reset_trim,
-            ffmpeg=resolved_ffmpeg,
-            should_cancel=should_cancel,
-            changes=changes,
-        ),
-        unchanged=AlreadyTrimmedError,
-        on_progress=on_progress,
-        should_cancel=should_cancel,
-        claims=changes.claims,
-    )
-
-
 def trim_video_error_message(stats: dict[str, int]) -> str | None:
     return ffmpeg_job_error_message(
         stats,
@@ -296,20 +262,8 @@ def verdict_trim_video(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", lets_next_start=clean)
 
 
-def _save_trim_memory(db, folder_key: str, settings: TrimVideoRunSettings) -> None:
-    SETTINGS_STORES["trim_video"].save(
-        db,
-        folder_key,
-        TrimVideoJobSettings(max_seconds=settings.max_seconds, keep=settings.keep),
-    )
-
-
-TRIM_VIDEO_MEMORY: SettingsMemory[TrimVideoRunSettings] = SettingsMemory(
-    response=TrimVideoJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["trim_video"].get(db, folder_key),
-    save=_save_trim_memory,
-    folder_keys=lambda db: SETTINGS_STORES["trim_video"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["trim_video"].forget_folders(db),
+TRIM_VIDEO_MEMORY: SettingsMemory[TrimVideoRunSettings] = folder_settings_memory(
+    "trim_video", TrimVideoJobSettings
 )
 
 
@@ -323,11 +277,7 @@ TRIM_VIDEO_OPERATION: Operation[TrimVideoRunSettings] = Operation(
         _select_trim_files,
         _apply_trim_file,
         activity="render",
-        before=lambda ctx, scope, _s: (
-            sweep_edit_temp_files(scope.folder, claims=ctx.claims)
-            if ctx.claims is not None
-            else None
-        ),
+        before=lambda ctx, scope, _s: sweep_edit_temp_files(scope.folder, claims=ctx.claims),
         initial_stats=_trim_initial_stats,
     ),
     verdict=verdict_trim_video,

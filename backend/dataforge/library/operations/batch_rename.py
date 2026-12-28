@@ -40,13 +40,12 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly
 from dataforge.engine.runner import ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.engine.wire import OperationPlan
-from dataforge.library.operation_settings import SETTINGS_STORES
 from dataforge.library.wire import BatchRenameJobSettings
-from dataforge.platform.db import Database
 from dataforge.platform.files.paths import resolve_path
 
 logger = logging.getLogger(__name__)
@@ -491,18 +490,8 @@ def verdict_batch_rename(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", lets_next_start=clean)
 
 
-def _save_batch_rename_memory(
-    db: Database, folder_key: str, settings: BatchRenameJobSettings
-) -> None:
-    SETTINGS_STORES["batch_rename"].save(db, folder_key, settings)
-
-
-BATCH_RENAME_MEMORY: SettingsMemory[BatchRenameJobSettings] = SettingsMemory(
-    response=BatchRenameJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["batch_rename"].get(db, folder_key),
-    save=_save_batch_rename_memory,
-    folder_keys=lambda db: SETTINGS_STORES["batch_rename"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["batch_rename"].forget_folders(db),
+BATCH_RENAME_MEMORY: SettingsMemory[BatchRenameJobSettings] = folder_settings_memory(
+    "batch_rename", BatchRenameJobSettings
 )
 
 

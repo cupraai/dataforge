@@ -6,27 +6,8 @@ from dataforge.platform.wire import Thinking
 
 type JobStatus = Literal["queued", "running", "completed", "failed", "cancelled", "interrupted"]
 
-type JobType = Literal[
-    "auto_caption",
-    "strip_metadata",
-    "set_captions",
-    "replace_captions",
-    "find_duplicates",
-    "check_quality",
-    "verify_captions",
-    "check_caption_rules",
-    "edit_captions",
-    "batch_rename",
-    "backup_captions",
-    "restore_captions",
-    "watermark",
-    "auto_adjust",
-    "resize",
-    "split_video",
-    "trim_video",
-    "comfy_run",
-    "comfy_showcase",
-]
+#: Validated against the registered ``Catalog`` at runtime; TS emits the exact union.
+type JobType = str
 
 type NotificationVariant = Literal["danger", "warning", "success"]
 

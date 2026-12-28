@@ -248,6 +248,7 @@ class Operation[S: BaseModel]:
     undo: Callable[[UndoRecords, Changes], UndoOutcome] | None = None
     undo_kind: UndoKind = "none"
     needs: ServiceNeed | None = None
+    prepare_plan: Callable[[PlanServices], PlanServices] | None = None
     slot: Resource | None = None
     instruction_files: Callable[[S], frozenset[str]] = no_files
     generates: Callable[[S], bool] = never
@@ -279,6 +280,8 @@ class Catalog(Protocol):
     def queued_operations(self) -> tuple[Operation[Any], ...]: ...
 
     def register(self, operation: Operation[Any]) -> None: ...
+
+    def labels(self) -> Mapping[str, str]: ...
 
     def outcome_rules(self) -> OutcomeRulesMap: ...
 

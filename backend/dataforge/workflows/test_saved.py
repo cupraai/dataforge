@@ -577,7 +577,13 @@ class WorkflowQueueTests(unittest.TestCase):
                 "strip_metadata", Scope(folder=root), StripMetadataJobSettings()
             )
 
-            queued = [job.id for job in job_manager.queued_jobs(str(root))]
+            queued = [
+                job.id
+                for job in reversed(
+                    job_manager.list_jobs(folder=str(root.resolve()), status="active")
+                )
+                if job.status == "queued"
+            ]
             release.set()
             for job in (running, *steps, later):
                 wait_for_job(job.id)

@@ -22,7 +22,6 @@ ACTIVE_STATUSES: frozenset[str] = frozenset({"queued", "running"})
 
 # Derived, so a new status cannot be valid in one place only.
 JOB_STATUSES: tuple[JobStatus, ...] = get_args(JobStatus.__value__)
-JOB_TYPES: tuple[JobType, ...] = get_args(JobType.__value__)
 
 
 class JobUndoError(ConflictError):
@@ -145,7 +144,7 @@ class Job:
             created_at=str(data["created_at"]),
             started_at=stored_text(data, "started_at"),
             finished_at=stored_text(data, "finished_at"),
-            job_type=stored_literal(data, "job_type", JOB_TYPES),
+            job_type=stored_text(data, "job_type") or "",
             workflow=stored_text(data, "workflow"),
             revision=stored_int(data, "revision"),
             undoable=data.get("undoable") is True,

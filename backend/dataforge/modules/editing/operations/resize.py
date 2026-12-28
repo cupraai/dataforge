@@ -24,13 +24,13 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.wire import OperationPlan, VideoFrameRate
 from dataforge.modules.editing.constants import IMAGE_EDIT_EXTENSIONS, VIDEO_EDIT_EXTENSIONS
 from dataforge.modules.editing.image import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
-from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     run_edit_spec_job,
@@ -476,25 +476,8 @@ def verdict_resize(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-def _save_resize_memory(db, folder_key: str, settings: ResizeRunSettings) -> None:
-    SETTINGS_STORES["resize"].save(
-        db,
-        folder_key,
-        ResizeJobSettings(
-            megapixels=settings.megapixels,
-            multiple=settings.multiple,
-            mode=settings.mode,
-            frame_rate=settings.frame_rate,
-        ),
-    )
-
-
-RESIZE_MEMORY: SettingsMemory[ResizeRunSettings] = SettingsMemory(
-    response=ResizeJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["resize"].get(db, folder_key),
-    save=_save_resize_memory,
-    folder_keys=lambda db: SETTINGS_STORES["resize"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["resize"].forget_folders(db),
+RESIZE_MEMORY: SettingsMemory[ResizeRunSettings] = folder_settings_memory(
+    "resize", ResizeJobSettings
 )
 
 

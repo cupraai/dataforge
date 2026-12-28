@@ -26,6 +26,7 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
@@ -36,7 +37,6 @@ from dataforge.modules.review.constants import (
     MIN_QUALITY_RESOLUTION,
     TRAINER_IMAGE_EXTENSIONS,
 )
-from dataforge.modules.review.operation_settings import SETTINGS_STORES
 from dataforge.modules.review.quality_checks import (
     VIDEO_SAMPLE_FRAMES,
     FrameRhythm,
@@ -315,14 +315,8 @@ def verdict_check_quality(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-CHECK_QUALITY_MEMORY: SettingsMemory[CheckQualityJobSettings] = SettingsMemory(
-    response=CheckQualityJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["check_quality"].get(db, folder_key),
-    save=lambda db, folder_key, settings: SETTINGS_STORES["check_quality"].save(
-        db, folder_key, settings
-    ),
-    folder_keys=lambda db: SETTINGS_STORES["check_quality"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["check_quality"].forget_folders(db),
+CHECK_QUALITY_MEMORY: SettingsMemory[CheckQualityJobSettings] = folder_settings_memory(
+    "check_quality", CheckQualityJobSettings
 )
 
 

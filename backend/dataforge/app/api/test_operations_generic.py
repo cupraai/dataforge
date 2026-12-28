@@ -207,7 +207,9 @@ class GenericOperationRoutesTests(unittest.TestCase):
                     side_effect=slow_offline_vision,
                 ),
                 patch("dataforge.app.service_status.probe_available") as comfy_probe,
-                patch("dataforge.app.api.operations.read_watermark_image_info") as wm_info,
+                patch(
+                    "dataforge.modules.editing.operations.watermark.read_watermark_image_info"
+                ) as wm_info,
             ):
                 t0 = time.perf_counter()
                 resp = client.post(
@@ -393,7 +395,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
             with (
                 patch.object(catalog, "maybe_get", return_value=wm_op),
                 patch(
-                    "dataforge.app.api.operations.read_watermark_image_info",
+                    "dataforge.modules.editing.operations.watermark.read_watermark_image_info",
                     return_value=WatermarkImageInfo(available=True, width=64, height=64),
                 ),
                 patch("dataforge.app.service_status.read_served_model") as vision_probe,

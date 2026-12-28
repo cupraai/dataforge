@@ -5,9 +5,9 @@ from fastapi import APIRouter, HTTPException, Query
 from dataforge.app.api.resolve import resolve_folder
 from dataforge.app.context import ContextDep
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.manager import JobManager
 from dataforge.engine.model import Job
+from dataforge.engine.operation import Catalog
 from dataforge.modules.captions.instructions import (
     describe_instruction_file,
     instruction_file_reaches,
@@ -42,10 +42,11 @@ def _locking_job(engine: JobManager, folder: Path, filename: str) -> Job | None:
     return None
 
 
-def _refuse_while_locked(engine: JobManager, folder: Path, filename: str) -> None:
+def _refuse_while_locked(engine: JobManager, catalog: Catalog, folder: Path, filename: str) -> None:
     job = _locking_job(engine, folder, filename)
     if job is not None:
-        label = JOB_TYPE_LABELS[job.job_type]
+        op = catalog.maybe_get(job.job_type)
+        label = op.label if op is not None else job.job_type
         raise HTTPException(
             status_code=409,
             detail=f"{label} is using this {filename}. Edit it once the job finishes.",
@@ -80,7 +81,7 @@ def update_sysprompt(
     body: InstructionFileUpdate = ...,
 ) -> InstructionFileResponse:
     folder = resolve_folder(path)
-    _refuse_while_locked(context.engine, folder, SYSPROMPT_FILENAME)
+    _refuse_while_locked(context.engine, context.catalog, folder, SYSPROMPT_FILENAME)
 
     try:
         save_sysprompt(folder, body.text, changes=context.changes)
@@ -99,7 +100,7 @@ def update_caption_rules(
     body: InstructionFileUpdate = ...,
 ) -> InstructionFileResponse:
     folder = resolve_folder(path)
-    _refuse_while_locked(context.engine, folder, CAPTION_RULES_FILENAME)
+    _refuse_while_locked(context.engine, context.catalog, folder, CAPTION_RULES_FILENAME)
 
     try:
         save_caption_rules(folder, body.text, changes=context.changes)

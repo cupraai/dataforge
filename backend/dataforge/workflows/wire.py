@@ -1,26 +1,8 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
 
 from dataforge.engine.wire import JobSelectionRequest, OnFailedFiles
-from dataforge.library.wire import BatchRenameJobSettings
-from dataforge.modules.captions.wire import (
-    AutoCaptionJobSettings,
-    BackupCaptionsJobSettings,
-    EditCaptionsRunSettings,
-    ReplaceCaptionsRunSettings,
-    SetCaptionsRunSettings,
-    VerifyCaptionsJobSettings,
-)
-from dataforge.modules.editing.wire import (
-    AutoAdjustRunSettings,
-    ResizeRunSettings,
-    SplitVideoJobSettings,
-    TrimVideoRunSettings,
-    WatermarkJobSettings,
-)
-from dataforge.modules.generation.wire import ComfyEditJobSettings
-from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
 from dataforge.workflows.constants import MAX_WORKFLOW_NAME_LENGTH, MAX_WORKFLOW_STEPS
 
 
@@ -34,120 +16,11 @@ class WorkflowStepBase(BaseModel):
     on_failed_files: OnFailedFiles = "stop"
 
 
-class AutoCaptionStep(WorkflowStepBase):
-    job_type: Literal["auto_caption"] = "auto_caption"
-    settings: AutoCaptionJobSettings = Field(default_factory=AutoCaptionJobSettings)
+class WorkflowStep(WorkflowStepBase):
+    """One saved workflow step; validated against the registered ``Catalog``."""
 
-
-class StripMetadataStep(WorkflowStepBase):
-    job_type: Literal["strip_metadata"] = "strip_metadata"
-    settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
-
-
-class SetCaptionsStep(WorkflowStepBase):
-    job_type: Literal["set_captions"] = "set_captions"
-    settings: SetCaptionsRunSettings = Field(default_factory=SetCaptionsRunSettings)
-
-
-class ReplaceCaptionsStep(WorkflowStepBase):
-    job_type: Literal["replace_captions"] = "replace_captions"
-    settings: ReplaceCaptionsRunSettings = Field(default_factory=ReplaceCaptionsRunSettings)
-
-
-class FindDuplicatesStep(WorkflowStepBase):
-    job_type: Literal["find_duplicates"] = "find_duplicates"
-    settings: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
-
-
-class CheckQualityStep(WorkflowStepBase):
-    job_type: Literal["check_quality"] = "check_quality"
-    settings: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
-
-
-class BatchRenameStep(WorkflowStepBase):
-    job_type: Literal["batch_rename"] = "batch_rename"
-    settings: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
-
-
-class BackupCaptionsStep(WorkflowStepBase):
-    job_type: Literal["backup_captions"] = "backup_captions"
-    settings: BackupCaptionsJobSettings = Field(default_factory=BackupCaptionsJobSettings)
-
-
-class RestoreCaptionsStep(WorkflowStepBase):
-    job_type: Literal["restore_captions"] = "restore_captions"
-    settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
-
-
-class VerifyCaptionsStep(WorkflowStepBase):
-    job_type: Literal["verify_captions"] = "verify_captions"
-    settings: VerifyCaptionsJobSettings = Field(default_factory=VerifyCaptionsJobSettings)
-
-
-class CheckCaptionRulesStep(WorkflowStepBase):
-    job_type: Literal["check_caption_rules"] = "check_caption_rules"
-    settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
-
-
-class EditCaptionsStep(WorkflowStepBase):
-    job_type: Literal["edit_captions"] = "edit_captions"
-    settings: EditCaptionsRunSettings = Field(default_factory=EditCaptionsRunSettings)
-
-
-class WatermarkStep(WorkflowStepBase):
-    job_type: Literal["watermark"] = "watermark"
-    settings: WatermarkJobSettings = Field(default_factory=WatermarkJobSettings)
-
-
-class AutoAdjustStep(WorkflowStepBase):
-    job_type: Literal["auto_adjust"] = "auto_adjust"
-    settings: AutoAdjustRunSettings = Field(default_factory=AutoAdjustRunSettings)
-
-
-class ResizeStep(WorkflowStepBase):
-    job_type: Literal["resize"] = "resize"
-    settings: ResizeRunSettings = Field(default_factory=ResizeRunSettings)
-
-
-class SplitVideoStep(WorkflowStepBase):
-    job_type: Literal["split_video"] = "split_video"
-    settings: SplitVideoJobSettings = Field(default_factory=SplitVideoJobSettings)
-
-
-class TrimVideoStep(WorkflowStepBase):
-    job_type: Literal["trim_video"] = "trim_video"
-    settings: TrimVideoRunSettings = Field(default_factory=TrimVideoRunSettings)
-
-
-class ComfyRunStep(WorkflowStepBase):
-    """Only a preset that edits files can be a step: generation makes files outside the scope."""
-
-    job_type: Literal["comfy_run"] = "comfy_run"
-    settings: ComfyEditJobSettings = Field(default_factory=ComfyEditJobSettings)
-
-
-#: Each step operates on the workflow's fixed file scope.
-type WorkflowStep = Annotated[
-    AutoCaptionStep
-    | StripMetadataStep
-    | SetCaptionsStep
-    | ReplaceCaptionsStep
-    | FindDuplicatesStep
-    | CheckQualityStep
-    | BatchRenameStep
-    | BackupCaptionsStep
-    | RestoreCaptionsStep
-    | VerifyCaptionsStep
-    | CheckCaptionRulesStep
-    | EditCaptionsStep
-    | WatermarkStep
-    | AutoAdjustStep
-    | ResizeStep
-    | SplitVideoStep
-    | TrimVideoStep
-    | ComfyRunStep,
-    Field(discriminator="job_type"),
-]
+    job_type: str
+    settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class Workflow(BaseModel):

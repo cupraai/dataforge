@@ -1,43 +1,21 @@
-"""Job settings per folder with a most-recent fallback; ComfyUI jobs remember per preset."""
+"""Per-folder remembered operation settings accessed strictly through the ``Catalog``."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel
 
-from dataforge.app.wire import AutomationSettingsResponse
+from dataforge.app.catalog import AutomationSettingsResponse, create_catalog
+from dataforge.engine.operation import Catalog
 from dataforge.engine.operation_settings import (
     AUTOMATION_SETTINGS_KEY_PREFIX,
     automation_settings_key,
 )
-from dataforge.library import operation_settings as library_settings
-from dataforge.modules.captions import operation_settings as caption_settings
-from dataforge.modules.editing import operation_settings as editing_settings
-from dataforge.modules.generation import operation_settings as generation_settings
-from dataforge.modules.generation.operation_settings import (
-    COMFY_FOLDER_STORE,
-    COMFY_RUN_JOB_TYPE,
-    get_comfy_run_settings_payload,
-    remember_comfy_run_settings,
-)
-from dataforge.modules.generation.wire import ComfyRunSettingsResponse
-from dataforge.modules.review import operation_settings as review_settings
 from dataforge.platform.db import Database
 from dataforge.platform.files.paths import preference_folder_key
-from dataforge.platform.preferences import FolderScopedPreference
-
-#: Keys are job types; jobs with no dialog are absent.
-JOB_SETTINGS_MODELS: dict[str, type[BaseModel]] = {
-    **caption_settings.SETTINGS_MODELS,
-    **library_settings.SETTINGS_MODELS,
-    **review_settings.SETTINGS_MODELS,
-    **editing_settings.SETTINGS_MODELS,
-    **generation_settings.SETTINGS_MODELS,
-}
 
 __all__ = [
     "AUTOMATION_SETTINGS_KEY_PREFIX",
-    "COMFY_RUN_JOB_TYPE",
-    "JOB_SETTINGS_MODELS",
+    "AutomationSettingsResponse",
     "automation_settings_key",
     "forget_folder_settings",
     "get_automation_settings",
@@ -46,48 +24,48 @@ __all__ = [
     "remembered_folder_count",
 ]
 
-_STORES: dict[str, FolderScopedPreference] = {
-    **caption_settings.SETTINGS_STORES,
-    **library_settings.SETTINGS_STORES,
-    **review_settings.SETTINGS_STORES,
-    **editing_settings.SETTINGS_STORES,
-    **generation_settings.SETTINGS_STORES,
-}
+
+def _resolved(catalog: Catalog | None) -> Catalog:
+    return catalog if catalog is not None else create_catalog()
 
 
-def get_automation_settings(db: Database, *, folder_path: str) -> AutomationSettingsResponse:
+def get_automation_settings(
+    db: Database, *, folder_path: str, catalog: Catalog | None = None
+) -> BaseModel:
     folder_key = preference_folder_key(folder_path)
-    return AutomationSettingsResponse(
-        folder_path=folder_key,
-        comfy_run=ComfyRunSettingsResponse(**get_comfy_run_settings_payload(db, folder_key)),
-        **{job_type: store.get(db, folder_key) for job_type, store in _STORES.items()},
-    )
+    values = {
+        op.id: op.memory.load(db, folder_key)
+        for op in _resolved(catalog).queued_operations()
+        if op.memory is not None
+    }
+    return AutomationSettingsResponse.model_validate({"folder_path": folder_key, **values})
 
 
 def remember_job_settings(
-    db: Database, job_type: str, body: BaseModel, *, folder_path: str
+    db: Database,
+    job_type: str,
+    body: BaseModel,
+    *,
+    folder_path: str,
+    catalog: Catalog | None = None,
 ) -> None:
-    """Job types with no registered model are skipped."""
-    if job_type == COMFY_RUN_JOB_TYPE:
-        remember_comfy_run_settings(db, body, preference_folder_key(folder_path))
+    """Job types without remembered settings are skipped."""
+    op = _resolved(catalog).maybe_get(job_type)
+    if op is None or op.memory is None:
         return
-
-    model = JOB_SETTINGS_MODELS.get(job_type)
-    if model is None:
-        return
-
-    settings = model.model_validate(body.model_dump(include=set(model.model_fields)))
-    _STORES[job_type].save(db, preference_folder_key(folder_path), settings)
+    validated = op.settings.model_validate(body.model_dump())
+    op.memory.save(db, preference_folder_key(folder_path), validated)
 
 
-def _folder_stores() -> list[FolderScopedPreference]:
-    return [*_STORES.values(), COMFY_FOLDER_STORE]
+def remembered_folder_count(db: Database, catalog: Catalog | None = None) -> int:
+    keys: set[str] = set()
+    for op in _resolved(catalog).queued_operations():
+        if op.memory is not None and op.memory.folder_keys is not None:
+            keys.update(op.memory.folder_keys(db))
+    return len(keys)
 
 
-def remembered_folder_count(db: Database) -> int:
-    return len(set().union(*(store.folder_keys(db) for store in _folder_stores())))
-
-
-def forget_folder_settings(db: Database) -> None:
-    for store in _folder_stores():
-        store.forget_folders(db)
+def forget_folder_settings(db: Database, catalog: Catalog | None = None) -> None:
+    for op in _resolved(catalog).queued_operations():
+        if op.memory is not None and op.memory.forget_folders is not None:
+            op.memory.forget_folders(db)

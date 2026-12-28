@@ -35,6 +35,7 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
@@ -46,7 +47,6 @@ from dataforge.modules.editing.constants import (
     WATERMARK_TEXT_SCALES,
 )
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
-from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
     iter_webp_chunks,
@@ -1237,14 +1237,8 @@ def verdict_watermark(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-WATERMARK_MEMORY: SettingsMemory[WatermarkJobSettings] = SettingsMemory(
-    response=WatermarkJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["watermark"].get(db, folder_key),
-    save=lambda db, folder_key, settings: SETTINGS_STORES["watermark"].save(
-        db, folder_key, settings
-    ),
-    folder_keys=lambda db: SETTINGS_STORES["watermark"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["watermark"].forget_folders(db),
+WATERMARK_MEMORY: SettingsMemory[WatermarkJobSettings] = folder_settings_memory(
+    "watermark", WatermarkJobSettings
 )
 
 
@@ -1260,6 +1254,9 @@ WATERMARK_OPERATION: Operation[WatermarkJobSettings] = Operation(
     step_settings=WatermarkJobSettings,
     undo=None,
     undo_kind="none",
+    prepare_plan=lambda services: replace(
+        services, watermark_image_ready=read_watermark_image_info().available
+    ),
     slot="cpu",
     outcome_rules=OUTCOME_RULES,
     thread_prefix="watermark",

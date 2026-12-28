@@ -7,13 +7,12 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from dataforge.engine.operation_settings import automation_settings_key, build_folder_stores
+from dataforge.engine.operation_settings import automation_settings_key
 from dataforge.modules.generation.wire import (
     ComfyGenerateOutputSettings,
     ComfyRunJobSettings,
     ComfyRunMode,
     ComfyRunPresetSettings,
-    ComfyShowcaseJobSettings,
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
 from dataforge.platform.db import Database
@@ -24,13 +23,6 @@ from dataforge.platform.preferences import (
 )
 
 COMFY_RUN_JOB_TYPE = "comfy_run"
-
-SETTINGS_MODELS: dict[str, type[BaseModel]] = {
-    # Seeds and all: a showcase is run again to compare, so it must repeat.
-    "comfy_showcase": ComfyShowcaseJobSettings,
-}
-
-SETTINGS_STORES = build_folder_stores(SETTINGS_MODELS)
 
 
 class _ComfyFolderSettings(ComfyGenerateOutputSettings):

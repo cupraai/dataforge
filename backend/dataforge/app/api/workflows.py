@@ -54,7 +54,7 @@ def run_workflow(
     try:
         selected_paths = resolve_selected_media(folder, body.paths)
         scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
-        steps = [(step.job_type, step.settings, step.on_failed_files) for step in workflow.steps]
+        steps = job_workflows.validate_workflow_steps(workflow.steps, context.catalog)
         runs = context.engine.start_chain(folder, steps, workflow.name, scope=scope)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

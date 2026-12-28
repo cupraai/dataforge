@@ -28,7 +28,6 @@ from dataforge.engine.wire import (
     OperationPlan,
     OperationRequest,
 )
-from dataforge.modules.editing.operations.watermark import read_watermark_image_info
 from dataforge.platform.comfy.workflows import list_comfy_presets
 from dataforge.platform.files.paths import preference_folder_key
 from dataforge.platform.settings import EffectiveSettings
@@ -71,13 +70,10 @@ def _plan_services_for(
             for preset in list_comfy_presets()
         }
 
-    watermark_image_ready = read_watermark_image_info().available if op.id == "watermark" else False
-    return PlanServices(
-        vision=vision,
-        comfy=comfy,
-        comfy_presets=comfy_presets,
-        watermark_image_ready=watermark_image_ready,
-    )
+    services = PlanServices(vision=vision, comfy=comfy, comfy_presets=comfy_presets)
+    if op.prepare_plan is not None:
+        services = op.prepare_plan(services)
+    return services
 
 
 @router.get("/operations/catalog", response_model=OperationCatalogResponse)

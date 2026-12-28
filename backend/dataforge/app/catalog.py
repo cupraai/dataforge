@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
-from dataforge.engine.model import JOB_TYPES, stored_literal
+from pydantic import BaseModel, Field, create_model
+
 from dataforge.engine.operation import Catalog, Operation, undo_note_for
 from dataforge.engine.outcome import OutcomeRules, OutcomeRulesMap
 from dataforge.engine.wire import OperationCatalogEntry, OperationCatalogResponse
@@ -70,6 +71,9 @@ class OperationCatalog:
 
     def register(self, operation: Operation[Any]) -> None:
         self._operations[operation.id] = operation
+
+    def labels(self) -> Mapping[str, str]:
+        return {op.id: op.label for op in self._operations.values()}
 
     def get(self, operation_id: str) -> Operation[Any]:
         op = self._operations.get(operation_id)
@@ -139,7 +143,7 @@ def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse
     return OperationCatalogResponse(
         operations=[
             OperationCatalogEntry(
-                id=stored_literal({"id": op.id}, "id", JOB_TYPES),
+                id=op.id,
                 label=op.label,
                 undo_kind=op.undo_kind,
                 undo_note=undo_note_for(op.undo_kind),
@@ -151,3 +155,21 @@ def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse
             for op in resolved.queued_operations()
         ]
     )
+
+
+def build_automation_settings_model(catalog: Catalog | None = None) -> type[BaseModel]:
+    """Build ``AutomationSettingsResponse`` dynamically from registered ``Operation.memory``."""
+    resolved: Catalog = catalog if catalog is not None else create_catalog()
+    fields: dict[str, Any] = {"folder_path": (str, ...)}
+    for op in resolved.queued_operations():
+        if op.memory is not None:
+            response_model = op.memory.response
+            fields[op.id] = (response_model, Field(default_factory=response_model))
+    return create_model(
+        "AutomationSettingsResponse",
+        __doc__="Each field is named after its job type.",
+        **fields,
+    )
+
+
+AutomationSettingsResponse = build_automation_settings_model()

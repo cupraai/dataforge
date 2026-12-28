@@ -1,11 +1,12 @@
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 from dataforge.app import operation_settings as automation_settings
+from dataforge.app.catalog import AutomationSettingsResponse
 from dataforge.app.context import AppContext, ContextDep
 from dataforge.app.operation_settings import get_automation_settings
 from dataforge.app.ui_settings import get_ui_settings, update_ui_settings
 from dataforge.app.wire import (
-    AutomationSettingsResponse,
     GalleryDisplaySettingsUpdate,
     RememberedDataResponse,
     UiSettingsResponse,
@@ -75,14 +76,16 @@ def write_gallery_display_settings(
 def read_automation_settings(
     context: ContextDep,
     path: str = Query(..., description="Folder path; each job's settings are returned for it"),
-) -> AutomationSettingsResponse:
+) -> BaseModel:
     """Settings are stored by the job-start routes."""
-    return get_automation_settings(context.db, folder_path=path)
+    return get_automation_settings(context.db, folder_path=path, catalog=context.catalog)
 
 
 def _remembered(context: AppContext) -> RememberedDataResponse:
     return RememberedDataResponse(
-        job_option_folders=automation_settings.remembered_folder_count(context.db),
+        job_option_folders=automation_settings.remembered_folder_count(
+            context.db, catalog=context.catalog
+        ),
         display_mode_folders=gallery_display_settings.remembered_folder_count(context.db),
     )
 
@@ -94,7 +97,7 @@ def read_remembered_data(context: ContextDep) -> RememberedDataResponse:
 
 @router.delete("/preferences/remembered/job-options", response_model=RememberedDataResponse)
 def forget_job_options(context: ContextDep) -> RememberedDataResponse:
-    automation_settings.forget_folder_settings(context.db)
+    automation_settings.forget_folder_settings(context.db, catalog=context.catalog)
     return _remembered(context)
 
 
