@@ -494,8 +494,9 @@ class CompanionRegistry:
             if companion.on_replaced == "drop" and companion.id not in exclude_ids
         ]
 
-    def repoint_renamed(self, source_media: Path, target_media: Path) -> None:
-        """Run every registered ``renamed`` callback on ``target_media``'s companions."""
+    def repoint_updates(self, source_media: Path, target_media: Path) -> list[tuple[Path, bytes]]:
+        """Return ``(path, updated_bytes)`` for companions whose content changes on rename."""
+        updates: list[tuple[Path, bytes]] = []
         for companion in self._items.values():
             if companion.renamed is None or companion.leftover is not None:
                 continue
@@ -508,7 +509,13 @@ class CompanionRegistry:
                 continue
             updated = companion.renamed(raw, source_media.name, target_media.name)
             if updated != raw:
-                write_bytes_atomic(path, updated)
+                updates.append((path, updated))
+        return updates
+
+    def repoint_renamed(self, source_media: Path, target_media: Path) -> None:
+        """Run every registered ``renamed`` callback on ``target_media``'s companions."""
+        for path, updated in self.repoint_updates(source_media, target_media):
+            write_bytes_atomic(path, updated)
 
     def fingerprint_companions(self) -> tuple[Companion, ...]:
         """All per-media companions tracked in folder fingerprints and item signatures."""
@@ -699,6 +706,11 @@ def publish_leftover_paths(media: Path) -> list[Path]:
 def replaced_import_paths(media: Path) -> list[Path]:
     """Companions dropped when an uploaded file overwrites ``media``."""
     return current_companions().replaced_import_paths(media)
+
+
+def repoint_renamed_updates(source_media: Path, target_media: Path) -> list[tuple[Path, bytes]]:
+    """Return ``(path, updated_bytes)`` for companions whose owner filename changed."""
+    return current_companions().repoint_updates(source_media, target_media)
 
 
 def repoint_renamed_group(source_media: Path, target_media: Path) -> None:

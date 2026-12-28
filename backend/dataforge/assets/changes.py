@@ -30,12 +30,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from dataforge.assets.claims import ClaimActivity, ClaimRegistry, current_claim_registry
+from dataforge.assets.claims import (
+    ClaimActivity,
+    ClaimRegistry,
+    MediaBusyError,
+    current_claim_registry,
+)
 from dataforge.assets.companions import CompanionRegistry, SweepResult, current_companions
 from dataforge.assets.constants import (
     EDIT_SIDECAR_SUFFIX,
     EDIT_STALE_SUFFIX,
     EDIT_TEMP_SUFFIX,
+)
+from dataforge.assets.rename_journal import RENAME_JOURNAL_NAME
+from dataforge.assets.rename_journal import (
+    restore_interrupted_rename as _restore_interrupted_rename_journal,
 )
 from dataforge.platform.context import current_service
 from dataforge.platform.db import Database, current_db
@@ -47,7 +56,7 @@ from dataforge.platform.files.write import publish_new_file, retry_while_locked,
 logger = logging.getLogger(__name__)
 
 Direction = Literal["replace", "undo", "create", "delete"]
-StepKind = Literal["replace", "create", "write", "move", "remove", "trash", "restore"]
+StepKind = Literal["replace", "create", "write", "move", "copy", "remove", "trash", "restore"]
 StepStatus = Literal["planned", "started", "done"]
 
 #: Files up to this size carry a SHA-256 content digest alongside size and mtime.
@@ -56,6 +65,18 @@ _HASH_CHUNK_BYTES = 64 * 1024
 #: FAT32 and similar filesystems round mtimes to 2-second boundaries.
 _TWO_SECOND_NS = 2_000_000_000
 _FALLBACK_STALE_SUFFIX = ".change-stale"
+#: Errnos returned by ``os.link`` on POSIX filesystems without hard links (exFAT, SMB, etc.).
+_NO_HARDLINK_ERRNOS: frozenset[int] = frozenset(
+    code
+    for code in (
+        errno.EPERM,
+        errno.ENOSYS,
+        errno.EMLINK,
+        getattr(errno, "EOPNOTSUPP", None),
+        getattr(errno, "ENOTSUP", None),
+    )
+    if isinstance(code, int)
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS file_changes (
@@ -216,6 +237,9 @@ def stamps_match(
         return False
     if not expected.exists:
         return True
+    if expected.size < 0:
+        # Sentinel for an in-flight ``restore`` whose trashed file's size was not known beforehand.
+        return True
     if actual.size != expected.size:
         return False
     if cross_volume:
@@ -251,6 +275,30 @@ class SweepOutcome:
     closed_changes: int = 0
 
 
+def _copy_new_file_exclusive(source: Path, target: Path) -> None:
+    """Create ``target`` exclusively and copy ``source`` into it (no hardlink required)."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    fd = os.open(target, flags, 0o666)
+    try:
+        with os.fdopen(fd, "wb") as dst_handle, source.open("rb") as src_handle:
+            shutil.copyfileobj(src_handle, dst_handle)
+        with suppress(OSError):
+            shutil.copystat(source, target)
+    except BaseException:
+        unlink_quietly(target)
+        raise
+
+
+def _copy_file_raw(source: Path, target: Path) -> None:
+    try:
+        retry_while_locked(lambda: shutil.copy2(source, target))
+    except OSError:
+        unlink_quietly(target)
+        raise
+
+
 def _move_file_raw(source: Path, target: Path, *, overwrite: bool) -> None:
     if not overwrite and target.exists():
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
@@ -265,11 +313,21 @@ def _move_file_raw(source: Path, target: Path, *, overwrite: bool) -> None:
                 retry_while_locked(source.unlink)
         return
     except OSError as exc:
-        if exc.errno != errno.EXDEV:
+        if exc.errno == errno.EXDEV:
+            pass
+        elif os.name != "nt" and not overwrite and exc.errno in _NO_HARDLINK_ERRNOS:
+            # Filesystems without hard links (exFAT, some SMB shares): exclusive copy then unlink.
+            _copy_new_file_exclusive(source, target)
+            retry_while_locked(source.unlink)
+            return
+        else:
             raise
     # Cross-drive move: copy, verify size, then remove source.
     try:
-        retry_while_locked(lambda: shutil.copy2(source, target))
+        if overwrite:
+            retry_while_locked(lambda: shutil.copy2(source, target))
+        else:
+            _copy_new_file_exclusive(source, target)
         retry_while_locked(source.unlink)
     except OSError:
         unlink_quietly(target)
@@ -348,12 +406,46 @@ def _simulate_steps(
             else None
         )
         if kind == "move" and isinstance(src, str) and isinstance(dst, str):
-            carried = after_dst if after_dst is not None else state.get(src, FileStamp(False))
+            touch = bool(step.get("touch_mtime", False))
+            if after_dst is not None:
+                carried = after_dst
+            else:
+                src_stamp = state.get(src, FileStamp(False))
+                carried = (
+                    FileStamp(
+                        exists=True,
+                        size=src_stamp.size,
+                        mtime_ns=0,
+                        sha256=src_stamp.sha256,
+                    )
+                    if touch and src_stamp.exists and src_stamp.sha256 is not None
+                    else src_stamp
+                )
             state[dst] = carried
             state[src] = FileStamp(exists=False)
             optional_staged.pop(src, None)
             optional_staged.pop(dst, None)
-            if cross:
+            if cross or (touch and after_dst is None):
+                cross_vol_paths[dst] = True
+        elif kind == "copy" and isinstance(src, str) and isinstance(dst, str):
+            touch = bool(step.get("touch_mtime", False))
+            if after_dst is not None:
+                carried = after_dst
+            else:
+                src_stamp = state.get(src, FileStamp(False))
+                carried = (
+                    FileStamp(
+                        exists=True,
+                        size=src_stamp.size,
+                        mtime_ns=0,
+                        sha256=src_stamp.sha256,
+                    )
+                    if touch and src_stamp.exists and src_stamp.sha256 is not None
+                    else src_stamp
+                )
+            state[dst] = carried
+            optional_staged.pop(dst, None)
+            if cross or (touch and after_dst is None):
                 cross_vol_paths[dst] = True
         elif kind in {"replace", "create"} and isinstance(dst, str):
             landed = after_dst if after_dst is not None else staged_stamp
@@ -374,8 +466,11 @@ def _simulate_steps(
         elif kind in {"remove", "trash"} and isinstance(dst, str):
             state[dst] = FileStamp(exists=False)
             optional_staged.pop(dst, None)
-        elif kind == "restore" and isinstance(dst, str) and after_dst is not None:
-            state[dst] = after_dst
+        elif kind == "restore" and isinstance(dst, str):
+            if after_dst is not None:
+                state[dst] = after_dst
+            else:
+                state[dst] = FileStamp(exists=True, size=-1, mtime_ns=0)
             optional_staged.pop(dst, None)
     return state, cross_vol_paths, optional_staged
 
@@ -454,7 +549,15 @@ class FileChange:
         self.run_id = run_id
         self._initial: dict[str, dict[str, Any]] = {}
         self._steps: list[dict[str, Any]] = []
+        self._created_dirs: list[str] = []
         self._closed = False
+
+    def record_created_dir(self, directory: Path) -> None:
+        """Remember a newly created subdirectory so undo recovery can remove it when empty."""
+        resolved = str(resolve_path(directory))
+        if resolved not in self._created_dirs:
+            self._created_dirs.append(resolved)
+            self._persist()
 
     def _ensure_folder(self, folder: Path) -> None:
         resolved = resolve_path(folder)
@@ -497,6 +600,7 @@ class FileChange:
             "volumes": dict(self.volumes),
             "initial": dict(self._initial),
             "steps": list(self._steps),
+            "created_dirs": list(self._created_dirs),
         }
 
     def _persist(self) -> None:
@@ -578,8 +682,31 @@ class FileChange:
         )
         self._persist()
 
-    def plan_remove(self, *paths: Path) -> None:
-        """Record planned post-commit ``remove`` steps before a ``replace`` touches disk."""
+    def plan_remove(self, *paths: Path, commit_point: bool = False) -> None:
+        """Record planned post-commit ``remove`` steps before destructive cleanup starts."""
+        added = False
+        for raw_path in paths:
+            path = resolve_path(raw_path)
+            before = self._record_initial(path)
+            if not before.exists and not path.exists():
+                continue
+            self._steps.append(
+                {
+                    "seq": len(self._steps),
+                    "kind": "remove",
+                    "status": "planned",
+                    "target": str(path),
+                    "commit_point": commit_point,
+                    "before_target": before.to_dict(),
+                    "after_target": FileStamp(exists=False).to_dict(),
+                }
+            )
+            added = True
+        if added:
+            self._persist()
+
+    def plan_trash(self, *paths: Path) -> None:
+        """Record planned post-commit ``trash`` steps before a ``replace`` touches disk."""
         added = False
         for raw_path in paths:
             path = resolve_path(raw_path)
@@ -589,13 +716,35 @@ class FileChange:
             self._steps.append(
                 {
                     "seq": len(self._steps),
-                    "kind": "remove",
+                    "kind": "trash",
                     "status": "planned",
                     "target": str(path),
                     "before_target": before.to_dict(),
                     "after_target": FileStamp(exists=False).to_dict(),
                 }
             )
+            added = True
+        if added:
+            self._persist()
+
+    def plan_restore(self, *paths: Path, owner_media: Path | None = None) -> None:
+        """Record planned ``restore`` steps before restoring the primary media from trash."""
+        owner = str(resolve_path(owner_media)) if owner_media is not None else None
+        added = False
+        for raw_path in paths:
+            path = resolve_path(raw_path)
+            before = self._record_initial(path)
+            step: dict[str, Any] = {
+                "seq": len(self._steps),
+                "kind": "restore",
+                "status": "planned",
+                "target": str(path),
+                "before_target": before.to_dict(),
+                "after_target": None,
+            }
+            if owner is not None:
+                step["owner_media"] = owner
+            self._steps.append(step)
             added = True
         if added:
             self._persist()
@@ -681,10 +830,17 @@ class FileChange:
         self._steps.append(step)
         self._persist()
 
-        if not publish_new_file(staged, target):
-            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
-        if os.name != "nt":
-            unlink_quietly(staged)
+        try:
+            if not publish_new_file(staged, target):
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
+            if os.name != "nt":
+                unlink_quietly(staged)
+        except OSError as exc:
+            if os.name != "nt" and exc.errno in _NO_HARDLINK_ERRNOS:
+                _copy_new_file_exclusive(staged, target)
+                unlink_quietly(staged)
+            else:
+                raise
         step["after_target"] = stamp_file(target).to_dict()
         step["status"] = "done"
         self._persist()
@@ -731,14 +887,23 @@ class FileChange:
         step["status"] = "done"
         self._persist()
 
-    def move(self, source: Path, target: Path, *, overwrite: bool = False) -> None:
+    def move(
+        self,
+        source: Path,
+        target: Path,
+        *,
+        overwrite: bool = False,
+        touch_mtime: bool = False,
+        mover: Callable[..., None] | None = None,
+    ) -> None:
         """Move ``source`` to ``target``; cross-drive moves record full content digests."""
         source = resolve_path(source)
         target = resolve_path(target)
         src_vol = self._manager._volume_id(source.parent)
         dst_vol = self._manager._volume_id(target.parent)
         cross = src_vol != dst_vol
-        before_source = self._record_initial(source, force_hash=cross)
+        need_hash = cross or touch_mtime
+        before_source = self._record_initial(source, force_hash=need_hash)
         before_target = self._record_initial(target, force_hash=cross)
         step: dict[str, Any] = {
             "seq": len(self._steps),
@@ -747,6 +912,7 @@ class FileChange:
             "source": str(source),
             "target": str(target),
             "overwrite": overwrite,
+            "touch_mtime": touch_mtime,
             "cross_volume": cross,
             "source_volume": src_vol,
             "target_volume": dst_vol,
@@ -757,17 +923,68 @@ class FileChange:
         self._steps.append(step)
         self._persist()
 
-        _move_file_raw(source, target, overwrite=overwrite)
-        step["after_target"] = stamp_file(target, force_hash=cross).to_dict()
+        if mover is not None:
+            mover(source, target, overwrite=overwrite)
+        else:
+            _move_file_raw(source, target, overwrite=overwrite)
+        if touch_mtime:
+            os.utime(target)
+        step["after_target"] = stamp_file(target, force_hash=need_hash).to_dict()
         step["status"] = "done"
         self._persist()
 
-    def remove(self, path: Path) -> None:
+    def copy(
+        self,
+        source: Path,
+        target: Path,
+        *,
+        touch_mtime: bool = False,
+        copier: Callable[[Path, Path], object] | None = None,
+    ) -> None:
+        """Copy ``source`` to ``target``, leaving ``source`` intact."""
+        source = resolve_path(source)
+        target = resolve_path(target)
+        src_vol = self._manager._volume_id(source.parent)
+        dst_vol = self._manager._volume_id(target.parent)
+        cross = src_vol != dst_vol
+        need_hash = cross or touch_mtime
+        before_source = self._record_initial(source, force_hash=need_hash)
+        before_target = self._record_initial(target, force_hash=cross)
+        step: dict[str, Any] = {
+            "seq": len(self._steps),
+            "kind": "copy",
+            "status": "started",
+            "source": str(source),
+            "target": str(target),
+            "touch_mtime": touch_mtime,
+            "cross_volume": cross,
+            "source_volume": src_vol,
+            "target_volume": dst_vol,
+            "before_source": before_source.to_dict(),
+            "before_target": before_target.to_dict(),
+            "after_target": None,
+        }
+        self._steps.append(step)
+        self._persist()
+
+        if copier is not None:
+            copier(source, target)
+        else:
+            _copy_file_raw(source, target)
+        if touch_mtime:
+            os.utime(target)
+        step["after_target"] = stamp_file(target, force_hash=need_hash).to_dict()
+        step["status"] = "done"
+        self._persist()
+
+    def remove(self, path: Path, *, commit_point: bool = False) -> None:
         """Permanently unlink ``path`` (for used-up backups or temporary creations)."""
         path = resolve_path(path)
         planned = self._find_planned("remove", path)
         if planned is not None:
             step = planned
+            if commit_point:
+                step["commit_point"] = True
             step["status"] = "started"
         else:
             before = self._record_initial(path)
@@ -776,6 +993,7 @@ class FileChange:
                 "kind": "remove",
                 "status": "started",
                 "target": str(path),
+                "commit_point": commit_point,
                 "before_target": before.to_dict(),
                 "after_target": FileStamp(exists=False).to_dict(),
             }
@@ -786,43 +1004,74 @@ class FileChange:
         step["status"] = "done"
         self._persist()
 
-    def trash(self, path: Path) -> bool:
+    def trash(
+        self,
+        path: Path,
+        *,
+        trasher: Callable[[Path], bool] | None = None,
+    ) -> bool:
         """Move ``path`` to the system trash (or unlink when trash is unavailable)."""
         path = resolve_path(path)
-        before = self._record_initial(path)
-        step: dict[str, Any] = {
-            "seq": len(self._steps),
-            "kind": "trash",
-            "status": "started",
-            "target": str(path),
-            "before_target": before.to_dict(),
-            "after_target": FileStamp(exists=False).to_dict(),
-        }
-        self._steps.append(step)
+        planned = self._find_planned("trash", path)
+        if planned is not None:
+            step = planned
+            step["status"] = "started"
+        else:
+            before = self._record_initial(path)
+            step = {
+                "seq": len(self._steps),
+                "kind": "trash",
+                "status": "started",
+                "target": str(path),
+                "before_target": before.to_dict(),
+                "after_target": FileStamp(exists=False).to_dict(),
+            }
+            self._steps.append(step)
         self._persist()
 
-        recycled = delete_path(path)
+        recycled = (trasher if trasher is not None else delete_path)(path)
         step["status"] = "done"
         self._persist()
         return recycled
 
-    def restore(self, path: Path) -> bool:
+    def restore(
+        self,
+        path: Path,
+        *,
+        commit_point: bool = False,
+        owner_media: Path | None = None,
+        restorer: Callable[[Path], bool] | None = None,
+    ) -> bool:
         """Restore ``path`` from the system trash."""
         path = resolve_path(path)
-        before = self._record_initial(path)
-        step: dict[str, Any] = {
-            "seq": len(self._steps),
-            "kind": "restore",
-            "status": "started",
-            "target": str(path),
-            "before_target": before.to_dict(),
-            "after_target": None,
-        }
-        self._steps.append(step)
+        planned = self._find_planned("restore", path)
+        if planned is not None:
+            step = planned
+            if commit_point:
+                step["commit_point"] = True
+            if owner_media is not None:
+                step["owner_media"] = str(resolve_path(owner_media))
+            step["status"] = "started"
+        else:
+            before = self._record_initial(path)
+            step = {
+                "seq": len(self._steps),
+                "kind": "restore",
+                "status": "started",
+                "target": str(path),
+                "commit_point": commit_point,
+                "before_target": before.to_dict(),
+                "after_target": None,
+            }
+            if owner_media is not None:
+                step["owner_media"] = str(resolve_path(owner_media))
+            self._steps.append(step)
         self._persist()
 
-        restored = restore_from_trash(path)
-        step["after_target"] = stamp_file(path).to_dict()
+        restored = (restorer if restorer is not None else restore_from_trash)(path)
+        step["after_target"] = (
+            stamp_file(path).to_dict() if restored else FileStamp(exists=False).to_dict()
+        )
         step["status"] = "done"
         self._persist()
         return restored
@@ -1109,6 +1358,13 @@ class Changes:
         protected_staged: set[str] | None = None,
     ) -> tuple[list[Path], SweepResult]:
         is_busy = self._claim_registry().is_claimed
+        if (folder / RENAME_JOURNAL_NAME).exists():
+            try:
+                _restore_interrupted_rename_journal(folder)
+            except MediaBusyError:
+                pass
+            except OSError, ValueError:
+                logger.warning("Could not restore interrupted rename in %s", folder, exc_info=True)
         finished = _finish_pending_edit_publishes(folder, is_busy=is_busy)
         before_discard: Callable[[Path], bool] | None = None
         if protected_staged:
@@ -1333,6 +1589,8 @@ class Changes:
 
         # 3. No steps recorded yet: nothing was committed, just sweep leftovers and close.
         if not steps:
+            if any((folder / RENAME_JOURNAL_NAME).exists() for folder in folders):
+                return "unrecognized"
             for folder in folders:
                 if folder.is_dir():
                     self._sweep_disk_marks(folder)
@@ -1358,6 +1616,8 @@ class Changes:
             candidates.append(completed + 1)
         if completed not in candidates:
             candidates.append(completed)
+        if direction == "undo" and 0 not in candidates:
+            candidates.append(0)
 
         matched_k: int | None = None
         half_move = False
@@ -1383,8 +1643,9 @@ class Changes:
             return "unrecognized"
 
         # 5. Apply direction-specific recovery from the recognized cut point `matched_k`.
+        created_dirs = [str(item) for item in (payload.get("created_dirs") or ())]
         if direction == "undo":
-            self._recover_undo(steps, matched_k, half_move=half_move)
+            self._recover_undo(steps, matched_k, half_move=half_move, created_dirs=created_dirs)
         elif direction == "replace":
             self._recover_replace(steps, matched_k)
         elif direction == "create":
@@ -1425,8 +1686,22 @@ class Changes:
         matched_k: int,
         *,
         half_move: bool,
+        created_dirs: Sequence[str] = (),
     ) -> None:
-        """Undo rename/move/copy/import back to the old names and files."""
+        """Undo rename/move/copy/import back to old names, or finish post-commit cleanups."""
+        if any(step.get("commit_point") for step in steps[:matched_k]):
+            # Once a commit-point cleanup (such as dropping a transfer backup) ran, finish forward.
+            for step in steps[matched_k:]:
+                kind = step["kind"]
+                if kind == "remove":
+                    target = Path(step["target"])
+                    retry_while_locked(lambda p=target: p.unlink(missing_ok=True))
+                elif kind == "trash":
+                    target = Path(step["target"])
+                    if target.exists():
+                        delete_path(target)
+            return
+
         if half_move and matched_k < len(steps):
             dst = steps[matched_k].get("target")
             if isinstance(dst, str):
@@ -1437,8 +1712,18 @@ class Changes:
                 src = Path(step["source"])
                 dst = Path(step["target"])
                 _move_file_raw(dst, src, overwrite=True)
-            elif kind == "create":
+            elif kind in {"copy", "create"}:
                 retry_while_locked(lambda p=Path(step["target"]): p.unlink(missing_ok=True))
+        for raw_dir in reversed(created_dirs):
+            with suppress(OSError):
+                Path(raw_dir).rmdir()
+
+    def _is_owned_by_media(self, owner: Path, candidate: Path) -> bool:
+        companions = self._companions()
+        owned = {os.path.normcase(path) for path in companions.media_group_paths(owner)[1:]}
+        owned |= {os.path.normcase(path) for path in companions.publish_leftover_paths(owner)}
+        owned -= {os.path.normcase(path) for path in companions.shared_stem_paths(owner)}
+        return os.path.normcase(candidate) in owned
 
     def _replace_reached_commit(self, steps: Sequence[dict[str, Any]], matched_k: int) -> bool:
         """True if the primary replace landed or a complete staged file is ready to finish."""
@@ -1479,6 +1764,16 @@ class Changes:
                     target = Path(step["target"])
                     if target.exists():
                         delete_path(target)
+                elif kind == "restore":
+                    target = Path(step["target"])
+                    if target.exists():
+                        continue
+                    if restore_from_trash(target):
+                        owner_raw = step.get("owner_media")
+                        if isinstance(owner_raw, str) and not self._is_owned_by_media(
+                            Path(owner_raw), target
+                        ):
+                            delete_path(target)
         else:
             # Roll back newly created pre-commit files (such as an unreferenced `.bak`).
             for step in reversed(steps[:matched_k]):

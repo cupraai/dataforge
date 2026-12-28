@@ -26,7 +26,7 @@ from dataforge.assets.constants import (
     WATERMARK_DIR_NAME,
 )
 from dataforge.assets.delete import delete_media_with_sidecars
-from dataforge.assets.rename import rename_media_group
+from dataforge.assets.rename_journal import rename_media_group
 from dataforge.assets.scan import scan_folder
 from dataforge.library.fingerprint import compute_folder_fingerprint, folder_signature_from_scan
 from dataforge.modules.editing.constants import CLIPS_DIR_NAME

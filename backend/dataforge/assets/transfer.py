@@ -5,7 +5,7 @@ import filecmp
 import logging
 import os
 import shutil
-import tempfile
+import uuid
 from collections.abc import Sequence
 from contextlib import suppress
 from functools import partial
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import FileChange, current_changes
 from dataforge.assets.companions import (
     group_target,
     media_group_paths,
@@ -85,13 +85,17 @@ def move_one_file(source: Path, destination: Path) -> None:
         raise
 
 
+def _copy_one_file(source: Path, destination: Path) -> None:
+    try:
+        retry_while_locked(partial(shutil.copy2, source, destination))
+    except OSError:
+        remove_transfer_file(destination)
+        raise
+
+
 def transfer_one_file(source: Path, destination: Path, mode: TransferMode) -> None:
     if mode == "copy":
-        try:
-            retry_while_locked(partial(shutil.copy2, source, destination))
-        except OSError:
-            remove_transfer_file(destination)
-            raise
+        _copy_one_file(source, destination)
         return
     move_one_file(source, destination)
 
@@ -103,14 +107,29 @@ def remove_transfer_file(path: Path) -> None:
         logger.warning("Failed to remove transfer file %s: %s", path, exc)
 
 
-def backup_transfer_destination(destination: Path) -> Path | None:
+def _fresh_transfer_backup_path(destination: Path) -> Path:
+    while True:
+        candidate = destination.parent / f".transfer-backup-{uuid.uuid4().hex[:12]}"
+        if not candidate.exists():
+            return candidate
+
+
+def backup_transfer_destination(
+    destination: Path, *, change: FileChange | None = None
+) -> Path | None:
     if not destination.is_file():
         return None
-    descriptor, name = tempfile.mkstemp(prefix=".transfer-backup-", dir=destination.parent)
-    os.close(descriptor)
-    backup = Path(name)
+    backup = _fresh_transfer_backup_path(destination)
     try:
-        retry_while_locked(partial(os.replace, destination, backup))
+        if change is not None:
+            change.move(
+                destination,
+                backup,
+                overwrite=True,
+                mover=lambda s, t, overwrite: retry_while_locked(partial(os.replace, s, t)),
+            )
+        else:
+            retry_while_locked(partial(os.replace, destination, backup))
     except OSError:
         remove_transfer_file(backup)
         raise
@@ -145,14 +164,29 @@ def restore_transfer_backups(backups: list[tuple[Path, Path]], unrestored: set[P
             )
 
 
-def discard_replaced_sidecars(destination_media: Path, arrived: set[Path]) -> None:
+def _replaced_sidecars_to_discard(destination_media: Path, arrived: set[Path]) -> list[Path]:
     """Except what a same-stem sibling still shares."""
     shared = shared_stem_paths(destination_media)
-    for path in media_group_paths(destination_media):
-        if path in arrived or path in shared:
-            continue
+    return [
+        path
+        for path in media_group_paths(destination_media)
+        if path not in arrived and path not in shared
+    ]
+
+
+def discard_replaced_sidecars(
+    destination_media: Path,
+    arrived: set[Path],
+    *,
+    change: FileChange | None = None,
+) -> None:
+    """Except what a same-stem sibling still shares."""
+    for path in _replaced_sidecars_to_discard(destination_media, arrived):
         try:
-            retry_while_locked(path.unlink)
+            if change is not None:
+                change.remove(path, commit_point=True)
+            else:
+                retry_while_locked(path.unlink)
         except OSError as exc:
             logger.warning("Failed to remove replaced sidecar %s: %s", path.name, exc)
 
@@ -169,15 +203,23 @@ def transfer_media_with_sidecars(
     destination_media = destination_folder / source.name
 
     # An overwrite must not land under a render or caption edit touching destination sidecars.
-    with claim(
+    with current_changes().begin(
         [*media_group_paths(source), destination_media, *media_group_paths(destination_media)],
         "move",
-    ):
-        return _transfer_claimed(source, destination_media, mode=mode, overwrite=overwrite)
+        direction="undo",
+    ) as change:
+        return _transfer_claimed(
+            source, destination_media, mode=mode, overwrite=overwrite, change=change
+        )
 
 
 def _transfer_claimed(
-    source: Path, destination_media: Path, *, mode: TransferMode, overwrite: bool
+    source: Path,
+    destination_media: Path,
+    *,
+    mode: TransferMode,
+    overwrite: bool,
+    change: FileChange,
 ) -> dict[str, object]:
     destination_folder = destination_media.parent
     if source.parent == destination_folder:
@@ -220,13 +262,22 @@ def _transfer_claimed(
             if not destination.parent.exists():
                 destination.parent.mkdir()
                 created_dirs.append(destination.parent)
-            backup = backup_transfer_destination(destination)
+                change.record_created_dir(destination.parent)
+            backup = backup_transfer_destination(destination, change=change)
             if backup is not None:
                 backups.append((destination, backup))
-            transfer_one_file(path, destination, path_mode)
-            if backup is not None:
-                # Otherwise the source's time could hide the change from stat-keyed caches.
-                os.utime(destination)
+            # Touch mtime when replacing so the source's time cannot hide changes from caches.
+            touch = backup is not None
+            if path_mode == "copy":
+                change.copy(path, destination, touch_mtime=touch, copier=_copy_one_file)
+            else:
+                change.move(
+                    path,
+                    destination,
+                    overwrite=True,
+                    touch_mtime=touch,
+                    mover=lambda s, t, overwrite: move_one_file(s, t),
+                )
         except OSError as exc:
             unrestored = undo_transfer(done)
             restore_transfer_backups(backups, unrestored)
@@ -237,15 +288,29 @@ def _transfer_claimed(
 
         done.append((path, destination, path_mode))
 
-    for _, backup in backups:
-        remove_transfer_file(backup)
-    if replacing:
-        discard_replaced_sidecars(destination_media, {destination for _, destination, _ in done})
     # A copy is a new file, so it starts unstarred, and a replaced file's star goes with it.
     if mode == "move":
         move_star(source, destination_media)
     elif replacing:
         forget_star(destination_media)
+
+    arrived = {destination for _, destination, _ in done}
+    to_discard = _replaced_sidecars_to_discard(destination_media, arrived) if replacing else []
+    cleanup_paths = [*(backup for _, backup in backups), *to_discard]
+    if cleanup_paths:
+        # Commit point: once the first backup is dropped, crash recovery finishes remaining drops.
+        change.plan_remove(*cleanup_paths, commit_point=True)
+
+    for _, backup in backups:
+        try:
+            change.remove(backup, commit_point=True)
+        except OSError as exc:
+            logger.warning("Failed to remove transfer file %s: %s", backup, exc)
+    for stale_sidecar in to_discard:
+        try:
+            change.remove(stale_sidecar, commit_point=True)
+        except OSError as exc:
+            logger.warning("Failed to remove replaced sidecar %s: %s", stale_sidecar.name, exc)
 
     return {
         "source": str(source),
