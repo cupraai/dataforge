@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints
 
 from dataforge.engine.wire import JobSelectionRequest, OnFailedFiles
 from dataforge.library.wire import BatchRenameJobSettings
@@ -158,13 +158,6 @@ class Workflow(BaseModel):
         StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_WORKFLOW_NAME_LENGTH),
     ]
     steps: list[WorkflowStep] = Field(min_length=1, max_length=MAX_WORKFLOW_STEPS)
-
-    @model_validator(mode="after")
-    def _rename_last(self) -> Workflow:
-        # A rename moves files out from under the fixed scope the later steps were handed.
-        if any(step.job_type == "batch_rename" for step in self.steps[:-1]):
-            raise ValueError("Rename must be the last step")
-        return self
 
 
 class WorkflowsResponse(BaseModel):

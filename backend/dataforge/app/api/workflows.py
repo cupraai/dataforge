@@ -1,8 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from dataforge.app.api.resolve import job_response, resolve_folder
-from dataforge.app.legacy_operations import workflow_job_step
-from dataforge.engine.manager import job_manager
+from dataforge.app.context import AppContext, get_context
+from dataforge.engine.operation import Scope
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.wire import WorkflowRunResponse
 from dataforge.workflows import saved as job_workflows
@@ -17,12 +17,17 @@ def read_workflows() -> WorkflowsResponse:
 
 
 @router.put("/workflows", response_model=WorkflowsResponse)
-def save_workflow(body: WorkflowSaveRequest) -> WorkflowsResponse:
+def save_workflow(
+    body: WorkflowSaveRequest,
+    context: AppContext = Depends(get_context),
+) -> WorkflowsResponse:
     try:
-        return job_workflows.save_workflow(body.workflow, body.previous_name)
+        return job_workflows.save_workflow(
+            body.workflow, body.previous_name, catalog=context.catalog
+        )
     except job_workflows.WorkflowNameTakenError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
-    except job_workflows.TooManyWorkflowsError as error:
+    except (job_workflows.TooManyWorkflowsError, job_workflows.WorkflowValidationError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
@@ -37,6 +42,7 @@ def delete_workflow(
 def run_workflow(
     body: WorkflowRunRequest,
     path: str = Query(..., description="Absolute path to the folder the workflow runs on"),
+    context: AppContext = Depends(get_context),
 ) -> WorkflowRunResponse:
     """Remembered dialog settings are left alone."""
     workflow = job_workflows.find_workflow(body.name)
@@ -46,9 +52,11 @@ def run_workflow(
     folder = resolve_folder(path)
     try:
         selected_paths = resolve_selected_media(folder, body.paths)
-        steps = [workflow_job_step(step, selected_paths, body.paths) for step in workflow.steps]
-        jobs = job_manager.queue_workflow(folder, steps, workflow.name)
+        scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
+        steps = [(step.job_type, step.settings, step.on_failed_files) for step in workflow.steps]
+        runs = context.engine.start_chain(folder, steps, workflow.name, scope=scope)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return WorkflowRunResponse(jobs=[job_response(job) for job in jobs])
+    jobs = [context.engine.get_job(run.id) for run in runs]
+    return WorkflowRunResponse(jobs=[job_response(job) for job in jobs if job is not None])

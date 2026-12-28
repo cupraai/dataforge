@@ -14,14 +14,12 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog, create_catalog, get_default_catalog
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.assets.changes import Changes
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine import store as jobs_store
 from dataforge.engine.manager import (
     Job,
     JobManager,
-    JobSpec,
     JobStep,
     WorkflowResumeError,
     _QueuedRun,
@@ -122,7 +120,9 @@ class JobManagerQueueTests(unittest.TestCase):
 
 
 def _with_runner(job_type: str, run):
-    return patch.dict(JOB_SPECS, {job_type: replace(JOB_SPECS[job_type], run=run)})
+    catalog = get_default_catalog()
+    op = replace(catalog.get(job_type), run=_op_run_adapter(run))
+    return _patch_catalog_ops({job_type: op})
 
 
 def _op_run_adapter(legacy_fn):
@@ -566,7 +566,7 @@ class ComputeSlotTests(unittest.TestCase):
             TempMediaFolder() as root,
             TempMediaFolder() as other,
             self._specs(first, self._later(ran)),
-            patch.object(job_manager.compute_slots, "slots", 1),
+            patch.object(job_manager._resources.compute_slots, "slots", 1),
         ):
             running = job_manager.queue_job("find_duplicates", root)
             first.started.wait(5)
@@ -589,7 +589,7 @@ class ComputeSlotTests(unittest.TestCase):
             TempMediaFolder() as root,
             TempMediaFolder() as other,
             self._specs(first, self._later(ran)),
-            patch.object(job_manager.compute_slots, "slots", 1),
+            patch.object(job_manager._resources.compute_slots, "slots", 1),
         ):
             running = job_manager.queue_job("find_duplicates", root)
             first.started.wait(5)
@@ -608,7 +608,7 @@ class ComputeSlotTests(unittest.TestCase):
             TempMediaFolder() as root,
             TempMediaFolder() as other,
             self._specs(first, self._later(ran)),
-            patch.object(job_manager.compute_slots, "slots", 1),
+            patch.object(job_manager._resources.compute_slots, "slots", 1),
         ):
             running = job_manager.queue_job("find_duplicates", root)
             first.started.wait(5)
@@ -937,9 +937,9 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             e1, e2 = threading.Event(), threading.Event()
             manager._jobs = {"r1": running, "s1": step1, "s2": step2}
             manager._cancel_flags = {"r1": threading.Event(), "s1": e1, "s2": e2}
-            manager._active_worker[folder_key] = "r1"
+            manager._queue.active_worker[folder_key] = "r1"
             set_op = get_default_catalog().get("set_captions")
-            manager._queues[folder_key] = [
+            manager._queue.queues[folder_key] = [
                 _QueuedRun(
                     set_op,
                     "s1",
@@ -1076,27 +1076,26 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             def fail_first(_folder: Path, **_params: object) -> dict[str, object]:
                 raise RuntimeError("step 1 boom")
 
-            fail_spec = JobSpec(
-                thread_prefix="test-fail",
-                validate=lambda _folder, **_params: None,
-                run=fail_first,
-            )
-            ok_spec = JobSpec(
-                thread_prefix="test-ok",
-                validate=lambda _folder, **_params: None,
-                run=lambda _f, **_p: {
-                    "total": 1,
-                    "processed": 1,
-                    "stats": {"success": 1},
-                    "results": [],
-                },
+            base_strip = get_default_catalog().get("strip_metadata")
+            fail_op = replace(base_strip, prepare=None, run=_op_run_adapter(fail_first))
+            ok_op = replace(
+                base_strip,
+                prepare=None,
+                run=_op_run_adapter(
+                    lambda _f, **_p: {
+                        "total": 1,
+                        "processed": 1,
+                        "stats": {"success": 1},
+                        "results": [],
+                    }
+                ),
             )
             steps = [
                 JobStep("strip_metadata", {}, settings={}),
                 JobStep("strip_metadata", {}, settings={}),
             ]
 
-            with patch.dict(JOB_SPECS, {"strip_metadata": fail_spec}):
+            with _patch_catalog_ops({"strip_metadata": fail_op}):
                 initial = manager.queue_workflow(root, steps, name="DemoWF")
                 deadline = time.monotonic() + 5.0
                 while time.monotonic() < deadline:
@@ -1109,7 +1108,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 self.assertEqual(manager.get_job(initial[1].id).status, "cancelled")  # type: ignore[union-attr]
 
             with (
-                patch.dict(JOB_SPECS, {"strip_metadata": ok_spec}),
+                _patch_catalog_ops({"strip_metadata": ok_op}),
                 patch.object(manager, "_register_jobs", side_effect=RuntimeError("db full")),
             ):
                 with self.assertRaisesRegex(RuntimeError, "db full"):
@@ -1130,7 +1129,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                     with out_lock:
                         outcomes.append(exc)
 
-            with patch.dict(JOB_SPECS, {"strip_metadata": ok_spec}):
+            with _patch_catalog_ops({"strip_metadata": ok_op}):
                 t1 = threading.Thread(target=try_resume)
                 t2 = threading.Thread(target=try_resume)
                 t1.start()
@@ -1378,6 +1377,26 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             summary = reloaded.to_summary_dict()
             self.assertEqual(summary["warning"], "1 file was busy and skipped.")
             self.assertIs(summary["finished_cleanly"], False)
+
+    def test_start_chain_rejects_generating_step_and_clear_memory_resets_queues(self) -> None:
+        catalog = create_catalog()
+        gen_op = replace(catalog.get("strip_metadata"), generates=lambda _s: True)
+        manager = JobManager(catalog=catalog)
+        with (
+            TempMediaFolder() as root,
+            patch.object(catalog, "get", return_value=gen_op),
+        ):
+            with self.assertRaisesRegex(ValueError, "generates new files"):
+                manager.start_chain(root, [("strip_metadata", EmptyJobSettings(), "stop")], "Gen")
+
+        manager._jobs["j1"] = Job(id="j1", folder="/tmp", job_type="strip_metadata")
+        manager._queue.active_worker["/tmp"] = "j1"
+        manager._cancel_flags["j1"] = threading.Event()
+        manager.clear_memory_for_tests()
+        self.assertEqual(manager._jobs, {})
+        self.assertEqual(manager._queue.queues, {})
+        self.assertEqual(manager._queue.active_worker, {})
+        self.assertEqual(manager._cancel_flags, {})
 
 
 if __name__ == "__main__":

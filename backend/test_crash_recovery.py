@@ -1341,11 +1341,7 @@ def _restart_and_recover_in_process(
             stack.enter_context(patch("dataforge.assets.changes.restore_from_trash", trash.restore))
             stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
         close_all_connections()
-        with job_manager._lock:
-            job_manager._jobs.clear()
-            job_manager._queues.clear()
-            job_manager._active_worker.clear()
-            job_manager._cancel_flags.clear()
+        job_manager.clear_memory_for_tests()
         folder_watch.clear_watches_for_tests()
         folder_fingerprint.clear_remembered_signatures_for_tests()
         media_listing.clear_folder_summary_cache_for_tests()
@@ -1358,11 +1354,7 @@ def _restart_and_recover_in_process(
                     build_folder_response(folder, remember_last=False)
             recovered = capture_state(watched)
         finally:
-            with job_manager._lock:
-                job_manager._jobs.clear()
-                job_manager._queues.clear()
-                job_manager._active_worker.clear()
-                job_manager._cancel_flags.clear()
+            job_manager.clear_memory_for_tests()
             folder_watch.clear_watches_for_tests()
             folder_fingerprint.clear_remembered_signatures_for_tests()
             media_listing.clear_folder_summary_cache_for_tests()

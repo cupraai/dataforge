@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 
 from dataforge.app.catalog import get_default_catalog
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.engine.catalog_slot import set_default_catalog
 from dataforge.engine.manager import Job
 from dataforge.modules.captions.operations.auto_caption import auto_caption_failure_message
@@ -116,16 +115,13 @@ class JobErrorResolutionTests(unittest.TestCase):
 
                 self.assertEqual(job.to_dict()["error"], expected(stats))
 
-    def test_resolve_status_fails_a_run_whose_stats_carry_an_error(self) -> None:
-        job = Job(
-            id="job-1", folder="/tmp/folder", job_type="verify_captions", stats={"parse_error": 3}
-        )
-        spec = JOB_SPECS["verify_captions"]
+    def test_verdict_fails_a_run_whose_stats_carry_an_error(self) -> None:
+        op = get_default_catalog().get("verify_captions")
 
-        status, error = spec.resolve_status(job, cancelled=False)
-        self.assertEqual(status, "failed")
-        self.assertIn("not valid JSON", error or "")
-        self.assertEqual(spec.resolve_status(job, cancelled=True), ("cancelled", None))
+        verdict = op.verdict({"parse_error": 3}, False)
+        self.assertEqual(verdict.status, "failed")
+        self.assertIn("not valid JSON", verdict.error or "")
+        self.assertFalse(verdict.lets_next_start)
 
 
 class EditCaptionsFailureMessageTests(unittest.TestCase):
