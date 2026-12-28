@@ -12,8 +12,10 @@ import {
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { withGallerySelection, withGallerySelectionActions } from "@/test/gallerySelection";
-import type { GallerySelectionValue } from "@/features/gallery/GallerySelectionContext";
-import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
+import type {
+  GallerySelectionBatchActions,
+  GallerySelectionValue,
+} from "@/features/gallery/GallerySelectionContext";
 import { GallerySelectionControls } from "./GallerySelectionControls";
 import type {
   deleteSelectedMedia,
@@ -359,7 +361,7 @@ describe("GallerySelectionControls", () => {
         renderWithProviders(
           withGallerySelection(<GallerySelectionControls totalCount={2} />, {
             selectAllPaths,
-            actions: { busy: true } as GallerySelectionActions,
+            actions: { busy: true } as GallerySelectionBatchActions,
           }),
         );
         return pressSelectAll();

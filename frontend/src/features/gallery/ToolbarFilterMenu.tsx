@@ -23,6 +23,8 @@ import {
   type MediaTypeFilter,
   type RangeAxis,
 } from "@/entities/folder/query";
+import { RESET_FILTERS_COMMAND } from "@/features/gallery/galleryCommands";
+import { resolveCommand } from "@/shared/commands/command";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconListFilter, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -228,6 +230,11 @@ export function ToolbarFilterMenu({
     onFileFilterChange("all");
     onRangesChange({});
   };
+  const resetCommand = resolveCommand(RESET_FILTERS_COMMAND, {
+    hasFolder: true,
+    hasActiveFilters: filtering,
+    onReset: resetAll,
+  });
 
   return (
     <div ref={rootRef} className="toolbar__filter-menu">
@@ -390,7 +397,11 @@ export function ToolbarFilterMenu({
             {formatCount(matchCount)} {matchCount === 1 ? "file matches" : "files match"}
           </span>
           <span className="filter-panel__grow" aria-hidden="true" />
-          <Button variant="text" onClick={resetAll} disabled={!filtering}>
+          <Button
+            variant="text"
+            onClick={resetCommand?.run}
+            disabled={resetCommand?.disabled ?? true}
+          >
             Reset all
           </Button>
           <Button onClick={close}>Close</Button>

@@ -15,14 +15,7 @@
     "entities/preferences/jobFilters.ts -> entities/operation/jobs.ts",
     "entities/preferences/settingsSections.ts -> entities/service/settingsForm.ts",
     "entities/service/automationQueries.ts -> entities/operation/api/startJob.ts",
-    "entities/service/useAppSettings.ts -> entities/operation/jobQueries.ts",
-    "features/command-palette/buildQuickActionItems.ts -> features/review/settleAllCandidates.ts",
-    "features/command-palette/buildQuickActionItems.ts -> features/review/sidecarSweep.tsx",
-    "features/command-palette/useQuickActionHost.ts -> features/review/useSettleAllCandidates.ts",
-    "features/command-palette/useQuickActionHost.ts -> features/review/useSidecarSweep.ts",
-    "features/command-palette/useQuickActionHost.ts -> workspaces/library/useGallerySelectionActions.ts",
-    "features/gallery/GallerySelectionContext.tsx -> workspaces/library/useGallerySelectionActions.ts",
-    "features/operations/useAutomationHost.ts -> features/command-palette/buildQuickActionItems.ts"
+    "entities/service/useAppSettings.ts -> entities/operation/jobQueries.ts"
   ],
   "frontend_cycles": []
 }

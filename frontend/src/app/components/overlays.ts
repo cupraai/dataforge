@@ -6,7 +6,7 @@ import type { SidecarSweepDialogProps } from "@/features/review/SidecarSweepDial
 import type { DeleteFolderOverlayState } from "@/features/files/useDeleteFolderDialog";
 import type { RenameFolderOverlayState } from "@/features/files/useRenameFolderDialog";
 import type { SettleAllCandidatesDialogProps } from "@/features/review/SettleAllCandidatesDialog";
-import type { QuickActionOverlayState } from "@/features/command-palette/useQuickActionHost";
+import type { QuickActionOverlayState } from "@/features/command-palette/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { ComponentProps } from "react";
 import type { CreateFolderDialog } from "@/features/files/CreateFolderDialog";

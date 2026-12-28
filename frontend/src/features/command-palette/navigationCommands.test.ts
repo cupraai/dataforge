@@ -4,19 +4,21 @@ import { resolveCommands, type Command } from "@/shared/commands/command";
 import { iconStar, iconTrash2 } from "@/shared/icons";
 import { externalJob as makeExternalJob, job as makeJob } from "@/test/fixtures";
 import {
+  folderPathFromQuickActionId,
+  quickActionFolderId,
+  quickActionJobFolderId,
+} from "@/shared/commands/commandIds";
+import { useCommandShortcuts } from "@/shared/commands/useCommandShortcuts";
+import {
   NAVIGATION_COMMANDS,
   createFavoriteCommands,
   createJobNavigationCommands,
   createRecentFolderCommands,
   createSubfolderCommands,
-  folderPathFromQuickActionId,
-  quickActionFolderId,
-  quickActionJobFolderId,
   resolveQuickActionCommands,
   type NavigationCommandContext,
 } from "./navigationCommands";
 import { rankQuickActionItems } from "./quickActionResults";
-import { useCommandShortcuts } from "./useCommandShortcuts";
 
 function makeNavContext(
   overrides: Partial<NavigationCommandContext> = {},
@@ -200,11 +202,11 @@ describe("navigationCommands", () => {
     expect(items[2].shortcutScope).toBe("local");
 
     renderHook(() => useCommandShortcuts(items));
-    // Global command fires even though `settings` is not in legacy PALETTE_BOUND_SHORTCUTS.
+    // Global commands fire via declared shortcutScope.
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });
     expect(onGlobalRun).toHaveBeenCalledOnce();
-    // Local command is ignored by global palette shortcut handler even if in legacy allowlist.
-    fireEvent.keyDown(window, { key: "n", ctrlKey: true, shiftKey: true });
+    // Local commands are ignored by the global shortcut listener.
+    fireEvent.keyDown(window, { key: "n", altKey: true });
     expect(onLocalRun).not.toHaveBeenCalled();
   });
 });

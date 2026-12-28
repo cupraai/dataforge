@@ -1,28 +1,27 @@
+import { useMemo } from "react";
+import {
+  CARD_BADGE_COMMANDS,
+  DISPLAY_MODE_COMMANDS,
+  type ViewCommandContext,
+} from "@/features/gallery/galleryCommands";
 import {
   PICTURE_SIZE_DEFAULT,
   PICTURE_SIZE_MAX,
   PICTURE_SIZE_MIN,
 } from "@/features/gallery/hooks/usePictureSize";
-import { CARD_BADGE_MODES } from "@/entities/preferences/cardOptions";
-import { DISPLAY_MODE_OPTIONS } from "@/entities/folder/displayMode";
-import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
+import { resolveCommand } from "@/shared/commands/command";
+import { useCommandShortcuts } from "@/shared/commands/useCommandShortcuts";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconCheck, iconEye } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
-import { ariaKeyShortcuts, SHORTCUTS, type ShortcutDefinition } from "@/shared/lib/shortcuts";
+import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { CardBadgeMode, GalleryDisplayMode } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import { Slider } from "@/shared/ui/Slider";
-
-const BADGE_LABELS: Record<CardBadgeMode, { label: string; shortcut: ShortcutDefinition }> = {
-  full: { label: "Labels on the picture", shortcut: SHORTCUTS.badgesFull },
-  compact: { label: "Symbols by the name", shortcut: SHORTCUTS.badgesCompact },
-  hidden: { label: "Hidden", shortcut: SHORTCUTS.badgesHidden },
-};
 
 interface GalleryDisplayMenuProps {
   value: GalleryDisplayMode;
@@ -32,6 +31,8 @@ interface GalleryDisplayMenuProps {
   pictureSize?: number;
   onPictureSizeChange?: (value: number) => void;
 }
+
+const noop = () => {};
 
 /** Everything about how files look, in one place. View and size also sit in the bar while wide. */
 export function GalleryDisplayMenu({
@@ -44,26 +45,46 @@ export function GalleryDisplayMenu({
 }: GalleryDisplayMenuProps) {
   const menu = usePopupMenu();
   const { open, rootRef, panelRef, menuId, triggerProps } = menu;
-  const chooseMode = (mode: GalleryDisplayMode) => {
-    if (mode !== value) onChange(mode);
-  };
-  const chooseBadges = (mode: CardBadgeMode) => {
-    if (onBadgesChange && mode !== badges) onBadgesChange(mode);
-  };
 
-  useGlobalShortcut(SHORTCUTS.displayLarge, () => chooseMode("large"));
-  useGlobalShortcut(SHORTCUTS.displaySmall, () => chooseMode("small"));
-  useGlobalShortcut(SHORTCUTS.displayList, () => chooseMode("list"));
+  const commandContext = useMemo<ViewCommandContext>(
+    () => ({
+      hasGallery: true,
+      displayMode: value,
+      onDisplayModeChange: onChange,
+      cardBadges: badges,
+      onCardBadgesChange: onBadgesChange,
+      onToggleSidebar: noop,
+    }),
+    [badges, onBadgesChange, onChange, value],
+  );
 
-  useGlobalShortcut(SHORTCUTS.badgesFull, () => chooseBadges("full"), {
-    enabled: Boolean(onBadgesChange),
-  });
-  useGlobalShortcut(SHORTCUTS.badgesCompact, () => chooseBadges("compact"), {
-    enabled: Boolean(onBadgesChange),
-  });
-  useGlobalShortcut(SHORTCUTS.badgesHidden, () => chooseBadges("hidden"), {
-    enabled: Boolean(onBadgesChange),
-  });
+  const displayCommands = useMemo(
+    () =>
+      DISPLAY_MODE_COMMANDS.flatMap((command) => {
+        const resolved = resolveCommand(command, commandContext);
+        return resolved ? [{ command, resolved }] : [];
+      }),
+    [commandContext],
+  );
+
+  const badgeCommands = useMemo(
+    () =>
+      CARD_BADGE_COMMANDS.flatMap((command) => {
+        const resolved = resolveCommand(command, commandContext);
+        return resolved ? [{ command, resolved }] : [];
+      }),
+    [commandContext],
+  );
+
+  const localShortcutCommands = useMemo(
+    () => [
+      ...displayCommands.map((entry) => entry.resolved),
+      ...badgeCommands.map((entry) => entry.resolved),
+    ],
+    [badgeCommands, displayCommands],
+  );
+
+  useCommandShortcuts(localShortcutCommands, { scope: "local" });
 
   return (
     <div ref={rootRef} className="gallery-display-menu">
@@ -89,54 +110,55 @@ export function GalleryDisplayMenu({
         <div className="display-menu__list" role="menu" aria-label="Display options">
           <div className="display-menu__group" role="group" aria-label="View">
             <span className="display-menu__title">View</span>
-            {DISPLAY_MODE_OPTIONS.map((option) => {
-              const checked = option.value === value;
+            {displayCommands.map(({ command, resolved }) => {
+              const checked = resolved.disabled;
+              const shortcut = SHORTCUTS[command.shortcut];
               return (
                 <button
-                  key={option.value}
+                  key={command.id}
                   type="button"
                   role="menuitemradio"
                   aria-checked={checked}
-                  aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS[option.shortcut])}
+                  aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
                   className={classNames("display-menu__item", checked && "display-menu__item--on")}
-                  onClick={() => chooseMode(option.value)}
+                  onClick={resolved.run}
                 >
                   <span className="display-menu__check" aria-hidden="true">
                     {checked && <Icon icon={iconCheck} />}
                   </span>
-                  <span className="display-menu__label">{option.label}</span>
-                  <ShortcutKeys shortcut={SHORTCUTS[option.shortcut]} />
+                  <span className="display-menu__label">{command.menuLabel}</span>
+                  <ShortcutKeys shortcut={shortcut} />
                 </button>
               );
             })}
           </div>
 
-          {badges && onBadgesChange && (
+          {badges && badgeCommands.length > 0 && (
             <>
               <div className="display-menu__separator" role="separator" />
               <div className="display-menu__group" role="group" aria-label="Card badges">
                 <span className="display-menu__title">Card badges</span>
-                {CARD_BADGE_MODES.map((mode) => {
-                  const option = BADGE_LABELS[mode];
-                  const checked = mode === badges;
+                {badgeCommands.map(({ command, resolved }) => {
+                  const checked = resolved.disabled;
+                  const shortcut = SHORTCUTS[command.shortcut];
                   return (
                     <button
-                      key={mode}
+                      key={command.id}
                       type="button"
                       role="menuitemradio"
                       aria-checked={checked}
-                      aria-keyshortcuts={ariaKeyShortcuts(option.shortcut)}
+                      aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
                       className={classNames(
                         "display-menu__item",
                         checked && "display-menu__item--on",
                       )}
-                      onClick={() => chooseBadges(mode)}
+                      onClick={resolved.run}
                     >
                       <span className="display-menu__check" aria-hidden="true">
                         {checked && <Icon icon={iconCheck} />}
                       </span>
-                      <span className="display-menu__label">{option.label}</span>
-                      <ShortcutKeys shortcut={option.shortcut} />
+                      <span className="display-menu__label">{command.menuLabel}</span>
+                      <ShortcutKeys shortcut={shortcut} />
                     </button>
                   );
                 })}

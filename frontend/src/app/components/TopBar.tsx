@@ -1,6 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AutomationActions } from "@/entities/operation/automationActions";
+import {
+  COPY_FOLDER_PATH_COMMAND,
+  DELETE_FOLDER_COMMAND,
+  FAVORITE_FOLDER_COMMAND,
+  OPEN_IN_EXPLORER_COMMAND,
+  RENAME_FOLDER_COMMAND,
+  UNFAVORITE_FOLDER_COMMAND,
+} from "@/features/files/folderCommands";
+import { resolveCommand } from "@/shared/commands/command";
 import { openFolderInExplorer } from "@/entities/folder/api/folders";
 import { BreadcrumbDriveMenu } from "@/features/files/BreadcrumbDriveMenu";
 import { FolderNoteDialog } from "@/features/files/FolderNoteDialog";
@@ -19,24 +28,19 @@ import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { useTabList } from "@/shared/hooks/useTabList";
 import {
-  iconArrowUpRight,
   iconChevronDown,
   iconChevronRight,
-  iconCopy,
   iconFolder,
   iconHeart,
   iconLoader2,
   iconPanelLeft,
-  iconTextCursorInput,
   iconPlay,
   iconStickyNote,
   iconStickyNotePlus,
-  iconTrash2,
   iconImport,
   iconZap,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { fileManagerName } from "@/shared/lib/platform";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { Breadcrumb, FolderResponse } from "@/shared/types";
@@ -162,20 +166,56 @@ function FolderMenu({
   const currentCrumb = folder.breadcrumbs[folder.breadcrumbs.length - 1];
   const currentName = currentCrumb?.name ?? folder.path;
 
-  const copyPath = useCallback(() => {
-    if (folderNotFound) return;
-    void navigator.clipboard.writeText(folder.path).then(
-      () => notify({ variant: "success", message: "Folder path copied." }),
-      () => notify({ variant: "danger", message: "Could not copy the folder path." }),
-    );
-  }, [folder.path, folderNotFound, notify]);
+  const copyPath = useCallback(
+    (path: string) => {
+      void navigator.clipboard.writeText(path).then(
+        () => notify({ variant: "success", message: "Folder path copied." }),
+        () => notify({ variant: "danger", message: "Could not copy the folder path." }),
+      );
+    },
+    [notify],
+  );
 
-  const revealInExplorer = useCallback(() => {
-    if (folderNotFound) return;
-    void openFolderInExplorer(folder.path).catch((error: unknown) => {
-      notify({ variant: "danger", message: formatApiError(error) });
-    });
-  }, [folder.path, folderNotFound, notify]);
+  const revealInExplorer = useCallback(
+    (path: string) => {
+      void openFolderInExplorer(path).catch((error: unknown) => {
+        notify({ variant: "danger", message: formatApiError(error) });
+      });
+    },
+    [notify],
+  );
+
+  const toggleFavoriteAction = useCallback(() => {
+    toggleFavorite.mutate(
+      { path: folder.path, isFavorite },
+      { onError: (error) => notify({ variant: "danger", message: formatApiError(error) }) },
+    );
+  }, [folder.path, isFavorite, notify, toggleFavorite]);
+
+  const folderCommandContext = {
+    folderFound: !folderNotFound,
+    isFavorite,
+    favoriteBusy: toggleFavorite.isPending,
+    missingBehavior: "disable" as const,
+    onRenameFolder,
+    onDeleteFolder,
+    onToggleFavorite: toggleFavoriteAction,
+  };
+  const folderPathContext = {
+    folderPath: folder.path,
+    folderFound: !folderNotFound,
+    missingBehavior: "disable" as const,
+    onCopyPath: copyPath,
+    onRevealInExplorer: revealInExplorer,
+  };
+  const copyPathCommand = resolveCommand(COPY_FOLDER_PATH_COMMAND, folderPathContext);
+  const revealCommand = resolveCommand(OPEN_IN_EXPLORER_COMMAND, folderPathContext);
+  const favoriteCommand = resolveCommand(
+    isFavorite ? UNFAVORITE_FOLDER_COMMAND : FAVORITE_FOLDER_COMMAND,
+    folderCommandContext,
+  );
+  const renameCommand = resolveCommand(RENAME_FOLDER_COMMAND, folderCommandContext);
+  const deleteCommand = resolveCommand(DELETE_FOLDER_COMMAND, folderCommandContext);
 
   return (
     <div ref={rootRef} className="top-bar__here-wrap">
@@ -191,36 +231,39 @@ function FolderMenu({
       </button>
 
       <Menu menu={menu} label="Folder menu" placement="bottom-start" className="top-bar__menu">
-        <MenuItem
-          icon={iconCopy}
-          label="Copy folder path"
-          disabled={folderNotFound}
-          onSelect={() => {
-            close();
-            copyPath();
-          }}
-        />
-        <MenuItem
-          icon={iconArrowUpRight}
-          label={`Open in ${fileManagerName()}`}
-          disabled={folderNotFound}
-          onSelect={() => {
-            close();
-            revealInExplorer();
-          }}
-        />
-        <MenuItem
-          icon={iconHeart}
-          label={isFavorite ? "Unfavorite folder" : "Favorite folder"}
-          disabled={folderNotFound || toggleFavorite.isPending}
-          onSelect={() => {
-            close();
-            toggleFavorite.mutate(
-              { path: folder.path, isFavorite },
-              { onError: (error) => notify({ variant: "danger", message: formatApiError(error) }) },
-            );
-          }}
-        />
+        {copyPathCommand && (
+          <MenuItem
+            icon={copyPathCommand.icon}
+            label={copyPathCommand.label}
+            disabled={copyPathCommand.disabled}
+            onSelect={() => {
+              close();
+              copyPathCommand.run();
+            }}
+          />
+        )}
+        {revealCommand && (
+          <MenuItem
+            icon={revealCommand.icon}
+            label={revealCommand.label}
+            disabled={revealCommand.disabled}
+            onSelect={() => {
+              close();
+              revealCommand.run();
+            }}
+          />
+        )}
+        {favoriteCommand && (
+          <MenuItem
+            icon={iconHeart}
+            label={favoriteCommand.label}
+            disabled={favoriteCommand.disabled}
+            onSelect={() => {
+              close();
+              favoriteCommand.run();
+            }}
+          />
+        )}
         <MenuSeparator />
         <MenuItem
           icon={folder.note ? iconStickyNote : iconStickyNotePlus}
@@ -242,23 +285,25 @@ function FolderMenu({
             }}
           />
         )}
-        {onRenameFolder && (
+        {renameCommand && (
           <MenuItem
-            icon={iconTextCursorInput}
-            label="Rename folder"
+            icon={renameCommand.icon}
+            label={renameCommand.label}
+            disabled={renameCommand.disabled}
             onSelect={() => {
               close();
-              onRenameFolder();
+              renameCommand.run();
             }}
           />
         )}
-        {onDeleteFolder && (
+        {deleteCommand && (
           <MenuItem
-            icon={iconTrash2}
-            label="Delete folder"
+            icon={deleteCommand.icon}
+            label={deleteCommand.label}
+            disabled={deleteCommand.disabled}
             onSelect={() => {
               close();
-              onDeleteFolder();
+              deleteCommand.run();
             }}
           />
         )}

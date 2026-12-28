@@ -43,10 +43,8 @@ import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNot
 import { useVideoEditorRoute } from "@/workspaces/timeline/hooks/useVideoEditorRoute";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
 import { DEFAULT_STARRED_SORT } from "@/shared/constants";
-import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { classNames } from "@/shared/lib/classNames";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
@@ -187,12 +185,11 @@ export function AppContent() {
   const [pendingOpen, setPendingOpen] = useState<{ path: string; folder: string } | null>(null);
   const { open: openEditor, close: closeEditor } = editor;
   useInsertionEffect(() => {
-    sidebarToggleRef.current = sidebar.toggle;
+    sidebarToggleRef.current = editorRequest === null ? sidebar.toggle : null;
     openVideoEditorRef.current = folder
       ? () => openEditor({ kind: "new", path: folder.path })
       : null;
   });
-  useGlobalShortcut(SHORTCUTS.toggleSidebar, sidebar.toggle, { enabled: editorRequest === null });
 
   const editorLauncher = useMemo(
     () => ({

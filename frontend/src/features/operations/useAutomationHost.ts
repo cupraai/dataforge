@@ -16,7 +16,7 @@ import { useWorkflowHost } from "@/features/operations/workflows/useWorkflowHost
 import { jobStartBlock, type JobStartContext } from "@/entities/operation/jobMeta";
 import { isActiveJobStatus, jobTypeLabel } from "@/entities/operation/jobs";
 import { estimateSeconds, type JobEstimator } from "@/entities/operation/jobEstimate";
-import { quickActionRunJobId } from "@/features/command-palette/buildQuickActionItems";
+import { quickActionRunJobId } from "@/shared/commands/commandIds";
 import { touchRecentAction } from "@/entities/preferences/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
 import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";

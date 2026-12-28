@@ -4,6 +4,7 @@ import {
   type Command,
   type ResolvedCommand,
 } from "@/shared/commands/command";
+import { quickActionFolderId, quickActionJobFolderId } from "@/shared/commands/commandIds";
 import {
   iconActivity,
   iconArrowUp,
@@ -37,21 +38,6 @@ export interface NavigationCommandContext {
 
 export interface FolderNavigateContext {
   onNavigate: (path: string) => void;
-}
-
-export function quickActionFolderId(path: string): string {
-  return `folder:${normalizeFolderPath(path)}`;
-}
-
-export function quickActionJobFolderId(path: string): string {
-  return `job-folder:${normalizeFolderPath(path)}`;
-}
-
-export function folderPathFromQuickActionId(id: string): string | null {
-  if (!id.startsWith("folder:")) return null;
-
-  const path = id.slice("folder:".length);
-  return path.length > 0 ? path : null;
 }
 
 /** Converts a resolved `Command` into a palette row, keeping every field aligned. */
