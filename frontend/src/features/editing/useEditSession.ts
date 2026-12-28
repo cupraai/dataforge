@@ -16,8 +16,8 @@ export interface UseEditSessionOptions<TDraft, TSpec> {
   historyScope?: string | null;
   progressEvent?: EditProgressEventKind;
   beforeRun?: () => void;
-  /** Cancels in-flight side effects (auto-adjust, pending fill) before apply, revert, or reset. */
-  beforeAction?: () => void;
+  /** Cancels in-flight side effects before apply, revert, or reset. */
+  beforeAction?: (action: "apply" | "revert" | "reset") => void;
   /** Returns false to block Apply (e.g. an undecided fill result). */
   canApply?: () => boolean;
   isIdentity: (draft: TDraft) => boolean;
@@ -93,13 +93,13 @@ export function useEditSession<TDraft, TSpec>(
 
   const resetDraft = useCallback(() => {
     const current = optionsRef.current;
-    current.beforeAction?.();
+    current.beforeAction?.("reset");
     current.onSeed(savedSpecRef.current);
   }, [optionsRef, savedSpecRef]);
 
   const revert = useCallback(() => {
     const current = optionsRef.current;
-    current.beforeAction?.();
+    current.beforeAction?.("revert");
     runEdit(
       (mediaPath) => optionsRef.current.revertRequest(mediaPath),
       (name) => `Restored the original ${name}.`,
@@ -113,7 +113,6 @@ export function useEditSession<TDraft, TSpec>(
   const apply = useCallback(() => {
     const current = optionsRef.current;
     if (current.canApply && !current.canApply()) return;
-    current.beforeAction?.();
     const currentDraft = draftRef.current;
 
     // An identity draft restores the backup instead of re-encoding.
@@ -122,6 +121,7 @@ export function useEditSession<TDraft, TSpec>(
       return;
     }
 
+    current.beforeAction?.("apply");
     const spec = current.toSpec(currentDraft);
     runEdit(
       (mediaPath) => optionsRef.current.applyRequest(mediaPath, spec),

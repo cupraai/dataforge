@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   applyAudioEdit,
   audioOriginalUrl,
@@ -230,7 +237,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     [seekTo, setDraft],
   );
 
-  useEffect(() => {
+  useInsertionEffect(() => {
     seedDraftRef.current = (spec) => seedDraft(spec, durationRef.current);
   }, [durationRef, seedDraft]);
 

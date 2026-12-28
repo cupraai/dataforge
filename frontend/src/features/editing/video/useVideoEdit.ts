@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   applyVideoEdit,
   cancelVideoEdit,
@@ -423,7 +430,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   });
   const { cancelAuto } = adjust;
 
-  useEffect(() => {
+  useInsertionEffect(() => {
     beforeActionRef.current = cancelAuto;
     seedDraftRef.current = (spec) => seedDraft(spec, durationRef.current);
   }, [cancelAuto, durationRef, seedDraft]);

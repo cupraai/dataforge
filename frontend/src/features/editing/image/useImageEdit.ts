@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from "react";
 import {
   applyImageEdit,
   fetchImageAutoAdjust,
@@ -104,7 +104,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const [stateLoaded, setStateLoaded] = useState(false);
 
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
-  const beforeActionRef = useRef<() => void>(() => {});
+  const beforeActionRef = useRef<(action: "apply" | "revert" | "reset") => void>(() => {});
   const canApplyRef = useRef<() => boolean>(() => true);
   const seedDraftRef = useRef<(spec: ImageEditSpec | null) => void>(() => {});
 
@@ -117,7 +117,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     onEdited: options.onEdited,
     initialDraft: emptyDraft,
     ready,
-    beforeAction: () => beforeActionRef.current(),
+    beforeAction: (action) => beforeActionRef.current(action),
     canApply: () => canApplyRef.current(),
     isIdentity: isIdentityEdit,
     toSpec: toImageEditSpec,
@@ -293,11 +293,11 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const { reset: resetFill } = fill;
   const fillPendingRef = useLatestRef(fill.pending);
 
-  useEffect(() => {
+  useInsertionEffect(() => {
     seedDraftRef.current = seedDraft;
-    beforeActionRef.current = () => {
+    beforeActionRef.current = (action) => {
       cancelAuto();
-      resetFill();
+      if (action !== "apply") resetFill();
     };
     // Keep or discard the result first: Apply never generates, and never drops one unasked.
     canApplyRef.current = () => !fillPendingRef.current;
