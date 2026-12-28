@@ -223,7 +223,7 @@ class ChangesCoreOperationsTests(unittest.TestCase):
 
 
 class ChangesEdgeCaseTests(unittest.TestCase):
-    """Covers all 8 mandatory T2.4 failure-mode edge cases."""
+    """Covers recovery failure-mode edge cases."""
 
     def test_1_failure_inside_recovery_preserves_files_and_row_and_does_not_block_others(
         self,
@@ -321,6 +321,8 @@ class ChangesEdgeCaseTests(unittest.TestCase):
         initial_photo = stamp_file(photo)
         shutil.copy2(photo, backup)
         bak_stamp = stamp_file(backup)
+        bak_tmp = dataset / "photo.png.bak-tmp"
+        bak_tmp.write_bytes(b"staged-backup")
 
         _insert_crashed_row(
             changes,
@@ -333,7 +335,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                     "kind": "create",
                     "status": "done",
                     "target": str(backup),
-                    "staged": str(dataset / "photo.png.bak-tmp"),
+                    "staged": str(bak_tmp),
                     "rollback_remove": True,
                     "after_target": bak_stamp.to_dict(),
                 }
@@ -350,6 +352,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
         self.assertEqual(photo.read_bytes(), b"edited-by-external-app!!")
         self.assertTrue(backup.is_file())
         self.assertEqual(backup.read_bytes(), b"original-photo-bytes")
+        self.assertTrue(bak_tmp.is_file())
         self.assertEqual(len(warnings), 1)
         rows = changes.list_rows(status="needs_attention")
         self.assertEqual(len(rows), 1)
@@ -1326,7 +1329,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
         release = threading.Event()
 
         def _hold_in_isolated_registry() -> None:
-            with changes._claim_registry().claim([target_a], "render"):
+            with changes.claims.claim([target_a], "render"):
                 held.set()
                 release.wait(timeout=5.0)
 
@@ -1789,6 +1792,293 @@ class ChangesEdgeCaseTests(unittest.TestCase):
         self.assertEqual(changes.list_rows(), [])
         self.assertEqual(target.read_bytes(), b"OLD")
         self.assertFalse(staged.exists())
+
+
+class NeedsAttentionLifecycleTests(unittest.TestCase):
+    def _insert_attention_row(
+        self,
+        changes: Changes,
+        db,
+        *,
+        change_id: str,
+        folder: Path,
+        staged: Path,
+        stale: Path | None = None,
+        target: Path,
+        updated_at: str,
+    ) -> None:
+        step: dict[str, object] = {
+            "seq": 0,
+            "kind": "replace",
+            "status": "started",
+            "target": str(target),
+            "staged": str(staged),
+            "before_target": stamp_file(target).to_dict(),
+            "staged_stamp": stamp_file(staged).to_dict(),
+            "after_target": None,
+        }
+        if stale is not None:
+            step["stale"] = str(stale)
+        payload = {
+            "folders": [str(folder)],
+            "volumes": {str(folder): "vol-1"},
+            "initial": {str(target): stamp_file(target).to_dict()},
+            "steps": [step],
+            "created_dirs": [],
+        }
+        with db.get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO file_changes (
+                    id, folder, volume_id, activity, direction, run_id,
+                    status, notified, warning, payload, created_at, updated_at
+                ) VALUES (?, ?, 'vol-1', 'render', 'replace', NULL, 'needs_attention', 1, 'w', ?, ?, ?)
+                """,
+                (change_id, str(folder), json.dumps(payload), updated_at, updated_at),
+            )
+            conn.commit()
+
+    def test_recover_prunes_attention_row_when_staged_files_are_gone(self) -> None:
+        from datetime import UTC, datetime
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        target = dataset / "photo.png"
+        staged = dataset / "photo.png.edit-tmp"
+        target.write_bytes(b"user-media")
+        now = datetime.now(tz=UTC).isoformat()
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-gone",
+            folder=dataset,
+            staged=staged,
+            target=target,
+            updated_at=now,
+        )
+
+        changes.recover(wait=True)
+
+        self.assertEqual(changes.list_rows(), [])
+        self.assertEqual(target.read_bytes(), b"user-media")
+
+    def test_recover_expires_old_attention_row_without_touching_media_or_backup(self) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        target = dataset / "photo.png"
+        backup = dataset / "photo.png.bak"
+        staged = dataset / "photo.png.edit-tmp"
+        stale = dataset / "photo.png.edit-stale"
+        target.write_bytes(b"user-media")
+        backup.write_bytes(b"original-backup")
+        staged.write_bytes(b"old-staged")
+        stale.write_bytes(b"old-stale")
+        old_ts = (datetime.now(tz=UTC) - timedelta(days=31)).isoformat()
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-expired",
+            folder=dataset,
+            staged=staged,
+            stale=stale,
+            target=target,
+            updated_at=old_ts,
+        )
+
+        changes.recover(wait=True)
+
+        self.assertEqual(changes.list_rows(), [])
+        self.assertFalse(staged.exists())
+        self.assertFalse(stale.exists())
+        self.assertEqual(target.read_bytes(), b"user-media")
+        self.assertEqual(backup.read_bytes(), b"original-backup")
+
+    def test_recover_keeps_fresh_attention_row_with_existing_staged_file(self) -> None:
+        from datetime import UTC, datetime
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        target = dataset / "photo.png"
+        staged = dataset / "photo.png.edit-tmp"
+        target.write_bytes(b"user-media")
+        staged.write_bytes(b"keep-staged")
+        now = datetime.now(tz=UTC).isoformat()
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-fresh",
+            folder=dataset,
+            staged=staged,
+            target=target,
+            updated_at=now,
+        )
+
+        changes.recover(wait=True)
+
+        rows = changes.list_rows(status="needs_attention")
+        self.assertEqual([r["id"] for r in rows], ["att-fresh"])
+        self.assertEqual(staged.read_bytes(), b"keep-staged")
+
+    def test_dismiss_attention_discard_and_keep_staged(self) -> None:
+        from datetime import UTC, datetime
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        now = datetime.now(tz=UTC).isoformat()
+        target_a = dataset / "a.png"
+        staged_a = dataset / "a.png.edit-tmp"
+        stale_a = dataset / "a.png.edit-stale"
+        target_a.write_bytes(b"media-a")
+        staged_a.write_bytes(b"staged-a")
+        stale_a.write_bytes(b"stale-a")
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-discard",
+            folder=dataset,
+            staged=staged_a,
+            stale=stale_a,
+            target=target_a,
+            updated_at=now,
+        )
+
+        self.assertTrue(changes.dismiss_attention("att-discard", discard_staged=True))
+        self.assertFalse(changes.dismiss_attention("att-discard", discard_staged=True))
+        self.assertFalse(staged_a.exists())
+        self.assertFalse(stale_a.exists())
+        self.assertEqual(target_a.read_bytes(), b"media-a")
+
+        target_b = dataset / "b.png"
+        staged_b = dataset / "b.png.edit-tmp"
+        target_b.write_bytes(b"media-b")
+        staged_b.write_bytes(b"staged-b")
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-keep",
+            folder=dataset,
+            staged=staged_b,
+            target=target_b,
+            updated_at=now,
+        )
+
+        self.assertTrue(changes.dismiss_attention("att-keep", discard_staged=False))
+        self.assertFalse(changes.list_rows())
+        self.assertEqual(target_b.read_bytes(), b"media-b")
+        self.assertTrue(staged_b.exists())
+
+        self.assertFalse(changes.dismiss_attention("does-not-exist"))
+
+    def test_dismiss_attention_volume_mismatch_deletes_row_without_touching_disk(self) -> None:
+        from datetime import UTC, datetime
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-other")
+        self.addCleanup(db.close_all_connections)
+
+        target = dataset / "photo.png"
+        staged = dataset / "photo.png.edit-tmp"
+        stale = dataset / "photo.png.edit-stale"
+        target.write_bytes(b"user-media")
+        staged.write_bytes(b"other-drive-staged")
+        stale.write_bytes(b"other-drive-stale")
+        now = datetime.now(tz=UTC).isoformat()
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-vol-mismatch",
+            folder=dataset,
+            staged=staged,
+            stale=stale,
+            target=target,
+            updated_at=now,
+        )
+
+        self.assertTrue(changes.dismiss_attention("att-vol-mismatch", discard_staged=True))
+        self.assertEqual(changes.list_rows(), [])
+        self.assertEqual(staged.read_bytes(), b"other-drive-staged")
+        self.assertEqual(stale.read_bytes(), b"other-drive-stale")
+        self.assertEqual(target.read_bytes(), b"user-media")
+
+    def test_dismiss_attention_protects_staged_path_held_by_other_row_or_claim(self) -> None:
+        from datetime import UTC, datetime
+
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        now = datetime.now(tz=UTC).isoformat()
+        target_shared = dataset / "shared.png"
+        staged_shared = dataset / "shared.png.edit-tmp"
+        target_shared.write_bytes(b"media-shared")
+        staged_shared.write_bytes(b"shared-staged")
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-old-shared",
+            folder=dataset,
+            staged=staged_shared,
+            target=target_shared,
+            updated_at=now,
+        )
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-other-shared",
+            folder=dataset,
+            staged=staged_shared,
+            target=target_shared,
+            updated_at=now,
+        )
+
+        self.assertTrue(changes.dismiss_attention("att-old-shared", discard_staged=True))
+        self.assertEqual([r["id"] for r in changes.list_rows()], ["att-other-shared"])
+        self.assertEqual(staged_shared.read_bytes(), b"shared-staged")
+
+        target_claimed = dataset / "claimed.png"
+        staged_claimed = dataset / "claimed.png.edit-tmp"
+        target_claimed.write_bytes(b"media-claimed")
+        staged_claimed.write_bytes(b"claimed-staged")
+        self._insert_attention_row(
+            changes,
+            db,
+            change_id="att-claimed",
+            folder=dataset,
+            staged=staged_claimed,
+            target=target_claimed,
+            updated_at=now,
+        )
+        with changes.claims.claim([staged_claimed], "render"):
+            self.assertTrue(changes.dismiss_attention("att-claimed", discard_staged=True))
+        self.assertEqual(staged_claimed.read_bytes(), b"claimed-staged")
 
 
 if __name__ == "__main__":
