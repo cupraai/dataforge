@@ -1,6 +1,6 @@
-import { isGif } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings, qualitySummary } from "@/features/gallery/lib/quality";
-import { isStarred } from "@/features/starred/lib/starPatch";
+import { isGif } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings, qualitySummary } from "@/entities/asset/model/quality";
+import { isStarred } from "@/entities/asset/model/starPatch";
 import {
   iconFileImage,
   iconCopyCheck,
@@ -31,10 +31,10 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
   if (isGif(item)) {
     markers.push({ key: "gif", icon: iconFileImage, label: "GIF", variant: "gif" });
   }
-  if (item.has_backup) {
+  if (item.edit.has_backup) {
     markers.push({ key: "edited", icon: iconPencil, label: "Edited", variant: "edited" });
   }
-  if (item.has_watermarked_copy) {
+  if (item.edit.has_watermarked_copy) {
     markers.push({
       key: "watermarked",
       icon: iconStamp,
@@ -42,7 +42,7 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
       variant: "watermarked",
     });
   }
-  if (item.has_issue_file) {
+  if (item.review.has_issue_file) {
     markers.push({
       key: "issue",
       icon: iconMessageSquareWarning,
@@ -50,7 +50,7 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
       variant: "issue",
     });
   }
-  if (item.has_duplicate_file) {
+  if (item.review.has_duplicate_file) {
     markers.push({
       key: "duplicate",
       icon: iconCopyCheck,
@@ -62,11 +62,11 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
     markers.push({
       key: "quality",
       icon: iconOctagonAlert,
-      label: `Quality: ${qualitySummary(item.quality_findings)}`,
+      label: `Quality: ${qualitySummary(item.review.quality_findings)}`,
       variant: "quality",
     });
   }
-  if (item.has_candidate) {
+  if (item.candidate.has_candidate) {
     markers.push({
       key: "candidate",
       icon: iconSquareSplitHorizontal,
@@ -80,5 +80,5 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
 
 /** Whether the list needs its Duration column. */
 export function hasDurations(items: readonly GalleryItem[]): boolean {
-  return items.some((item) => durationSeconds(item.duration) !== null);
+  return items.some((item) => durationSeconds(item.file.duration) !== null);
 }

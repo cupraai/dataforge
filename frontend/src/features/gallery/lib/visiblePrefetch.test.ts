@@ -1,14 +1,14 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
-import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
+import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
+import { useThumbnailRuntime } from "@/entities/asset/thumbnails/thumbnailContext";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import { collectGalleryPreviewTargets, useGalleryItemPrefetch } from "./visiblePrefetch";
-import type { ThumbnailStore } from "./thumbnailStore";
-import type { GalleryItem } from "@/shared/types";
+import { mediaItem } from "@/test/fixtures";
+import type { ThumbnailStore } from "@/entities/asset/thumbnails/thumbnailStore";
 
 const rows = Array.from({ length: 8 }, (_, i) => [
-  { path: `C:\\Photos\\frame-${i}.jpg`, size: i, media_type: "image" } as GalleryItem,
+  mediaItem(`frame-${i}.jpg`, "C:\\Photos", { file: { size: i, media_type: "image" } }),
 ]);
 
 describe("gallery prefetch targets", () => {
@@ -31,8 +31,8 @@ describe("gallery prefetch targets", () => {
   });
   it("never falls back to the raw file for video or audio", () => {
     const motionRows = [
-      [{ path: "C:\\Photos\\clip.mp4", size: 1, media_type: "video" } as GalleryItem],
-      [{ path: "C:\\Photos\\voice.wav", size: 1, media_type: "audio" } as GalleryItem],
+      [mediaItem("clip.mp4", "C:\\Photos", { file: { size: 1, media_type: "video" } })],
+      [mediaItem("voice.wav", "C:\\Photos", { file: { size: 1, media_type: "audio" } })],
     ];
     const targets = collectGalleryPreviewTargets((i) => motionRows[i], motionRows.length, [
       { index: 0 },

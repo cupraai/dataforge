@@ -2,9 +2,9 @@ import {
   ASPECT_RATIO_BUCKETS,
   OTHER_ASPECT_LABEL,
   aspectRatioLabel,
-} from "@/features/gallery/lib/aspectRatio";
-import { tokenizeCaptionWords } from "@/features/gallery/lib/captionTokens";
-import { rangeValue } from "@/features/gallery/lib/query";
+} from "@/entities/asset/model/aspectRatio";
+import { tokenizeCaptionWords } from "@/entities/caption/captionTokens";
+import { rangeValue } from "@/entities/folder/query";
 import type { GalleryItem } from "@/shared/types";
 
 const TOP_WORD_LIMIT = 32;
@@ -70,8 +70,8 @@ function fileExtension(name: string): string | null {
 
 function countFormats(media: readonly GalleryItem[]): StatBucket[] {
   const counts = new Map<string, number>();
-  for (const { name } of media) {
-    const extension = fileExtension(name);
+  for (const item of media) {
+    const extension = fileExtension(item.file.name);
     if (extension) counts.set(extension, (counts.get(extension) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -151,8 +151,8 @@ function creationTimeline(
 }
 
 function creationDate(item: GalleryItem): Date | undefined {
-  if (!item.created_at) return undefined;
-  const date = new Date(item.created_at);
+  if (!item.file.created_at) return undefined;
+  const date = new Date(item.file.created_at);
   return Number.isFinite(date.getTime()) ? date : undefined;
 }
 
@@ -181,13 +181,13 @@ export function computeDatasetStats(
     if (created) creationDates.push(created);
 
     const length = rangeValue(item, "caption_length");
-    if (length != null && item.description) {
-      captions.push(item.description);
+    if (length != null && item.caption.description) {
+      captions.push(item.caption.description);
       lengths.push(length);
     }
 
     if (rangeValue(item, "megapixels") != null) {
-      aspectRatioLabels.push(aspectRatioLabel(item.width ?? 0, item.height ?? 0));
+      aspectRatioLabels.push(aspectRatioLabel(item.file.width ?? 0, item.file.height ?? 0));
     }
   }
 

@@ -24,6 +24,8 @@ export interface ShortcutDefinition {
   group: ShortcutGroup;
   label: string;
   chords: readonly KeyChord[];
+  /** Whether command-bound shortcuts also fire while focus is inside an editable field. */
+  inEditable?: boolean;
 }
 
 export const SHORTCUTS = {
@@ -37,7 +39,12 @@ export const SHORTCUTS = {
     label: "Search",
     chords: [{ key: "f", mod: true }, { key: "/" }],
   },
-  settings: { group: "global", label: "Settings", chords: [{ key: ",", mod: true }] },
+  settings: {
+    group: "global",
+    label: "Settings",
+    chords: [{ key: ",", mod: true }],
+    inEditable: true,
+  },
   shortcuts: { group: "global", label: "Keyboard shortcuts", chords: [{ key: "?" }] },
   confirm: { group: "global", label: "Confirm a dialog", chords: [{ key: "Enter" }] },
   runJob: {
@@ -88,6 +95,7 @@ export const SHORTCUTS = {
     group: "selection",
     label: "Clear the selection",
     chords: [{ key: "Escape" }],
+    inEditable: true,
   },
   displayLarge: {
     group: "selection",

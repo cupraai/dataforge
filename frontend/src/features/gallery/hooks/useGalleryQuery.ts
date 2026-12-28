@@ -1,9 +1,10 @@
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { getFilterEmptyState } from "@/features/gallery/lib/filters";
+import { useCallback, useDeferredValue, useEffect, useMemo } from "react";
+import { getFilterEmptyState } from "@/entities/folder/filters";
 import {
-  cacheGallerySessionQuery,
-  readGallerySessionQuery,
-} from "@/features/gallery/lib/sessionPreferences";
+  useSearchFilterStore,
+  useSearchQuery,
+  useSearchRegex,
+} from "@/entities/folder/searchFilterStore";
 import {
   applyAspectRatioFilter,
   applyExtensionFilter,
@@ -28,14 +29,14 @@ import {
   type MediaTypeFilter,
   type RangeAxis,
   type SortOption,
-} from "@/features/gallery/lib/query";
-import { regexSearchTexts } from "@/features/gallery/lib/regexSearch";
+} from "@/entities/folder/query";
+import { regexSearchTexts } from "@/shared/lib/regexSearch";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
-import type { FiltersUpdate } from "@/features/gallery/hooks/useGalleryView";
+import type { FiltersUpdate } from "@/entities/folder/useGalleryView";
 import {
   NO_GALLERY_FILTERS,
   type GalleryFilters,
-} from "@/features/gallery/preferences/galleryDisplayPreferences";
+} from "@/entities/folder/galleryDisplayPreferences";
 import type { GalleryItem } from "@/shared/types";
 
 /** The open folder's remembered choices; the caller owns them with its other view choices. */
@@ -50,18 +51,46 @@ export function useGalleryQuery(
   { sort, setSort, filter, mediaTypeFilter, fileFilter, ranges, setFilters }: FolderQueryChoices,
   viewKey?: string,
 ) {
-  const [searchQuery, setSearchQueryState] = useState(() => readGallerySessionQuery().searchQuery);
-  const [searchRegex, setSearchRegexState] = useState(() => readGallerySessionQuery().searchRegex);
-  const [sizeFilter, setSizeFilter] = useState<GallerySize | null>(null);
-  const [aspectFilter, setAspectFilter] = useState<string | null>(null);
-  const [extensionFilter, setExtensionFilter] = useState<string | null>(null);
-  const [scopedViewKey, setScopedViewKey] = useState(viewKey);
-  if (scopedViewKey !== viewKey) {
-    setScopedViewKey(viewKey);
-    setSizeFilter(null);
-    setAspectFilter(null);
-    setExtensionFilter(null);
-  }
+  const searchQuery = useSearchQuery();
+  const searchRegex = useSearchRegex();
+  const picksViewKey = useSearchFilterStore((state) => state.picksViewKey);
+  const storedSizeFilter = useSearchFilterStore((state) => state.sizeFilter);
+  const storedAspectFilter = useSearchFilterStore((state) => state.aspectFilter);
+  const storedExtensionFilter = useSearchFilterStore((state) => state.extensionFilter);
+  const setSearchQuery = useSearchFilterStore((state) => state.setSearchQuery);
+  const setSearchRegex = useSearchFilterStore((state) => state.setSearchRegex);
+  const setSizeFilterAction = useSearchFilterStore((state) => state.setSizeFilter);
+  const setAspectFilterAction = useSearchFilterStore((state) => state.setAspectFilter);
+  const setExtensionFilterAction = useSearchFilterStore((state) => state.setExtensionFilter);
+  const clearPicks = useSearchFilterStore((state) => state.clearPicks);
+  const syncViewKey = useSearchFilterStore((state) => state.syncViewKey);
+  const syncFolderQuery = useSearchFilterStore((state) => state.syncFolderQuery);
+
+  const sameView = picksViewKey === viewKey;
+  const sizeFilter = sameView ? storedSizeFilter : null;
+  const aspectFilter = sameView ? storedAspectFilter : null;
+  const extensionFilter = sameView ? storedExtensionFilter : null;
+
+  useEffect(() => {
+    syncViewKey(viewKey);
+  }, [syncViewKey, viewKey]);
+
+  useEffect(() => {
+    syncFolderQuery({ viewKey, filter, mediaTypeFilter, fileFilter, ranges, sort });
+  }, [fileFilter, filter, mediaTypeFilter, ranges, sort, syncFolderQuery, viewKey]);
+
+  const setSizeFilter = useCallback(
+    (size: GallerySize | null) => setSizeFilterAction(size, viewKey),
+    [setSizeFilterAction, viewKey],
+  );
+  const setAspectFilter = useCallback(
+    (aspect: string | null) => setAspectFilterAction(aspect, viewKey),
+    [setAspectFilterAction, viewKey],
+  );
+  const setExtensionFilter = useCallback(
+    (extension: string | null) => setExtensionFilterAction(extension, viewKey),
+    [setExtensionFilterAction, viewKey],
+  );
 
   // Typing stays responsive in a large folder: the grid catches up with the query.
   const filterQuery = useDeferredValue(searchQuery);
@@ -97,24 +126,18 @@ export function useGalleryQuery(
 
   // Search is deliberately untouched: it has its own clear button and its own intent.
   const resetFilters = useCallback(() => {
-    setSizeFilter(null);
-    setAspectFilter(null);
-    setExtensionFilter(null);
+    clearPicks(viewKey);
     setFilters(NO_GALLERY_FILTERS);
-  }, [setFilters]);
-
-  const setSearchQuery = useCallback((value: string) => {
-    setSearchQueryState(value);
-    cacheGallerySessionQuery({ searchQuery: value });
-  }, []);
-
-  const setSearchRegex = useCallback((value: boolean) => {
-    setSearchRegexState(value);
-    cacheGallerySessionQuery({ searchRegex: value });
-  }, []);
+  }, [clearPicks, setFilters, viewKey]);
 
   // Regex matching runs in a worker under a time budget; every filter below reads its answer.
-  const searchTexts = useMemo(() => regexSearchTexts(items), [items]);
+  const searchTexts = useMemo(
+    () =>
+      regexSearchTexts(
+        items.map((item) => ({ name: item.file.name, description: item.caption.description })),
+      ),
+    [items],
+  );
   const trimmedFilterQuery = filterQuery.trim();
   const regexPattern =
     searchRegex && trimmedFilterQuery && !searchRegexError(trimmedFilterQuery)
@@ -311,38 +334,74 @@ export function useGalleryQuery(
     ],
   );
 
-  return {
-    filter,
-    setFilter,
-    mediaTypeFilter,
-    setMediaTypeFilter,
-    fileFilter,
-    setFileFilter,
-    sizeFilter,
-    setSizeFilter,
-    aspectFilter,
-    setAspectFilter,
-    extensionFilter,
-    setExtensionFilter,
-    ranges,
-    setRange,
-    setRanges,
-    rangeBaseItems,
-    resetFilters,
-    searchQuery,
-    searchRegex,
-    highlightQuery,
-    setSearchQuery,
-    setSearchRegex,
-    sort,
-    setSort,
-    filteredItems,
-    hasActiveSearch,
-    hasActiveFilters,
-    captionedCount,
-    filterCounts,
-    mediaTypeFilterCounts,
-    fileFilterCounts,
-    filterEmptyState,
-  };
+  return useMemo(
+    () => ({
+      filter,
+      setFilter,
+      mediaTypeFilter,
+      setMediaTypeFilter,
+      fileFilter,
+      setFileFilter,
+      sizeFilter,
+      setSizeFilter,
+      aspectFilter,
+      setAspectFilter,
+      extensionFilter,
+      setExtensionFilter,
+      ranges,
+      setRange,
+      setRanges,
+      rangeBaseItems,
+      resetFilters,
+      searchQuery,
+      searchRegex,
+      highlightQuery,
+      setSearchQuery,
+      setSearchRegex,
+      sort,
+      setSort,
+      filteredItems,
+      hasActiveSearch,
+      hasActiveFilters,
+      captionedCount,
+      filterCounts,
+      mediaTypeFilterCounts,
+      fileFilterCounts,
+      filterEmptyState,
+    }),
+    [
+      aspectFilter,
+      captionedCount,
+      extensionFilter,
+      fileFilter,
+      fileFilterCounts,
+      filter,
+      filterCounts,
+      filterEmptyState,
+      filteredItems,
+      hasActiveFilters,
+      hasActiveSearch,
+      highlightQuery,
+      mediaTypeFilter,
+      mediaTypeFilterCounts,
+      rangeBaseItems,
+      ranges,
+      resetFilters,
+      searchQuery,
+      searchRegex,
+      setAspectFilter,
+      setExtensionFilter,
+      setFileFilter,
+      setFilter,
+      setMediaTypeFilter,
+      setRange,
+      setRanges,
+      setSearchQuery,
+      setSearchRegex,
+      setSizeFilter,
+      setSort,
+      sizeFilter,
+      sort,
+    ],
+  );
 }

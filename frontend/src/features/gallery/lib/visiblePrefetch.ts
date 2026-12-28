@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
-import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
-import { galleryItemThumbnailFallbackUrl, galleryItemThumbnailPreviewUrl } from "./thumbnail";
-import { useThumbnailEpoch } from "./thumbnailEpoch";
-import type { ThumbnailDemand } from "./thumbnailStore";
+import { useThumbnailRuntime } from "@/entities/asset/thumbnails/thumbnailContext";
+import {
+  galleryItemThumbnailFallbackUrl,
+  galleryItemThumbnailPreviewUrl,
+} from "@/entities/asset/model/thumbnail";
+import { useThumbnailEpoch } from "@/entities/asset/thumbnails/thumbnailEpoch";
+import type { ThumbnailDemand } from "@/entities/asset/thumbnails/thumbnailStore";
 import type { GalleryItem } from "@/shared/types";
 
 export type RowAt = (index: number) => readonly GalleryItem[];
@@ -32,8 +35,8 @@ export function collectGalleryPreviewTargets(
   for (let index = start; index <= end; index += 1) {
     for (const item of rowAt(index)) {
       targets.push({
-        url: galleryItemThumbnailPreviewUrl(item, epoch),
-        fallbackUrl: galleryItemThumbnailFallbackUrl(item),
+        url: galleryItemThumbnailPreviewUrl(item.file, epoch),
+        fallbackUrl: galleryItemThumbnailFallbackUrl(item.file),
         priority: index >= visMin && index <= visMax ? "visible" : "prefetch",
       });
     }

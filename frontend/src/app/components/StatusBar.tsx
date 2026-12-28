@@ -4,20 +4,22 @@ import {
   fetchVisionLlmInfo,
   VISION_MODEL_QUERY_KEY,
   visionModelLabel,
-} from "@/features/automation/api/visionLlm";
-import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/features/automation/hooks/useSystemSpecs";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+} from "@/entities/service/visionLlm";
+import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/entities/service/useSystemSpecs";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
 import {
   levelClass,
   memoryPercent,
   temperatureLevel,
   usageLevel,
   type UsageLevel,
-} from "@/features/automation/lib/systemLevels";
-import { useJobs, type ActivityTab } from "@/features/jobs/context/JobsContext";
-import { externalJobProgressPercent } from "@/features/jobs/lib/externalJobs";
-import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/features/jobs/lib/jobs";
-import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+} from "@/entities/service/systemLevels";
+import type { ActivityTab } from "@/entities/operation/activityPanelStore";
+import { useHasActiveFilters, useHasActiveSearch } from "@/entities/folder/searchFilterStore";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
+import { externalJobProgressPercent } from "@/entities/operation/externalJobs";
+import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/entities/operation/jobs";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -38,7 +40,6 @@ interface StatusBarProps {
   visibleFiles: number;
   captionedCount: number;
   subfolderCount?: number;
-  filtered: boolean;
   onOpenActivity: (tab: ActivityTab) => void;
   onOpenSettingsPage: (target: SettingsPageTarget) => void;
 }
@@ -195,11 +196,13 @@ export function StatusBar({
   visibleFiles,
   captionedCount,
   subfolderCount = 0,
-  filtered,
   onOpenActivity,
   onOpenSettingsPage,
 }: StatusBarProps) {
-  const { jobs, externalJobs, videoExports } = useJobs();
+  const hasActiveSearch = useHasActiveSearch();
+  const hasActiveFilters = useHasActiveFilters();
+  const filtered = hasActiveSearch || hasActiveFilters;
+  const { jobs, externalJobs, videoExports } = useLiveActivity();
   const sysMenu = usePopupMenu();
   const specs = useSystemSpecs(true, sysMenu.open ? REFRESH_INTERVAL_MS : STATUS_SPECS_POLL_MS);
 

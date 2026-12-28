@@ -15,8 +15,8 @@
     image-rendering: pixelated;
   }
 
-  // Text and see-through surfaces keep an opaque ground, so flakes fall behind them. It ends where
-  // they end: a ground across the whole gallery reads as a bar without snow.
+  // Cards and see-through blocks keep an opaque ground, so flakes fall behind them. It ends where
+  // they end: a ground across the whole gallery (or the list rows) reads as a wall without snow.
   + .main__inner {
     :is(
       .starred-unavailable,
@@ -24,7 +24,6 @@
       .gallery-shelf,
       .card__frame,
       .card__body,
-      .gallery-section:has(> .gallery-list-header),
       .folder-overview__title,
       .folder-overview__card,
       .empty-state > *,
@@ -46,7 +45,7 @@
       background: linear-gradient(var(--fade-bg), var(--fade-bg)) var(--bg);
     }
 
-    .folder-loading span {
+    :is(.folder-loading span, .gallery-list-row__thumb) {
       background: linear-gradient(var(--surface-hover), var(--surface-hover)) var(--bg);
     }
   }

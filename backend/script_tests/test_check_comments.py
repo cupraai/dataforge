@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import importlib.util
+import unittest
+from pathlib import Path
+from types import ModuleType
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECK_COMMENTS_PATH = ROOT / "scripts" / "check_comments.py"
+
+
+def _load_check_comments() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("dataforge_check_comments", CHECK_COMMENTS_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {CHECK_COMMENTS_PATH}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class CommentWidthTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.check = _load_check_comments()
+
+    def _problems(self, source: str, *, typescript: bool = False) -> list[str]:
+        reader = self.check._typescript_comments if typescript else self.check._python_comments
+        return self.check._problems(ROOT / "sample.txt", reader(source))
+
+    def test_a_comment_at_the_limit_passes(self) -> None:
+        self.assertEqual(self._problems("# " + "a" * 98), [])
+
+    def test_a_comment_over_the_limit_fails(self) -> None:
+        self.assertEqual(len(self._problems("# " + "a" * 99)), 1)
+
+    def test_a_long_url_is_exempt(self) -> None:
+        self.assertEqual(self._problems("# https://example.com/" + "a" * 99), [])
+
+    def test_http_in_prose_is_not_width_exempt(self) -> None:
+        self.assertEqual(len(self._problems("# see http://example.com/" + "a" * 80)), 1)
+
+    def test_a_hash_inside_a_string_is_not_a_comment(self) -> None:
+        self.assertEqual(self._problems('value = "# ' + "a" * 99 + '"'), [])
+
+    def test_a_trailing_comment_is_measured_without_its_code(self) -> None:
+        self.assertEqual(self._problems("value = 1  # " + "a" * 95), [])
+
+    def test_multiline_python_constraints_are_allowed(self) -> None:
+        source = (
+            "# The provider signs the original request bytes.\n"
+            "# Normalizing whitespace changes the signature.\n"
+            "# Keep the raw payload until verification completes.\n"
+            "# Parse the verified payload afterward."
+        )
+        self.assertEqual(self._problems(source), [])
+
+    def test_a_docstring_line_over_the_limit_fails(self) -> None:
+        source = 'def f():\n    """' + "a" * 91 + '"""\n'
+        problems = self._problems(source)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("sample.txt:2: comment is 101 characters", problems[0])
+
+    def test_a_docstring_line_is_measured_with_its_indent(self) -> None:
+        self.assertEqual(self._problems('def f():\n    """' + "a" * 90 + '"""\n'), [])
+        self.assertEqual(len(self._problems('"""' + "a" * 98 + '"""\n')), 1)
+
+    def test_every_line_of_a_multiline_docstring_is_measured(self) -> None:
+        source = '"""Summary.\n\n' + "a" * 101 + '\n"""\n'
+        problems = self._problems(source)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("sample.txt:3:", problems[0])
+
+    def test_a_long_string_that_is_not_a_docstring_is_ignored(self) -> None:
+        self.assertEqual(self._problems('def f():\n    x = 1\n    "' + "a" * 99 + '"\n'), [])
+
+    def test_a_long_scss_comment_fails(self) -> None:
+        source = ".a {\n  // " + "a" * 98 + "\n  color: red;\n}"
+        self.assertEqual(len(self._problems(source, typescript=True)), 1)
+
+    def test_a_scss_url_is_not_a_comment(self) -> None:
+        source = '.a { background: url("https://example.com/' + "a" * 90 + '"); }'
+        self.assertEqual(self._problems(source, typescript=True), [])
+
+    def test_the_stylesheets_are_checked(self) -> None:
+        self.assertTrue(self.check._walk(ROOT / self.check.STYLE_ROOT, {".scss"}))
+
+    def test_a_long_typescript_comment_fails(self) -> None:
+        self.assertEqual(len(self._problems("// " + "a" * 98, typescript=True)), 1)
+
+    def test_a_jsdoc_continuation_counts_as_a_comment(self) -> None:
+        source = "/**\n * " + "a" * 99 + "\n */"
+        self.assertEqual(len(self._problems(source, typescript=True)), 1)
+
+    def test_multiline_jsdoc_constraints_are_allowed(self) -> None:
+        source = (
+            "/**\n"
+            " * The provider signs the original request bytes.\n"
+            " * Normalizing whitespace changes the signature.\n"
+            " * Keep the raw payload until verification completes.\n"
+            " * Parse the verified payload afterward.\n"
+            " */"
+        )
+        self.assertEqual(self._problems(source, typescript=True), [])
+
+    def test_a_trailing_typescript_comment_is_measured(self) -> None:
+        self.assertEqual(len(self._problems("value = 1; // " + "a" * 98, typescript=True)), 1)
+
+    def test_a_url_in_a_string_is_not_a_comment(self) -> None:
+        self.assertEqual(
+            self._problems('const url = "https://example.com/' + "a" * 80 + '";', typescript=True),
+            [],
+        )
+
+    def test_a_generated_file_is_skipped(self) -> None:
+        self.assertTrue(self.check._is_generated("// Generated by scripts/generate_types.py"))
+        self.assertFalse(self.check._is_generated("// Hand written"))
+
+
+if __name__ == "__main__":
+    unittest.main()

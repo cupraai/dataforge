@@ -1,7 +1,7 @@
 import { vi } from "vite-plus/test";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
-import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
-import type { AdjustTool } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
+import type { AdjustTool } from "@/entities/edit/colorAdjust";
 
 export function makeAdjustControls(
   overrides: Partial<ColorAdjustControls> = {},

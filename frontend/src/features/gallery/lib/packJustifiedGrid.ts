@@ -1,5 +1,5 @@
 import { mediaAspectRatio } from "@/features/gallery/lib/cardGeometry";
-import { JUSTIFIED_GAP_PX } from "@/features/gallery/lib/layout";
+import { JUSTIFIED_GAP_PX } from "@/entities/folder/layout";
 import type { GalleryItem } from "@/shared/types";
 
 const GRID_MIN_ASPECT = 0.55;
@@ -32,8 +32,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function itemGridAspect(item: GalleryItem): number {
-  if (item.media_type === "audio") return AUDIO_GRID_ASPECT;
-  return clamp(mediaAspectRatio(item), GRID_MIN_ASPECT, GRID_MAX_ASPECT);
+  if (item.file.media_type === "audio") return AUDIO_GRID_ASPECT;
+  return clamp(mediaAspectRatio(item.file), GRID_MIN_ASPECT, GRID_MAX_ASPECT);
 }
 
 /**

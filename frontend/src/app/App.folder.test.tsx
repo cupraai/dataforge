@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
 import { EMPTY_PATH, HOME_PATH, VACATION_PATH } from "@/test/fixtures";
-import { readRecentFolderPaths, touchRecentFolder } from "@/features/folder/lib/folderPreferences";
+import { readRecentFolderPaths, touchRecentFolder } from "@/entities/folder/folderPreferences";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 

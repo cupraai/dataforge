@@ -5,14 +5,15 @@ import { AppContent } from "./AppContent";
 import { createAppRouter } from "./router";
 import { BackendUnavailable } from "@/app/components/BackendUnavailable";
 import { useBusyFavicon } from "@/app/hooks/useBusyFavicon";
-import { JobsProvider, useJobs } from "@/features/jobs/context/JobsContext";
-import { DesktopNotificationsProvider } from "@/shared/notifications/DesktopNotificationsProvider";
+import { ActivitySync } from "@/features/activity/ActivitySync";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
+import { DesktopNotificationsProvider } from "@/app/providers/DesktopNotificationsProvider";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
-import { EditorOptionsContext } from "@/shared/preferences/editorPreferences";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import { EditorOptionsContext } from "@/entities/preferences/editorPreferences";
+import { useUiSettings } from "@/entities/preferences/uiPreferences";
 import { createQueryClient } from "@/shared/query/queryClient";
-import { useThemeSync } from "@/shared/theme/theme";
+import { useThemeSync } from "@/entities/preferences/theme";
 import { DialogNavigationProvider } from "@/shared/ui/DialogNavigationProvider";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 
@@ -22,7 +23,7 @@ function ThemeSync() {
 }
 
 function BusyFavicon() {
-  useBusyFavicon(useJobs().activeCount > 0);
+  useBusyFavicon(useLiveActivity().activeCount > 0);
   return null;
 }
 
@@ -43,17 +44,16 @@ export default function App() {
           <DesktopNotificationsProvider>
             <ServerEventsProvider>
               <NotificationsProvider>
-                <JobsProvider>
-                  <BusyFavicon />
-                  <RouterContextProvider router={router}>
-                    <DialogNavigationProvider>
-                      {/* Resolves each new location; the routes render nothing of their own. */}
-                      <Matches />
-                      <AppContent />
-                      <BackendUnavailable />
-                    </DialogNavigationProvider>
-                  </RouterContextProvider>
-                </JobsProvider>
+                <ActivitySync />
+                <BusyFavicon />
+                <RouterContextProvider router={router}>
+                  <DialogNavigationProvider>
+                    {/* Resolves each new location; the routes render nothing of their own. */}
+                    <Matches />
+                    <AppContent />
+                    <BackendUnavailable />
+                  </DialogNavigationProvider>
+                </RouterContextProvider>
               </NotificationsProvider>
             </ServerEventsProvider>
           </DesktopNotificationsProvider>

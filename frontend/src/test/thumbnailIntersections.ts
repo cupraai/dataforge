@@ -1,5 +1,5 @@
 import { onTestFinished } from "vite-plus/test";
-import { isElementInGalleryLoadZone } from "@/features/gallery/lib/scrollRoot";
+import { isElementInGalleryLoadZone } from "@/entities/asset/thumbnails/scrollRoot";
 
 export function installThumbnailIntersections() {
   const Original = window.IntersectionObserver;

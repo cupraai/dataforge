@@ -178,7 +178,7 @@ describe("ServerEventsProvider", () => {
     // A busy stream sends no heartbeat, so a heartbeat-only watchdog would misfire.
     for (let elapsed = 0; elapsed < STREAM_STALE_MS * 2; elapsed += 10_000) {
       await act(async () => {
-        stream.push({ type: "folder", path: "C:\\Photos", fingerprint: `fp-${elapsed}` });
+        stream.push({ type: "folder", path: "C:\\Photos", revision: elapsed + 1 });
         await vi.advanceTimersByTimeAsync(10_000);
       });
     }

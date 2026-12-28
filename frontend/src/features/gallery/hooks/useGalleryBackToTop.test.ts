@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
+import * as scrollRoot from "@/entities/asset/thumbnails/scrollRoot";
 import { GALLERY_BACK_TO_TOP_THRESHOLD_PX, useGalleryBackToTop } from "./useGalleryBackToTop";
 
 describe("useGalleryBackToTop", () => {

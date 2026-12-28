@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as captionsApi from "@/features/gallery/api/captions";
+import * as captionsApi from "@/entities/caption/api/captions";
 import { HOME_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -219,7 +219,7 @@ describe("App workspace", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: "Overwrite existing captions" }));
     await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
 
-    const url = `/api/automation/set-captions?path=${encodeURIComponent(HOME_PATH)}`;
+    const url = `/api/operations/set_captions/start?path=${encodeURIComponent(HOME_PATH)}`;
     await waitFor(() => expect(requestsTo(url, "POST")).toHaveLength(1));
     const [[, init]] = requestsTo(url, "POST");
     expect(JSON.parse(init?.body as string).paths).toEqual([`${HOME_PATH}\\sunset.png`]);

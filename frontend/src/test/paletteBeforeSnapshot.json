@@ -1,0 +1,3057 @@
+{
+  "openFolderFull": {
+    "rows": [
+      {
+        "id": "run:auto_caption",
+        "section": "run",
+        "label": "Auto-caption",
+        "end": "Create folder instructions to enable auto-captioning.",
+        "detail": "Write missing captions and expand drafts with the local model.",
+        "disabled": true
+      },
+      {
+        "id": "run:set_captions",
+        "section": "run",
+        "label": "Set captions",
+        "end": "Captions",
+        "detail": "Write the same caption text to media files."
+      },
+      {
+        "id": "run:replace_captions",
+        "section": "run",
+        "label": "Find & replace",
+        "end": "Captions",
+        "detail": "Search and replace, prepend, or append text across captions."
+      },
+      {
+        "id": "run:edit_captions",
+        "section": "run",
+        "label": "Edit captions",
+        "end": "Captions",
+        "detail": "Rewrite existing captions with the local model, from your instruction."
+      },
+      {
+        "id": "run:check_caption_rules",
+        "section": "run",
+        "label": "Lint captions",
+        "end": "Check",
+        "detail": "Check captions against your .captionrules file, no model needed."
+      },
+      {
+        "id": "run:verify_captions",
+        "section": "run",
+        "label": "Verify captions",
+        "end": "Check",
+        "detail": "Have the local model compare each caption with its media."
+      },
+      {
+        "id": "run:find_duplicates",
+        "section": "run",
+        "label": "Find duplicates",
+        "end": "Check",
+        "detail": "Find duplicate and near-duplicate media and group them for review."
+      },
+      {
+        "id": "run:check_quality",
+        "section": "run",
+        "label": "Check quality",
+        "end": "Check",
+        "detail": "Flag media that would train badly: blur, noise, compression, bars, cuts."
+      },
+      {
+        "id": "run:auto_adjust",
+        "section": "run",
+        "label": "Auto-adjust",
+        "end": "Media",
+        "detail": "Correct exposure, contrast and color with the Adjust wand."
+      },
+      {
+        "id": "run:resize",
+        "section": "run",
+        "label": "Resize",
+        "end": "Media",
+        "detail": "Scale media to a megapixel size with sides on a pixel grid, for training."
+      },
+      {
+        "id": "run:trim_video",
+        "section": "run",
+        "label": "Trim to length",
+        "end": "Media",
+        "detail": "Shorten videos to a longest length, keeping the start, middle or end."
+      },
+      {
+        "id": "run:split_video",
+        "section": "run",
+        "label": "Split into clips",
+        "end": "Media",
+        "detail": "Cut videos into short clips in a clips folder, at scene changes or evenly."
+      },
+      {
+        "id": "run:watermark",
+        "section": "run",
+        "label": "Watermark",
+        "end": "Media",
+        "detail": "Add a watermark to media files."
+      },
+      {
+        "id": "run:batch_rename",
+        "section": "run",
+        "label": "Rename",
+        "end": "Files",
+        "detail": "Rename media files."
+      },
+      {
+        "id": "run:strip_metadata",
+        "section": "run",
+        "label": "Strip metadata",
+        "end": "Files",
+        "detail": "Remove embedded metadata from media files."
+      },
+      {
+        "id": "run:backup_captions",
+        "section": "run",
+        "label": "Backup captions",
+        "end": "Files",
+        "detail": "Copy captions into the .backup folder."
+      },
+      {
+        "id": "run:restore_captions",
+        "section": "run",
+        "label": "Restore captions",
+        "end": "No caption backup in this folder.",
+        "detail": "Bring captions back from the .backup folder.",
+        "disabled": true
+      },
+      {
+        "id": "run:comfy_run",
+        "section": "run",
+        "label": "Run ComfyUI workflow",
+        "end": "Integrations",
+        "detail": "Edit files for review, or make new ones, with a ComfyUI workflow."
+      },
+      {
+        "id": "run:comfy_showcase",
+        "section": "run",
+        "label": "LoRA showcase",
+        "end": "No ComfyUI preset loads a model to add LoRAs to. Add one to the presets folder.",
+        "detail": "Create a showcase for a LoRA or compare LoRA versions with a ComfyUI workflow.",
+        "disabled": true
+      },
+      {
+        "id": "run-workflow:prep",
+        "section": "workflows",
+        "label": "Run workflow: Prep",
+        "detail": "Resize → Strip metadata",
+        "keywords": "workflow chain"
+      },
+      {
+        "id": "run-workflow:caption",
+        "section": "workflows",
+        "label": "Run workflow: Caption",
+        "detail": "Auto-caption",
+        "keywords": "workflow chain"
+      },
+      {
+        "id": "cmd:manage-workflows",
+        "section": "workflows",
+        "label": "Manage workflows...",
+        "detail": "Edit, reorder, or create saved job chains",
+        "keywords": "workflow chain pipeline steps edit new create delete rename"
+      },
+      {
+        "id": "cmd:resolve-issues",
+        "section": "review",
+        "label": "Resolve caption issues",
+        "end": "2 in 2 selected files",
+        "detail": "2 flagged in 2 selected files",
+        "keywords": "fix captions problems flagged findings warnings verify review"
+      },
+      {
+        "id": "cmd:resolve-duplicates",
+        "section": "review",
+        "label": "Resolve duplicates",
+        "end": "1 in 2 selected files",
+        "detail": "1 group in 2 selected files",
+        "keywords": "dedupe near identical similar copies clones compare review"
+      },
+      {
+        "id": "cmd:review-quality",
+        "section": "review",
+        "label": "Review quality findings",
+        "end": "4 in 2 selected files",
+        "detail": "4 flagged in 2 selected files",
+        "keywords": "check quality blur noise soft compression training lora unusable keep delete"
+      },
+      {
+        "id": "cmd:review-candidates",
+        "section": "review",
+        "label": "Review candidates",
+        "end": "3 in 2 selected files",
+        "detail": "3 waiting in 2 selected files",
+        "keywords": "comfyui upscale upscaled staging staged accept reject approve compare before after side by side"
+      },
+      {
+        "id": "cmd:accept-all-candidates",
+        "section": "review",
+        "label": "Accept selected candidates",
+        "end": "2",
+        "detail": "2 candidates in the selection",
+        "keywords": "comfyui upscale upscaled staging staged approve apply keep publish replace bulk batch"
+      },
+      {
+        "id": "cmd:delete-all-candidates",
+        "section": "review",
+        "label": "Delete selected candidates",
+        "end": "2",
+        "detail": "2 candidates in the selection",
+        "keywords": "comfyui upscale upscaled staging staged reject discard remove erase trash recycle bin bulk batch"
+      },
+      {
+        "id": "cmd:delete-issue-sidecars",
+        "section": "review",
+        "label": "Delete all .issue.json files",
+        "end": "2",
+        "detail": "2 caption issue files",
+        "keywords": "sidecar caption issues verify findings flags warnings clear remove sweep cleanup purge"
+      },
+      {
+        "id": "cmd:delete-duplicate-sidecars",
+        "section": "review",
+        "label": "Delete all .duplicate.json files",
+        "end": "0",
+        "detail": "Nothing to delete",
+        "keywords": "sidecar duplicates dedupe findings flags clear remove sweep cleanup purge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-quality-sidecars",
+        "section": "review",
+        "label": "Delete all .quality.json files",
+        "end": "3",
+        "detail": "3 quality finding files",
+        "keywords": "sidecar quality check findings flags blur noise clear remove sweep cleanup purge"
+      },
+      {
+        "id": "cmd:delete-empty_caption-sidecars",
+        "section": "review",
+        "label": "Delete empty caption files",
+        "end": "1",
+        "detail": "1 empty caption file",
+        "keywords": "blank caption txt sidecar clear remove sweep cleanup purge"
+      },
+      {
+        "id": "cmd:home-folder",
+        "section": "goTo",
+        "label": "Home",
+        "detail": "Go to your home folder",
+        "keywords": "root start base top go home",
+        "shortcut": "homeFolder"
+      },
+      {
+        "id": "cmd:parent-folder",
+        "section": "goTo",
+        "label": "Go to parent folder",
+        "end": "C:\\Photos",
+        "detail": "C:\\Photos",
+        "keywords": "up back level higher directory",
+        "shortcut": "parentFolder"
+      },
+      {
+        "id": "cmd:starred",
+        "section": "goTo",
+        "label": "Go to starred files",
+        "detail": "Starred files from every folder",
+        "keywords": "star stars favorite favourites bookmarks marked gallery"
+      },
+      {
+        "id": "folder:C:\\Photos\\Lakes\\SubA",
+        "section": "goTo",
+        "label": "SubA",
+        "end": "C:\\Photos\\Lakes",
+        "detail": "C:\\Photos\\Lakes\\SubA"
+      },
+      {
+        "id": "folder:C:\\Photos\\Fav",
+        "section": "goTo",
+        "label": "Fav",
+        "end": "C:\\Photos",
+        "detail": "C:\\Photos\\Fav"
+      },
+      {
+        "id": "folder:C:\\Photos\\Trip",
+        "section": "goTo",
+        "label": "Trip",
+        "end": "C:\\Photos",
+        "detail": "C:\\Photos\\Trip"
+      },
+      {
+        "id": "job-folder:C:\\Photos\\Train",
+        "section": "goTo",
+        "label": "Train",
+        "end": "AI-Toolkit · Running",
+        "searchOnly": true
+      },
+      {
+        "id": "job-folder:C:\\Photos\\Trip",
+        "section": "goTo",
+        "label": "Trip",
+        "end": "Watermark · Queued",
+        "searchOnly": true
+      },
+      {
+        "id": "filter:mediaType:image",
+        "section": "filters",
+        "label": "Filter: Images",
+        "end": "6",
+        "detail": "Media type · 6 files",
+        "keywords": "filter show only hide others Images"
+      },
+      {
+        "id": "filter:mediaType:video",
+        "section": "filters",
+        "label": "Filter: Videos and GIFs",
+        "end": "Active",
+        "detail": "Media type · already active",
+        "keywords": "filter show only hide others Videos",
+        "disabled": true
+      },
+      {
+        "id": "filter:mediaType:audio",
+        "section": "filters",
+        "label": "Filter: Audio",
+        "end": "0",
+        "detail": "Media type · 0 files",
+        "keywords": "filter show only hide others Audio"
+      },
+      {
+        "id": "filter:caption:captioned",
+        "section": "filters",
+        "label": "Filter: Captioned",
+        "end": "5",
+        "detail": "Caption status · 5 files",
+        "keywords": "filter show only hide others Captioned"
+      },
+      {
+        "id": "filter:caption:issue",
+        "section": "filters",
+        "label": "Filter: With issues",
+        "end": "Active",
+        "detail": "Caption status · already active",
+        "keywords": "filter show only hide others With issues",
+        "disabled": true
+      },
+      {
+        "id": "filter:caption:uncaptioned",
+        "section": "filters",
+        "label": "Filter: Missing caption",
+        "end": "4",
+        "detail": "Caption status · 4 files",
+        "keywords": "filter show only hide others Missing"
+      },
+      {
+        "id": "filter:file:starred",
+        "section": "filters",
+        "label": "Filter: Starred files",
+        "end": "3",
+        "detail": "Files · 3 files",
+        "keywords": "filter show only hide others Starred"
+      },
+      {
+        "id": "filter:file:not-starred",
+        "section": "filters",
+        "label": "Filter: Files not starred",
+        "end": "6",
+        "detail": "Files · 6 files",
+        "keywords": "filter show only hide others not exclude without Not starred"
+      },
+      {
+        "id": "filter:file:edited",
+        "section": "filters",
+        "label": "Filter: Edited files",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Edited"
+      },
+      {
+        "id": "filter:file:not-edited",
+        "section": "filters",
+        "label": "Filter: Unedited files",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without Unedited"
+      },
+      {
+        "id": "filter:file:watermarked",
+        "section": "filters",
+        "label": "Filter: Watermarked files",
+        "end": "4",
+        "detail": "Files · 4 files",
+        "keywords": "filter show only hide others Watermarked"
+      },
+      {
+        "id": "filter:file:not-watermarked",
+        "section": "filters",
+        "label": "Filter: Files not watermarked",
+        "end": "Active",
+        "detail": "Files · already active",
+        "keywords": "filter show only hide others not exclude without Not watermarked",
+        "disabled": true
+      },
+      {
+        "id": "filter:file:duplicates",
+        "section": "filters",
+        "label": "Filter: Duplicates",
+        "end": "0",
+        "detail": "Files · 0 files",
+        "keywords": "filter show only hide others Duplicates"
+      },
+      {
+        "id": "filter:file:not-duplicates",
+        "section": "filters",
+        "label": "Filter: Files not duplicated",
+        "end": "9",
+        "detail": "Files · 9 files",
+        "keywords": "filter show only hide others not exclude without No duplicate"
+      },
+      {
+        "id": "filter:file:quality",
+        "section": "filters",
+        "label": "Filter: Quality findings",
+        "end": "1",
+        "detail": "Files · 1 file",
+        "keywords": "filter show only hide others Quality findings"
+      },
+      {
+        "id": "filter:file:not-quality",
+        "section": "filters",
+        "label": "Filter: Files without quality findings",
+        "end": "8",
+        "detail": "Files · 8 files",
+        "keywords": "filter show only hide others not exclude without No findings"
+      },
+      {
+        "id": "filter:file:candidates",
+        "section": "filters",
+        "label": "Filter: ComfyUI candidates",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Candidates"
+      },
+      {
+        "id": "filter:file:not-candidates",
+        "section": "filters",
+        "label": "Filter: Files without a ComfyUI candidate",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without No candidate"
+      },
+      {
+        "id": "filter:reset",
+        "section": "filters",
+        "label": "Reset all filters",
+        "detail": "Back to all media, captions, files and ranges",
+        "keywords": "clear remove unfilter show everything all files"
+      },
+      {
+        "id": "cmd:toggle-sidebar",
+        "section": "view",
+        "label": "Toggle folder sidebar",
+        "detail": "Show or hide favorites and recent folders",
+        "keywords": "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+        "shortcut": "toggleSidebar"
+      },
+      {
+        "id": "cmd:open-jobs",
+        "section": "view",
+        "label": "Open jobs",
+        "detail": "Running, queued and finished jobs",
+        "keywords": "drawer queue history automation progress"
+      },
+      {
+        "id": "cmd:show-stats",
+        "section": "view",
+        "label": "Show statistics",
+        "detail": "Counts, sizes and caption words across this folder",
+        "keywords": "stats charts overview histogram words resolution duration"
+      },
+      {
+        "id": "cmd:display:large",
+        "section": "view",
+        "label": "View: Cards",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayLarge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:display:small",
+        "section": "view",
+        "label": "View: Pictures only",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displaySmall"
+      },
+      {
+        "id": "cmd:display:list",
+        "section": "view",
+        "label": "View: List",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayList"
+      },
+      {
+        "id": "cmd:badges:full",
+        "section": "view",
+        "label": "Badges: Labels on pictures",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesFull",
+        "searchOnly": true,
+        "disabled": true
+      },
+      {
+        "id": "cmd:badges:compact",
+        "section": "view",
+        "label": "Badges: Symbols by the name",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesCompact",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:badges:hidden",
+        "section": "view",
+        "label": "Badges: No badges",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesHidden",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:sort:name-asc",
+        "section": "view",
+        "label": "Sort by Name (A–Z)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort",
+        "disabled": true
+      },
+      {
+        "id": "cmd:sort:name-desc",
+        "section": "view",
+        "label": "Sort by Name (Z–A)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-asc",
+        "section": "view",
+        "label": "Sort by Date modified (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-desc",
+        "section": "view",
+        "label": "Sort by Date modified (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-asc",
+        "section": "view",
+        "label": "Sort by Date created (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-desc",
+        "section": "view",
+        "label": "Sort by Date created (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-asc",
+        "section": "view",
+        "label": "Sort by Date starred (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-desc",
+        "section": "view",
+        "label": "Sort by Date starred (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:size-asc",
+        "section": "view",
+        "label": "Sort by File size (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:size-desc",
+        "section": "view",
+        "label": "Sort by File size (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:caption-asc",
+        "section": "view",
+        "label": "Sort by Caption length (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:caption-desc",
+        "section": "view",
+        "label": "Sort by Caption length (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-asc",
+        "section": "view",
+        "label": "Sort by Megapixels (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-desc",
+        "section": "view",
+        "label": "Sort by Megapixels (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-asc",
+        "section": "view",
+        "label": "Sort by Duration (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-desc",
+        "section": "view",
+        "label": "Sort by Duration (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:new-folder",
+        "section": "app",
+        "label": "New folder",
+        "detail": "Create a subfolder here",
+        "keywords": "create make add mkdir directory subfolder",
+        "shortcut": "newFolder"
+      },
+      {
+        "id": "cmd:favorite-folder",
+        "section": "app",
+        "label": "Favorite folder",
+        "detail": "Add this folder to favorites",
+        "keywords": "add star pin bookmark"
+      },
+      {
+        "id": "cmd:refresh-folder",
+        "section": "app",
+        "label": "Refresh folder",
+        "detail": "Reload this folder from disk",
+        "keywords": "reload rescan sync update reread disk"
+      },
+      {
+        "id": "cmd:open-video-editor",
+        "section": "app",
+        "label": "Open video editor",
+        "detail": "Start a multi-track video project in this folder",
+        "keywords": "video editor timeline cut edit clip project compose"
+      },
+      {
+        "id": "cmd:select-all",
+        "section": "app",
+        "label": "Select all",
+        "detail": "Every file in this view",
+        "keywords": "selection everything check mark ctrl+a",
+        "shortcut": "selectAll"
+      },
+      {
+        "id": "cmd:invert-selection",
+        "section": "app",
+        "label": "Invert selection",
+        "detail": "Swap selected and unselected in this view",
+        "keywords": "selection toggle flip opposite reverse swap"
+      },
+      {
+        "id": "cmd:star-selected",
+        "section": "app",
+        "label": "Star selected files",
+        "end": "2 selected",
+        "detail": "2 selected files",
+        "keywords": "selection star unstar favorite bookmark mark"
+      },
+      {
+        "id": "cmd:move-selected",
+        "section": "app",
+        "label": "Move selected files",
+        "end": "2 selected",
+        "detail": "2 selected files",
+        "keywords": "selection transfer relocate cut send"
+      },
+      {
+        "id": "cmd:copy-selected",
+        "section": "app",
+        "label": "Copy selected files",
+        "end": "2 selected",
+        "detail": "2 selected files",
+        "keywords": "selection transfer duplicate clone send"
+      },
+      {
+        "id": "cmd:delete-selected",
+        "section": "app",
+        "label": "Delete selected files",
+        "end": "2 selected",
+        "detail": "2 selected files",
+        "keywords": "selection remove erase discard trash recycle bin",
+        "shortcut": "deleteSelection"
+      },
+      {
+        "id": "cmd:edit-sysprompt",
+        "section": "app",
+        "label": "Edit system prompt",
+        "detail": "The captioning instructions for this folder",
+        "keywords": "sysprompt instructions captioning rules guidelines template"
+      },
+      {
+        "id": "cmd:edit-caption-rules",
+        "section": "app",
+        "label": "Edit caption rules",
+        "detail": "Lint rules for captions in this folder",
+        "keywords": "caption rules lint yaml validation instructions"
+      },
+      {
+        "id": "cmd:copy-path",
+        "section": "app",
+        "label": "Copy folder path",
+        "detail": "C:\\Photos\\Lakes",
+        "keywords": "clipboard location directory address"
+      },
+      {
+        "id": "cmd:open-in-explorer",
+        "section": "app",
+        "label": "Open in file manager",
+        "detail": "C:\\Photos\\Lakes",
+        "keywords": "reveal show windows finder file manager browse disk"
+      },
+      {
+        "id": "cmd:settings",
+        "section": "app",
+        "label": "Settings...",
+        "detail": "Theme, server addresses, and the thumbnail cache",
+        "keywords": "preferences options configure port url vision comfyui ai-toolkit fizgig",
+        "shortcut": "settings"
+      },
+      {
+        "id": "cmd:toggle-theme",
+        "section": "app",
+        "label": "Switch to light theme",
+        "detail": "Change the color scheme",
+        "keywords": "appearance color scheme dark mode light mode night mode day mode toggle"
+      },
+      {
+        "id": "cmd:system-theme",
+        "section": "app",
+        "label": "Use system theme",
+        "detail": "Follow the operating system color scheme",
+        "keywords": "appearance color scheme auto os default dark light"
+      },
+      {
+        "id": "cmd:undo-last",
+        "section": "app",
+        "label": "Undo last delete or move",
+        "detail": "Restore the most recent reversible file action",
+        "keywords": "undo restore revert recycle bin trash move delete",
+        "shortcut": "undoLast"
+      },
+      {
+        "id": "cmd:toggle-hidden-folders",
+        "section": "app",
+        "label": "Hide hidden folders",
+        "detail": "Folders named with a leading dot, or marked hidden by the system",
+        "keywords": "dot dotfiles hidden attribute system visible invisible toggle directories",
+        "shortcut": "toggleHiddenFolders"
+      },
+      {
+        "id": "cmd:keyboard-shortcuts",
+        "section": "app",
+        "label": "Keyboard shortcuts",
+        "detail": "Every key the app responds to",
+        "keywords": "hotkeys keys bindings cheat sheet help keymap",
+        "shortcut": "shortcuts"
+      },
+      {
+        "id": "cmd:settings:appearance:appearance",
+        "section": "settings",
+        "label": "Settings: Color scheme",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance dark light system mode Theme"
+      },
+      {
+        "id": "cmd:settings:appearance:gallery",
+        "section": "settings",
+        "label": "Settings: Gallery",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance cards list grid badges thumbnails background snow winter animation Caption lines Show megapixels Show aspect ratio Card actions Show a caption preview Show hidden folders Folder mosaic Show snowfall"
+      },
+      {
+        "id": "cmd:settings:appearance:editor",
+        "section": "settings",
+        "label": "Settings: Editor",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance ideogram captions Wrap long lines Show line numbers Check spelling Spelling language Suggest words while typing Show bounding boxes"
+      },
+      {
+        "id": "cmd:settings:notifications:notifications",
+        "section": "settings",
+        "label": "Settings: Notifications",
+        "keywords": "preferences options Notifications browser alerts warnings errors Show desktop notifications"
+      },
+      {
+        "id": "cmd:settings:vision:server",
+        "section": "settings",
+        "label": "Settings: Server",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+      },
+      {
+        "id": "cmd:settings:vision:sampling",
+        "section": "settings",
+        "label": "Settings: Sampling",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Thinking Temperature Top-p Min-p Presence penalty Repeat penalty Thinking off"
+      },
+      {
+        "id": "cmd:settings:vision:media",
+        "section": "settings",
+        "label": "Settings: Media input",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Stills Pixel budget Video Keyframes Max keyframes Frame budget, short clips Frame budget, long clips"
+      },
+      {
+        "id": "cmd:settings:integrations:integrations",
+        "section": "settings",
+        "label": "Settings: Generation",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations ComfyUI ComfyUI URL Generative fill Diffusion model Text encoder VAE Turbo LoRA Quality steps Quality CFG"
+      },
+      {
+        "id": "cmd:settings:integrations:trainers",
+        "section": "settings",
+        "label": "Settings: Training",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations Ostris AI-Toolkit AI-Toolkit URL Fizgig Fizgig URL"
+      },
+      {
+        "id": "cmd:settings:data:data",
+        "section": "settings",
+        "label": "Settings: History",
+        "detail": "Data",
+        "keywords": "preferences options Data Keep history Keep jobs Keep notifications Delete all jobs Recent folders Recent quick actions Job options"
+      },
+      {
+        "id": "cmd:settings:data:storage",
+        "section": "settings",
+        "label": "Settings: Storage",
+        "detail": "Data",
+        "keywords": "preferences options Data Thumbnail cache Cache limit"
+      },
+      {
+        "id": "cmd:settings:about:about",
+        "section": "settings",
+        "label": "Settings: About",
+        "detail": "About",
+        "keywords": "preferences options About build updates changelog license Version Locations Copy diagnostics"
+      },
+      {
+        "id": "cmd:settings:about:performance",
+        "section": "settings",
+        "label": "Settings: Performance",
+        "detail": "About",
+        "keywords": "preferences options About system specs memory hardware monitor CPU GPU VRAM RAM Storage and network"
+      }
+    ],
+    "browseGroups": [
+      {
+        "id": "run",
+        "label": "Run a job",
+        "itemIds": [
+          "run:auto_caption",
+          "run:set_captions",
+          "run:replace_captions",
+          "run:edit_captions",
+          "run:check_caption_rules",
+          "run:verify_captions",
+          "run:find_duplicates",
+          "run:check_quality",
+          "run:auto_adjust",
+          "run:resize",
+          "run:trim_video",
+          "run:split_video",
+          "run:watermark",
+          "run:batch_rename",
+          "run:strip_metadata",
+          "run:backup_captions",
+          "run:restore_captions",
+          "run:comfy_run",
+          "run:comfy_showcase"
+        ]
+      },
+      {
+        "id": "workflows",
+        "label": "Workflows",
+        "itemIds": ["run-workflow:prep", "run-workflow:caption", "cmd:manage-workflows"]
+      },
+      {
+        "id": "review",
+        "label": "Review",
+        "itemIds": [
+          "cmd:resolve-issues",
+          "cmd:resolve-duplicates",
+          "cmd:review-quality",
+          "cmd:review-candidates",
+          "cmd:accept-all-candidates",
+          "cmd:delete-all-candidates",
+          "cmd:delete-issue-sidecars",
+          "cmd:delete-quality-sidecars",
+          "cmd:delete-empty_caption-sidecars"
+        ]
+      },
+      {
+        "id": "goTo",
+        "label": "Go to",
+        "itemIds": [
+          "cmd:home-folder",
+          "cmd:parent-folder",
+          "cmd:starred",
+          "folder:C:\\Photos\\Lakes\\SubA",
+          "folder:C:\\Photos\\Fav",
+          "folder:C:\\Photos\\Trip"
+        ]
+      },
+      {
+        "id": "filters",
+        "label": "Filter",
+        "itemIds": [
+          "filter:mediaType:image",
+          "filter:mediaType:audio",
+          "filter:caption:captioned",
+          "filter:caption:uncaptioned",
+          "filter:file:starred",
+          "filter:file:not-starred",
+          "filter:file:edited",
+          "filter:file:not-edited",
+          "filter:file:watermarked",
+          "filter:file:duplicates",
+          "filter:file:not-duplicates",
+          "filter:file:quality",
+          "filter:file:not-quality",
+          "filter:file:candidates",
+          "filter:file:not-candidates",
+          "filter:reset"
+        ]
+      },
+      {
+        "id": "view",
+        "label": "View",
+        "itemIds": [
+          "cmd:toggle-sidebar",
+          "cmd:open-jobs",
+          "cmd:show-stats",
+          "cmd:display:small",
+          "cmd:display:list",
+          "cmd:sort:name-desc",
+          "cmd:sort:date-asc",
+          "cmd:sort:date-desc",
+          "cmd:sort:created-asc",
+          "cmd:sort:created-desc",
+          "cmd:sort:starred-asc",
+          "cmd:sort:starred-desc",
+          "cmd:sort:size-asc",
+          "cmd:sort:size-desc",
+          "cmd:sort:caption-asc",
+          "cmd:sort:caption-desc",
+          "cmd:sort:megapixels-asc",
+          "cmd:sort:megapixels-desc",
+          "cmd:sort:duration-asc",
+          "cmd:sort:duration-desc"
+        ]
+      },
+      {
+        "id": "app",
+        "label": "App",
+        "itemIds": [
+          "cmd:new-folder",
+          "cmd:favorite-folder",
+          "cmd:refresh-folder",
+          "cmd:open-video-editor",
+          "cmd:select-all",
+          "cmd:invert-selection",
+          "cmd:star-selected",
+          "cmd:move-selected",
+          "cmd:copy-selected",
+          "cmd:delete-selected",
+          "cmd:edit-sysprompt",
+          "cmd:edit-caption-rules",
+          "cmd:copy-path",
+          "cmd:open-in-explorer",
+          "cmd:settings",
+          "cmd:toggle-theme",
+          "cmd:system-theme",
+          "cmd:undo-last",
+          "cmd:toggle-hidden-folders",
+          "cmd:keyboard-shortcuts"
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "itemIds": [
+          "cmd:settings:appearance:appearance",
+          "cmd:settings:appearance:gallery",
+          "cmd:settings:appearance:editor",
+          "cmd:settings:notifications:notifications",
+          "cmd:settings:vision:server",
+          "cmd:settings:vision:sampling",
+          "cmd:settings:vision:media",
+          "cmd:settings:integrations:integrations",
+          "cmd:settings:integrations:trainers",
+          "cmd:settings:data:data",
+          "cmd:settings:data:storage",
+          "cmd:settings:about:about",
+          "cmd:settings:about:performance"
+        ]
+      }
+    ]
+  },
+  "homeEmptyFavoriteLight": {
+    "rows": [
+      {
+        "id": "run:auto_caption",
+        "section": "run",
+        "label": "Auto-caption",
+        "end": "Captions",
+        "detail": "Write missing captions and expand drafts with the local model.",
+        "disabled": true
+      },
+      {
+        "id": "run:set_captions",
+        "section": "run",
+        "label": "Set captions",
+        "end": "Captions",
+        "detail": "Write the same caption text to media files.",
+        "disabled": true
+      },
+      {
+        "id": "run:replace_captions",
+        "section": "run",
+        "label": "Find & replace",
+        "end": "Captions",
+        "detail": "Search and replace, prepend, or append text across captions.",
+        "disabled": true
+      },
+      {
+        "id": "run:edit_captions",
+        "section": "run",
+        "label": "Edit captions",
+        "end": "Captions",
+        "detail": "Rewrite existing captions with the local model, from your instruction.",
+        "disabled": true
+      },
+      {
+        "id": "run:check_caption_rules",
+        "section": "run",
+        "label": "Lint captions",
+        "end": "Check",
+        "detail": "Check captions against your .captionrules file, no model needed.",
+        "disabled": true
+      },
+      {
+        "id": "run:verify_captions",
+        "section": "run",
+        "label": "Verify captions",
+        "end": "Check",
+        "detail": "Have the local model compare each caption with its media.",
+        "disabled": true
+      },
+      {
+        "id": "run:find_duplicates",
+        "section": "run",
+        "label": "Find duplicates",
+        "end": "Check",
+        "detail": "Find duplicate and near-duplicate media and group them for review.",
+        "disabled": true
+      },
+      {
+        "id": "run:check_quality",
+        "section": "run",
+        "label": "Check quality",
+        "end": "Check",
+        "detail": "Flag media that would train badly: blur, noise, compression, bars, cuts.",
+        "disabled": true
+      },
+      {
+        "id": "run:auto_adjust",
+        "section": "run",
+        "label": "Auto-adjust",
+        "end": "Media",
+        "detail": "Correct exposure, contrast and color with the Adjust wand.",
+        "disabled": true
+      },
+      {
+        "id": "run:resize",
+        "section": "run",
+        "label": "Resize",
+        "end": "Media",
+        "detail": "Scale media to a megapixel size with sides on a pixel grid, for training.",
+        "disabled": true
+      },
+      {
+        "id": "run:trim_video",
+        "section": "run",
+        "label": "Trim to length",
+        "end": "Media",
+        "detail": "Shorten videos to a longest length, keeping the start, middle or end.",
+        "disabled": true
+      },
+      {
+        "id": "run:split_video",
+        "section": "run",
+        "label": "Split into clips",
+        "end": "Media",
+        "detail": "Cut videos into short clips in a clips folder, at scene changes or evenly.",
+        "disabled": true
+      },
+      {
+        "id": "run:watermark",
+        "section": "run",
+        "label": "Watermark",
+        "end": "Media",
+        "detail": "Add a watermark to media files.",
+        "disabled": true
+      },
+      {
+        "id": "run:batch_rename",
+        "section": "run",
+        "label": "Rename",
+        "end": "Files",
+        "detail": "Rename media files.",
+        "disabled": true
+      },
+      {
+        "id": "run:strip_metadata",
+        "section": "run",
+        "label": "Strip metadata",
+        "end": "Files",
+        "detail": "Remove embedded metadata from media files.",
+        "disabled": true
+      },
+      {
+        "id": "run:backup_captions",
+        "section": "run",
+        "label": "Backup captions",
+        "end": "Files",
+        "detail": "Copy captions into the .backup folder.",
+        "disabled": true
+      },
+      {
+        "id": "run:restore_captions",
+        "section": "run",
+        "label": "Restore captions",
+        "end": "Files",
+        "detail": "Bring captions back from the .backup folder.",
+        "disabled": true
+      },
+      {
+        "id": "run:comfy_run",
+        "section": "run",
+        "label": "Run ComfyUI workflow",
+        "end": "Integrations",
+        "detail": "Edit files for review, or make new ones, with a ComfyUI workflow."
+      },
+      {
+        "id": "run:comfy_showcase",
+        "section": "run",
+        "label": "LoRA showcase",
+        "end": "Integrations",
+        "detail": "Create a showcase for a LoRA or compare LoRA versions with a ComfyUI workflow."
+      },
+      {
+        "id": "cmd:manage-workflows",
+        "section": "workflows",
+        "label": "Manage workflows...",
+        "detail": "Create a saved job chain",
+        "keywords": "workflow chain pipeline steps edit new create delete rename"
+      },
+      {
+        "id": "cmd:accept-all-candidates",
+        "section": "review",
+        "label": "Accept all staged candidates",
+        "end": "0",
+        "detail": "No candidates waiting",
+        "keywords": "comfyui upscale upscaled staging staged approve apply keep publish replace bulk batch",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-all-candidates",
+        "section": "review",
+        "label": "Delete all staged candidates",
+        "end": "0",
+        "detail": "No candidates waiting",
+        "keywords": "comfyui upscale upscaled staging staged reject discard remove erase trash recycle bin bulk batch",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-issue-sidecars",
+        "section": "review",
+        "label": "Delete all .issue.json files",
+        "end": "0",
+        "detail": "Nothing to delete",
+        "keywords": "sidecar caption issues verify findings flags warnings clear remove sweep cleanup purge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-duplicate-sidecars",
+        "section": "review",
+        "label": "Delete all .duplicate.json files",
+        "end": "0",
+        "detail": "Nothing to delete",
+        "keywords": "sidecar duplicates dedupe findings flags clear remove sweep cleanup purge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-quality-sidecars",
+        "section": "review",
+        "label": "Delete all .quality.json files",
+        "end": "0",
+        "detail": "Nothing to delete",
+        "keywords": "sidecar quality check findings flags blur noise clear remove sweep cleanup purge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-empty_caption-sidecars",
+        "section": "review",
+        "label": "Delete empty caption files",
+        "end": "0",
+        "detail": "Nothing to delete",
+        "keywords": "blank caption txt sidecar clear remove sweep cleanup purge",
+        "disabled": true
+      },
+      {
+        "id": "cmd:home-folder",
+        "section": "goTo",
+        "label": "Home",
+        "detail": "Go to your home folder",
+        "keywords": "root start base top go home",
+        "shortcut": "homeFolder",
+        "disabled": true
+      },
+      {
+        "id": "cmd:parent-folder",
+        "section": "goTo",
+        "label": "Go to parent folder",
+        "detail": "No parent folder",
+        "keywords": "up back level higher directory",
+        "shortcut": "parentFolder",
+        "disabled": true
+      },
+      {
+        "id": "cmd:starred",
+        "section": "goTo",
+        "label": "Go to starred files",
+        "detail": "Starred files from every folder",
+        "keywords": "star stars favorite favourites bookmarks marked gallery"
+      },
+      {
+        "id": "filter:mediaType:image",
+        "section": "filters",
+        "label": "Filter: Images",
+        "end": "6",
+        "detail": "Media type · 6 files",
+        "keywords": "filter show only hide others Images"
+      },
+      {
+        "id": "filter:mediaType:video",
+        "section": "filters",
+        "label": "Filter: Videos and GIFs",
+        "end": "3",
+        "detail": "Media type · 3 files",
+        "keywords": "filter show only hide others Videos"
+      },
+      {
+        "id": "filter:mediaType:audio",
+        "section": "filters",
+        "label": "Filter: Audio",
+        "end": "0",
+        "detail": "Media type · 0 files",
+        "keywords": "filter show only hide others Audio"
+      },
+      {
+        "id": "filter:caption:captioned",
+        "section": "filters",
+        "label": "Filter: Captioned",
+        "end": "5",
+        "detail": "Caption status · 5 files",
+        "keywords": "filter show only hide others Captioned"
+      },
+      {
+        "id": "filter:caption:issue",
+        "section": "filters",
+        "label": "Filter: With issues",
+        "end": "1",
+        "detail": "Caption status · 1 file",
+        "keywords": "filter show only hide others With issues"
+      },
+      {
+        "id": "filter:caption:uncaptioned",
+        "section": "filters",
+        "label": "Filter: Missing caption",
+        "end": "4",
+        "detail": "Caption status · 4 files",
+        "keywords": "filter show only hide others Missing"
+      },
+      {
+        "id": "filter:file:starred",
+        "section": "filters",
+        "label": "Filter: Starred files",
+        "end": "3",
+        "detail": "Files · 3 files",
+        "keywords": "filter show only hide others Starred"
+      },
+      {
+        "id": "filter:file:not-starred",
+        "section": "filters",
+        "label": "Filter: Files not starred",
+        "end": "6",
+        "detail": "Files · 6 files",
+        "keywords": "filter show only hide others not exclude without Not starred"
+      },
+      {
+        "id": "filter:file:edited",
+        "section": "filters",
+        "label": "Filter: Edited files",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Edited"
+      },
+      {
+        "id": "filter:file:not-edited",
+        "section": "filters",
+        "label": "Filter: Unedited files",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without Unedited"
+      },
+      {
+        "id": "filter:file:watermarked",
+        "section": "filters",
+        "label": "Filter: Watermarked files",
+        "end": "4",
+        "detail": "Files · 4 files",
+        "keywords": "filter show only hide others Watermarked"
+      },
+      {
+        "id": "filter:file:not-watermarked",
+        "section": "filters",
+        "label": "Filter: Files not watermarked",
+        "end": "5",
+        "detail": "Files · 5 files",
+        "keywords": "filter show only hide others not exclude without Not watermarked"
+      },
+      {
+        "id": "filter:file:duplicates",
+        "section": "filters",
+        "label": "Filter: Duplicates",
+        "end": "0",
+        "detail": "Files · 0 files",
+        "keywords": "filter show only hide others Duplicates"
+      },
+      {
+        "id": "filter:file:not-duplicates",
+        "section": "filters",
+        "label": "Filter: Files not duplicated",
+        "end": "9",
+        "detail": "Files · 9 files",
+        "keywords": "filter show only hide others not exclude without No duplicate"
+      },
+      {
+        "id": "filter:file:quality",
+        "section": "filters",
+        "label": "Filter: Quality findings",
+        "end": "1",
+        "detail": "Files · 1 file",
+        "keywords": "filter show only hide others Quality findings"
+      },
+      {
+        "id": "filter:file:not-quality",
+        "section": "filters",
+        "label": "Filter: Files without quality findings",
+        "end": "8",
+        "detail": "Files · 8 files",
+        "keywords": "filter show only hide others not exclude without No findings"
+      },
+      {
+        "id": "filter:file:candidates",
+        "section": "filters",
+        "label": "Filter: ComfyUI candidates",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Candidates"
+      },
+      {
+        "id": "filter:file:not-candidates",
+        "section": "filters",
+        "label": "Filter: Files without a ComfyUI candidate",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without No candidate"
+      },
+      {
+        "id": "filter:reset",
+        "section": "filters",
+        "label": "Reset all filters",
+        "detail": "No filters active",
+        "keywords": "clear remove unfilter show everything all files",
+        "disabled": true
+      },
+      {
+        "id": "cmd:toggle-sidebar",
+        "section": "view",
+        "label": "Toggle folder sidebar",
+        "detail": "Show or hide favorites and recent folders",
+        "keywords": "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+        "shortcut": "toggleSidebar"
+      },
+      {
+        "id": "cmd:show-stats",
+        "section": "view",
+        "label": "Show statistics",
+        "detail": "Counts, sizes and caption words across this folder",
+        "keywords": "stats charts overview histogram words resolution duration"
+      },
+      {
+        "id": "cmd:display:large",
+        "section": "view",
+        "label": "View: Cards",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayLarge"
+      },
+      {
+        "id": "cmd:display:small",
+        "section": "view",
+        "label": "View: Pictures only",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displaySmall"
+      },
+      {
+        "id": "cmd:display:list",
+        "section": "view",
+        "label": "View: List",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayList",
+        "disabled": true
+      },
+      {
+        "id": "cmd:badges:full",
+        "section": "view",
+        "label": "Badges: Labels on pictures",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesFull",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:badges:compact",
+        "section": "view",
+        "label": "Badges: Symbols by the name",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesCompact",
+        "searchOnly": true,
+        "disabled": true
+      },
+      {
+        "id": "cmd:badges:hidden",
+        "section": "view",
+        "label": "Badges: No badges",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesHidden",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:sort:name-asc",
+        "section": "view",
+        "label": "Sort by Name (A–Z)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:name-desc",
+        "section": "view",
+        "label": "Sort by Name (Z–A)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-asc",
+        "section": "view",
+        "label": "Sort by Date modified (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-desc",
+        "section": "view",
+        "label": "Sort by Date modified (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-asc",
+        "section": "view",
+        "label": "Sort by Date created (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-desc",
+        "section": "view",
+        "label": "Sort by Date created (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-asc",
+        "section": "view",
+        "label": "Sort by Date starred (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-desc",
+        "section": "view",
+        "label": "Sort by Date starred (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:size-asc",
+        "section": "view",
+        "label": "Sort by File size (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:size-desc",
+        "section": "view",
+        "label": "Sort by File size (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort",
+        "disabled": true
+      },
+      {
+        "id": "cmd:sort:caption-asc",
+        "section": "view",
+        "label": "Sort by Caption length (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:caption-desc",
+        "section": "view",
+        "label": "Sort by Caption length (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-asc",
+        "section": "view",
+        "label": "Sort by Megapixels (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-desc",
+        "section": "view",
+        "label": "Sort by Megapixels (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-asc",
+        "section": "view",
+        "label": "Sort by Duration (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-desc",
+        "section": "view",
+        "label": "Sort by Duration (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:new-folder",
+        "section": "app",
+        "label": "New folder",
+        "detail": "Create a subfolder here",
+        "keywords": "create make add mkdir directory subfolder",
+        "shortcut": "newFolder"
+      },
+      {
+        "id": "cmd:rename-folder",
+        "section": "app",
+        "label": "Rename folder",
+        "detail": "Give this empty folder another name",
+        "keywords": "name relabel change directory"
+      },
+      {
+        "id": "cmd:delete-folder",
+        "section": "app",
+        "label": "Delete folder",
+        "detail": "Remove this empty folder",
+        "keywords": "remove rmdir trash empty directory"
+      },
+      {
+        "id": "cmd:unfavorite-folder",
+        "section": "app",
+        "label": "Unfavorite folder",
+        "detail": "Remove this folder from favorites",
+        "keywords": "remove unstar unpin bookmark"
+      },
+      {
+        "id": "cmd:refresh-folder",
+        "section": "app",
+        "label": "Refresh folder",
+        "detail": "Reload this folder from disk",
+        "keywords": "reload rescan sync update reread disk"
+      },
+      {
+        "id": "cmd:select-all",
+        "section": "app",
+        "label": "Select all",
+        "detail": "No files in this view",
+        "keywords": "selection everything check mark ctrl+a",
+        "shortcut": "selectAll",
+        "disabled": true
+      },
+      {
+        "id": "cmd:invert-selection",
+        "section": "app",
+        "label": "Invert selection",
+        "detail": "Not in selection mode",
+        "keywords": "selection toggle flip opposite reverse swap",
+        "disabled": true
+      },
+      {
+        "id": "cmd:move-selected",
+        "section": "app",
+        "label": "Move selected files",
+        "detail": "Nothing selected",
+        "keywords": "selection transfer relocate cut send",
+        "disabled": true
+      },
+      {
+        "id": "cmd:copy-selected",
+        "section": "app",
+        "label": "Copy selected files",
+        "detail": "Nothing selected",
+        "keywords": "selection transfer duplicate clone send",
+        "disabled": true
+      },
+      {
+        "id": "cmd:delete-selected",
+        "section": "app",
+        "label": "Delete selected files",
+        "detail": "Nothing selected",
+        "keywords": "selection remove erase discard trash recycle bin",
+        "shortcut": "deleteSelection",
+        "disabled": true
+      },
+      {
+        "id": "cmd:edit-sysprompt",
+        "section": "app",
+        "label": "Edit system prompt",
+        "detail": "The captioning instructions for this folder",
+        "keywords": "sysprompt instructions captioning rules guidelines template"
+      },
+      {
+        "id": "cmd:copy-path",
+        "section": "app",
+        "label": "Copy folder path",
+        "detail": "C:\\Photos",
+        "keywords": "clipboard location directory address"
+      },
+      {
+        "id": "cmd:open-in-explorer",
+        "section": "app",
+        "label": "Open in file manager",
+        "detail": "C:\\Photos",
+        "keywords": "reveal show windows finder file manager browse disk"
+      },
+      {
+        "id": "cmd:settings",
+        "section": "app",
+        "label": "Settings...",
+        "detail": "Theme, server addresses, and the thumbnail cache",
+        "keywords": "preferences options configure port url vision comfyui ai-toolkit fizgig",
+        "shortcut": "settings"
+      },
+      {
+        "id": "cmd:toggle-theme",
+        "section": "app",
+        "label": "Switch to dark theme",
+        "detail": "Change the color scheme",
+        "keywords": "appearance color scheme dark mode light mode night mode day mode toggle"
+      },
+      {
+        "id": "cmd:toggle-hidden-folders",
+        "section": "app",
+        "label": "Show hidden folders",
+        "detail": "Folders named with a leading dot, or marked hidden by the system",
+        "keywords": "dot dotfiles hidden attribute system visible invisible toggle directories",
+        "shortcut": "toggleHiddenFolders"
+      },
+      {
+        "id": "cmd:keyboard-shortcuts",
+        "section": "app",
+        "label": "Keyboard shortcuts",
+        "detail": "Every key the app responds to",
+        "keywords": "hotkeys keys bindings cheat sheet help keymap",
+        "shortcut": "shortcuts"
+      },
+      {
+        "id": "cmd:settings:appearance:appearance",
+        "section": "settings",
+        "label": "Settings: Color scheme",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance dark light system mode Theme"
+      },
+      {
+        "id": "cmd:settings:appearance:gallery",
+        "section": "settings",
+        "label": "Settings: Gallery",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance cards list grid badges thumbnails background snow winter animation Caption lines Show megapixels Show aspect ratio Card actions Show a caption preview Show hidden folders Folder mosaic Show snowfall"
+      },
+      {
+        "id": "cmd:settings:appearance:editor",
+        "section": "settings",
+        "label": "Settings: Editor",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance ideogram captions Wrap long lines Show line numbers Check spelling Spelling language Suggest words while typing Show bounding boxes"
+      },
+      {
+        "id": "cmd:settings:notifications:notifications",
+        "section": "settings",
+        "label": "Settings: Notifications",
+        "keywords": "preferences options Notifications browser alerts warnings errors Show desktop notifications"
+      },
+      {
+        "id": "cmd:settings:vision:server",
+        "section": "settings",
+        "label": "Settings: Server",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+      },
+      {
+        "id": "cmd:settings:vision:sampling",
+        "section": "settings",
+        "label": "Settings: Sampling",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Thinking Temperature Top-p Min-p Presence penalty Repeat penalty Thinking off"
+      },
+      {
+        "id": "cmd:settings:vision:media",
+        "section": "settings",
+        "label": "Settings: Media input",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Stills Pixel budget Video Keyframes Max keyframes Frame budget, short clips Frame budget, long clips"
+      },
+      {
+        "id": "cmd:settings:integrations:integrations",
+        "section": "settings",
+        "label": "Settings: Generation",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations ComfyUI ComfyUI URL Generative fill Diffusion model Text encoder VAE Turbo LoRA Quality steps Quality CFG"
+      },
+      {
+        "id": "cmd:settings:integrations:trainers",
+        "section": "settings",
+        "label": "Settings: Training",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations Ostris AI-Toolkit AI-Toolkit URL Fizgig Fizgig URL"
+      },
+      {
+        "id": "cmd:settings:data:data",
+        "section": "settings",
+        "label": "Settings: History",
+        "detail": "Data",
+        "keywords": "preferences options Data Keep history Keep jobs Keep notifications Delete all jobs Recent folders Recent quick actions Job options"
+      },
+      {
+        "id": "cmd:settings:data:storage",
+        "section": "settings",
+        "label": "Settings: Storage",
+        "detail": "Data",
+        "keywords": "preferences options Data Thumbnail cache Cache limit"
+      },
+      {
+        "id": "cmd:settings:about:about",
+        "section": "settings",
+        "label": "Settings: About",
+        "detail": "About",
+        "keywords": "preferences options About build updates changelog license Version Locations Copy diagnostics"
+      },
+      {
+        "id": "cmd:settings:about:performance",
+        "section": "settings",
+        "label": "Settings: Performance",
+        "detail": "About",
+        "keywords": "preferences options About system specs memory hardware monitor CPU GPU VRAM RAM Storage and network"
+      }
+    ],
+    "browseGroups": [
+      {
+        "id": "run",
+        "label": "Run a job",
+        "itemIds": [
+          "run:auto_caption",
+          "run:set_captions",
+          "run:replace_captions",
+          "run:edit_captions",
+          "run:check_caption_rules",
+          "run:verify_captions",
+          "run:find_duplicates",
+          "run:check_quality",
+          "run:auto_adjust",
+          "run:resize",
+          "run:trim_video",
+          "run:split_video",
+          "run:watermark",
+          "run:batch_rename",
+          "run:strip_metadata",
+          "run:backup_captions",
+          "run:restore_captions",
+          "run:comfy_run",
+          "run:comfy_showcase"
+        ]
+      },
+      {
+        "id": "workflows",
+        "label": "Workflows",
+        "itemIds": ["cmd:manage-workflows"]
+      },
+      {
+        "id": "goTo",
+        "label": "Go to",
+        "itemIds": ["cmd:starred"]
+      },
+      {
+        "id": "filters",
+        "label": "Filter",
+        "itemIds": [
+          "filter:mediaType:image",
+          "filter:mediaType:video",
+          "filter:mediaType:audio",
+          "filter:caption:captioned",
+          "filter:caption:issue",
+          "filter:caption:uncaptioned",
+          "filter:file:starred",
+          "filter:file:not-starred",
+          "filter:file:edited",
+          "filter:file:not-edited",
+          "filter:file:watermarked",
+          "filter:file:not-watermarked",
+          "filter:file:duplicates",
+          "filter:file:not-duplicates",
+          "filter:file:quality",
+          "filter:file:not-quality",
+          "filter:file:candidates",
+          "filter:file:not-candidates"
+        ]
+      },
+      {
+        "id": "view",
+        "label": "View",
+        "itemIds": [
+          "cmd:toggle-sidebar",
+          "cmd:show-stats",
+          "cmd:display:large",
+          "cmd:display:small",
+          "cmd:sort:name-asc",
+          "cmd:sort:name-desc",
+          "cmd:sort:date-asc",
+          "cmd:sort:date-desc",
+          "cmd:sort:created-asc",
+          "cmd:sort:created-desc",
+          "cmd:sort:starred-asc",
+          "cmd:sort:starred-desc",
+          "cmd:sort:size-asc",
+          "cmd:sort:caption-asc",
+          "cmd:sort:caption-desc",
+          "cmd:sort:megapixels-asc",
+          "cmd:sort:megapixels-desc",
+          "cmd:sort:duration-asc",
+          "cmd:sort:duration-desc"
+        ]
+      },
+      {
+        "id": "app",
+        "label": "App",
+        "itemIds": [
+          "cmd:new-folder",
+          "cmd:rename-folder",
+          "cmd:delete-folder",
+          "cmd:unfavorite-folder",
+          "cmd:refresh-folder",
+          "cmd:edit-sysprompt",
+          "cmd:copy-path",
+          "cmd:open-in-explorer",
+          "cmd:settings",
+          "cmd:toggle-theme",
+          "cmd:toggle-hidden-folders",
+          "cmd:keyboard-shortcuts"
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "itemIds": [
+          "cmd:settings:appearance:appearance",
+          "cmd:settings:appearance:gallery",
+          "cmd:settings:appearance:editor",
+          "cmd:settings:notifications:notifications",
+          "cmd:settings:vision:server",
+          "cmd:settings:vision:sampling",
+          "cmd:settings:vision:media",
+          "cmd:settings:integrations:integrations",
+          "cmd:settings:integrations:trainers",
+          "cmd:settings:data:data",
+          "cmd:settings:data:storage",
+          "cmd:settings:about:about",
+          "cmd:settings:about:performance"
+        ]
+      }
+    ]
+  },
+  "missingFolder": {
+    "rows": [
+      {
+        "id": "cmd:manage-workflows",
+        "section": "workflows",
+        "label": "Manage workflows...",
+        "detail": "Edit, reorder, or create saved job chains",
+        "keywords": "workflow chain pipeline steps edit new create delete rename"
+      },
+      {
+        "id": "cmd:home-folder",
+        "section": "goTo",
+        "label": "Home",
+        "detail": "Go to your home folder",
+        "keywords": "root start base top go home",
+        "shortcut": "homeFolder"
+      },
+      {
+        "id": "cmd:parent-folder",
+        "section": "goTo",
+        "label": "Go to parent folder",
+        "end": "C:\\Photos",
+        "detail": "C:\\Photos",
+        "keywords": "up back level higher directory",
+        "shortcut": "parentFolder"
+      },
+      {
+        "id": "cmd:starred",
+        "section": "goTo",
+        "label": "Go to starred files",
+        "detail": "Starred files from every folder",
+        "keywords": "star stars favorite favourites bookmarks marked gallery"
+      },
+      {
+        "id": "cmd:toggle-sidebar",
+        "section": "view",
+        "label": "Toggle folder sidebar",
+        "detail": "Show or hide favorites and recent folders",
+        "keywords": "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+        "shortcut": "toggleSidebar"
+      },
+      {
+        "id": "cmd:open-jobs",
+        "section": "view",
+        "label": "Open jobs",
+        "detail": "Running, queued and finished jobs",
+        "keywords": "drawer queue history automation progress"
+      },
+      {
+        "id": "cmd:refresh-folder",
+        "section": "app",
+        "label": "Refresh folder",
+        "detail": "Reload this folder from disk",
+        "keywords": "reload rescan sync update reread disk"
+      },
+      {
+        "id": "cmd:edit-sysprompt",
+        "section": "app",
+        "label": "Edit system prompt",
+        "detail": "The captioning instructions for this folder",
+        "keywords": "sysprompt instructions captioning rules guidelines template"
+      },
+      {
+        "id": "cmd:edit-caption-rules",
+        "section": "app",
+        "label": "Edit caption rules",
+        "detail": "Lint rules for captions in this folder",
+        "keywords": "caption rules lint yaml validation instructions"
+      },
+      {
+        "id": "cmd:settings",
+        "section": "app",
+        "label": "Settings...",
+        "detail": "Theme, server addresses, and the thumbnail cache",
+        "keywords": "preferences options configure port url vision comfyui ai-toolkit fizgig",
+        "shortcut": "settings"
+      },
+      {
+        "id": "cmd:toggle-theme",
+        "section": "app",
+        "label": "Switch to light theme",
+        "detail": "Change the color scheme",
+        "keywords": "appearance color scheme dark mode light mode night mode day mode toggle"
+      },
+      {
+        "id": "cmd:undo-last",
+        "section": "app",
+        "label": "Undo last delete or move",
+        "detail": "Restore the most recent reversible file action",
+        "keywords": "undo restore revert recycle bin trash move delete",
+        "shortcut": "undoLast"
+      },
+      {
+        "id": "cmd:toggle-hidden-folders",
+        "section": "app",
+        "label": "Hide hidden folders",
+        "detail": "Folders named with a leading dot, or marked hidden by the system",
+        "keywords": "dot dotfiles hidden attribute system visible invisible toggle directories",
+        "shortcut": "toggleHiddenFolders"
+      },
+      {
+        "id": "cmd:keyboard-shortcuts",
+        "section": "app",
+        "label": "Keyboard shortcuts",
+        "detail": "Every key the app responds to",
+        "keywords": "hotkeys keys bindings cheat sheet help keymap",
+        "shortcut": "shortcuts"
+      },
+      {
+        "id": "cmd:settings:appearance:appearance",
+        "section": "settings",
+        "label": "Settings: Color scheme",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance dark light system mode Theme"
+      },
+      {
+        "id": "cmd:settings:appearance:gallery",
+        "section": "settings",
+        "label": "Settings: Gallery",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance cards list grid badges thumbnails background snow winter animation Caption lines Show megapixels Show aspect ratio Card actions Show a caption preview Show hidden folders Folder mosaic Show snowfall"
+      },
+      {
+        "id": "cmd:settings:appearance:editor",
+        "section": "settings",
+        "label": "Settings: Editor",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance ideogram captions Wrap long lines Show line numbers Check spelling Spelling language Suggest words while typing Show bounding boxes"
+      },
+      {
+        "id": "cmd:settings:notifications:notifications",
+        "section": "settings",
+        "label": "Settings: Notifications",
+        "keywords": "preferences options Notifications browser alerts warnings errors Show desktop notifications"
+      },
+      {
+        "id": "cmd:settings:vision:server",
+        "section": "settings",
+        "label": "Settings: Server",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+      },
+      {
+        "id": "cmd:settings:vision:sampling",
+        "section": "settings",
+        "label": "Settings: Sampling",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Thinking Temperature Top-p Min-p Presence penalty Repeat penalty Thinking off"
+      },
+      {
+        "id": "cmd:settings:vision:media",
+        "section": "settings",
+        "label": "Settings: Media input",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Stills Pixel budget Video Keyframes Max keyframes Frame budget, short clips Frame budget, long clips"
+      },
+      {
+        "id": "cmd:settings:integrations:integrations",
+        "section": "settings",
+        "label": "Settings: Generation",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations ComfyUI ComfyUI URL Generative fill Diffusion model Text encoder VAE Turbo LoRA Quality steps Quality CFG"
+      },
+      {
+        "id": "cmd:settings:integrations:trainers",
+        "section": "settings",
+        "label": "Settings: Training",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations Ostris AI-Toolkit AI-Toolkit URL Fizgig Fizgig URL"
+      },
+      {
+        "id": "cmd:settings:data:data",
+        "section": "settings",
+        "label": "Settings: History",
+        "detail": "Data",
+        "keywords": "preferences options Data Keep history Keep jobs Keep notifications Delete all jobs Recent folders Recent quick actions Job options"
+      },
+      {
+        "id": "cmd:settings:data:storage",
+        "section": "settings",
+        "label": "Settings: Storage",
+        "detail": "Data",
+        "keywords": "preferences options Data Thumbnail cache Cache limit"
+      },
+      {
+        "id": "cmd:settings:about:about",
+        "section": "settings",
+        "label": "Settings: About",
+        "detail": "About",
+        "keywords": "preferences options About build updates changelog license Version Locations Copy diagnostics"
+      },
+      {
+        "id": "cmd:settings:about:performance",
+        "section": "settings",
+        "label": "Settings: Performance",
+        "detail": "About",
+        "keywords": "preferences options About system specs memory hardware monitor CPU GPU VRAM RAM Storage and network"
+      }
+    ],
+    "browseGroups": [
+      {
+        "id": "workflows",
+        "label": "Workflows",
+        "itemIds": ["cmd:manage-workflows"]
+      },
+      {
+        "id": "goTo",
+        "label": "Go to",
+        "itemIds": ["cmd:home-folder", "cmd:parent-folder", "cmd:starred"]
+      },
+      {
+        "id": "view",
+        "label": "View",
+        "itemIds": ["cmd:toggle-sidebar", "cmd:open-jobs"]
+      },
+      {
+        "id": "app",
+        "label": "App",
+        "itemIds": [
+          "cmd:refresh-folder",
+          "cmd:edit-sysprompt",
+          "cmd:edit-caption-rules",
+          "cmd:settings",
+          "cmd:toggle-theme",
+          "cmd:undo-last",
+          "cmd:toggle-hidden-folders",
+          "cmd:keyboard-shortcuts"
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "itemIds": [
+          "cmd:settings:appearance:appearance",
+          "cmd:settings:appearance:gallery",
+          "cmd:settings:appearance:editor",
+          "cmd:settings:notifications:notifications",
+          "cmd:settings:vision:server",
+          "cmd:settings:vision:sampling",
+          "cmd:settings:vision:media",
+          "cmd:settings:integrations:integrations",
+          "cmd:settings:integrations:trainers",
+          "cmd:settings:data:data",
+          "cmd:settings:data:storage",
+          "cmd:settings:about:about",
+          "cmd:settings:about:performance"
+        ]
+      }
+    ]
+  },
+  "starredView": {
+    "rows": [
+      {
+        "id": "cmd:home-folder",
+        "section": "goTo",
+        "label": "Home",
+        "detail": "Go to your home folder",
+        "keywords": "root start base top go home",
+        "shortcut": "homeFolder"
+      },
+      {
+        "id": "cmd:parent-folder",
+        "section": "goTo",
+        "label": "Go to parent folder",
+        "detail": "No parent folder",
+        "keywords": "up back level higher directory",
+        "shortcut": "parentFolder",
+        "disabled": true
+      },
+      {
+        "id": "cmd:starred",
+        "section": "goTo",
+        "label": "Go to starred files",
+        "detail": "Starred files from every folder",
+        "keywords": "star stars favorite favourites bookmarks marked gallery",
+        "disabled": true
+      },
+      {
+        "id": "folder:C:\\Photos\\Fav",
+        "section": "goTo",
+        "label": "Fav",
+        "end": "C:\\Photos",
+        "detail": "C:\\Photos\\Fav"
+      },
+      {
+        "id": "filter:mediaType:image",
+        "section": "filters",
+        "label": "Filter: Images",
+        "end": "6",
+        "detail": "Media type · 6 files",
+        "keywords": "filter show only hide others Images"
+      },
+      {
+        "id": "filter:mediaType:video",
+        "section": "filters",
+        "label": "Filter: Videos and GIFs",
+        "end": "3",
+        "detail": "Media type · 3 files",
+        "keywords": "filter show only hide others Videos"
+      },
+      {
+        "id": "filter:mediaType:audio",
+        "section": "filters",
+        "label": "Filter: Audio",
+        "end": "0",
+        "detail": "Media type · 0 files",
+        "keywords": "filter show only hide others Audio"
+      },
+      {
+        "id": "filter:caption:captioned",
+        "section": "filters",
+        "label": "Filter: Captioned",
+        "end": "5",
+        "detail": "Caption status · 5 files",
+        "keywords": "filter show only hide others Captioned"
+      },
+      {
+        "id": "filter:caption:issue",
+        "section": "filters",
+        "label": "Filter: With issues",
+        "end": "1",
+        "detail": "Caption status · 1 file",
+        "keywords": "filter show only hide others With issues"
+      },
+      {
+        "id": "filter:caption:uncaptioned",
+        "section": "filters",
+        "label": "Filter: Missing caption",
+        "end": "4",
+        "detail": "Caption status · 4 files",
+        "keywords": "filter show only hide others Missing"
+      },
+      {
+        "id": "filter:file:starred",
+        "section": "filters",
+        "label": "Filter: Starred files",
+        "end": "3",
+        "detail": "Files · 3 files",
+        "keywords": "filter show only hide others Starred"
+      },
+      {
+        "id": "filter:file:not-starred",
+        "section": "filters",
+        "label": "Filter: Files not starred",
+        "end": "6",
+        "detail": "Files · 6 files",
+        "keywords": "filter show only hide others not exclude without Not starred"
+      },
+      {
+        "id": "filter:file:edited",
+        "section": "filters",
+        "label": "Filter: Edited files",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Edited"
+      },
+      {
+        "id": "filter:file:not-edited",
+        "section": "filters",
+        "label": "Filter: Unedited files",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without Unedited"
+      },
+      {
+        "id": "filter:file:watermarked",
+        "section": "filters",
+        "label": "Filter: Watermarked files",
+        "end": "4",
+        "detail": "Files · 4 files",
+        "keywords": "filter show only hide others Watermarked"
+      },
+      {
+        "id": "filter:file:not-watermarked",
+        "section": "filters",
+        "label": "Filter: Files not watermarked",
+        "end": "5",
+        "detail": "Files · 5 files",
+        "keywords": "filter show only hide others not exclude without Not watermarked"
+      },
+      {
+        "id": "filter:file:duplicates",
+        "section": "filters",
+        "label": "Filter: Duplicates",
+        "end": "0",
+        "detail": "Files · 0 files",
+        "keywords": "filter show only hide others Duplicates"
+      },
+      {
+        "id": "filter:file:not-duplicates",
+        "section": "filters",
+        "label": "Filter: Files not duplicated",
+        "end": "9",
+        "detail": "Files · 9 files",
+        "keywords": "filter show only hide others not exclude without No duplicate"
+      },
+      {
+        "id": "filter:file:quality",
+        "section": "filters",
+        "label": "Filter: Quality findings",
+        "end": "1",
+        "detail": "Files · 1 file",
+        "keywords": "filter show only hide others Quality findings"
+      },
+      {
+        "id": "filter:file:not-quality",
+        "section": "filters",
+        "label": "Filter: Files without quality findings",
+        "end": "8",
+        "detail": "Files · 8 files",
+        "keywords": "filter show only hide others not exclude without No findings"
+      },
+      {
+        "id": "filter:file:candidates",
+        "section": "filters",
+        "label": "Filter: ComfyUI candidates",
+        "end": "2",
+        "detail": "Files · 2 files",
+        "keywords": "filter show only hide others Candidates"
+      },
+      {
+        "id": "filter:file:not-candidates",
+        "section": "filters",
+        "label": "Filter: Files without a ComfyUI candidate",
+        "end": "7",
+        "detail": "Files · 7 files",
+        "keywords": "filter show only hide others not exclude without No candidate"
+      },
+      {
+        "id": "filter:reset",
+        "section": "filters",
+        "label": "Reset all filters",
+        "detail": "No filters active",
+        "keywords": "clear remove unfilter show everything all files",
+        "disabled": true
+      },
+      {
+        "id": "cmd:toggle-sidebar",
+        "section": "view",
+        "label": "Toggle folder sidebar",
+        "detail": "Show or hide favorites and recent folders",
+        "keywords": "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+        "shortcut": "toggleSidebar"
+      },
+      {
+        "id": "cmd:open-jobs",
+        "section": "view",
+        "label": "Open jobs",
+        "detail": "Running, queued and finished jobs",
+        "keywords": "drawer queue history automation progress"
+      },
+      {
+        "id": "cmd:show-stats",
+        "section": "view",
+        "label": "Show statistics",
+        "detail": "Counts, sizes and caption words across this folder",
+        "keywords": "stats charts overview histogram words resolution duration"
+      },
+      {
+        "id": "cmd:display:large",
+        "section": "view",
+        "label": "View: Cards",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayLarge"
+      },
+      {
+        "id": "cmd:display:small",
+        "section": "view",
+        "label": "View: Pictures only",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displaySmall",
+        "disabled": true
+      },
+      {
+        "id": "cmd:display:list",
+        "section": "view",
+        "label": "View: List",
+        "detail": "Gallery display",
+        "keywords": "view layout grid cards list display",
+        "shortcut": "displayList"
+      },
+      {
+        "id": "cmd:badges:full",
+        "section": "view",
+        "label": "Badges: Labels on pictures",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesFull",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:badges:compact",
+        "section": "view",
+        "label": "Badges: Symbols by the name",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesCompact",
+        "searchOnly": true
+      },
+      {
+        "id": "cmd:badges:hidden",
+        "section": "view",
+        "label": "Badges: No badges",
+        "detail": "Card badges",
+        "keywords": "badges pills overlays tags cards full compact hide",
+        "shortcut": "badgesHidden",
+        "searchOnly": true,
+        "disabled": true
+      },
+      {
+        "id": "cmd:sort:name-asc",
+        "section": "view",
+        "label": "Sort by Name (A–Z)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:name-desc",
+        "section": "view",
+        "label": "Sort by Name (Z–A)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-asc",
+        "section": "view",
+        "label": "Sort by Date modified (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:date-desc",
+        "section": "view",
+        "label": "Sort by Date modified (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-asc",
+        "section": "view",
+        "label": "Sort by Date created (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:created-desc",
+        "section": "view",
+        "label": "Sort by Date created (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-asc",
+        "section": "view",
+        "label": "Sort by Date starred (oldest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:starred-desc",
+        "section": "view",
+        "label": "Sort by Date starred (newest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort",
+        "disabled": true
+      },
+      {
+        "id": "cmd:sort:size-asc",
+        "section": "view",
+        "label": "Sort by File size (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:size-desc",
+        "section": "view",
+        "label": "Sort by File size (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:caption-asc",
+        "section": "view",
+        "label": "Sort by Caption length (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:caption-desc",
+        "section": "view",
+        "label": "Sort by Caption length (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-asc",
+        "section": "view",
+        "label": "Sort by Megapixels (smallest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:megapixels-desc",
+        "section": "view",
+        "label": "Sort by Megapixels (largest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-asc",
+        "section": "view",
+        "label": "Sort by Duration (shortest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:sort:duration-desc",
+        "section": "view",
+        "label": "Sort by Duration (longest)",
+        "detail": "Gallery order",
+        "keywords": "order arrange sort"
+      },
+      {
+        "id": "cmd:select-all",
+        "section": "app",
+        "label": "Select all",
+        "detail": "Every file in this view",
+        "keywords": "selection everything check mark ctrl+a",
+        "shortcut": "selectAll",
+        "disabled": true
+      },
+      {
+        "id": "cmd:invert-selection",
+        "section": "app",
+        "label": "Invert selection",
+        "detail": "Swap selected and unselected in this view",
+        "keywords": "selection toggle flip opposite reverse swap"
+      },
+      {
+        "id": "cmd:star-selected",
+        "section": "app",
+        "label": "Unstar selected files",
+        "end": "3 selected",
+        "detail": "3 selected files",
+        "keywords": "selection star unstar favorite bookmark mark"
+      },
+      {
+        "id": "cmd:move-selected",
+        "section": "app",
+        "label": "Move selected files",
+        "end": "3 selected",
+        "detail": "3 selected files",
+        "keywords": "selection transfer relocate cut send"
+      },
+      {
+        "id": "cmd:copy-selected",
+        "section": "app",
+        "label": "Copy selected files",
+        "end": "3 selected",
+        "detail": "3 selected files",
+        "keywords": "selection transfer duplicate clone send"
+      },
+      {
+        "id": "cmd:delete-selected",
+        "section": "app",
+        "label": "Delete selected files",
+        "end": "3 selected",
+        "detail": "3 selected files",
+        "keywords": "selection remove erase discard trash recycle bin",
+        "shortcut": "deleteSelection"
+      },
+      {
+        "id": "cmd:settings",
+        "section": "app",
+        "label": "Settings...",
+        "detail": "Theme, server addresses, and the thumbnail cache",
+        "keywords": "preferences options configure port url vision comfyui ai-toolkit fizgig",
+        "shortcut": "settings"
+      },
+      {
+        "id": "cmd:toggle-theme",
+        "section": "app",
+        "label": "Switch to light theme",
+        "detail": "Change the color scheme",
+        "keywords": "appearance color scheme dark mode light mode night mode day mode toggle"
+      },
+      {
+        "id": "cmd:system-theme",
+        "section": "app",
+        "label": "Use system theme",
+        "detail": "Follow the operating system color scheme",
+        "keywords": "appearance color scheme auto os default dark light"
+      },
+      {
+        "id": "cmd:undo-last",
+        "section": "app",
+        "label": "Undo last delete or move",
+        "detail": "Restore the most recent reversible file action",
+        "keywords": "undo restore revert recycle bin trash move delete",
+        "shortcut": "undoLast"
+      },
+      {
+        "id": "cmd:toggle-hidden-folders",
+        "section": "app",
+        "label": "Hide hidden folders",
+        "detail": "Folders named with a leading dot, or marked hidden by the system",
+        "keywords": "dot dotfiles hidden attribute system visible invisible toggle directories",
+        "shortcut": "toggleHiddenFolders"
+      },
+      {
+        "id": "cmd:keyboard-shortcuts",
+        "section": "app",
+        "label": "Keyboard shortcuts",
+        "detail": "Every key the app responds to",
+        "keywords": "hotkeys keys bindings cheat sheet help keymap",
+        "shortcut": "shortcuts"
+      },
+      {
+        "id": "cmd:settings:appearance:appearance",
+        "section": "settings",
+        "label": "Settings: Color scheme",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance dark light system mode Theme"
+      },
+      {
+        "id": "cmd:settings:appearance:gallery",
+        "section": "settings",
+        "label": "Settings: Gallery",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance cards list grid badges thumbnails background snow winter animation Caption lines Show megapixels Show aspect ratio Card actions Show a caption preview Show hidden folders Folder mosaic Show snowfall"
+      },
+      {
+        "id": "cmd:settings:appearance:editor",
+        "section": "settings",
+        "label": "Settings: Editor",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance ideogram captions Wrap long lines Show line numbers Check spelling Spelling language Suggest words while typing Show bounding boxes"
+      },
+      {
+        "id": "cmd:settings:notifications:notifications",
+        "section": "settings",
+        "label": "Settings: Notifications",
+        "keywords": "preferences options Notifications browser alerts warnings errors Show desktop notifications"
+      },
+      {
+        "id": "cmd:settings:vision:server",
+        "section": "settings",
+        "label": "Settings: Server",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+      },
+      {
+        "id": "cmd:settings:vision:sampling",
+        "section": "settings",
+        "label": "Settings: Sampling",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Thinking Temperature Top-p Min-p Presence penalty Repeat penalty Thinking off"
+      },
+      {
+        "id": "cmd:settings:vision:media",
+        "section": "settings",
+        "label": "Settings: Media input",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Stills Pixel budget Video Keyframes Max keyframes Frame budget, short clips Frame budget, long clips"
+      },
+      {
+        "id": "cmd:settings:integrations:integrations",
+        "section": "settings",
+        "label": "Settings: Generation",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations ComfyUI ComfyUI URL Generative fill Diffusion model Text encoder VAE Turbo LoRA Quality steps Quality CFG"
+      },
+      {
+        "id": "cmd:settings:integrations:trainers",
+        "section": "settings",
+        "label": "Settings: Training",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations Ostris AI-Toolkit AI-Toolkit URL Fizgig Fizgig URL"
+      },
+      {
+        "id": "cmd:settings:data:data",
+        "section": "settings",
+        "label": "Settings: History",
+        "detail": "Data",
+        "keywords": "preferences options Data Keep history Keep jobs Keep notifications Delete all jobs Recent folders Recent quick actions Job options"
+      },
+      {
+        "id": "cmd:settings:data:storage",
+        "section": "settings",
+        "label": "Settings: Storage",
+        "detail": "Data",
+        "keywords": "preferences options Data Thumbnail cache Cache limit"
+      },
+      {
+        "id": "cmd:settings:about:about",
+        "section": "settings",
+        "label": "Settings: About",
+        "detail": "About",
+        "keywords": "preferences options About build updates changelog license Version Locations Copy diagnostics"
+      },
+      {
+        "id": "cmd:settings:about:performance",
+        "section": "settings",
+        "label": "Settings: Performance",
+        "detail": "About",
+        "keywords": "preferences options About system specs memory hardware monitor CPU GPU VRAM RAM Storage and network"
+      }
+    ],
+    "browseGroups": [
+      {
+        "id": "goTo",
+        "label": "Go to",
+        "itemIds": ["cmd:home-folder", "folder:C:\\Photos\\Fav"]
+      },
+      {
+        "id": "filters",
+        "label": "Filter",
+        "itemIds": [
+          "filter:mediaType:image",
+          "filter:mediaType:video",
+          "filter:mediaType:audio",
+          "filter:caption:captioned",
+          "filter:caption:issue",
+          "filter:caption:uncaptioned",
+          "filter:file:starred",
+          "filter:file:not-starred",
+          "filter:file:edited",
+          "filter:file:not-edited",
+          "filter:file:watermarked",
+          "filter:file:not-watermarked",
+          "filter:file:duplicates",
+          "filter:file:not-duplicates",
+          "filter:file:quality",
+          "filter:file:not-quality",
+          "filter:file:candidates",
+          "filter:file:not-candidates"
+        ]
+      },
+      {
+        "id": "view",
+        "label": "View",
+        "itemIds": [
+          "cmd:toggle-sidebar",
+          "cmd:open-jobs",
+          "cmd:show-stats",
+          "cmd:display:large",
+          "cmd:display:list",
+          "cmd:sort:name-asc",
+          "cmd:sort:name-desc",
+          "cmd:sort:date-asc",
+          "cmd:sort:date-desc",
+          "cmd:sort:created-asc",
+          "cmd:sort:created-desc",
+          "cmd:sort:starred-asc",
+          "cmd:sort:size-asc",
+          "cmd:sort:size-desc",
+          "cmd:sort:caption-asc",
+          "cmd:sort:caption-desc",
+          "cmd:sort:megapixels-asc",
+          "cmd:sort:megapixels-desc",
+          "cmd:sort:duration-asc",
+          "cmd:sort:duration-desc"
+        ]
+      },
+      {
+        "id": "app",
+        "label": "App",
+        "itemIds": [
+          "cmd:invert-selection",
+          "cmd:star-selected",
+          "cmd:move-selected",
+          "cmd:copy-selected",
+          "cmd:delete-selected",
+          "cmd:settings",
+          "cmd:toggle-theme",
+          "cmd:system-theme",
+          "cmd:undo-last",
+          "cmd:toggle-hidden-folders",
+          "cmd:keyboard-shortcuts"
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "itemIds": [
+          "cmd:settings:appearance:appearance",
+          "cmd:settings:appearance:gallery",
+          "cmd:settings:appearance:editor",
+          "cmd:settings:notifications:notifications",
+          "cmd:settings:vision:server",
+          "cmd:settings:vision:sampling",
+          "cmd:settings:vision:media",
+          "cmd:settings:integrations:integrations",
+          "cmd:settings:integrations:trainers",
+          "cmd:settings:data:data",
+          "cmd:settings:data:storage",
+          "cmd:settings:about:about",
+          "cmd:settings:about:performance"
+        ]
+      }
+    ]
+  },
+  "noFolder": {
+    "rows": [
+      {
+        "id": "cmd:home-folder",
+        "section": "goTo",
+        "label": "Home",
+        "detail": "Go to your home folder",
+        "keywords": "root start base top go home",
+        "shortcut": "homeFolder"
+      },
+      {
+        "id": "cmd:parent-folder",
+        "section": "goTo",
+        "label": "Go to parent folder",
+        "detail": "No parent folder",
+        "keywords": "up back level higher directory",
+        "shortcut": "parentFolder",
+        "disabled": true
+      },
+      {
+        "id": "cmd:toggle-sidebar",
+        "section": "view",
+        "label": "Toggle folder sidebar",
+        "detail": "Show or hide favorites and recent folders",
+        "keywords": "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+        "shortcut": "toggleSidebar"
+      },
+      {
+        "id": "cmd:settings",
+        "section": "app",
+        "label": "Settings...",
+        "detail": "Theme, server addresses, and the thumbnail cache",
+        "keywords": "preferences options configure port url vision comfyui ai-toolkit fizgig",
+        "shortcut": "settings"
+      },
+      {
+        "id": "cmd:toggle-theme",
+        "section": "app",
+        "label": "Switch to dark theme",
+        "detail": "Change the color scheme",
+        "keywords": "appearance color scheme dark mode light mode night mode day mode toggle"
+      },
+      {
+        "id": "cmd:system-theme",
+        "section": "app",
+        "label": "Use system theme",
+        "detail": "Follow the operating system color scheme",
+        "keywords": "appearance color scheme auto os default dark light"
+      },
+      {
+        "id": "cmd:toggle-hidden-folders",
+        "section": "app",
+        "label": "Hide hidden folders",
+        "detail": "Folders named with a leading dot, or marked hidden by the system",
+        "keywords": "dot dotfiles hidden attribute system visible invisible toggle directories",
+        "shortcut": "toggleHiddenFolders"
+      },
+      {
+        "id": "cmd:keyboard-shortcuts",
+        "section": "app",
+        "label": "Keyboard shortcuts",
+        "detail": "Every key the app responds to",
+        "keywords": "hotkeys keys bindings cheat sheet help keymap",
+        "shortcut": "shortcuts"
+      },
+      {
+        "id": "cmd:settings:appearance:appearance",
+        "section": "settings",
+        "label": "Settings: Color scheme",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance dark light system mode Theme"
+      },
+      {
+        "id": "cmd:settings:appearance:gallery",
+        "section": "settings",
+        "label": "Settings: Gallery",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance cards list grid badges thumbnails background snow winter animation Caption lines Show megapixels Show aspect ratio Card actions Show a caption preview Show hidden folders Folder mosaic Show snowfall"
+      },
+      {
+        "id": "cmd:settings:appearance:editor",
+        "section": "settings",
+        "label": "Settings: Editor",
+        "detail": "Appearance",
+        "keywords": "preferences options Appearance ideogram captions Wrap long lines Show line numbers Check spelling Spelling language Suggest words while typing Show bounding boxes"
+      },
+      {
+        "id": "cmd:settings:notifications:notifications",
+        "section": "settings",
+        "label": "Settings: Notifications",
+        "keywords": "preferences options Notifications browser alerts warnings errors Show desktop notifications"
+      },
+      {
+        "id": "cmd:settings:vision:server",
+        "section": "settings",
+        "label": "Settings: Server",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+      },
+      {
+        "id": "cmd:settings:vision:sampling",
+        "section": "settings",
+        "label": "Settings: Sampling",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Thinking Temperature Top-p Min-p Presence penalty Repeat penalty Thinking off"
+      },
+      {
+        "id": "cmd:settings:vision:media",
+        "section": "settings",
+        "label": "Settings: Media input",
+        "detail": "Vision model",
+        "keywords": "preferences options Vision model Stills Pixel budget Video Keyframes Max keyframes Frame budget, short clips Frame budget, long clips"
+      },
+      {
+        "id": "cmd:settings:integrations:integrations",
+        "section": "settings",
+        "label": "Settings: Generation",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations ComfyUI ComfyUI URL Generative fill Diffusion model Text encoder VAE Turbo LoRA Quality steps Quality CFG"
+      },
+      {
+        "id": "cmd:settings:integrations:trainers",
+        "section": "settings",
+        "label": "Settings: Training",
+        "detail": "Integrations",
+        "keywords": "preferences options Integrations Ostris AI-Toolkit AI-Toolkit URL Fizgig Fizgig URL"
+      },
+      {
+        "id": "cmd:settings:data:data",
+        "section": "settings",
+        "label": "Settings: History",
+        "detail": "Data",
+        "keywords": "preferences options Data Keep history Keep jobs Keep notifications Delete all jobs Recent folders Recent quick actions Job options"
+      },
+      {
+        "id": "cmd:settings:data:storage",
+        "section": "settings",
+        "label": "Settings: Storage",
+        "detail": "Data",
+        "keywords": "preferences options Data Thumbnail cache Cache limit"
+      },
+      {
+        "id": "cmd:settings:about:about",
+        "section": "settings",
+        "label": "Settings: About",
+        "detail": "About",
+        "keywords": "preferences options About build updates changelog license Version Locations Copy diagnostics"
+      },
+      {
+        "id": "cmd:settings:about:performance",
+        "section": "settings",
+        "label": "Settings: Performance",
+        "detail": "About",
+        "keywords": "preferences options About system specs memory hardware monitor CPU GPU VRAM RAM Storage and network"
+      }
+    ],
+    "browseGroups": [
+      {
+        "id": "goTo",
+        "label": "Go to",
+        "itemIds": ["cmd:home-folder"]
+      },
+      {
+        "id": "view",
+        "label": "View",
+        "itemIds": ["cmd:toggle-sidebar"]
+      },
+      {
+        "id": "app",
+        "label": "App",
+        "itemIds": [
+          "cmd:settings",
+          "cmd:toggle-theme",
+          "cmd:system-theme",
+          "cmd:toggle-hidden-folders",
+          "cmd:keyboard-shortcuts"
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "itemIds": [
+          "cmd:settings:appearance:appearance",
+          "cmd:settings:appearance:gallery",
+          "cmd:settings:appearance:editor",
+          "cmd:settings:notifications:notifications",
+          "cmd:settings:vision:server",
+          "cmd:settings:vision:sampling",
+          "cmd:settings:vision:media",
+          "cmd:settings:integrations:integrations",
+          "cmd:settings:integrations:trainers",
+          "cmd:settings:data:data",
+          "cmd:settings:data:storage",
+          "cmd:settings:about:about",
+          "cmd:settings:about:performance"
+        ]
+      }
+    ]
+  }
+}

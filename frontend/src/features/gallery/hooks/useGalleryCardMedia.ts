@@ -6,18 +6,18 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
+import { useThumbnailRuntime } from "@/entities/asset/thumbnails/thumbnailContext";
 import {
   galleryItemThumbnailFallbackUrl,
   galleryItemThumbnailPreviewUrl,
-} from "@/features/gallery/lib/thumbnail";
-import { getGalleryScrollRoot } from "@/features/gallery/lib/scrollRoot";
-import { useThumbnailEpoch } from "@/features/gallery/lib/thumbnailEpoch";
-import type { GalleryMediaZones } from "@/features/gallery/lib/scrollRoot";
-import type { GalleryItem } from "@/shared/types";
+} from "@/entities/asset/model/thumbnail";
+import { getGalleryScrollRoot } from "@/entities/asset/thumbnails/scrollRoot";
+import { useThumbnailEpoch } from "@/entities/asset/thumbnails/thumbnailEpoch";
+import type { GalleryMediaZones } from "@/entities/asset/thumbnails/scrollRoot";
+import type { GalleryItemFile } from "@/shared/types";
 
 export function useGalleryCardMedia(
-  item: Pick<GalleryItem, "path" | "modified_at" | "size" | "media_type">,
+  item: Pick<GalleryItemFile, "path" | "modified_at" | "size" | "media_type">,
 ) {
   const { store, visibility } = useThumbnailRuntime();
   const containerRef = useRef<HTMLDivElement>(null);

@@ -13,20 +13,3 @@ export function selectionIntentFor(event: ClickModifiers, selectionMode: boolean
   if (event.ctrlKey || event.metaKey) return "toggle";
   return selectionMode ? "toggle" : "open";
 }
-
-/** Falls back to the clicked path when the anchor is gone: narrowing never clears one. */
-export function pathRangeBetween(
-  ordered: readonly string[],
-  anchor: string | null,
-  target: string,
-): string[] {
-  const targetIndex = ordered.indexOf(target);
-  if (targetIndex === -1) return [target];
-
-  const anchorIndex = anchor === null ? -1 : ordered.indexOf(anchor);
-  if (anchorIndex === -1) return [target];
-
-  const start = Math.min(anchorIndex, targetIndex);
-  const end = Math.max(anchorIndex, targetIndex);
-  return ordered.slice(start, end + 1);
-}

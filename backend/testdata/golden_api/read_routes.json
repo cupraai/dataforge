@@ -1,0 +1,3096 @@
+{
+  "GET /api/animation-frame": {
+    "content_type": "image/jpeg",
+    "height": 48,
+    "image_format": "JPEG",
+    "status": 200,
+    "width": 64
+  },
+  "GET /api/animation-info": {
+    "body": {
+      "frame_count": 4
+    },
+    "status": 200
+  },
+  "GET /api/automation/comfy-process/logs": {
+    "body": {
+      "available": true,
+      "lines": [
+        "Golden ComfyUI ready"
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/automation/comfy-process/presets": {
+    "body": {
+      "available": true,
+      "base_url": "http://127.0.0.1:9000",
+      "presets": [
+        {
+          "accepts_generation_seed": false,
+          "accepts_loras": false,
+          "accepts_prompt": false,
+          "accepts_seed": false,
+          "generates": false,
+          "inputs": [],
+          "modified_at": "<timestamp>",
+          "name": "example_lanczos_2x",
+          "saved_seed": null,
+          "source_kind": "image"
+        },
+        {
+          "accepts_generation_seed": false,
+          "accepts_loras": false,
+          "accepts_prompt": false,
+          "accepts_seed": false,
+          "generates": true,
+          "inputs": [
+            {
+              "default": 1,
+              "kind": "integer",
+              "name": "Batch size"
+            },
+            {
+              "default": 3381759,
+              "kind": "integer",
+              "name": "Color"
+            }
+          ],
+          "modified_at": "<timestamp>",
+          "name": "example_solid_color",
+          "saved_seed": null,
+          "source_kind": null
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/automation/comfy-process/presets/{name}": {
+    "body": {
+      "content": "{\n  \"1\": {\n    \"class_type\": \"LoadImage\",\n    \"inputs\": {\n      \"image\": \"example.png\",\n      \"upload\": \"image\"\n    },\n    \"_meta\": {\n      \"title\": \"DataForge Input\"\n    }\n  },\n  \"2\": {\n    \"class_type\": \"ImageScaleBy\",\n    \"inputs\": {\n      \"upscale_method\": \"lanczos\",\n      \"scale_by\": 2.0,\n      \"image\": [\"1\", 0]\n    },\n    \"_meta\": {\n      \"title\": \"Scale\"\n    }\n  },\n  \"3\": {\n    \"class_type\": \"SaveImage\",\n    \"inputs\": {\n      \"filename_prefix\": \"DataForge/example\",\n      \"images\": [\"2\", 0]\n    },\n    \"_meta\": {\n      \"title\": \"DataForge Output\"\n    }\n  }\n}\n",
+      "name": "example_lanczos_2x"
+    },
+    "status": 200
+  },
+  "GET /api/automation/comfy-showcase/loras": {
+    "body": {
+      "available": true,
+      "error": null,
+      "loras": [
+        {
+          "name": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
+          "run": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16",
+          "stem": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16",
+          "step": null
+        },
+        {
+          "name": "sample_run_000001000.safetensors",
+          "run": "sample_run",
+          "stem": "sample_run_000001000",
+          "step": 1000
+        },
+        {
+          "name": "sample_run.safetensors",
+          "run": "sample_run",
+          "stem": "sample_run",
+          "step": null
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/automation/comfy-showcase/sets": {
+    "body": {
+      "sets": []
+    },
+    "status": 200
+  },
+  "GET /api/automation/watermark/image (missing)": {
+    "body": {
+      "detail": "No PNG watermark is stored"
+    },
+    "status": 404
+  },
+  "GET /api/automation/watermark/image/info": {
+    "body": {
+      "available": false,
+      "height": 0,
+      "revision": 0,
+      "width": 0
+    },
+    "status": 200
+  },
+  "GET /api/caption (json)": {
+    "body": {
+      "caption_extension": ".json",
+      "caption_file": "<dataset>/sunset.json",
+      "caption_read_error": null,
+      "caption_revision": "d1b5349411a6b64d",
+      "caption_status": "text",
+      "description": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+      "has_caption_file": true,
+      "has_description": true,
+      "has_issue_file": false,
+      "issue_fixes": [],
+      "issue_fixes_revision": null,
+      "rule_findings": [],
+      "rule_findings_revision": null
+    },
+    "status": 200
+  },
+  "GET /api/caption (none)": {
+    "body": {
+      "caption_extension": null,
+      "caption_file": "",
+      "caption_read_error": null,
+      "caption_revision": null,
+      "caption_status": "none",
+      "description": null,
+      "has_caption_file": false,
+      "has_description": false,
+      "has_issue_file": false,
+      "issue_fixes": [],
+      "issue_fixes_revision": null,
+      "rule_findings": [],
+      "rule_findings_revision": null
+    },
+    "status": 200
+  },
+  "GET /api/caption (txt)": {
+    "body": {
+      "caption_extension": ".txt",
+      "caption_file": "<dataset>/city_night.txt",
+      "caption_read_error": null,
+      "caption_revision": "5bdc8582efd2687b",
+      "caption_status": "text",
+      "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+      "has_caption_file": true,
+      "has_description": true,
+      "has_issue_file": false,
+      "issue_fixes": [],
+      "issue_fixes_revision": null,
+      "rule_findings": [],
+      "rule_findings_revision": null
+    },
+    "status": 200
+  },
+  "GET /api/caption/backup (exists)": {
+    "body": {
+      "created_at": "<timestamp>",
+      "description": "A city skyline at night.",
+      "exists": true
+    },
+    "status": 200
+  },
+  "GET /api/caption/backup (missing)": {
+    "body": {
+      "created_at": null,
+      "description": null,
+      "exists": false
+    },
+    "status": 200
+  },
+  "GET /api/comfy-workflow (absent)": {
+    "body": {
+      "has_workflow": false
+    },
+    "status": 200
+  },
+  "GET /api/comfy-workflow (present)": {
+    "body": {
+      "has_workflow": true
+    },
+    "status": 200
+  },
+  "GET /api/comfy-workflow/editor": {
+    "body": {
+      "workflow": "{\"version\": 0.4, \"nodes\": [{\"id\": 9, \"type\": \"SaveImage\"}], \"links\": [], \"extra\": {\"ds\": {}}, \"groups\": []}"
+    },
+    "status": 200
+  },
+  "GET /api/comfy-workflow/prompts": {
+    "body": {
+      "branches": [
+        {
+          "class_type": "SaveImage",
+          "filename": null,
+          "filename_prefix": "golden",
+          "generation": {
+            "accepts_prompt": true,
+            "accepts_seed": true,
+            "inputs": [],
+            "prompt_text": "golden sunrise over mountain lake",
+            "source_kind": null
+          },
+          "is_preview": false,
+          "label": "SaveImage",
+          "loras": [],
+          "map": [
+            {
+              "detail": [
+                "golden sunrise over mountain lake"
+              ],
+              "feeds": [
+                "2"
+              ],
+              "id": "prompt:1:positive",
+              "kind": "prompt",
+              "label": "golden sunrise over mountain lake",
+              "media": null,
+              "role": "positive",
+              "settings": [],
+              "status": "ran"
+            },
+            {
+              "detail": [],
+              "feeds": [
+                "9"
+              ],
+              "id": "2",
+              "kind": "pass",
+              "label": "KSampler",
+              "media": null,
+              "role": null,
+              "settings": [],
+              "status": "ran"
+            },
+            {
+              "detail": [],
+              "feeds": [],
+              "id": "9",
+              "kind": "output",
+              "label": "Output",
+              "media": "image",
+              "role": null,
+              "settings": [],
+              "status": "ran"
+            }
+          ],
+          "matches_filename": false,
+          "mismatches": [],
+          "node_id": "9",
+          "parameters": [
+            {
+              "label": "Seed",
+              "value": "42"
+            },
+            {
+              "label": "Steps",
+              "value": "20"
+            },
+            {
+              "label": "CFG",
+              "value": "7.0"
+            }
+          ],
+          "prompts": [
+            {
+              "input_name": "positive",
+              "node_id": "1",
+              "node_title": "CLIPTextEncode",
+              "role": "positive",
+              "text": "golden sunrise over mountain lake"
+            }
+          ],
+          "shared": [],
+          "stages": []
+        }
+      ],
+      "has_editor_workflow": true,
+      "has_workflow": true,
+      "matched_by": [],
+      "matched_node_id": null,
+      "orphan_prompts": []
+    },
+    "status": 200
+  },
+  "GET /api/duplicates": {
+    "body": {
+      "deletes_to_trash": false,
+      "folder": "<dataset>",
+      "groups": [
+        {
+          "group": "dae0affbe827",
+          "max_distance": 1,
+          "members": [
+            {
+              "candidate": {
+                "has_candidate": false,
+                "name": null,
+                "preset": null
+              },
+              "caption": {
+                "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+                "extension": ".txt",
+                "has_caption_file": true,
+                "has_description": true,
+                "read_error": null,
+                "revision": "5bdc8582efd2687b",
+                "status": "text"
+              },
+              "edit": {
+                "has_backup": false,
+                "has_watermarked_copy": false
+              },
+              "file": {
+                "created_at": "<created_at>",
+                "duration": null,
+                "height": 480,
+                "media_type": "image",
+                "modified_at": "<timestamp>",
+                "name": "city_night.jpg",
+                "path": "<dataset>/city_night.jpg",
+                "placeholder_color": null,
+                "size": 43217,
+                "starred_at": null,
+                "width": 640
+              },
+              "model": {
+                "kind": null
+              },
+              "review": {
+                "duplicate_group": "dae0affbe827",
+                "has_duplicate_file": true,
+                "has_issue_file": false,
+                "issue_fixes": [],
+                "issue_fixes_revision": null,
+                "quality_findings": [],
+                "rule_findings": [],
+                "rule_findings_revision": null
+              }
+            },
+            {
+              "candidate": {
+                "has_candidate": false,
+                "name": null,
+                "preset": null
+              },
+              "caption": {
+                "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+                "extension": ".txt",
+                "has_caption_file": true,
+                "has_description": true,
+                "read_error": null,
+                "revision": "5bdc8582efd2687b",
+                "status": "text"
+              },
+              "edit": {
+                "has_backup": false,
+                "has_watermarked_copy": false
+              },
+              "file": {
+                "created_at": "<created_at>",
+                "duration": null,
+                "height": 240,
+                "media_type": "image",
+                "modified_at": "<timestamp>",
+                "name": "city_night_small.jpg",
+                "path": "<dataset>/city_night_small.jpg",
+                "placeholder_color": null,
+                "size": 15219,
+                "starred_at": null,
+                "width": 320
+              },
+              "model": {
+                "kind": null
+              },
+              "review": {
+                "duplicate_group": "dae0affbe827",
+                "has_duplicate_file": true,
+                "has_issue_file": false,
+                "issue_fixes": [],
+                "issue_fixes_revision": null,
+                "quality_findings": [
+                  {
+                    "check": "low_resolution",
+                    "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+                    "severity": "error"
+                  },
+                  {
+                    "check": "dark",
+                    "message": "Very dark: half of it is below 10% brightness.",
+                    "severity": "warning"
+                  }
+                ],
+                "rule_findings": [],
+                "rule_findings_revision": null
+              }
+            }
+          ],
+          "threshold": "near"
+        }
+      ],
+      "stale": []
+    },
+    "status": 200
+  },
+  "GET /api/events": {
+    "content_type": "text/event-stream; charset=utf-8",
+    "heartbeat": {
+      "type": "heartbeat"
+    },
+    "initial_frame": ": connected",
+    "status": 200
+  },
+  "GET /api/external/jobs": {
+    "body": {
+      "active_count": 1,
+      "jobs": [
+        {
+          "dataset_folder": "<dataset>",
+          "dataset_folder_name": "dataset",
+          "epoch": null,
+          "id": "<job-id-1>",
+          "info": null,
+          "loss": 0.085,
+          "model": null,
+          "name": "sample_lora",
+          "provider": "fizgig",
+          "seconds_per_step": null,
+          "status": "running",
+          "step": 25,
+          "stop_saves_checkpoint": false,
+          "total_epochs": null,
+          "total_steps": 100
+        }
+      ],
+      "revision": "<job-revision>",
+      "trainers": [
+        {
+          "available": false,
+          "provider": "ai_toolkit"
+        },
+        {
+          "available": true,
+          "provider": "fizgig"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/external/{provider}/training/{name}/loss": {
+    "body": {
+      "available": true,
+      "points": [
+        {
+          "loss": 0.14,
+          "step": 10
+        },
+        {
+          "loss": 0.085,
+          "step": 25
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/external/{provider}/training/{name}/samples": {
+    "body": {
+      "available": true,
+      "position": 25,
+      "samples": [
+        {
+          "name": "city_night.jpg",
+          "path": "<dataset>/city_night.jpg",
+          "prompt": "golden skyline at dusk"
+        }
+      ],
+      "unit": "step"
+    },
+    "status": 200
+  },
+  "GET /api/folder-instructions": {
+    "body": {
+      "caption_rules": {
+        "has_file": true,
+        "locked_by_job_id": null,
+        "parent_folder": null,
+        "parent_relative_path": null,
+        "parent_state": null,
+        "parent_text": "",
+        "state": {
+          "message": null,
+          "origin": "local",
+          "relative_path": ".captionrules",
+          "source_path": "<dataset>/.captionrules",
+          "status": "ready",
+          "text": "# Sample caption rules. Run Lint captions to see the hits as caption issues.\n\nwords:\n  min: 10\nrepeated_phrases: 4\nflag:\n  - match: [twinkl*, flicker*]\n    note: a still image cannot show light changing over time\n"
+        },
+        "text": "# Sample caption rules. Run Lint captions to see the hits as caption issues.\n\nwords:\n  min: 10\nrepeated_phrases: 4\nflag:\n  - match: [twinkl*, flicker*]\n    note: a still image cannot show light changing over time\n"
+      },
+      "caption_rules_template": "# Caption rules for this folder and every folder below it.\n# Lint captions records each hit as a caption issue.\n\n# trigger: sample_style\nwords:\n  min: 8\n  max: 120\nrepeated_phrases: 4\nflag:\n  - match: [float*, hover*, suspended]\n    note: check the subject is really off the ground\n  - match: [in the background, to the left, to the right]\n    note: check the direction against the image\n",
+      "sysprompt": {
+        "has_file": true,
+        "locked_by_job_id": null,
+        "parent_folder": null,
+        "parent_relative_path": null,
+        "parent_state": null,
+        "parent_text": "",
+        "state": {
+          "message": null,
+          "origin": "local",
+          "relative_path": ".sysprompt",
+          "source_path": "<dataset>/.sysprompt",
+          "status": "ready",
+          "text": "# Subject\nOutdoor landscape photographs: lakes, forests, and city skylines, across different times of day.\n\n# Emphasise\n- Time of day and the quality of light: golden hour, blue hour, overcast, harsh midday.\n- Weather and ground conditions that are visible, such as snow cover, wet ground, or haze.\n- The vantage point and framing: eye level or elevated, an open vista or an enclosed view.\n- Foreground, middle ground and background as distinct layers, named in that order.\n\n# Avoid\n- Naming places, landmarks, or people; describe what is visible instead.\n- Guessing the season or time of year when the image does not show it.\n- Camera, lens, or image-quality commentary.\n"
+        },
+        "text": "# Subject\nOutdoor landscape photographs: lakes, forests, and city skylines, across different times of day.\n\n# Emphasise\n- Time of day and the quality of light: golden hour, blue hour, overcast, harsh midday.\n- Weather and ground conditions that are visible, such as snow cover, wet ground, or haze.\n- The vantage point and framing: eye level or elevated, an open vista or an enclosed view.\n- Foreground, middle ground and background as distinct layers, named in that order.\n\n# Avoid\n- Naming places, landmarks, or people; describe what is visible instead.\n- Guessing the season or time of year when the image does not show it.\n- Camera, lens, or image-quality commentary.\n"
+      }
+    },
+    "status": 200
+  },
+  "GET /api/folders/changes (unchanged)": {
+    "body": {
+      "changed": [],
+      "full": false,
+      "removed": [],
+      "revision": "<folder-revision>",
+      "stale_subfolders": []
+    },
+    "status": 200
+  },
+  "GET /api/folders/changes (unknown)": {
+    "body": {
+      "changed": [],
+      "full": true,
+      "removed": [],
+      "revision": "<folder-revision>",
+      "stale_subfolders": []
+    },
+    "status": 200
+  },
+  "GET /api/folders/children": {
+    "body": {
+      "children": [
+        {
+          "hidden": false,
+          "name": "staging",
+          "path": "<dataset>/staging"
+        }
+      ],
+      "folder": "<dataset>"
+    },
+    "status": 200
+  },
+  "GET /api/folders/contents": {
+    "body": {
+      "breadcrumbs": [
+        {
+          "name": "<ancestor>",
+          "path": "<ancestor-path>"
+        },
+        {
+          "name": "dataset",
+          "path": "<dataset>"
+        }
+      ],
+      "has_caption_backup": true,
+      "has_caption_rules": true,
+      "has_sysprompt": true,
+      "home": "<home>",
+      "item_count": 8,
+      "items": [
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "ae08d089a1a11d1b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.625,
+            "height": 478,
+            "media_type": "video",
+            "modified_at": "<timestamp>",
+            "name": "beach_rays.mp4",
+            "path": "<dataset>/beach_rays.mp4",
+            "placeholder_color": null,
+            "size": 85440,
+            "starred_at": null,
+            "width": 612
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": true,
+            "issue_fixes": [
+              "The caption says \"sun peaking just above the clouds\", but the sun is already set, casting rays across the sky."
+            ],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "5bdc8582efd2687b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "city_night.jpg",
+            "path": "<dataset>/city_night.jpg",
+            "placeholder_color": null,
+            "size": 43217,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": "dae0affbe827",
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "5bdc8582efd2687b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 240,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "city_night_small.jpg",
+            "path": "<dataset>/city_night_small.jpg",
+            "placeholder_color": null,
+            "size": 15219,
+            "starred_at": null,
+            "width": 320
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": "dae0affbe827",
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [
+              {
+                "check": "low_resolution",
+                "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+                "severity": "error"
+              },
+              {
+                "check": "dark",
+                "message": "Very dark: half of it is below 10% brightness.",
+                "severity": "warning"
+              }
+            ],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "86396eaad5c83f39",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "forest_path.jpg",
+            "path": "<dataset>/forest_path.jpg",
+            "placeholder_color": null,
+            "size": 103103,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": true,
+            "issue_fixes": [
+              "The caption says \"covered in snow\", but the path is covered in autumn leaves."
+            ],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": null,
+            "extension": null,
+            "has_caption_file": false,
+            "has_description": false,
+            "read_error": null,
+            "revision": null,
+            "status": "none"
+          },
+          "edit": {
+            "has_backup": true,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.625,
+            "height": 478,
+            "media_type": "video",
+            "modified_at": "<timestamp>",
+            "name": "mountains.mp4",
+            "path": "<dataset>/mountains.mp4",
+            "placeholder_color": null,
+            "size": 253975,
+            "starred_at": null,
+            "width": 612
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": null,
+            "extension": null,
+            "has_caption_file": false,
+            "has_description": false,
+            "read_error": null,
+            "revision": null,
+            "status": "none"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "no_caption.jpg",
+            "path": "<dataset>/no_caption.jpg",
+            "placeholder_color": null,
+            "size": 43458,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": true,
+            "name": "sunset.jpg",
+            "preset": "example_lanczos_2x"
+          },
+          "caption": {
+            "description": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+            "extension": ".json",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "d1b5349411a6b64d",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "sunset.jpg",
+            "path": "<dataset>/sunset.jpg",
+            "placeholder_color": null,
+            "size": 23917,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        },
+        {
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A female voice saying \"This is a test\" with a Scandinavian accent.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "ef5eb2fa264d76b0",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.48,
+            "height": null,
+            "media_type": "audio",
+            "modified_at": "<timestamp>",
+            "name": "test.wav",
+            "path": "<dataset>/test.wav",
+            "placeholder_color": null,
+            "size": 71084,
+            "starred_at": null,
+            "width": null
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
+        }
+      ],
+      "note": "",
+      "parent": "<temp-root>",
+      "path": "<dataset>",
+      "revision": "<folder-revision>",
+      "subfolder_count": 1,
+      "subfolders": [
+        {
+          "captioned_count": null,
+          "cover": [],
+          "duplicate_count": null,
+          "file_count": null,
+          "hidden": false,
+          "issue_count": null,
+          "name": "staging",
+          "path": "<dataset>/staging"
+        }
+      ],
+      "sysprompt_applies": true
+    },
+    "status": 200
+  },
+  "GET /api/folders/counts": {
+    "body": {
+      "folders": [
+        {
+          "captioned_count": 6,
+          "file_count": 8,
+          "path": "<dataset>"
+        },
+        {
+          "captioned_count": 0,
+          "file_count": 1,
+          "path": "<dataset>/staging"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/folders/favorites": {
+    "body": {
+      "favorites": [
+        {
+          "name": "Home",
+          "path": "<home>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/folders/roots": {
+    "body": {
+      "home": "<home>",
+      "roots": [
+        "<root>"
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/folders/subfolder-stats": {
+    "body": {
+      "folder": "<dataset>",
+      "subfolders": [
+        {
+          "captioned_count": 0,
+          "cover": [
+            {
+              "modified_at": "<timestamp>",
+              "path": "<dataset>/staging/sunset.jpg",
+              "size": 92133
+            }
+          ],
+          "duplicate_count": 0,
+          "file_count": 1,
+          "issue_count": 0,
+          "path": "<dataset>/staging"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/folders/trash": {
+    "body": {
+      "deletes_to_trash": false
+    },
+    "status": 200
+  },
+  "GET /api/health": {
+    "body": {
+      "status": "ok"
+    },
+    "status": 200
+  },
+  "GET /api/jobs": {
+    "body": {
+      "active_count": 0,
+      "jobs": [],
+      "revision": "<job-revision>",
+      "total": 0
+    },
+    "status": 200
+  },
+  "GET /api/jobs/folder-latest": {
+    "body": null,
+    "status": 200
+  },
+  "GET /api/jobs/{job_id} (missing)": {
+    "body": {
+      "detail": "Job not found"
+    },
+    "status": 404
+  },
+  "GET /api/jobs/{job_id}/results (missing)": {
+    "body": {
+      "detail": "Job not found"
+    },
+    "status": 404
+  },
+  "GET /api/media": {
+    "byte_length": 43217,
+    "content_type": "image/jpeg",
+    "sha256": "bac12bf7a01cada929684b63184a83a87d529ca94c3e38294706a2d3a7a08485",
+    "status": 200
+  },
+  "GET /api/media (optional missing)": {
+    "status": 204
+  },
+  "GET /api/media/animation-to-mp4": {
+    "body": {
+      "path": "<extras>/loop.gif",
+      "target": "<extras>/loop.mp4",
+      "target_exists": false
+    },
+    "status": 200
+  },
+  "GET /api/media/audio-edit": {
+    "body": {
+      "duration": 1.48,
+      "has_backup": false,
+      "path": "<dataset>/test.wav",
+      "spec": null
+    },
+    "status": 200
+  },
+  "GET /api/media/audio-proxy": {
+    "content_type": "audio/flac",
+    "magic": "fLaC",
+    "non_empty": true,
+    "status": 200
+  },
+  "GET /api/media/comfy-candidate": {
+    "body": {
+      "candidate_path": "<dataset>/staging/sunset.jpg",
+      "created_at": "<timestamp>",
+      "difference_percent": null,
+      "dropped_audio": false,
+      "duration_seconds": null,
+      "frame_count": null,
+      "frame_rate": null,
+      "has_candidate": true,
+      "length_mismatch": false,
+      "path": "<dataset>/sunset.jpg",
+      "preset": "example_lanczos_2x",
+      "prompt_id": null,
+      "seed": null,
+      "source_duration_seconds": null,
+      "source_frame_count": null,
+      "source_frame_rate": null
+    },
+    "status": 200
+  },
+  "GET /api/media/image-edit": {
+    "body": {
+      "has_backup": false,
+      "path": "<dataset>/city_night.jpg",
+      "spec": null
+    },
+    "status": 200
+  },
+  "GET /api/media/image-fill/operation (missing)": {
+    "body": {
+      "detail": "This generation is no longer known; the server may have restarted."
+    },
+    "status": 404
+  },
+  "GET /api/media/image-fill/presets": {
+    "body": {
+      "presets": [
+        {
+          "available": true,
+          "preset": "fast",
+          "reason": null
+        },
+        {
+          "available": true,
+          "preset": "quality",
+          "reason": null
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/media/image-fill/preview": {
+    "content_type": "image/png",
+    "height": 480,
+    "image_format": "PNG",
+    "status": 200,
+    "width": 640
+  },
+  "GET /api/media/model-info": {
+    "body": {
+      "alpha": null,
+      "architecture": "sdxl",
+      "epoch": null,
+      "factor": null,
+      "kind": null,
+      "metadata": {
+        "ss_base_model_version": "sdxl",
+        "ss_network_dim": "16"
+      },
+      "parameter_count": 20,
+      "path": "<extras>/adapter.safetensors",
+      "precision": "FP16",
+      "rank": null,
+      "software": null,
+      "step": null,
+      "tensor_count": 2,
+      "title": null,
+      "trigger_words": []
+    },
+    "status": 200
+  },
+  "GET /api/media/video-edit": {
+    "body": {
+      "frame_rate": 24.0,
+      "has_backup": true,
+      "path": "<dataset>/mountains.mp4",
+      "spec": {
+        "adjust": {
+          "black_point": 0.0,
+          "brightness": 0.0,
+          "brilliance": 0.0,
+          "contrast": 0.0,
+          "definition": 0.0,
+          "exposure": 0.16,
+          "highlights": 0.0,
+          "hue": 0.0,
+          "noise_reduction": 0.0,
+          "saturation": 0.0,
+          "shadows": 0.0,
+          "tint": 0.11,
+          "vibrance": 0.25,
+          "warmth": 0.0,
+          "white_point": 0.0
+        },
+        "auto_adjust": {
+          "amount": 0.5,
+          "base": {
+            "black_point": 0.0,
+            "brightness": 0.0,
+            "brilliance": 0.0,
+            "contrast": 0.0,
+            "definition": 0.0,
+            "exposure": 0.0,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "noise_reduction": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "tint": 0.0,
+            "vibrance": 0.0,
+            "warmth": 0.0,
+            "white_point": 0.0
+          },
+          "suggestion": {
+            "black_point": 0.0,
+            "brightness": 0.0,
+            "brilliance": 0.0,
+            "contrast": 0.0,
+            "definition": 0.0,
+            "exposure": 0.16,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "noise_reduction": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "tint": 0.11,
+            "vibrance": 0.25,
+            "warmth": 0.0,
+            "white_point": 0.0
+          }
+        },
+        "crop": null,
+        "effect": null,
+        "fit": null,
+        "frame_rate": null,
+        "masks": [],
+        "scale": 1.0,
+        "speed": 1.0,
+        "transcode": false,
+        "trim_end": null,
+        "trim_start": 0.0,
+        "volume": 1.0
+      }
+    },
+    "status": 200
+  },
+  "GET /api/notifications": {
+    "body": {
+      "notifications": []
+    },
+    "status": 200
+  },
+  "GET /api/operations/catalog": {
+    "body": {
+      "operations": [
+        {
+          "id": "auto_caption",
+          "label": "Auto-caption",
+          "needs": "vision",
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "id": "set_captions",
+          "label": "Set captions",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "id": "replace_captions",
+          "label": "Find & replace",
+          "needs": null,
+          "sample_mode": "preview",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "id": "edit_captions",
+          "label": "Edit captions",
+          "needs": "vision",
+          "sample_mode": "manual",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "id": "check_caption_rules",
+          "label": "Lint captions",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "verify_captions",
+          "label": "Verify captions",
+          "needs": "vision",
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "find_duplicates",
+          "label": "Find duplicates",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "check_quality",
+          "label": "Check quality",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "auto_adjust",
+          "label": "Auto-adjust",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "id": "resize",
+          "label": "Resize",
+          "needs": null,
+          "sample_mode": "preview",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "id": "trim_video",
+          "label": "Trim to length",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "id": "split_video",
+          "label": "Split into clips",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "watermark",
+          "label": "Watermark",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "batch_rename",
+          "label": "Rename",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": true,
+          "undo_kind": "irreversible",
+          "undo_note": "Cannot be undone"
+        },
+        {
+          "id": "strip_metadata",
+          "label": "Strip metadata",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "irreversible",
+          "undo_note": "Cannot be undone"
+        },
+        {
+          "id": "backup_captions",
+          "label": "Backup captions",
+          "needs": null,
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "restore_captions",
+          "label": "Restore captions",
+          "needs": null,
+          "sample_mode": "preview",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "id": "comfy_run",
+          "label": "Run ComfyUI workflow",
+          "needs": "comfy",
+          "sample_mode": "none",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "id": "comfy_showcase",
+          "label": "LoRA showcase",
+          "needs": "comfy",
+          "sample_mode": "none",
+          "step_eligible": false,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/preferences/automation": {
+    "body": {
+      "auto_caption": {
+        "caption_audio": false,
+        "caption_format": "text",
+        "preserve_thinking": true,
+        "thinking": "max"
+      },
+      "backup_captions": {},
+      "batch_rename": {
+        "start_number": 1,
+        "stem": ""
+      },
+      "check_quality": {
+        "fps": 24,
+        "max_seconds": 10.0,
+        "min_seconds": 1.0,
+        "resolution": 1024,
+        "video_resolution": 512
+      },
+      "comfy_run": {
+        "by_preset": {},
+        "caption_from_prompt": false,
+        "count": 1,
+        "name_prefix": "",
+        "overwrite_candidates": false,
+        "preset": ""
+      },
+      "comfy_showcase": {
+        "caption_from_prompt": false,
+        "items": [],
+        "make_sheet": false,
+        "name_prefix": "",
+        "preset": "",
+        "subject_loras": []
+      },
+      "edit_captions": {
+        "instruction": "",
+        "preserve_thinking": true,
+        "sysprompt_placement": "off",
+        "thinking": "max",
+        "vision": false
+      },
+      "find_duplicates": {
+        "threshold": "near"
+      },
+      "folder_path": "<dataset>",
+      "replace_captions": {
+        "case_sensitive": false,
+        "mode": "replace",
+        "replacement": "",
+        "search": "",
+        "use_regex": false
+      },
+      "resize": {
+        "frame_rate": null,
+        "megapixels": 2.0,
+        "mode": "larger",
+        "multiple": 32
+      },
+      "set_captions": {
+        "caption": "",
+        "caption_format": "text"
+      },
+      "split_video": {
+        "frame_rate": null,
+        "interval_seconds": 5.0,
+        "longest_seconds": 5.0,
+        "mode": "scenes",
+        "sensitivity": "medium",
+        "shortest_seconds": 1.0
+      },
+      "trim_video": {
+        "keep": "start",
+        "max_seconds": 5.0
+      },
+      "verify_captions": {
+        "instruction": "",
+        "preserve_thinking": true,
+        "sysprompt_placement": "off",
+        "thinking": "max"
+      },
+      "watermark": {
+        "image_enabled": false,
+        "image_opacity": 100,
+        "image_position": "top_right",
+        "image_size": "medium",
+        "opacity": 50,
+        "position": "bottom_right",
+        "size": "medium",
+        "strip_metadata": false,
+        "text": "",
+        "text_enabled": true
+      }
+    },
+    "status": 200
+  },
+  "GET /api/preferences/gallery-display": {
+    "body": {
+      "caption_filter": "all",
+      "file_filter": "all",
+      "folder_path": "<dataset>",
+      "media_type_filter": "all",
+      "mode": "large",
+      "ranges": {
+        "caption_length": null,
+        "duration": null,
+        "megapixels": null
+      },
+      "sort": "date-desc"
+    },
+    "status": 200
+  },
+  "GET /api/preferences/remembered": {
+    "body": {
+      "display_mode_folders": 0,
+      "job_option_folders": 0
+    },
+    "status": 200
+  },
+  "GET /api/preferences/snippets/{book}": {
+    "body": {
+      "snippets": []
+    },
+    "status": 200
+  },
+  "GET /api/preferences/ui": {
+    "body": {
+      "desktop_notification_level": "all",
+      "desktop_notifications": false,
+      "editor": {
+        "caption_spellcheck": true,
+        "caption_spellcheck_language": "en-US",
+        "caption_suggestions": true,
+        "line_numbers": false,
+        "line_wrap": true,
+        "show_ideogram_boxes": true
+      },
+      "folder_cover": "newest",
+      "gallery_cards": {
+        "aspect_ratio": false,
+        "badges": "compact",
+        "caption_lines": 3,
+        "card_actions": [
+          "star",
+          "edit",
+          "copy_caption",
+          "move_file",
+          "delete"
+        ],
+        "list_caption_preview": true,
+        "megapixels": true
+      },
+      "gallery_snowfall": true,
+      "hide_hidden_folders": false,
+      "jobs_drawer_filters": {
+        "folder": "all",
+        "job_types": [],
+        "status": "all"
+      },
+      "keep_candidate_metadata": true,
+      "show_automation_specs": false,
+      "theme": "system"
+    },
+    "status": 200
+  },
+  "GET /api/settings": {
+    "body": {
+      "ai_toolkit_base_url": {
+        "fallback": "http://127.0.0.1:8675",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "http://127.0.0.1:8675"
+      },
+      "comfy_base_url": {
+        "fallback": "http://127.0.0.1:9000",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "http://127.0.0.1:9000"
+      },
+      "draft_caption_threshold": {
+        "fallback": 256,
+        "fallback_source": "default",
+        "maximum": 100000,
+        "minimum": 1,
+        "source": "default",
+        "value": 256
+      },
+      "fill_diffusion_model": {
+        "fallback": "qwen_image_2.1_int8_convrot.safetensors",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "qwen_image_2.1_int8_convrot.safetensors"
+      },
+      "fill_quality_cfg": {
+        "fallback": 3.0,
+        "fallback_source": "default",
+        "maximum": 10,
+        "minimum": 1,
+        "source": "default",
+        "value": 3.0
+      },
+      "fill_quality_steps": {
+        "fallback": 30,
+        "fallback_source": "default",
+        "maximum": 100,
+        "minimum": 1,
+        "source": "default",
+        "value": 30
+      },
+      "fill_text_encoder": {
+        "fallback": "qwen3vl_8b_int8_convrot.safetensors",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "qwen3vl_8b_int8_convrot.safetensors"
+      },
+      "fill_turbo_lora": {
+        "fallback": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"
+      },
+      "fill_vae": {
+        "fallback": "qwen_image_2.1_vae_bf16.safetensors",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "qwen_image_2.1_vae_bf16.safetensors"
+      },
+      "fizgig_base_url": {
+        "fallback": "http://127.0.0.1:8081",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "http://127.0.0.1:8081"
+      },
+      "image_max_pixels": {
+        "fallback": 2097152,
+        "fallback_source": "default",
+        "maximum": 100000000,
+        "minimum": 1,
+        "source": "default",
+        "value": 2097152
+      },
+      "instruct_min_p": {
+        "fallback": 0.0,
+        "fallback_source": "default",
+        "maximum": 1,
+        "minimum": 0,
+        "source": "default",
+        "value": 0.0
+      },
+      "instruct_presence_penalty": {
+        "fallback": 1.5,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": -2,
+        "source": "default",
+        "value": 1.5
+      },
+      "instruct_repeat_penalty": {
+        "fallback": 1.0,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": 0,
+        "source": "default",
+        "value": 1.0
+      },
+      "instruct_temperature": {
+        "fallback": 0.7,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": 0,
+        "source": "default",
+        "value": 0.7
+      },
+      "instruct_top_p": {
+        "fallback": 0.8,
+        "fallback_source": "default",
+        "maximum": 1,
+        "minimum": 0.01,
+        "source": "default",
+        "value": 0.8
+      },
+      "job_history_days": {
+        "fallback": 30,
+        "fallback_source": "default",
+        "maximum": 36500,
+        "minimum": 0,
+        "source": "default",
+        "value": 30
+      },
+      "notification_history_days": {
+        "fallback": 3,
+        "fallback_source": "default",
+        "maximum": 36500,
+        "minimum": 0,
+        "source": "default",
+        "value": 3
+      },
+      "thinking_min_p": {
+        "fallback": 0.0,
+        "fallback_source": "default",
+        "maximum": 1,
+        "minimum": 0,
+        "source": "default",
+        "value": 0.0
+      },
+      "thinking_presence_penalty": {
+        "fallback": 0.0,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": -2,
+        "source": "default",
+        "value": 0.0
+      },
+      "thinking_repeat_penalty": {
+        "fallback": 1.0,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": 0,
+        "source": "default",
+        "value": 1.0
+      },
+      "thinking_temperature": {
+        "fallback": 1.0,
+        "fallback_source": "default",
+        "maximum": 2,
+        "minimum": 0,
+        "source": "default",
+        "value": 1.0
+      },
+      "thinking_top_p": {
+        "fallback": 0.95,
+        "fallback_source": "default",
+        "maximum": 1,
+        "minimum": 0.01,
+        "source": "default",
+        "value": 0.95
+      },
+      "thumbnail_cache_max_mb": {
+        "fallback": 2048,
+        "fallback_source": "default",
+        "maximum": 1048576,
+        "minimum": 0,
+        "source": "default",
+        "value": 2048
+      },
+      "video_frame_max_pixels": {
+        "fallback": 1048576,
+        "fallback_source": "default",
+        "maximum": 100000000,
+        "minimum": 1,
+        "source": "default",
+        "value": 1048576
+      },
+      "video_frame_min_pixels": {
+        "fallback": 262144,
+        "fallback_source": "default",
+        "maximum": 100000000,
+        "minimum": 1,
+        "source": "default",
+        "value": 262144
+      },
+      "video_keyframes_per_second": {
+        "fallback": 2,
+        "fallback_source": "default",
+        "maximum": 60,
+        "minimum": 1,
+        "source": "default",
+        "value": 2
+      },
+      "video_max_keyframes": {
+        "fallback": 42,
+        "fallback_source": "default",
+        "maximum": 1000,
+        "minimum": 1,
+        "source": "default",
+        "value": 42
+      },
+      "vision_api_key": {
+        "fallback_source": "default",
+        "is_set": false,
+        "source": "default"
+      },
+      "vision_base_url": {
+        "fallback": "http://127.0.0.1:8888/v1",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "http://127.0.0.1:8888/v1"
+      },
+      "vision_max_tokens": {
+        "fallback": 16384,
+        "fallback_source": "default",
+        "maximum": 1000000,
+        "minimum": 1,
+        "source": "default",
+        "value": 16384
+      },
+      "vision_model": {
+        "fallback": "Qwen/Qwen4-35B-A3B",
+        "fallback_source": "default",
+        "source": "default",
+        "value": "Qwen/Qwen4-35B-A3B"
+      },
+      "vision_top_k": {
+        "fallback": 20,
+        "fallback_source": "default",
+        "maximum": 100000,
+        "minimum": 0,
+        "source": "default",
+        "value": 20
+      }
+    },
+    "status": 200
+  },
+  "GET /api/stars/contents": {
+    "body": {
+      "items": [],
+      "unavailable_count": 0
+    },
+    "status": 200
+  },
+  "GET /api/system/about": {
+    "body": {
+      "database_path": "<data-dir>/golden.db",
+      "env_file": null,
+      "ffmpeg_path": "<ffmpeg-path>",
+      "ffmpeg_source": "<ffmpeg-source>",
+      "platform": "<platform>",
+      "python_version": "<python-version>",
+      "thumbnail_cache_dir": "<thumbnail-cache>",
+      "version": "<version>",
+      "watermark_image_path": "<data-dir>/watermark.png",
+      "workflows_dir": "<workflows-dir>"
+    },
+    "status": 200
+  },
+  "GET /api/system/performance": {
+    "body": {
+      "architecture": "<architecture>",
+      "cpu_clock_is_live": "<cpu_clock_is_live>",
+      "cpu_clock_mhz": "<cpu_clock_mhz>",
+      "cpu_core_load_percents": "<cpu_core_load_percents>",
+      "cpu_cores": "<cpu_cores>",
+      "cpu_load_percent": "<cpu_load_percent>",
+      "cpu_name": "<cpu_name>",
+      "cpu_power_watts": "<cpu_power_watts>",
+      "cpu_temperature_celsius": "<cpu_temperature_celsius>",
+      "cpu_threads": "<cpu_threads>",
+      "disk_read_bytes_per_second": "<disk_read_bytes_per_second>",
+      "disk_write_bytes_per_second": "<disk_write_bytes_per_second>",
+      "disks": "<disks>",
+      "disks_item_keys": [
+        "filesystem",
+        "mountpoint",
+        "name",
+        "total_bytes",
+        "used_bytes"
+      ],
+      "gpu_available": "<gpu_available>",
+      "gpu_clock_mhz": "<gpu_clock_mhz>",
+      "gpu_driver": "<gpu_driver>",
+      "gpu_load_percent": "<gpu_load_percent>",
+      "gpu_max_clock_mhz": "<gpu_max_clock_mhz>",
+      "gpu_memory_bytes": "<gpu_memory_bytes>",
+      "gpu_memory_clock_mhz": "<gpu_memory_clock_mhz>",
+      "gpu_memory_used_bytes": "<gpu_memory_used_bytes>",
+      "gpu_name": "<gpu_name>",
+      "gpu_pcie_generation": "<gpu_pcie_generation>",
+      "gpu_pcie_width": "<gpu_pcie_width>",
+      "gpu_power_limit_watts": "<gpu_power_limit_watts>",
+      "gpu_power_watts": "<gpu_power_watts>",
+      "gpu_processes": "<gpu_processes>",
+      "gpu_temperature_celsius": "<gpu_temperature_celsius>",
+      "memory_total_bytes": "<memory_total_bytes>",
+      "memory_used_bytes": "<memory_used_bytes>",
+      "network_received_bytes_per_second": "<network_received_bytes_per_second>",
+      "network_sent_bytes_per_second": "<network_sent_bytes_per_second>",
+      "os_name": "<os_name>",
+      "process_cpu_percent": "<process_cpu_percent>",
+      "process_memory_bytes": "<process_memory_bytes>",
+      "process_threads": "<process_threads>",
+      "process_uptime_seconds": "<process_uptime_seconds>",
+      "swap_total_bytes": "<swap_total_bytes>",
+      "swap_used_bytes": "<swap_used_bytes>",
+      "uptime_seconds": "<uptime_seconds>"
+    },
+    "status": 200
+  },
+  "GET /api/system/specs": {
+    "body": {
+      "cpu_cores": "<cpu_cores>",
+      "cpu_load_percent": "<cpu_load_percent>",
+      "cpu_name": "<cpu_name>",
+      "cpu_power_watts": "<cpu_power_watts>",
+      "cpu_temperature_celsius": "<cpu_temperature_celsius>",
+      "gpu_available": "<gpu_available>",
+      "gpu_fan_percent": "<gpu_fan_percent>",
+      "gpu_load_percent": "<gpu_load_percent>",
+      "gpu_memory_bytes": "<gpu_memory_bytes>",
+      "gpu_memory_used_bytes": "<gpu_memory_used_bytes>",
+      "gpu_name": "<gpu_name>",
+      "gpu_power_limit_watts": "<gpu_power_limit_watts>",
+      "gpu_power_watts": "<gpu_power_watts>",
+      "gpu_temperature_celsius": "<gpu_temperature_celsius>",
+      "memory_total_bytes": "<memory_total_bytes>",
+      "memory_used_bytes": "<memory_used_bytes>"
+    },
+    "status": 200
+  },
+  "GET /api/system/vision-llm": {
+    "body": {
+      "base_url": "http://127.0.0.1:8888/v1",
+      "detail": null,
+      "model": "Qwen/Qwen4-35B-A3B",
+      "reachable": true,
+      "served_model": "golden-vision-model",
+      "thinking_choices": [
+        "off",
+        "low",
+        "high"
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/thumbnail": {
+    "content_type": "image/webp",
+    "height": 192,
+    "image_format": "WEBP",
+    "status": 200,
+    "width": 256
+  },
+  "GET /api/thumbnails/cache": {
+    "body": {
+      "directory": "<thumbnail-cache>",
+      "file_count": "<non-zero-int>",
+      "size_bytes": "<non-zero-int>"
+    },
+    "status": 200
+  },
+  "GET /api/video-projects": {
+    "body": {
+      "projects": [
+        {
+          "clip_count": 4,
+          "duration": 2.918333333333333,
+          "frame_rate": 24.0,
+          "initial_source_name": "mountains.mp4",
+          "name": "sample_project",
+          "path": "<dataset>/sample.video-project.json",
+          "thumbnail_path": "<dataset>/mountains.mp4",
+          "updated_at": "<timestamp>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/all": {
+    "body": {
+      "projects": [
+        {
+          "clip_count": 4,
+          "duration": 2.918333333333333,
+          "frame_rate": 24.0,
+          "initial_source_name": "mountains.mp4",
+          "name": "sample_project",
+          "path": "<dataset>/sample.video-project.json",
+          "thumbnail_path": "<dataset>/mountains.mp4",
+          "updated_at": "<timestamp>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/exports": {
+    "body": {
+      "exports": []
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/filmstrip": {
+    "content_type": "image/webp",
+    "height": 32,
+    "image_format": "WEBP",
+    "status": 200,
+    "width": 120
+  },
+  "GET /api/video-projects/fonts": {
+    "body": {
+      "families": [
+        "<installed-fonts>"
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/grades": {
+    "body": {
+      "grades": []
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/new": {
+    "body": {
+      "folder": "<dataset>",
+      "opened_from_export": null,
+      "path": null,
+      "project": {
+        "background": "#000000",
+        "clips": [],
+        "created_at": "<timestamp>",
+        "export": {
+          "audio_level": "limit",
+          "copy_caption": false,
+          "filename": "",
+          "orientation": null,
+          "quality": "standard",
+          "size": "source"
+        },
+        "format_version": 1,
+        "frame_rate": 24.0,
+        "height": 1080,
+        "id": "<vp-id-8>",
+        "initial_source_id": null,
+        "markers": [],
+        "mix": {
+          "duck_gain": 0.25,
+          "master_gain": 1.0
+        },
+        "name": "Untitled project",
+        "revision": 0,
+        "sources": [],
+        "tracks": [
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-9>",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "V2",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-10>",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "V1",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-11>",
+            "kind": "audio",
+            "locked": false,
+            "muted": false,
+            "name": "A1",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-12>",
+            "kind": "audio",
+            "locked": false,
+            "muted": false,
+            "name": "A2",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          }
+        ],
+        "transitions": [],
+        "updated_at": "<timestamp>",
+        "width": 1920
+      },
+      "sources": []
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/project": {
+    "body": {
+      "folder": "<dataset>",
+      "opened_from_export": null,
+      "path": "<dataset>/sample.video-project.json",
+      "project": {
+        "background": "#000000",
+        "clips": [
+          {
+            "adjust": {
+              "black_point": 0.0,
+              "brightness": 0.0,
+              "brilliance": 0.0,
+              "contrast": 0.0,
+              "definition": 0.0,
+              "exposure": 0.0,
+              "highlights": 0.0,
+              "hue": 0.0,
+              "noise_reduction": 0.0,
+              "saturation": 0.0,
+              "shadows": 0.0,
+              "tint": 0.0,
+              "vibrance": 0.0,
+              "warmth": 0.0,
+              "white_point": 0.0
+            },
+            "audio_effects": {
+              "bass": 0.0,
+              "high_cut": 0.0,
+              "low_cut": 0.0,
+              "mid": 0.0,
+              "noise_reduction": 0.0,
+              "treble": 0.0
+            },
+            "auto_adjust": null,
+            "crop": null,
+            "duration": 2.918333333333333,
+            "effect": null,
+            "fade_curve": "equal_power",
+            "fade_in": 0.0,
+            "fade_out": 0.0,
+            "fit": "fit",
+            "gain": 1.0,
+            "id": "7c682beb6aa0",
+            "keyframes": {
+              "bass": [],
+              "gain": [],
+              "mid": [],
+              "opacity": [],
+              "rotation": [],
+              "scale": [],
+              "treble": [],
+              "x": [],
+              "y": []
+            },
+            "kind": "title",
+            "link_id": null,
+            "source_id": null,
+            "source_in": 0.0,
+            "speed": 1.0,
+            "start": 0.0,
+            "title": {
+              "align": "center",
+              "color": "#ffffff",
+              "font": null,
+              "outline": 0.04,
+              "outline_color": "#000000",
+              "size": 0.08,
+              "text": "This is a sample project",
+              "x": 0.5,
+              "y": 0.5
+            },
+            "track_id": "2ed92ec6b61b",
+            "transform": {
+              "opacity": 0.7,
+              "rotation": 0.0,
+              "scale": 1.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "adjust": {
+              "black_point": 0.0,
+              "brightness": 0.0,
+              "brilliance": 0.0,
+              "contrast": 0.0,
+              "definition": 0.0,
+              "exposure": 0.0,
+              "highlights": 0.0,
+              "hue": 0.0,
+              "noise_reduction": 0.0,
+              "saturation": 0.0,
+              "shadows": 0.0,
+              "tint": 0.0,
+              "vibrance": 0.0,
+              "warmth": 0.0,
+              "white_point": 0.0
+            },
+            "audio_effects": {
+              "bass": 0.0,
+              "high_cut": 0.0,
+              "low_cut": 0.0,
+              "mid": 0.0,
+              "noise_reduction": 0.0,
+              "treble": 0.0
+            },
+            "auto_adjust": null,
+            "crop": null,
+            "duration": 1.5,
+            "effect": null,
+            "fade_curve": "equal_power",
+            "fade_in": 0.0,
+            "fade_out": 0.0,
+            "fit": "fit",
+            "gain": 1.0,
+            "id": "574907f9fd3a",
+            "keyframes": {
+              "bass": [],
+              "gain": [],
+              "mid": [],
+              "opacity": [],
+              "rotation": [],
+              "scale": [],
+              "treble": [],
+              "x": [],
+              "y": []
+            },
+            "kind": "video",
+            "link_id": null,
+            "source_id": "ec2fddfb3d86",
+            "source_in": 0.0,
+            "speed": 1.0,
+            "start": 0.0,
+            "title": null,
+            "track_id": "a578f3d3cd9c",
+            "transform": {
+              "opacity": 1.0,
+              "rotation": 0.0,
+              "scale": 1.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "adjust": {
+              "black_point": 0.0,
+              "brightness": 0.0,
+              "brilliance": 0.0,
+              "contrast": 0.0,
+              "definition": 0.0,
+              "exposure": 0.0,
+              "highlights": 0.0,
+              "hue": 0.0,
+              "noise_reduction": 0.0,
+              "saturation": 0.0,
+              "shadows": 0.0,
+              "tint": 0.0,
+              "vibrance": 0.0,
+              "warmth": 0.0,
+              "white_point": 0.0
+            },
+            "audio_effects": {
+              "bass": 0.0,
+              "high_cut": 0.0,
+              "low_cut": 0.0,
+              "mid": 0.0,
+              "noise_reduction": 0.0,
+              "treble": 0.0
+            },
+            "auto_adjust": null,
+            "crop": null,
+            "duration": 1.48,
+            "effect": null,
+            "fade_curve": "equal_power",
+            "fade_in": 0.0,
+            "fade_out": 0.0,
+            "fit": "fit",
+            "gain": 1.0,
+            "id": "52de8a5a85b3",
+            "keyframes": {
+              "bass": [],
+              "gain": [],
+              "mid": [],
+              "opacity": [],
+              "rotation": [],
+              "scale": [],
+              "treble": [],
+              "x": [],
+              "y": []
+            },
+            "kind": "audio",
+            "link_id": null,
+            "source_id": "694875603eb7",
+            "source_in": 0.0,
+            "speed": 1.0,
+            "start": 0.0,
+            "title": null,
+            "track_id": "064038d9e44c",
+            "transform": {
+              "opacity": 1.0,
+              "rotation": 0.0,
+              "scale": 1.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "adjust": {
+              "black_point": 0.0,
+              "brightness": 0.0,
+              "brilliance": 0.0,
+              "contrast": 0.0,
+              "definition": 0.0,
+              "exposure": 0.0,
+              "highlights": 0.0,
+              "hue": 0.0,
+              "noise_reduction": 0.0,
+              "saturation": 0.0,
+              "shadows": 0.0,
+              "tint": 0.0,
+              "vibrance": 0.0,
+              "warmth": 0.0,
+              "white_point": 0.0
+            },
+            "audio_effects": {
+              "bass": 0.0,
+              "high_cut": 0.0,
+              "low_cut": 0.0,
+              "mid": 0.0,
+              "noise_reduction": 0.0,
+              "treble": 0.0
+            },
+            "auto_adjust": null,
+            "crop": null,
+            "duration": 1.625,
+            "effect": null,
+            "fade_curve": "equal_power",
+            "fade_in": 0.0,
+            "fade_out": 0.0,
+            "fit": "fit",
+            "gain": 1.0,
+            "id": "e1bae36a8f57",
+            "keyframes": {
+              "bass": [],
+              "gain": [],
+              "mid": [],
+              "opacity": [],
+              "rotation": [],
+              "scale": [],
+              "treble": [],
+              "x": [],
+              "y": []
+            },
+            "kind": "video",
+            "link_id": null,
+            "source_id": "b725e869239d",
+            "source_in": 0.0,
+            "speed": 1.0,
+            "start": 1.293333333333333,
+            "title": null,
+            "track_id": "a578f3d3cd9c",
+            "transform": {
+              "opacity": 1.0,
+              "rotation": 0.0,
+              "scale": 1.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          }
+        ],
+        "created_at": "<timestamp>",
+        "export": {
+          "audio_level": "limit",
+          "copy_caption": false,
+          "filename": "",
+          "orientation": null,
+          "quality": "standard",
+          "size": "source"
+        },
+        "format_version": 1,
+        "frame_rate": 24.0,
+        "height": 1080,
+        "id": "dce7c8a6a5a6",
+        "initial_source_id": "ec2fddfb3d86",
+        "markers": [],
+        "mix": {
+          "duck_gain": 0.25,
+          "master_gain": 1.0
+        },
+        "name": "sample_project",
+        "revision": 1,
+        "sources": [
+          {
+            "duration": 1.625,
+            "frame_rate": 24.0,
+            "has_audio": false,
+            "height": 478,
+            "id": "ec2fddfb3d86",
+            "kind": "video",
+            "modified_us": 1797327033465973,
+            "name": "mountains.mp4",
+            "size": 253975,
+            "width": 612
+          },
+          {
+            "duration": 1.48,
+            "frame_rate": null,
+            "has_audio": true,
+            "height": null,
+            "id": "694875603eb7",
+            "kind": "audio",
+            "modified_us": 1791802063047373,
+            "name": "test.wav",
+            "size": 71084,
+            "width": null
+          },
+          {
+            "duration": 1.625,
+            "frame_rate": 24.0,
+            "has_audio": false,
+            "height": 478,
+            "id": "b725e869239d",
+            "kind": "video",
+            "modified_us": 1790762696835973,
+            "name": "beach_rays.mp4",
+            "size": 85440,
+            "width": 612
+          }
+        ],
+        "tracks": [
+          {
+            "collapsed": true,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "2ed92ec6b61b",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "Title",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "a578f3d3cd9c",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "Video",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "064038d9e44c",
+            "kind": "audio",
+            "locked": false,
+            "muted": false,
+            "name": "Voice",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          }
+        ],
+        "transitions": [
+          {
+            "from_clip_id": "574907f9fd3a",
+            "id": "c12636ec2ba5",
+            "to_clip_id": "e1bae36a8f57"
+          }
+        ],
+        "updated_at": "<timestamp>",
+        "width": 1920
+      },
+      "sources": [
+        {
+          "path": "<dataset>/mountains.mp4",
+          "source_id": "ec2fddfb3d86",
+          "state": "ok"
+        },
+        {
+          "path": "<dataset>/test.wav",
+          "source_id": "694875603eb7",
+          "state": "ok"
+        },
+        {
+          "path": "<dataset>/beach_rays.mp4",
+          "source_id": "b725e869239d",
+          "state": "ok"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/source": {
+    "body": {
+      "duration": 1.625,
+      "frame_rate": 24.0,
+      "has_audio": false,
+      "height": 478,
+      "kind": "video",
+      "modified_us": 1790762696835973,
+      "name": "beach_rays.mp4",
+      "path": "<dataset>/beach_rays.mp4",
+      "size": 85440,
+      "width": 612
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/start": {
+    "body": {
+      "folder": "<dataset>",
+      "opened_from_export": null,
+      "path": null,
+      "project": {
+        "background": "#000000",
+        "clips": [
+          {
+            "adjust": {
+              "black_point": 0.0,
+              "brightness": 0.0,
+              "brilliance": 0.0,
+              "contrast": 0.0,
+              "definition": 0.0,
+              "exposure": 0.0,
+              "highlights": 0.0,
+              "hue": 0.0,
+              "noise_reduction": 0.0,
+              "saturation": 0.0,
+              "shadows": 0.0,
+              "tint": 0.0,
+              "vibrance": 0.0,
+              "warmth": 0.0,
+              "white_point": 0.0
+            },
+            "audio_effects": {
+              "bass": 0.0,
+              "high_cut": 0.0,
+              "low_cut": 0.0,
+              "mid": 0.0,
+              "noise_reduction": 0.0,
+              "treble": 0.0
+            },
+            "auto_adjust": null,
+            "crop": null,
+            "duration": 1.625,
+            "effect": null,
+            "fade_curve": "equal_power",
+            "fade_in": 0.0,
+            "fade_out": 0.0,
+            "fit": "fit",
+            "gain": 1.0,
+            "id": "<vp-id-7>",
+            "keyframes": {
+              "bass": [],
+              "gain": [],
+              "mid": [],
+              "opacity": [],
+              "rotation": [],
+              "scale": [],
+              "treble": [],
+              "x": [],
+              "y": []
+            },
+            "kind": "video",
+            "link_id": null,
+            "source_id": "<vp-id-2>",
+            "source_in": 0.0,
+            "speed": 1.0,
+            "start": 0.0,
+            "title": null,
+            "track_id": "<vp-id-4>",
+            "transform": {
+              "opacity": 1.0,
+              "rotation": 0.0,
+              "scale": 1.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          }
+        ],
+        "created_at": "<timestamp>",
+        "export": {
+          "audio_level": "limit",
+          "copy_caption": false,
+          "filename": "",
+          "orientation": null,
+          "quality": "standard",
+          "size": "source"
+        },
+        "format_version": 1,
+        "frame_rate": 24.0,
+        "height": 478,
+        "id": "<vp-id-1>",
+        "initial_source_id": "<vp-id-2>",
+        "markers": [],
+        "mix": {
+          "duck_gain": 0.25,
+          "master_gain": 1.0
+        },
+        "name": "beach_rays edit",
+        "revision": 0,
+        "sources": [
+          {
+            "duration": 1.625,
+            "frame_rate": 24.0,
+            "has_audio": false,
+            "height": 478,
+            "id": "<vp-id-2>",
+            "kind": "video",
+            "modified_us": 1790762696835973,
+            "name": "beach_rays.mp4",
+            "size": 85440,
+            "width": 612
+          }
+        ],
+        "tracks": [
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-3>",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "V2",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-4>",
+            "kind": "video",
+            "locked": false,
+            "muted": false,
+            "name": "V1",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-5>",
+            "kind": "audio",
+            "locked": false,
+            "muted": false,
+            "name": "A1",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          },
+          {
+            "collapsed": false,
+            "gain": 1.0,
+            "hidden": false,
+            "id": "<vp-id-6>",
+            "kind": "audio",
+            "locked": false,
+            "muted": false,
+            "name": "A2",
+            "solo": false,
+            "speech": false,
+            "sync_lock": true
+          }
+        ],
+        "transitions": [],
+        "updated_at": "<timestamp>",
+        "width": 612
+      },
+      "sources": [
+        {
+          "path": "<dataset>/beach_rays.mp4",
+          "source_id": "<vp-id-2>",
+          "state": "ok"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/title": {
+    "content_type": "image/png",
+    "height": 180,
+    "image_format": "PNG",
+    "status": 200,
+    "width": 320
+  },
+  "GET /api/video-projects/versions": {
+    "body": {
+      "versions": []
+    },
+    "status": 200
+  },
+  "GET /api/video-projects/versions/{version_id} (missing)": {
+    "body": {
+      "detail": "Version not found"
+    },
+    "status": 404
+  },
+  "GET /api/video-projects/waveform": {
+    "content_type": "image/webp",
+    "height": 48,
+    "image_format": "WEBP",
+    "status": 200,
+    "width": 256
+  },
+  "GET /api/workflows": {
+    "body": {
+      "workflows": []
+    },
+    "status": 200
+  },
+  "POST /api/automation/comfy-process/map": {
+    "body": {
+      "branch": {
+        "class_type": "SaveImage",
+        "filename": null,
+        "filename_prefix": "DataForge/example",
+        "generation": null,
+        "is_preview": false,
+        "label": "DataForge Output",
+        "loras": [],
+        "map": [
+          {
+            "detail": [
+              "DataForge loads each file the job runs on here."
+            ],
+            "feeds": [
+              "3"
+            ],
+            "id": "1",
+            "kind": "input",
+            "label": "Each source file",
+            "media": "image",
+            "role": null,
+            "settings": [],
+            "status": "ran"
+          },
+          {
+            "detail": [],
+            "feeds": [],
+            "id": "3",
+            "kind": "output",
+            "label": "Output",
+            "media": "image",
+            "role": null,
+            "settings": [],
+            "status": "ran"
+          }
+        ],
+        "matches_filename": false,
+        "mismatches": [],
+        "node_id": "3",
+        "parameters": [],
+        "prompts": [],
+        "shared": [],
+        "stages": []
+      },
+      "error": null,
+      "name": "example_lanczos_2x"
+    },
+    "status": 200
+  },
+  "POST /api/files/import/preview": {
+    "body": {
+      "conflicts": [
+        "city_night.jpg"
+      ],
+      "importable": [
+        "city_night.jpg",
+        "brand_new.png"
+      ],
+      "new_files": [
+        "brand_new.png"
+      ],
+      "rejected": [
+        "notes.md"
+      ]
+    },
+    "status": 200
+  },
+  "POST /api/media/audio-edit/loudness": {
+    "body": {
+      "integrated_lufs": -18.4
+    },
+    "status": 200
+  },
+  "POST /api/media/copy/preview": {
+    "body": {
+      "conflicts": [],
+      "eligible": [
+        "city_night.jpg"
+      ],
+      "skipped": []
+    },
+    "status": 200
+  },
+  "POST /api/media/image-edit/auto": {
+    "body": {
+      "suggestion": {
+        "black_point": 0.0,
+        "brightness": 0.0,
+        "brilliance": 0.0,
+        "contrast": 0.0,
+        "definition": 0.0,
+        "exposure": 0.19,
+        "highlights": 0.0,
+        "hue": 0.0,
+        "noise_reduction": 0.0,
+        "saturation": 0.0,
+        "shadows": 0.08,
+        "tint": 0.0,
+        "vibrance": 0.0,
+        "warmth": 0.0,
+        "white_point": 0.32
+      }
+    },
+    "status": 200
+  },
+  "POST /api/media/move/preview": {
+    "body": {
+      "conflicts": [],
+      "eligible": [
+        "city_night.jpg"
+      ],
+      "skipped": []
+    },
+    "status": 200
+  },
+  "POST /api/media/video-edit/auto": {
+    "body": {
+      "suggestion": {
+        "black_point": 0.0,
+        "brightness": 0.0,
+        "brilliance": 0.0,
+        "contrast": 0.0,
+        "definition": 0.0,
+        "exposure": 0.3,
+        "highlights": 0.0,
+        "hue": 0.0,
+        "noise_reduction": 0.0,
+        "saturation": 0.0,
+        "shadows": 0.0,
+        "tint": 0.0,
+        "vibrance": 0.0,
+        "warmth": 0.0,
+        "white_point": 0.5
+      }
+    },
+    "status": 200
+  },
+  "POST /api/operations/edit_captions/sample": {
+    "body": {
+      "samples": [
+        {
+          "after": "Elevated twilight view of a glowing modern skyline reflected across dark harbour water.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night.jpg"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "POST /api/operations/replace_captions/sample": {
+    "body": {
+      "error": null,
+      "folder": "<dataset>",
+      "matched": 3,
+      "matched_paths": [
+        "<dataset>/city_night.jpg",
+        "<dataset>/city_night_small.jpg",
+        "<dataset>/sunset.jpg"
+      ],
+      "samples": [
+        {
+          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "name": "city_night.jpg"
+        },
+        {
+          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "name": "city_night_small.jpg"
+        },
+        {
+          "after": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the horizon, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear horizon fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "before": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "name": "sunset.jpg"
+        }
+      ],
+      "total": 7
+    },
+    "status": 200
+  },
+  "POST /api/operations/resize/sample": {
+    "body": {
+      "sources": {
+        "<dataset>/mountains.mp4": {
+          "fit": null,
+          "frame_rate": null,
+          "height": 478,
+          "scale": 1.0,
+          "width": 612
+        }
+      }
+    },
+    "status": 200
+  },
+  "POST /api/operations/restore_captions/sample": {
+    "body": {
+      "changed": 5,
+      "missing": 0,
+      "orphaned": 0,
+      "samples": [
+        {
+          "backup": "A video of a beach at sunset, with the sun peaking just above the clouds.",
+          "current": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
+          "error": null,
+          "name": "beach_rays.mp4",
+          "path": "<dataset>/beach_rays.mp4",
+          "revision": "ae08d089a1a11d1b",
+          "version": "1790762696835973000-85440"
+        },
+        {
+          "backup": "A city skyline at night.",
+          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night.jpg",
+          "path": "<dataset>/city_night.jpg",
+          "revision": "5bdc8582efd2687b",
+          "version": "1767225600000000000-43217"
+        },
+        {
+          "backup": "Urban skyline at blue hour with lights twinkling across the downtown district.",
+          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night_small.jpg",
+          "path": "<dataset>/city_night_small.jpg",
+          "revision": "5bdc8582efd2687b",
+          "version": "1767225600000000000-15219"
+        },
+        {
+          "backup": "A forest path covered in snow, dappled sunlight filtering through the canopy.",
+          "current": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
+          "error": null,
+          "name": "forest_path.jpg",
+          "path": "<dataset>/forest_path.jpg",
+          "revision": "86396eaad5c83f39",
+          "version": "1767225600000000000-103103"
+        },
+        {
+          "backup": "{\n  \"high_level_description\": \"The sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "current": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "error": null,
+          "name": "sunset.jpg",
+          "path": "<dataset>/sunset.jpg",
+          "revision": "d1b5349411a6b64d",
+          "version": "1767225600000000000-23917"
+        }
+      ],
+      "total": 5,
+      "unchanged": 0,
+      "unchanged_paths": [],
+      "updated_at": "<timestamp>"
+    },
+    "status": 200
+  },
+  "POST /api/settings/probe": {
+    "body": {
+      "detail": null,
+      "models": [
+        "golden-vision-model"
+      ],
+      "reachable": true
+    },
+    "status": 200
+  },
+  "POST /api/video-projects/auto-adjust": {
+    "body": {
+      "suggestion": {
+        "black_point": 0.0,
+        "brightness": 0.0,
+        "brilliance": 0.0,
+        "contrast": 0.0,
+        "definition": 0.0,
+        "exposure": 0.19,
+        "highlights": 0.0,
+        "hue": 0.0,
+        "noise_reduction": 0.0,
+        "saturation": 0.0,
+        "shadows": 0.08,
+        "tint": 0.0,
+        "vibrance": 0.0,
+        "warmth": 0.0,
+        "white_point": 0.32
+      }
+    },
+    "status": 200
+  },
+  "POST /api/video-projects/frame": {
+    "content_type": "image/png",
+    "height": 1080,
+    "image_format": "PNG",
+    "status": 200,
+    "width": 1920
+  }
+}

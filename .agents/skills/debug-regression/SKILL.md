@@ -11,10 +11,13 @@ observed failure to choose which layer to inspect.
 
 ## Repository-specific reproduction
 
-- Backend tests are `unittest` modules directly under `backend/test_*.py`, not a pytest suite
-  in `backend/tests/`. The runner at `scripts/run_tests.py` calls
-  `testing_fixtures.isolate_test_database()` before discovery. Preserve that isolation when
-  running a focused reproduction; inspect the relevant test's fixture setup.
+- Backend tests are colocated `unittest` modules (`test_*.py`) under `backend/dataforge/`,
+  `backend/script_tests/`, and `backend/`, not a pytest suite in `backend/tests/`. The
+  runner at `scripts/run_tests.py` calls `testing_fixtures.isolate_test_database()` before
+  discovery. Prefer `testing_fixtures.create_test_context()` / `create_test_app()` for
+  isolated `AppContext` tests (with `InlineComputePool` and a fresh SQLite DB).
+- File-mutating regressions and interrupted-write bugs go through `assets/changes.py`
+  (`file_changes` journal) and are covered by `backend/test_crash_recovery.py`.
 - Frontend unit and component tests are colocated as `*.test.ts` and `*.test.tsx`.
   `frontend/e2e/` holds only the smoke test: reproduce a browser regression in a component test
   that sets what jsdom lacks, and record what it cannot show.

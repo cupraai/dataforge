@@ -13,7 +13,7 @@ New here? Start with [Getting started](getting-started.md), then the [User guide
 | [ComfyUI](comfyui.md) | Processing, generating, and reviewing media with ComfyUI |
 | [AI-Toolkit](ai-toolkit.md) | Following AI-Toolkit training runs |
 | [Fizgig](fizgig.md) | Following Fizgig training runs |
-| [Development](development.md) | Contributing, checks, and project layout |
+| [Development](development.md) | Architecture, extension guides, contributing, checks, and project layout |
 
 ## Find a topic
 

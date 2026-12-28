@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { FolderTab } from "@/features/folder/lib/folderHistory";
-import type { GalleryItemOpenOutcome } from "@/features/gallery/hooks/useGalleryItemDialog";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import type { FolderTab } from "@/entities/navigation/folderHistory";
+import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { GalleryItem } from "@/shared/types";
 
@@ -38,7 +38,7 @@ export function useReviewEditReturn(options: ReviewEditReturnOptions) {
 
     tripRef.current = null;
     const { items, closeGalleryItem, focusReviewOn, goBack } = optionsRef.current;
-    const stands = items.some((item) => item.path === trip.path && hasQualityFindings(item));
+    const stands = items.some((item) => item.file.path === trip.path && hasQualityFindings(item));
     const target = stands ? trip.path : trip.next;
     if (target) focusReviewOn(target);
     closeGalleryItem();
@@ -50,8 +50,8 @@ export function useReviewEditReturn(options: ReviewEditReturnOptions) {
     (item: GalleryItem, next?: GalleryItem) => {
       const { selectTab, openGalleryItem } = optionsRef.current;
       void selectTab("files").then(() => {
-        if (openGalleryItem(item.path, "edit") !== "opened") return;
-        tripRef.current = { path: item.path, next: next?.path, editing: false };
+        if (openGalleryItem(item.file.path, "edit") !== "opened") return;
+        tripRef.current = { path: item.file.path, next: next?.file.path, editing: false };
       });
     },
     [optionsRef],

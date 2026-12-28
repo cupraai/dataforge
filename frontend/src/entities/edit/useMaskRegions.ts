@@ -1,0 +1,169 @@
+import { useCallback, useState } from "react";
+import type { CropRect } from "@/shared/geometry/crop";
+import {
+  DEFAULT_MASK_MODE,
+  DEFAULT_MASK_STRENGTH,
+  MAX_MASK_REGIONS,
+  newMaskDraft,
+  type MaskDraft,
+  type MaskMode,
+} from "@/entities/edit/mask";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
+
+/** The blur tool's half of an editor, shared so the picture and the video behave alike. */
+export interface MaskRegionControls {
+  maskActive: boolean;
+  selectedMaskId: string | null;
+  maskMode: MaskMode;
+  maskStrength: number;
+  maskLimitReached: boolean;
+  setMaskActive: (active: boolean) => void;
+  selectMask: (maskId: string | null) => void;
+  addMask: (rect?: CropRect) => void;
+  setMaskRect: (maskId: string, rect: CropRect) => void;
+  setMaskMode: (mode: MaskMode) => void;
+  setMaskStrength: (strength: number) => void;
+  setMaskModeFor?: (maskId: string, mode: MaskMode) => void;
+  setMaskStrengthFor?: (maskId: string, strength: number) => void;
+  removeMask: (maskId: string) => void;
+  clearMasks: () => void;
+}
+
+export interface MaskRegions extends MaskRegionControls {
+  /** For the item swap and the re-seed, which drop the selection but keep the tool armed. */
+  clearSelection: () => void;
+  /** For leaving edit mode, which stows the gizmo as well. */
+  deactivate: () => void;
+}
+
+export function useMaskRegions(
+  masks: readonly MaskDraft[],
+  setMasks: (update: (current: MaskDraft[]) => MaskDraft[]) => void,
+): MaskRegions {
+  const [maskActive, setMaskActive] = useState(false);
+  const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
+  // Kept apart from the selection so the controls still say what the next region will be.
+  const [maskDefaults, setMaskDefaults] = useState({
+    mode: DEFAULT_MASK_MODE,
+    strength: DEFAULT_MASK_STRENGTH,
+  });
+
+  const masksRef = useLatestRef(masks);
+  const selectedMaskRef = useLatestRef(selectedMaskId);
+  const defaultsRef = useLatestRef(maskDefaults);
+
+  const selectMask = useCallback((maskId: string | null) => {
+    setSelectedMaskId(maskId);
+  }, []);
+
+  const addMask = useCallback(
+    (rect?: CropRect) => {
+      const placed = masksRef.current.length;
+      if (placed >= MAX_MASK_REGIONS) return;
+
+      const { mode, strength } = defaultsRef.current;
+      const mask = newMaskDraft(mode, strength, placed, rect);
+
+      setMasks((current) => [...current, mask]);
+      setSelectedMaskId(mask.id);
+    },
+    [defaultsRef, masksRef, setMasks],
+  );
+
+  const setMaskRect = useCallback(
+    (maskId: string, rect: CropRect) => {
+      setMasks((current) => current.map((mask) => (mask.id === maskId ? { ...mask, rect } : mask)));
+    },
+    [setMasks],
+  );
+
+  // The controls edit the selection and set what the next region will be, so both move together.
+  const applyToSelection = useCallback(
+    (patch: Partial<Pick<MaskDraft, "mode" | "strength">>) => {
+      setMasks((current) =>
+        current.map((mask) => (mask.id === selectedMaskRef.current ? { ...mask, ...patch } : mask)),
+      );
+    },
+    [selectedMaskRef, setMasks],
+  );
+
+  const setMaskMode = useCallback(
+    (mode: MaskMode) => {
+      setMaskDefaults((current) => ({ ...current, mode }));
+      applyToSelection({ mode });
+    },
+    [applyToSelection],
+  );
+
+  const setMaskStrength = useCallback(
+    (strength: number) => {
+      setMaskDefaults((current) => ({ ...current, strength }));
+      applyToSelection({ strength });
+    },
+    [applyToSelection],
+  );
+
+  const setMaskModeFor = useCallback(
+    (maskId: string, mode: MaskMode) => {
+      setSelectedMaskId(maskId);
+      setMaskDefaults((current) => ({ ...current, mode }));
+      setMasks((current) => current.map((mask) => (mask.id === maskId ? { ...mask, mode } : mask)));
+    },
+    [setMasks],
+  );
+
+  const setMaskStrengthFor = useCallback(
+    (maskId: string, strength: number) => {
+      setSelectedMaskId(maskId);
+      setMaskDefaults((current) => ({ ...current, strength }));
+      setMasks((current) =>
+        current.map((mask) => (mask.id === maskId ? { ...mask, strength } : mask)),
+      );
+    },
+    [setMasks],
+  );
+
+  const removeMask = useCallback(
+    (maskId: string) => {
+      setMasks((current) => current.filter((mask) => mask.id !== maskId));
+      setSelectedMaskId((current) => (current === maskId ? null : current));
+    },
+    [setMasks],
+  );
+
+  const clearMasks = useCallback(() => {
+    setMasks(() => []);
+    setSelectedMaskId(null);
+  }, [setMasks]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedMaskId(null);
+  }, []);
+
+  const deactivate = useCallback(() => {
+    setMaskActive(false);
+    setSelectedMaskId(null);
+  }, []);
+
+  const selectedMask = masks.find((mask) => mask.id === selectedMaskId) ?? null;
+
+  return {
+    maskActive,
+    selectedMaskId,
+    maskMode: selectedMask?.mode ?? maskDefaults.mode,
+    maskStrength: selectedMask?.strength ?? maskDefaults.strength,
+    maskLimitReached: masks.length >= MAX_MASK_REGIONS,
+    setMaskActive,
+    selectMask,
+    addMask,
+    setMaskRect,
+    setMaskMode,
+    setMaskStrength,
+    setMaskModeFor,
+    setMaskStrengthFor,
+    removeMask,
+    clearMasks,
+    clearSelection,
+    deactivate,
+  };
+}

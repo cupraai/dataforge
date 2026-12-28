@@ -3,6 +3,7 @@ import "./nativeDialog";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vite-plus/test";
+import { resetAllStores } from "@/shared/stores/storeRegistry";
 
 // An App-level step re-renders the whole tree: ~300ms here, past the 1s default on CI runners.
 configure({ asyncUtilTimeout: 3000 });
@@ -12,7 +13,7 @@ vi.mock("@uiw/react-codemirror", async () => {
   return { default: MockCodeMirror };
 });
 
-vi.mock("@/shared/lib/codeEditorTheme", () => ({
+vi.mock("@/entities/caption/editor/codeEditorTheme", () => ({
   getCodeEditorHighlightExtension: () => [],
 }));
 
@@ -61,16 +62,16 @@ vi.mock("@codemirror/state", () => ({
 }));
 
 // The widgets of a JSON caption need the real editor; their own tests bring it back.
-vi.mock("@/shared/lib/codeEditorIdeogramParts", () => ({
+vi.mock("@/entities/caption/editor/codeEditorIdeogramParts", () => ({
   captionNotePosition: () => 0,
   ideogramPartsOf: () => ({ elements: [], colors: [], palettes: [], choices: [], list: null }),
 }));
 
-vi.mock("@/shared/lib/codeEditorJsonEdits", () => ({
+vi.mock("@/entities/caption/editor/codeEditorJsonEdits", () => ({
   NEW_BOX: { top: 350, left: 350, bottom: 650, right: 650 },
 }));
 
-vi.mock("@/shared/lib/codeEditorJsonWidgets", () => ({
+vi.mock("@/entities/caption/editor/codeEditorJsonWidgets", () => ({
   captionWidgets: () => [],
   reportElementAtCursor: () => [],
 }));
@@ -293,6 +294,7 @@ afterEach(() => {
     .mockResolvedValue(undefined);
   window.localStorage.clear();
   window.sessionStorage.clear();
+  resetAllStores();
   // Push, not replace: only a push cancels a queued back/forward, which would land in the next test.
   window.history.pushState(null, "", "/");
   const made = unmockedRequests.splice(0);

@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import openai
 
-from data_dir import data_dir
+from dataforge.platform.data_dir import data_dir
 from testing_fixtures import isolate_test_database, refused_requests
 
 isolate_test_database()
@@ -63,15 +63,15 @@ class RealRequestTests(unittest.TestCase):
 
 class DataFolderTests(unittest.TestCase):
     def test_the_app_keeps_its_files_in_a_temporary_folder(self) -> None:
-        from db import get_db_path
-        from image_fill import results_root
-        from thumbnails import get_thumbnail_cache_dir
+        from dataforge.assets.media_cache import get_thumbnail_cache_dir
+        from dataforge.modules.editing.fill.chain import results_root
+        from dataforge.platform.data_dir import data_path
 
         folder = data_dir()
 
         self.assertNotEqual(folder, Path(__file__).resolve().parent / "data")
         for path in (
-            get_db_path(),
+            data_path("dataforge.db", "DATAFORGE_DB_PATH"),
             get_thumbnail_cache_dir(),
             results_root(),
         ):

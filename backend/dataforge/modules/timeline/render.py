@@ -1,0 +1,856 @@
+"""One ffmpeg pass compositing a project from its sources.
+Layers stack bottom up; keyframes become frame-time expressions."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image, ImageColor, ImageDraw, ImageFont
+
+from dataforge.assets.probe.video import StreamColor
+from dataforge.modules.editing.audio_effects import (
+    EQ_BAND_FILTERS,
+    audio_fade_filters,
+    eq_filters,
+    volume_filter,
+)
+from dataforge.modules.editing.color.adjust import (
+    adjust_lut,
+    is_adjust_identity,
+    is_global_identity,
+    write_cube,
+)
+from dataforge.modules.editing.image import adjusted_image
+from dataforge.modules.editing.video import (
+    IDENTITY_EPSILON,
+    atempo_chain,
+    build_adjust_stage,
+    crop_filter,
+    definition_links,
+    retime_filters,
+    scale_filter,
+    scaled_expression_axis,
+    video_seek_args,
+)
+from dataforge.modules.editing.wire import VideoEditSpec
+from dataforge.modules.timeline.animation import (
+    duck_expression,
+    keyframe_expression,
+    overlap_audio_fade_expression,
+    overlap_picture_fade_links,
+)
+from dataforge.modules.timeline.constants import (
+    VIDEO_PROJECT_DUCK_RAMP_SECONDS,
+    VIDEO_PROJECT_MIN_CLIP_SECONDS,
+    VIDEO_PROJECT_QUALITY_PRESETS,
+)
+from dataforge.modules.timeline.project import project_duration, resolve_project_source_path
+from dataforge.modules.timeline.rules import (
+    MAX_RENDER_DIMENSION,
+    cropped_size,
+    effective_fades,
+    export_size,
+    fades_overlap,
+    fit_factor,
+    is_animated,
+    placed_size,
+    speech_spans,
+    transition_overlaps,
+)
+from dataforge.modules.timeline.wire import (
+    VideoProject,
+    VideoProjectClip,
+    VideoProjectExportSettings,
+    VideoProjectExportSpan,
+    VideoProjectFont,
+    VideoProjectKeyframe,
+    VideoProjectSource,
+    VideoProjectTitle,
+    VideoProjectTrack,
+)
+from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS
+from dataforge.platform.fonts import find_face, resolve_watermark_font
+from dataforge.platform.imaging.io import displayed_image
+from dataforge.platform.imaging.size_fit import even_crop_part
+
+AUDIO_SAMPLE_RATE = 48000
+GRAPH_FILE_NAME = "graph.txt"
+#: Animated sound is re-evaluated this many samples apart: about 5 ms at 48 kHz.
+ENVELOPE_SAMPLES = 256
+#: ``sendcmd`` intervals need an end; no project runs this long.
+COMMAND_INTERVAL_END = "86400"
+
+
+#: Line spacing of a multi-line title, as a fraction of its size.
+TITLE_LINE_SPACING = 0.2
+
+
+def _seconds(value: float) -> str:
+    return f"{value:.6f}"
+
+
+def _ffmpeg_color(color: str) -> str:
+    """``#rrggbb`` as ffmpeg spells it, since ``#`` would read oddly inside a graph file."""
+    return f"0x{color.removeprefix('#')}"
+
+
+def _font(
+    size: int, chosen: VideoProjectFont | None
+) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """The chosen face when it is installed, otherwise the default one."""
+    face = find_face(chosen.family, chosen.style) if chosen is not None else None
+    if face is not None:
+        try:
+            return ImageFont.truetype(str(face.path), size, index=face.index)
+        except OSError:
+            pass
+    path = resolve_watermark_font()
+    if path is not None:
+        try:
+            return ImageFont.truetype(str(path), size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size=size)
+
+
+def render_title_image(title: VideoProjectTitle, width: int, height: int) -> Image.Image:
+    """The whole canvas, transparent but for the text, so the layer needs no placement."""
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    text = title.text.rstrip()
+    if not text.strip():
+        return canvas
+
+    size = max(4, round(title.size * height))
+    font = _font(size, title.font)
+    stroke = round(title.outline * size)
+    spacing = round(size * TITLE_LINE_SPACING)
+    draw = ImageDraw.Draw(canvas)
+    left, top, right, bottom = draw.multiline_textbbox(
+        (0, 0), text, font=font, align=title.align, spacing=spacing, stroke_width=stroke
+    )
+    box_width = right - left
+    box_height = bottom - top
+    shift = {"left": 0.0, "center": 0.5, "right": 1.0}[title.align]
+    origin_x = title.x * width - box_width * shift - left
+    origin_y = title.y * height - box_height / 2 - top
+    draw.multiline_text(
+        (origin_x, origin_y),
+        text,
+        font=font,
+        fill=ImageColor.getrgb(title.color),
+        align=title.align,
+        spacing=spacing,
+        stroke_width=stroke,
+        stroke_fill=ImageColor.getrgb(title.outline_color),
+    )
+    return canvas
+
+
+def visual_tracks_bottom_up(project: VideoProject) -> list[VideoProjectTrack]:
+    return [track for track in reversed(project.tracks) if track.kind == "video"]
+
+
+def audible_tracks(project: VideoProject) -> list[VideoProjectTrack]:
+    """Solo wins over everything else; a muted track stays silent even when soloed."""
+    audio = [track for track in project.tracks if track.kind == "audio"]
+    soloed = any(track.solo for track in audio)
+    return [track for track in audio if not track.muted and (track.solo or not soloed)]
+
+
+def constant_value(keys: list[VideoProjectKeyframe], fallback: float) -> float:
+    """A property that does not change over the clip: its one keyed value, or the static one."""
+    return keys[0].value if keys else fallback
+
+
+@dataclass(slots=True)
+class RenderInputs:
+    """The input arguments, in order, and the label of each one's stream."""
+
+    arguments: list[str]
+    count: int = 0
+
+    def add(self, *arguments: str) -> int:
+        self.arguments += list(arguments)
+        self.count += 1
+        return self.count - 1
+
+
+ColorProbe = Callable[[Path], StreamColor]
+#: The file a clip's sound is read from: the source, or its noise-reduced proxy.
+SoundSource = Callable[[Path, VideoProjectClip], Path]
+
+
+def plain_sound(path: Path, clip: VideoProjectClip) -> Path:
+    return path
+
+
+@dataclass(frozen=True, slots=True)
+class RenderPlan:
+    command: list[str]
+    #: Seconds of output, for progress.
+    duration: float
+
+
+@dataclass(frozen=True, slots=True)
+class RenderWindow:
+    """``project`` is drawn for ``head + length`` seconds; output starts ``head`` in."""
+
+    project: VideoProject
+    head: float
+    length: float
+
+    @property
+    def composed(self) -> float:
+        return self.head + self.length
+
+
+def render_window(project: VideoProject, span: VideoProjectExportSpan | None) -> RenderWindow:
+    """The whole project, or the clips around ``span`` shifted by whole frames."""
+    duration = _checked_duration(project)
+    if span is None:
+        return RenderWindow(project, 0.0, duration)
+    rate = project.frame_rate
+    start = frame_index(span.start, rate) / rate
+    end = min(span.end, duration)
+    if end - start < VIDEO_PROJECT_MIN_CLIP_SECONDS:
+        raise ValueError("The range to export lies past the end of the timeline")
+    margin = VIDEO_PROJECT_DUCK_RAMP_SECONDS + 1 / rate
+    near = [
+        clip for clip in project.clips if clip.end > start - margin and clip.start < end + margin
+    ]
+    earliest = min((clip.start for clip in near), default=start)
+    shift = min(frame_index(earliest, rate), round(start * rate))
+    kept = {clip.id for clip in near}
+    head = start - shift / rate
+    fallback = _spacer(project, head + end - start)
+    part = project.model_copy(
+        update={
+            "clips": [clip.model_copy(update={"start": clip.start - shift / rate}) for clip in near]
+            or ([fallback] if fallback is not None else []),
+            "transitions": [
+                transition
+                for transition in project.transitions
+                if transition.from_clip_id in kept and transition.to_clip_id in kept
+            ],
+        }
+    )
+    return RenderWindow(part, head, end - start)
+
+
+def _visual_chain(
+    clip: VideoProjectClip,
+    index: int,
+    input_label: str,
+    project: VideoProject,
+    frame: tuple[int, int],
+    fades: tuple[float, float],
+    color: StreamColor,
+    workspace: Path,
+) -> list[str]:
+    """Links from one input to a positioned RGBA layer labelled ``layer{index}``."""
+    links: list[str] = []
+    head: list[str] = ["setpts=PTS-STARTPTS"]
+    if clip.kind == "video":
+        head += retime_filters(clip.speed, project.frame_rate)
+    head.append(f"trim=duration={_seconds(clip.duration)}")
+    head.append("setpts=PTS-STARTPTS")
+
+    if clip.kind == "video" and clip.crop is not None:
+        head.append(crop_filter(clip.crop))
+
+    tail: list[str] = []
+    stage_label = f"pre{index}"
+    shown = cropped_size(frame, clip) if clip.kind == "video" else frame
+    # Image clips are adjusted in Pillow before writing the still, keeping alpha and luma intact.
+    adjusted = clip.kind == "video" and not is_adjust_identity(clip.adjust, clip.effect)
+    if adjusted:
+        cube = f"clip{index}.cube"
+        stage = build_adjust_stage(
+            VideoEditSpec(adjust=clip.adjust, effect=clip.effect),
+            shown,
+            color=color,
+            cube_name=cube,
+        )
+        if not is_global_identity(clip.adjust, clip.effect):
+            write_cube(workspace / cube, adjust_lut(clip.adjust, effect=clip.effect))
+        head += stage.head
+        if stage.definition is not None:
+            links.append(f"[{input_label}]{','.join(head)}[{stage_label}]")
+            links += definition_links(
+                stage.definition, shown, stage_label, f"def{index}", f"c{index}"
+            )
+            input_label = f"def{index}"
+            head = []
+        tail += stage.tail
+
+    canvas = (project.width, project.height)
+    transform = clip.transform
+    keys = clip.keyframes
+    if is_animated(keys.scale):
+        raw_factor = (
+            f"{fit_factor(shown, canvas, clip):.9f}*({keyframe_expression(keys.scale, 't')})"
+        )
+        factor = f"min({raw_factor},{MAX_RENDER_DIMENSION}/max(iw,ih))"
+        peak = placed_size(shown, canvas, clip, max(key.value for key in keys.scale))
+        # +2 absorbs Python banker's rounding vs ffmpeg half-away-from-zero on .5 boundaries.
+        box = (peak[0] + 2, peak[1] + 2)
+        tail += [
+            "format=rgba",
+            scale_filter(
+                scaled_expression_axis("iw", factor, rounding="round"),
+                scaled_expression_axis("ih", factor, rounding="round"),
+                flags="lanczos",
+                eval_frame=True,
+                named_axes=True,
+            ),
+            f"pad=w='max({box[0]},iw)':h='max({box[1]},ih)'"
+            ":x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame",
+            "format=rgba",
+        ]
+    else:
+        width, height = placed_size(
+            shown, canvas, clip, constant_value(keys.scale, transform.scale)
+        )
+        tail += [scale_filter(width, height, flags="lanczos"), "format=rgba"]
+
+    if is_animated(keys.rotation):
+        # Clear corners: with c=none the turning layer would leave its last frames behind.
+        angle = f"({keyframe_expression(keys.rotation, 't')})*PI/180"
+        tail.append(f"rotate=a='{angle}':ow='hypot(iw,ih)':oh=ow:c=black@0")
+    else:
+        rotation = constant_value(keys.rotation, transform.rotation)
+        if abs(rotation) > IDENTITY_EPSILON:
+            radians = f"{math.radians(rotation):.8f}"
+            tail.append(f"rotate=a={radians}:ow=rotw({radians}):oh=roth({radians}):c=none")
+    if is_animated(keys.opacity):
+        # sendcmd sits right before the mixer, so each command lands on the frame it was read for.
+        commands = f"opacity{index}.cmd"
+        expression = keyframe_expression(keys.opacity, "T")
+        (workspace / commands).write_text(
+            f"0-{COMMAND_INTERVAL_END} [expr] colorchannelmixer@opacity{index} aa '{expression}';\n",
+            encoding="utf-8",
+        )
+        tail += [f"sendcmd=f={commands}", f"colorchannelmixer@opacity{index}=aa=1"]
+    else:
+        opacity = constant_value(keys.opacity, transform.opacity)
+        if opacity < 1.0 - IDENTITY_EPSILON:
+            tail.append(f"colorchannelmixer=aa={opacity:.6f}")
+    fade_in, fade_out = fades
+    if fades_overlap(clip.duration, fade_in, fade_out):
+        pre_fade = f"prefade{index}"
+        links.append(f"[{input_label}]{','.join(head + tail)}[{pre_fade}]")
+        links += overlap_picture_fade_links(
+            pre_fade, f"layer{index}", index, clip.duration, fade_in, fade_out, clip.start
+        )
+        return links
+    if fade_in > IDENTITY_EPSILON:
+        tail.append(f"fade=t=in:st=0:d={_seconds(fade_in)}:alpha=1")
+    if fade_out > IDENTITY_EPSILON:
+        start = max(0.0, clip.duration - fade_out)
+        tail.append(f"fade=t=out:st={_seconds(start)}:d={_seconds(fade_out)}:alpha=1")
+    # A whole number of ticks on the frame grid, rounded because setpts truncates.
+    tail.append(f"setpts=PTS+round({_seconds(clip.start)}/TB)")
+
+    links.append(f"[{input_label}]{','.join(head + tail)}[layer{index}]")
+    return links
+
+
+def _overlay_position(clip: VideoProjectClip) -> tuple[str, str]:
+    """Centred plus the offset; a keyed offset is read on the overlay's clock, the timeline's."""
+
+    def offset(keys: list[VideoProjectKeyframe], static: float, size: str) -> str:
+        if is_animated(keys):
+            return f"{size}*({keyframe_expression(keys, f'(t-{_seconds(clip.start)})')})"
+        return f"{size}*{constant_value(keys, static):.6f}"
+
+    keys = clip.keyframes
+    return (
+        f"(W-w)/2+{offset(keys.x, clip.transform.x, 'W')}",
+        f"(H-h)/2+{offset(keys.y, clip.transform.y, 'H')}",
+    )
+
+
+def is_silent(clip: VideoProjectClip) -> bool:
+    keys = clip.keyframes.gain
+    if keys:
+        return all(key.value <= IDENTITY_EPSILON for key in keys)
+    return clip.gain <= IDENTITY_EPSILON
+
+
+def _eq_filters(clip: VideoProjectClip, index: int, workspace: Path) -> list[str]:
+    """Biquads take no expression, so animated gains go through ``asendcmd``."""
+    keys = clip.keyframes
+    effects = clip.audio_effects.model_copy(
+        update={
+            band: constant_value(getattr(keys, band), getattr(clip.audio_effects, band))
+            for band in EQ_BAND_FILTERS
+        }
+    )
+    animated = [band for band in EQ_BAND_FILTERS if is_animated(getattr(keys, band))]
+    if not animated:
+        return eq_filters(effects)
+    named = {band: f"{band}{index}" for band in animated}
+    commands = f"eq{index}.cmd"
+    sent = ", ".join(
+        f"[expr] {EQ_BAND_FILTERS[band]}@{named[band]} g "
+        f"'{keyframe_expression(getattr(keys, band), 'T')}'"
+        for band in animated
+    )
+    (workspace / commands).write_text(f"0-{COMMAND_INTERVAL_END} {sent};\n", encoding="utf-8")
+    return [f"asendcmd=f={commands}", *eq_filters(effects, named)]
+
+
+def _audio_chain(
+    clip: VideoProjectClip,
+    index: int,
+    input_label: str,
+    fades: tuple[float, float],
+    workspace: Path,
+) -> str:
+    filters = [
+        f"aresample={AUDIO_SAMPLE_RATE}",
+        "aformat=sample_fmts=fltp:channel_layouts=stereo",
+        "asetpts=PTS-STARTPTS",
+    ]
+    if abs(clip.speed - 1.0) > IDENTITY_EPSILON:
+        # atempo keeps the pitch; asetrate would not.
+        filters.append(atempo_chain(clip.speed))
+    filters.append(f"atrim=duration={_seconds(clip.duration)}")
+    filters.append("asetpts=PTS-STARTPTS")
+    envelope = clip.keyframes.gain
+    fade_in, fade_out = fades
+    overlapping_fades = fades_overlap(clip.duration, fade_in, fade_out)
+    if overlapping_fades or any(
+        is_animated(getattr(clip.keyframes, name)) for name in ("gain", *EQ_BAND_FILTERS)
+    ):
+        filters.append(f"asetnsamples=n={ENVELOPE_SAMPLES}:p=0")
+    filters += _eq_filters(clip, index, workspace)
+    if is_animated(envelope):
+        filters.append(f"volume=volume='{keyframe_expression(envelope, 't')}':eval=frame")
+    else:
+        gain = constant_value(envelope, clip.gain)
+        if (gain_filter := volume_filter(gain)) is not None:
+            filters.append(gain_filter)
+    if overlapping_fades:
+        expr = overlap_audio_fade_expression(clip.duration, fade_in, fade_out, clip.fade_curve)
+        filters.append(f"volume=volume='{expr}':eval=frame")
+    else:
+        filters += audio_fade_filters(clip.duration, fade_in, fade_out, clip.fade_curve)
+    delay = round(clip.start * 1000)
+    if delay > 0:
+        filters.append(f"adelay=delays={delay}:all=1")
+    return f"[{input_label}]{','.join(filters)}[aud{index}]"
+
+
+def _source_size(source: VideoProjectSource, project: VideoProject) -> tuple[int, int]:
+    if source.width and source.height:
+        return source.width, source.height
+    return project.width, project.height
+
+
+def _picture_links(
+    project: VideoProject,
+    folder: Path,
+    inputs: RenderInputs,
+    *,
+    duration: float,
+    workspace: Path,
+    probe_color: ColorProbe,
+) -> tuple[list[str], str]:
+    """The composited canvas at the project's size, and the label it ends on."""
+    sources = {source.id: source for source in project.sources}
+    overlaps = transition_overlaps(project)
+    links: list[str] = []
+    canvas = f"{project.width}x{project.height}"
+    links.append(
+        f"color=c={_ffmpeg_color(project.background)}:s={canvas}:r={project.frame_rate:.6f}"
+        f":d={_seconds(duration)},"
+        "format=yuv420p[base]"
+    )
+
+    base = "base"
+    layer = 0
+    for track in visual_tracks_bottom_up(project):
+        if track.hidden:
+            continue
+        clips = sorted(
+            (clip for clip in project.clips if clip.track_id == track.id),
+            key=lambda clip: clip.start,
+        )
+        for clip in clips:
+            color = StreamColor()
+            if clip.kind == "title":
+                assert clip.title is not None
+                still = workspace / f"title{layer}.png"
+                render_title_image(clip.title, project.width, project.height).save(still)
+                frame = (project.width, project.height)
+                index = _still_input(inputs, still, clip, project)
+            else:
+                source = sources[clip.source_id or ""]
+                path = resolve_project_source_path(folder, source.name)
+                frame = _source_size(source, project)
+                if clip.kind == "image":
+                    still = workspace / f"still{layer}.png"
+                    try:
+                        with Image.open(path) as opened:
+                            shown = displayed_image(opened).convert("RGBA")
+                    except (OSError, Image.DecompressionBombError) as exc:
+                        raise ValueError(f"{source.name} could not be read as an image") from exc
+                    if clip.crop is not None:
+                        crop = clip.crop
+                        left = min(
+                            math.trunc(shown.width * float(f"{crop.x:.6f}") / 2) * 2,
+                            max(0, shown.width - 1),
+                        )
+                        top = min(
+                            math.trunc(shown.height * float(f"{crop.y:.6f}") / 2) * 2,
+                            max(0, shown.height - 1),
+                        )
+                        crop_w = min(even_crop_part(shown.width, crop.width), shown.width - left)
+                        crop_h = min(even_crop_part(shown.height, crop.height), shown.height - top)
+                        shown = shown.crop((left, top, left + max(1, crop_w), top + max(1, crop_h)))
+                    if not is_adjust_identity(clip.adjust, clip.effect):
+                        shown = adjusted_image(shown, clip.adjust, clip.effect)
+                    frame = shown.size
+                    shown.save(still)
+                    index = _still_input(inputs, still, clip, project)
+                else:
+                    index = _video_input(inputs, path, clip, source)
+                    if not is_adjust_identity(clip.adjust, clip.effect):
+                        color = probe_color(path)
+            links += _visual_chain(
+                clip,
+                layer,
+                f"{index}:v",
+                project,
+                frame,
+                effective_fades(clip, overlaps),
+                color,
+                workspace,
+            )
+            x, y = _overlay_position(clip)
+            links.append(
+                f"[{base}][layer{layer}]overlay=x='{x}':y='{y}':eof_action=pass[stack{layer}]"
+            )
+            base = f"stack{layer}"
+            layer += 1
+    return links, base
+
+
+def _mix_links(
+    project: VideoProject,
+    folder: Path,
+    inputs: RenderInputs,
+    *,
+    duration: float,
+    workspace: Path,
+    sound_source: SoundSource,
+) -> tuple[list[str], str]:
+    """Clips summed per track, tracks summed over silence; plain sums keep unity gain."""
+    sources = {source.id: source for source in project.sources}
+    overlaps = transition_overlaps(project)
+    links = [
+        f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo,atrim=duration={_seconds(duration)}[silence]"
+    ]
+    audible = audible_tracks(project)
+    spans = speech_spans(project, {track.id for track in audible})
+    ducking = bool(spans) and project.mix.duck_gain < 1.0 - IDENTITY_EPSILON
+    mixed = ["silence"]
+    count = 0
+    for track in audible:
+        if track.gain <= IDENTITY_EPSILON:
+            continue
+        voices: list[str] = []
+        for clip in sorted(
+            (clip for clip in project.clips if clip.track_id == track.id),
+            key=lambda clip: clip.start,
+        ):
+            if clip.kind != "audio" or is_silent(clip):
+                continue
+            source = sources[clip.source_id or ""]
+            source_path = resolve_project_source_path(folder, source.name)
+            index = _audio_input(inputs, sound_source(source_path, clip), clip)
+            fades = effective_fades(clip, overlaps)
+            links.append(_audio_chain(clip, count, f"{index}:a", fades, workspace))
+            voices.append(f"aud{count}")
+            count += 1
+        if not voices:
+            continue
+        stages = [
+            f"amix=inputs={len(voices)}:duration=longest:dropout_transition=0:normalize=0"
+            if len(voices) > 1
+            else "anull"
+        ]
+        if abs(track.gain - 1.0) > IDENTITY_EPSILON:
+            stages.append(f"volume={track.gain:.6f}")
+        if ducking and not track.speech:
+            # The track's sum starts at 00:00, so its clock is the timeline's.
+            stages += [
+                f"asetnsamples=n={ENVELOPE_SAMPLES}:p=0",
+                f"volume=volume='{duck_expression(spans, project.mix.duck_gain)}':eval=frame",
+            ]
+        label = f"track{len(mixed)}"
+        links.append(f"{''.join(f'[{voice}]' for voice in voices)}{','.join(stages)}[{label}]")
+        mixed.append(label)
+    master = project.mix.master_gain
+    finish = [f"atrim=duration={_seconds(duration)}"]
+    if abs(master - 1.0) > IDENTITY_EPSILON:
+        finish.insert(0, f"volume={master:.6f}")
+    if len(mixed) == 1:
+        links.append(f"[silence]{','.join(finish)}[mix]")
+    else:
+        streams = "".join(f"[{name}]" for name in mixed)
+        links.append(
+            f"{streams}amix=inputs={len(mixed)}:duration=first:dropout_transition=0:normalize=0,"
+            f"{','.join(finish)}[mix]"
+        )
+    return links, "mix"
+
+
+def _checked_duration(project: VideoProject) -> float:
+    duration = project_duration(project)
+    if duration <= 0:
+        raise ValueError("The timeline is empty, so there is nothing to export")
+    return duration
+
+
+def build_render(
+    project: VideoProject,
+    folder: Path,
+    output: Path,
+    *,
+    settings: VideoProjectExportSettings,
+    executable: str,
+    workspace: Path,
+    probe_color: ColorProbe,
+    measured_lufs: float | None = None,
+    span: VideoProjectExportSpan | None = None,
+    sound_source: SoundSource = plain_sound,
+) -> RenderPlan:
+    """Write the graph and layers into ``workspace``; ``normalize`` needs ``measured_lufs``."""
+    window = render_window(project, span)
+    part, duration = window.project, window.length
+    inputs = RenderInputs(arguments=[])
+    links, base = _picture_links(
+        part, folder, inputs, duration=window.composed, workspace=workspace, probe_color=probe_color
+    )
+
+    width, height = export_size(project, settings)
+    finish = ["setsar=1"]
+    if (width, height) != (project.width, project.height):
+        background = _ffmpeg_color(project.background)
+        finish = [
+            scale_filter(width, height, force_aspect="decrease", flags="lanczos"),
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}",
+            "setsar=1",
+        ]
+    if window.head > 0:
+        start_frame = round(window.head * project.frame_rate)
+        finish = [f"trim=start_frame={start_frame}", "setpts=PTS-STARTPTS", *finish]
+    links.append(f"[{base}]{','.join(finish)},format=yuv420p[vout]")
+
+    mix_links, mix = _mix_links(
+        part,
+        folder,
+        inputs,
+        duration=window.composed,
+        workspace=workspace,
+        sound_source=sound_source,
+    )
+    links += mix_links
+    level = audio_level_filters(settings.audio_level, measured_lufs, AUDIO_SAMPLE_RATE)
+    stages = [*_span_audio(window), *level, f"atrim=duration={_seconds(duration)}"]
+    links.append(f"[{mix}]{','.join(stages)}[aout]")
+
+    (workspace / GRAPH_FILE_NAME).write_text(";\n".join(links), encoding="utf-8")
+
+    quality = VIDEO_PROJECT_QUALITY_PRESETS[settings.quality]
+    command = [
+        executable,
+        *FFMPEG_QUIET_ARGS,
+        "-progress",
+        "pipe:1",
+        "-y",
+        *inputs.arguments,
+        "-/filter_complex",
+        GRAPH_FILE_NAME,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        quality["preset"],
+        "-crf",
+        str(quality["crf"]),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        f"{project.frame_rate:.6f}",
+        "-c:a",
+        "aac",
+        "-b:a",
+        f"{quality['audio_kbps']}k",
+        "-ar",
+        str(AUDIO_SAMPLE_RATE),
+        "-t",
+        _seconds(duration),
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        str(output),
+    ]
+    return RenderPlan(command=command, duration=duration)
+
+
+def _span_audio(window: RenderWindow) -> list[str]:
+    if window.head <= 0:
+        return []
+    return [f"atrim=start={_seconds(window.head)}", "asetpts=PTS-STARTPTS"]
+
+
+def build_mix_measure(
+    project: VideoProject,
+    folder: Path,
+    *,
+    executable: str,
+    workspace: Path,
+    span: VideoProjectExportSpan | None = None,
+    sound_source: SoundSource = plain_sound,
+) -> list[str]:
+    """A sound-only pass that logs the unprocessed mix's loudness; see ``parse_loudness``."""
+    window = render_window(project, span)
+    inputs = RenderInputs(arguments=[])
+    links, mix = _mix_links(
+        window.project,
+        folder,
+        inputs,
+        duration=window.composed,
+        workspace=workspace,
+        sound_source=sound_source,
+    )
+    stages = [*_span_audio(window), MEASURE_FILTER]
+    links.append(f"[{mix}]{','.join(stages)}[aout]")
+    (workspace / GRAPH_FILE_NAME).write_text(";\n".join(links), encoding="utf-8")
+    return [
+        *(executable, "-nostdin", "-hide_banner", "-nostats", "-loglevel", "info", "-y"),
+        *inputs.arguments,
+        *("-/filter_complex", GRAPH_FILE_NAME, "-map", "[aout]", "-f", "null", "-"),
+    ]
+
+
+def frame_index(time: float, frame_rate: float) -> int:
+    """The frame showing at ``time``: frame ``k`` runs from ``k / rate`` up to the next one."""
+    return max(0, math.floor(time * frame_rate + 1e-6))
+
+
+def build_frame(
+    project: VideoProject,
+    folder: Path,
+    output: Path,
+    time: float,
+    *,
+    executable: str,
+    workspace: Path,
+    probe_color: ColorProbe,
+) -> list[str]:
+    """One PNG of the export at ``time``, rendering only nearby clips shifted by whole frames."""
+    duration = _checked_duration(project)
+    rate = project.frame_rate
+    index = min(frame_index(time, rate), max(0, math.ceil(duration * rate - 1e-6) - 1))
+    at = index / rate
+    near = [
+        clip
+        for clip in project.clips
+        if clip.kind != "audio" and clip.start <= at + 1 / rate and clip.end >= at - 1 / rate
+    ]
+    names = {source.id: source.name for source in project.sources}
+    for clip in near:
+        if clip.source_id is not None:
+            resolved = resolve_project_source_path(folder, names[clip.source_id])
+            if not resolved.is_file():
+                raise ValueError(
+                    f"{names[clip.source_id]} is missing, so this frame cannot be drawn"
+                )
+    shift = frame_index(min((clip.start for clip in near), default=at), rate)
+    kept = {clip.id for clip in near}
+    fallback = _spacer(project, (index - shift + 1) / rate)
+    part = project.model_copy(
+        update={
+            "clips": [clip.model_copy(update={"start": clip.start - shift / rate}) for clip in near]
+            or ([fallback] if fallback is not None else []),
+            "transitions": [
+                transition
+                for transition in project.transitions
+                if transition.from_clip_id in kept and transition.to_clip_id in kept
+            ],
+        }
+    )
+    length = max(project_duration(part), (index - shift + 1) / rate)
+    inputs = RenderInputs(arguments=[])
+    links, base = _picture_links(
+        part, folder, inputs, duration=length, workspace=workspace, probe_color=probe_color
+    )
+    links.append(f"[{base}]select='eq(n\\,{index - shift})',setsar=1,format=rgb24[vout]")
+    (workspace / GRAPH_FILE_NAME).write_text(";\n".join(links), encoding="utf-8")
+    return [
+        *(executable, *FFMPEG_QUIET_ARGS, "-y"),
+        *inputs.arguments,
+        *("-/filter_complex", GRAPH_FILE_NAME, "-map", "[vout]", "-frames:v", "1"),
+        *("-update", "1", "-f", "image2", "-c:v", "png", str(output)),
+    ]
+
+
+def _spacer(project: VideoProject, duration: float) -> VideoProjectClip | None:
+    """An empty title, so a frame in a gap still has a canvas to draw."""
+    track = next((track.id for track in project.tracks if track.kind == "video"), None)
+    if track is None:
+        return None
+    return VideoProjectClip(
+        id="frame-spacer",
+        track_id=track,
+        kind="title",
+        start=0.0,
+        duration=max(duration, VIDEO_PROJECT_MIN_CLIP_SECONDS),
+        title=VideoProjectTitle(text=""),
+    )
+
+
+def _still_input(
+    inputs: RenderInputs, still: Path, clip: VideoProjectClip, project: VideoProject
+) -> int:
+    return inputs.add(
+        "-loop",
+        "1",
+        "-framerate",
+        f"{project.frame_rate:.6f}",
+        "-t",
+        _seconds(clip.duration),
+        "-i",
+        str(still),
+    )
+
+
+def _video_input(
+    inputs: RenderInputs, path: Path, clip: VideoProjectClip, source: VideoProjectSource
+) -> int:
+    """Seeks half a source frame early, so the frame showing at ``source_in`` is the first kept."""
+    arguments = video_seek_args(
+        clip.source_in,
+        clip.duration * clip.speed,
+        source.frame_rate,
+        end_margin="include_half_frame",
+        precision=6,
+    )
+    return inputs.add(*arguments, "-i", str(path))
+
+
+def _audio_input(inputs: RenderInputs, path: Path, clip: VideoProjectClip) -> int:
+    arguments = ["-ss", _seconds(clip.source_in)] if clip.source_in > 0 else []
+    return inputs.add(*arguments, "-t", _seconds(clip.duration * clip.speed), "-i", str(path))

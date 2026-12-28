@@ -1,4 +1,4 @@
-import type { SortOption } from "@/features/gallery/lib/query";
+import type { SortOption } from "@/entities/folder/query";
 import {
   iconArrowDownWideNarrow,
   iconArrowDownZA,

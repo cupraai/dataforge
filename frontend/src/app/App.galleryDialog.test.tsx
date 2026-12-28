@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as captionsApi from "@/features/gallery/api/captions";
-import * as imageEditApi from "@/features/gallery/api/imageEdit";
+import * as captionsApi from "@/entities/caption/api/captions";
+import * as imageEditApi from "@/features/editing/image/api/imageEdit";
 import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { stubImageElement } from "@/test/imageElement";
@@ -20,12 +20,15 @@ afterEach(() => {
 const issueFolder: FolderResponse = {
   ...homeFolder,
   items: homeFolder.items.map((item) =>
-    item.name === "sunset.png"
+    item.file.name === "sunset.png"
       ? {
           ...item,
-          has_issue_file: true,
-          has_duplicate_file: false,
-          issue_fixes: ['Replace "lake" with "river".'],
+          review: {
+            ...item.review,
+            has_issue_file: true,
+            has_duplicate_file: false,
+            issue_fixes: ['Replace "lake" with "river".'],
+          },
         }
       : item,
   ),
@@ -39,12 +42,12 @@ function installIssueBackend() {
 
 function installDuplicateBackend() {
   const flagged = (name: string) =>
-    mediaItem(name, HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" });
+    mediaItem(name, HOME_PATH, { review: { has_duplicate_file: true, duplicate_group: "g1" } });
   const duplicateFolder: FolderResponse = {
     ...homeFolder,
     items: homeFolder.items.map((item) =>
-      item.name === "sunset.png" || item.name === "beach.jpg"
-        ? { ...item, has_duplicate_file: true }
+      item.file.name === "sunset.png" || item.file.name === "beach.jpg"
+        ? { ...item, review: { ...item.review, has_duplicate_file: true } }
         : item,
     ),
   };
@@ -67,8 +70,8 @@ const STAGING_PATH = `${HOME_PATH}\\staging`;
 const candidateFolder: FolderResponse = {
   ...homeFolder,
   items: homeFolder.items.map((item) =>
-    item.name === "sunset.png" || item.name === "beach.jpg"
-      ? { ...item, has_candidate: true, candidate_name: item.name }
+    item.file.name === "sunset.png" || item.file.name === "beach.jpg"
+      ? { ...item, candidate: { has_candidate: true, name: item.file.name } }
       : item,
   ),
 };
@@ -268,12 +271,15 @@ describe("App: gallery item dialog", () => {
     const twoIssueFolder: FolderResponse = {
       ...homeFolder,
       items: homeFolder.items.map((item) =>
-        flagged.has(item.name)
+        flagged.has(item.file.name)
           ? {
               ...item,
-              has_issue_file: true,
-              has_duplicate_file: false,
-              issue_fixes: ['Replace "lake" with "river".'],
+              review: {
+                ...item.review,
+                has_issue_file: true,
+                has_duplicate_file: false,
+                issue_fixes: ['Replace "lake" with "river".'],
+              },
             }
           : item,
       ),
@@ -300,12 +306,15 @@ describe("App: gallery item dialog", () => {
     const twoIssueFolder: FolderResponse = {
       ...homeFolder,
       items: homeFolder.items.map((item) =>
-        flagged.has(item.name)
+        flagged.has(item.file.name)
           ? {
               ...item,
-              has_issue_file: true,
-              has_duplicate_file: false,
-              issue_fixes: ['Replace "lake" with "river".'],
+              review: {
+                ...item.review,
+                has_issue_file: true,
+                has_duplicate_file: false,
+                issue_fixes: ['Replace "lake" with "river".'],
+              },
             }
           : item,
       ),
@@ -417,8 +426,8 @@ describe("App: gallery item dialog", () => {
     const flaggedFolder: FolderResponse = {
       ...homeFolder,
       items: [
-        mediaItem("first.png", HOME_PATH, quality("The first is dark.")),
-        mediaItem("second.png", HOME_PATH, quality("The second is dark.")),
+        mediaItem("first.png", HOME_PATH, { review: quality("The first is dark.") }),
+        mediaItem("second.png", HOME_PATH, { review: quality("The second is dark.") }),
       ],
     };
     installMockBackend({

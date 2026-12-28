@@ -7,32 +7,16 @@ import {
   largeCardHeight,
   mediaAspectRatio,
 } from "./cardGeometry";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 
 const CAPTION_LINES = 4;
 
-function makeItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
-  return {
-    name: "sunset.png",
-    path: `${HOME_PATH}\\sunset.png`,
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "none",
-    media_type: "image",
-    width: 1600,
-    height: 1200,
+function makeItem(overrides: MediaItemOverrides = {}): GalleryItem {
+  return mediaItem(overrides.file?.name ?? "sunset.png", HOME_PATH, {
     ...overrides,
-  };
+    file: { width: 1600, height: 1200, ...overrides.file },
+  });
 }
 
 describe("mediaAspectRatio", () => {
@@ -68,7 +52,7 @@ describe("largeCardBodyHeight", () => {
 
 describe("largeCardBox", () => {
   it("measures the media inside the card's borders, not across them", () => {
-    const box = largeCardBox(makeItem({ width: 1000, height: 1000 }), 300, CAPTION_LINES);
+    const box = largeCardBox(makeItem({ file: { width: 1000, height: 1000 } }), 300, CAPTION_LINES);
 
     expect(box.media).toBeCloseTo(300);
     expect(box.body).toBe(LARGE_CARD_BODY_PX.titleAndPill);
@@ -76,16 +60,28 @@ describe("largeCardBox", () => {
   });
 
   it("makes portraits taller and landscapes shorter at the same column width", () => {
-    const landscape = largeCardHeight(makeItem({ width: 1600, height: 900 }), 300, CAPTION_LINES);
-    const square = largeCardHeight(makeItem({ width: 1000, height: 1000 }), 300, CAPTION_LINES);
-    const portrait = largeCardHeight(makeItem({ width: 900, height: 1600 }), 300, CAPTION_LINES);
+    const landscape = largeCardHeight(
+      makeItem({ file: { width: 1600, height: 900 } }),
+      300,
+      CAPTION_LINES,
+    );
+    const square = largeCardHeight(
+      makeItem({ file: { width: 1000, height: 1000 } }),
+      300,
+      CAPTION_LINES,
+    );
+    const portrait = largeCardHeight(
+      makeItem({ file: { width: 900, height: 1600 } }),
+      300,
+      CAPTION_LINES,
+    );
 
     expect(landscape).toBeLessThan(square);
     expect(square).toBeLessThan(portrait);
   });
 
   it("keeps a dimensionless file at the 4:3 fallback the card also draws", () => {
-    const box = largeCardBox(makeItem({ width: null, height: null }), 300, CAPTION_LINES);
+    const box = largeCardBox(makeItem({ file: { width: null, height: null } }), 300, CAPTION_LINES);
 
     expect(box.media).toBeCloseTo(300 / (4 / 3));
   });

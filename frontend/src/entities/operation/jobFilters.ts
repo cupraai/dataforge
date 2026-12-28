@@ -1,0 +1,70 @@
+import { JOB_TYPES, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
+import type { JobFilters } from "@/entities/preferences/jobFilterPreferences";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
+
+export const JOB_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: JobType; title: string }> =
+  JOB_TYPES.map((type) => ({ value: type, title: jobTypeLabelFor(type) }));
+
+/** Adds or removes ``type``, keeping option order so equal selections compare equal. */
+export function toggleJobType(selected: readonly JobType[], type: JobType): JobType[] {
+  const next = new Set(selected);
+  if (!next.delete(type)) next.add(type);
+  return JOB_TYPE_FILTER_OPTIONS.map((option) => option.value).filter((value) => next.has(value));
+}
+
+export interface JobsQuery {
+  jobTypes?: JobType[];
+  status?: JobHistoryStatus;
+  folder?: string;
+}
+
+export function isDefaultJobFilters(filters: JobFilters): boolean {
+  return filters.jobTypes.length === 0 && filters.status === "all" && filters.folder === "all";
+}
+
+/** Mirrors the backend's ``_HISTORY_STATUSES``. */
+export function jobHistoryStatusOf(status: JobStatus): JobHistoryStatus {
+  if (isActiveJobStatus(status)) return "active";
+  if (status === "completed" || status === "failed") return status;
+  return "stopped";
+}
+
+/** The folder filter falls back to all folders when no folder is open. */
+export function jobsQueryFor(filters: JobFilters, currentFolder: string | undefined): JobsQuery {
+  return {
+    ...(filters.jobTypes.length > 0 && { jobTypes: filters.jobTypes }),
+    ...(filters.status !== "all" && { status: filters.status }),
+    ...(filters.folder === "current" && currentFolder && { folder: currentFolder }),
+  };
+}
+
+export function matchesJobFilters(
+  job: Job,
+  filters: JobFilters,
+  currentFolder: string | undefined,
+): boolean {
+  const query = jobsQueryFor(filters, currentFolder);
+  if (query.jobTypes && !query.jobTypes.includes(job.job_type)) return false;
+  if (query.status && jobHistoryStatusOf(job.status) !== query.status) return false;
+  if (query.folder && !foldersMatch(job.folder, query.folder)) return false;
+  return true;
+}
+
+function createdTime(job: Job): number {
+  const time = Date.parse(job.created_at);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+/** Union by id with the live copy winning, in the server's order: active first, then newest. */
+export function mergeJobLists(live: readonly Job[], history: readonly Job[]): Job[] {
+  const byId = new Map<string, Job>();
+  for (const job of history) byId.set(job.id, job);
+  for (const job of live) byId.set(job.id, job);
+
+  return [...byId.values()].sort((a, b) => {
+    const activeOrder = Number(isActiveJobStatus(b.status)) - Number(isActiveJobStatus(a.status));
+    return activeOrder || createdTime(b) - createdTime(a);
+  });
+}

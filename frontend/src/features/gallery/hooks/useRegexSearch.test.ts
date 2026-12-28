@@ -1,8 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { REGEX_SEARCH_BUDGET_MS, useRegexSearch } from "./useRegexSearch";
-import { matchRegexTexts } from "@/features/gallery/lib/regexSearch";
-import type { RegexSearchRequest } from "@/features/gallery/lib/regexSearch.worker";
+import { matchRegexTexts } from "@/shared/lib/regexSearch";
+import type { RegexSearchRequest } from "@/shared/lib/regexSearch.worker";
 
 /** Stands in for the browser's worker; `answer` replies the way the real one would. */
 class FakeWorker {

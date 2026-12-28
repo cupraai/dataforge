@@ -1,12 +1,39 @@
 import { vi } from "vite-plus/test";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { clearFolderScrollMemory } from "@/features/folder/lib/folderScrollMemory";
-import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY, WEBP_EXTENSION } from "@/shared/constants";
+import { fitScale, fittedSize } from "@/entities/edit/sizeFit";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { clearFolderScrollMemory } from "@/entities/folder/folderScrollMemory";
+import {
+  CLIPS_DIR_NAME,
+  COMFY_CAPTION_TOKEN,
+  DEFAULT_STARRED_SORT,
+  GIF_EXTENSION,
+  IMAGE_EDIT_EXTENSIONS,
+  MAX_COMFY_GENERATE_COUNT,
+  MAX_COMFY_GENERATE_PREFIX_LENGTH,
+  MAX_QUALITY_CLIP_SECONDS,
+  MAX_QUALITY_RESOLUTION,
+  MAX_RESIZE_MEGAPIXELS,
+  MAX_RESIZE_MULTIPLE,
+  MAX_SPLIT_CLIP_SECONDS,
+  MIN_QUALITY_RESOLUTION,
+  MIN_SPLIT_CLIP_SECONDS,
+  STAGING_DIR_NAME,
+  STARRED_VIEW_KEY,
+  VIDEO_EDIT_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+  WEBP_EXTENSION,
+} from "@/shared/constants";
 import type {
   AppSettingKey,
   AppSettingsResponse,
+  CaptionFormat,
+  CaptionReplaceMode,
   CaptionSaveResponse,
+  ComfyPresetSummary,
+  ComfyShowcaseItem,
+  EditCaptionsPreviewResponse,
   FolderChangesResponse,
+  GalleryItem,
   Job,
   JobFileResult,
   FolderResponse,
@@ -14,8 +41,16 @@ import type {
   DuplicateGroup,
   ExternalJob,
   NotificationRecord,
+  OperationCatalogEntry,
+  OperationId,
+  OperationPlan,
+  OperationRequest,
+  PlanLegendEntry,
+  PlanTone,
+  ResizeMode,
   ResizeSource,
   RestoreCaptionsPreviewResponse,
+  SizeFit,
   StarFailure,
   StarState,
   StarUpdateRequest,
@@ -23,12 +58,13 @@ import type {
   VideoProjectSummary,
   Workflow,
 } from "@/shared/types";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import {
   appSettings,
   emptyFolder,
   HOME_SYSPROMPT,
   homeFolder,
+  mediaItem,
   systemPerformance,
   vacationFolder,
 } from "./fixtures";
@@ -79,6 +115,464 @@ export interface MockBackendOptions {
   notifications?: NotificationRecord[];
   /** Frame counts keyed by media path; absent, a WebP is a still and anything else has 24. */
   animationFrames?: Record<string, number>;
+  /** When true, vision health checks and vision operation plans report the server offline. */
+  visionUnreachable?: boolean;
+  /** Dry-run samples returned by `POST /api/operations/edit_captions/sample`. */
+  editSamples?: EditCaptionsPreviewResponse["samples"];
+  /** When true, ComfyUI preset checks and plans report ComfyUI offline. */
+  comfyUnreachable?: boolean;
+  /** ComfyUI presets returned by `/api/automation/comfy-process/presets` and used by `/plan`. */
+  comfyPresets?: ComfyPresetSummary[];
+  /** Whether a watermark PNG is already uploaded on the server. */
+  watermarkImageAvailable?: boolean;
+}
+
+const NATIVE_OPERATION_IDS: ReadonlySet<OperationId> = new Set<OperationId>([
+  "auto_caption",
+  "set_captions",
+  "replace_captions",
+  "edit_captions",
+  "verify_captions",
+  "check_caption_rules",
+  "find_duplicates",
+  "check_quality",
+  "auto_adjust",
+  "resize",
+  "trim_video",
+  "split_video",
+  "watermark",
+  "batch_rename",
+  "strip_metadata",
+  "backup_captions",
+  "restore_captions",
+  "comfy_run",
+  "comfy_showcase",
+]);
+
+const MOCK_EDITABLE_EXTS = [...IMAGE_EDIT_EXTENSIONS, ...VIDEO_EDIT_EXTENSIONS];
+const MOCK_WATERMARK_EXTS = [...MOCK_EDITABLE_EXTS, GIF_EXTENSION];
+const MOCK_TRAINER_IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp"] as const;
+
+function mockHasExt(name: string, extensions: readonly string[]): boolean {
+  const lower = name.toLowerCase();
+  return extensions.some((ext) => lower.endsWith(ext));
+}
+
+function mockSameFit(a: SizeFit, b: SizeFit): boolean {
+  return a.megapixels === b.megapixels && a.multiple === b.multiple && a.mode === b.mode;
+}
+
+function mockValidatePrefix(prefix: string): string | null {
+  const trimmed = prefix.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_COMFY_GENERATE_PREFIX_LENGTH) {
+    return `The prefix can be at most ${MAX_COMFY_GENERATE_PREFIX_LENGTH} characters.`;
+  }
+  if (
+    /[<>:"/\\|?*]/.test(trimmed) ||
+    mockHasControlChars(trimmed) ||
+    trimmed.startsWith(".") ||
+    trimmed.endsWith(".")
+  ) {
+    return 'The prefix cannot contain < > : " / \\ | ? * or start/end with a dot.';
+  }
+  return null;
+}
+
+const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
+  {
+    id: "auto_caption",
+    label: "Auto-caption",
+    undo_kind: "undo",
+    undo_note: "Can be undone from Activity",
+    needs: "vision",
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "set_captions",
+    label: "Set captions",
+    undo_kind: "undo",
+    undo_note: "Can be undone from Activity",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "replace_captions",
+    label: "Find & replace",
+    undo_kind: "undo",
+    undo_note: "Can be undone from Activity",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "preview",
+  },
+  {
+    id: "edit_captions",
+    label: "Edit captions",
+    undo_kind: "undo",
+    undo_note: "Can be undone from Activity",
+    needs: "vision",
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "manual",
+  },
+  {
+    id: "check_caption_rules",
+    label: "Lint captions",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "verify_captions",
+    label: "Verify captions",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: "vision",
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "find_duplicates",
+    label: "Find duplicates",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "check_quality",
+    label: "Check quality",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "auto_adjust",
+    label: "Auto-adjust",
+    undo_kind: "originals",
+    undo_note: "Originals are kept",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "resize",
+    label: "Resize",
+    undo_kind: "originals",
+    undo_note: "Originals are kept",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "preview",
+  },
+  {
+    id: "trim_video",
+    label: "Trim to length",
+    undo_kind: "originals",
+    undo_note: "Originals are kept",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "split_video",
+    label: "Split into clips",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "watermark",
+    label: "Watermark",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "batch_rename",
+    label: "Rename",
+    undo_kind: "irreversible",
+    undo_note: "Cannot be undone",
+    needs: null,
+    step_eligible: true,
+    step_last: true,
+    sample_mode: "none",
+  },
+  {
+    id: "strip_metadata",
+    label: "Strip metadata",
+    undo_kind: "irreversible",
+    undo_note: "Cannot be undone",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "backup_captions",
+    label: "Backup captions",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "restore_captions",
+    label: "Restore captions",
+    undo_kind: "undo",
+    undo_note: "Can be undone from Activity",
+    needs: null,
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "preview",
+  },
+  {
+    id: "comfy_run",
+    label: "Run ComfyUI workflow",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: "comfy",
+    step_eligible: true,
+    step_last: false,
+    sample_mode: "none",
+  },
+  {
+    id: "comfy_showcase",
+    label: "LoRA showcase",
+    undo_kind: "none",
+    undo_note: "Captions and media stay as they are",
+    needs: "comfy",
+    step_eligible: false,
+    step_last: false,
+    sample_mode: "none",
+  },
+];
+
+interface MockOutcomeSpec {
+  key: string;
+  tone: PlanTone;
+  label: string;
+  active?: boolean;
+  rare?: boolean;
+}
+
+function mockStemKey(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+}
+
+function syntheticGalleryItem(filePath: string, folderPath: string): GalleryItem {
+  const name = folderLeafName(filePath);
+  const lower = name.toLowerCase();
+  const mediaType: GalleryItem["file"]["media_type"] = /\.(wav|mp3|flac|ogg|m4a|aac)$/.test(lower)
+    ? "audio"
+    : /\.(mp4|mov|mkv|webm|m4v|avi)$/.test(lower)
+      ? "video"
+      : lower.endsWith(".gif")
+        ? "gif"
+        : "image";
+  return mediaItem(name, folderPath, {
+    file: {
+      path: filePath,
+      media_type: mediaType,
+      width: mediaType === "audio" ? null : 1024,
+      height: mediaType === "audio" ? null : 1024,
+      duration: mediaType === "video" || mediaType === "audio" ? 8 : null,
+    },
+  });
+}
+
+function mockHasControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+function buildMockOperationPlan(
+  items: readonly GalleryItem[],
+  outcomes: readonly MockOutcomeSpec[],
+  classify: (item: GalleryItem) => string,
+  opts: {
+    problem?: string | null;
+    verb?: string | null;
+    note?: string | null;
+    sharedStem?: boolean;
+    deduplicateLegend?: boolean;
+  } = {},
+): OperationPlan {
+  const audioOutcome: MockOutcomeSpec = {
+    key: "audio",
+    tone: "dim",
+    label: "Skip, audio",
+    active: false,
+    rare: true,
+  };
+  const allOutcomes = [...outcomes, audioOutcome];
+  const byKey = new Map(allOutcomes.map((entry) => [entry.key, entry]));
+  const fileCounts = new Map<string, number>(allOutcomes.map((entry) => [entry.key, 0]));
+  const stemCounts = new Map<string, number>(allOutcomes.map((entry) => [entry.key, 0]));
+  const seenStems = new Set<string>();
+  const files: OperationPlan["files"] = [];
+  let actionCount = 0;
+
+  for (const item of items) {
+    const isAudio = item.file.media_type === "audio" || item.file.media_type === "model";
+    const key = isAudio ? "audio" : classify(item);
+    files.push({ name: item.file.name, effect: key, text: null });
+    fileCounts.set(key, (fileCounts.get(key) ?? 0) + 1);
+    const active = Boolean(byKey.get(key)?.active);
+    if (isAudio) {
+      stemCounts.set("audio", (stemCounts.get("audio") ?? 0) + 1);
+    } else if (opts.sharedStem) {
+      const stem = mockStemKey(item.file.name);
+      if (!seenStems.has(stem)) {
+        seenStems.add(stem);
+        stemCounts.set(key, (stemCounts.get(key) ?? 0) + 1);
+        if (active) actionCount += 1;
+      }
+    } else if (active) {
+      actionCount += 1;
+    }
+  }
+
+  const legendCounts =
+    opts.sharedStem && opts.deduplicateLegend !== false ? stemCounts : fileCounts;
+  const legend: PlanLegendEntry[] = allOutcomes
+    .map((entry) => ({
+      key: entry.key,
+      tone: entry.tone,
+      label: entry.label,
+      count: legendCounts.get(entry.key) ?? 0,
+      active: Boolean(entry.active),
+      rare: entry.rare,
+    }))
+    .filter((entry) => entry.count > 0 || !entry.rare)
+    .map(({ rare: _rare, ...entry }) => entry);
+
+  return {
+    problem: opts.problem ?? null,
+    files,
+    legend,
+    action_count: actionCount,
+    makes: 0,
+    generates: false,
+    verb: opts.verb ?? null,
+    note: opts.note ?? null,
+  };
+}
+
+function mockIdeogramDescription(text: string): string | null {
+  if (!text.trimStart().startsWith("{")) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    if (!("high_level_description" in record)) return null;
+    return typeof record.high_level_description === "string"
+      ? record.high_level_description.trim()
+      : "";
+  } catch {
+    return null;
+  }
+}
+
+function buildMockReplacer(settings: {
+  mode?: CaptionReplaceMode;
+  search?: string;
+  replacement?: string;
+  use_regex?: boolean;
+  case_sensitive?: boolean;
+}): { apply: ((text: string) => string | null) | null; error: string | null } {
+  const mode = settings.mode ?? "replace";
+  const search = settings.search ?? "";
+  const replacement = settings.replacement ?? "";
+  const useRegex = Boolean(settings.use_regex);
+  const caseSensitive = Boolean(settings.case_sensitive);
+
+  if (mode === "replace" && !search) {
+    return { apply: null, error: "Enter something to search for." };
+  }
+  if (mode !== "replace" && !replacement.trim()) {
+    return { apply: null, error: "Enter the text to add." };
+  }
+
+  if (mode === "prepend") {
+    return {
+      error: null,
+      apply: (text) => {
+        const starts = caseSensitive
+          ? text.startsWith(replacement)
+          : text.toLowerCase().startsWith(replacement.toLowerCase());
+        return starts ? null : `${replacement}${text}`;
+      },
+    };
+  }
+  if (mode === "append") {
+    return {
+      error: null,
+      apply: (text) => {
+        const ends = caseSensitive
+          ? text.endsWith(replacement)
+          : text.toLowerCase().endsWith(replacement.toLowerCase());
+        return ends ? null : `${text}${replacement}`;
+      },
+    };
+  }
+
+  if (useRegex) {
+    let regex: RegExp;
+    try {
+      regex = new RegExp(search, caseSensitive ? "gm" : "gim");
+    } catch (err) {
+      return {
+        apply: null,
+        error: `Invalid regular expression: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    return {
+      error: null,
+      apply: (text) => {
+        const next = text.replace(regex, replacement);
+        return next === text ? null : next;
+      },
+    };
+  }
+
+  const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const literal = new RegExp(escaped, caseSensitive ? "g" : "gi");
+  return {
+    error: null,
+    apply: (text) => {
+      const next = text.replace(literal, () => replacement);
+      return next === text ? null : next;
+    },
+  };
 }
 
 function normalizeFolderKey(path: string | null | undefined): string | undefined {
@@ -141,6 +635,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const savedSnippets = new Map<string, { name: string; text: string }[]>();
   let showcaseSets: { name: string }[] = [];
   let workflows: Workflow[] = options.workflows ?? [];
+  let watermarkImageAvailable = Boolean(options.watermarkImageAvailable);
   let thumbnailCache = {
     directory: "C:/DataForge/thumbnails",
     file_count: 1200,
@@ -168,7 +663,11 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const getFavoritePaths = () => folderFavorites ?? [homeFolder.home];
 
   const instructionFiles: Record<InstructionKind, Map<string, string>> = {
-    sysprompt: new Map([[homeFolder.path, `${HOME_SYSPROMPT}\n`]]),
+    sysprompt: new Map(
+      folderResponses[homeFolder.path]?.sysprompt_applies === false
+        ? []
+        : [[homeFolder.path, `${HOME_SYSPROMPT}\n`]],
+    ),
     caption_rules: new Map(),
   };
 
@@ -224,7 +723,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     })),
   });
 
-  const folderDeltas: Record<string, { since: string; report: FolderChangesResponse }[]> = {};
+  const folderDeltas: Record<string, { since: number; report: FolderChangesResponse }[]> = {};
 
   const isDriveRoot = (path: string) => /^[A-Za-z]:\\$/i.test(path);
 
@@ -344,7 +843,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         items: [],
         item_count: 0,
         subfolder_count: 0,
-        fingerprint: `${createdPath}-empty`,
+        revision: nextMockRevision(),
       };
 
       return jsonResponse(createdSubfolder);
@@ -415,7 +914,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         ...target,
         path: renamedPath,
         breadcrumbs: [...target.breadcrumbs.slice(0, -1), { name: folderName, path: renamedPath }],
-        fingerprint: `${renamedPath}-empty`,
+        revision: nextMockRevision(),
       };
 
       return jsonResponse({ source: folderPath, destination: renamedPath });
@@ -460,15 +959,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         return jsonResponse(FOLDER_NOT_FOUND_BODY, 404);
       }
 
-      const since = url.searchParams.get("since") ?? "";
-      const delta = folderDeltas[pathKey]?.find((entry) => entry.since === since);
+      const rawSince = url.searchParams.get("since");
+      const since = rawSince !== null ? Number(rawSince) : null;
+      const delta =
+        since !== null ? folderDeltas[pathKey]?.find((entry) => entry.since === since) : undefined;
       if (delta) {
         return jsonResponse(delta.report);
       }
 
       return jsonResponse({
-        full: since !== data.fingerprint,
-        fingerprint: data.fingerprint,
+        full: since !== data.revision,
+        revision: data.revision,
         changed: [],
         removed: [],
         stale_subfolders: [],
@@ -666,13 +1167,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const path = url.searchParams.get("path") ?? "";
       const item = Object.values(folderResponses)
         .flatMap((folderData) => folderData?.items ?? [])
-        .find((entry) => entry.path === path);
-      if (!item?.has_candidate) {
+        .find((entry) => entry.file.path === path);
+      if (!item?.candidate.has_candidate) {
         return jsonResponse({ detail: "No candidate for this file" }, 404);
       }
       return jsonResponse({
         path,
-        candidate_path: item.candidate_name ?? item.name,
+        candidate_path: item.candidate.name ?? item.file.name,
         has_candidate: true,
         preset: "Upscale",
         prompt_id: null,
@@ -698,10 +1199,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const path = url.searchParams.get("path") ?? "";
       const accepted = url.pathname.endsWith("/accept");
       for (const folderData of Object.values(folderResponses)) {
-        const item = folderData?.items.find((entry) => entry.path === path);
+        const item = folderData?.items.find((entry) => entry.file.path === path);
         if (item) {
-          item.has_candidate = false;
-          item.candidate_name = null;
+          item.candidate.has_candidate = false;
+          item.candidate.name = null;
         }
       }
       return jsonResponse({
@@ -804,8 +1305,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         base_url: "http://127.0.0.1:8888/v1",
         served_model: null,
         thinking_choices: options.thinkingChoices ?? null,
-        detail: null,
-        reachable: true,
+        detail: options.visionUnreachable ? "Vision server is not reachable." : null,
+        reachable: !options.visionUnreachable,
       });
     }
 
@@ -879,23 +1380,26 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         folderResponses[
           Object.keys(folderResponses).find(
             (key) =>
-              key !== "undefined" && folderResponses[key]?.items.some((item) => item.path === path),
+              key !== "undefined" &&
+              folderResponses[key]?.items.some((item) => item.file.path === path),
           ) ?? ""
         ];
-      const item = folderData?.items.find((entry) => entry.path === path);
+      const item = folderData?.items.find((entry) => entry.file.path === path);
 
       const caption: CaptionSaveResponse = {
-        description: item?.description ?? null,
-        has_description: item?.has_description ?? false,
-        has_caption_file: item?.has_caption_file ?? false,
-        caption_status: item?.caption_status ?? "none",
-        caption_revision: item?.caption_revision ?? null,
-        caption_read_error: item?.caption_read_error ?? null,
-        caption_extension: item?.has_caption_file ? (item.caption_extension ?? ".txt") : null,
-        caption_file: path.replace(/\.[^.]+$/, item?.caption_extension ?? ".txt"),
-        issue_fixes: item?.issue_fixes ?? [],
-        rule_findings: item?.rule_findings ?? [],
-        has_issue_file: item?.has_issue_file ?? false,
+        description: item?.caption.description ?? null,
+        has_description: item?.caption.has_description ?? false,
+        has_caption_file: item?.caption.has_caption_file ?? false,
+        caption_status: item?.caption.status ?? "none",
+        caption_revision: item?.caption.revision ?? null,
+        caption_read_error: item?.caption.read_error ?? null,
+        caption_extension: item?.caption.has_caption_file
+          ? (item.caption.extension ?? ".txt")
+          : null,
+        caption_file: path.replace(/\.[^.]+$/, item?.caption.extension ?? ".txt"),
+        issue_fixes: item?.review.issue_fixes ?? [],
+        rule_findings: item?.review.rule_findings ?? [],
+        has_issue_file: item?.review.has_issue_file ?? false,
       };
       return jsonResponse(caption);
     }
@@ -910,8 +1414,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       // Like the server: a save names the revision it was edited from, or is refused.
       const current = Object.values(folderResponses)
         .flatMap((folderData) => folderData?.items ?? [])
-        .find((entry) => entry.path === path);
-      if ((current?.caption_revision ?? null) !== (body.base_revision ?? null)) {
+        .find((entry) => entry.file.path === path);
+      if ((current?.caption.revision ?? null) !== (body.base_revision ?? null)) {
         return jsonResponse(
           { detail: "The caption changed since it was loaded", code: "caption_conflict" },
           409,
@@ -919,33 +1423,33 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
       const savedRevision = `caption-${nextMockRevision()}`;
       // Like the server: an existing .json caption is written in place, a new one is a .txt.
-      const captionExtension = current?.caption_extension ?? ".txt";
+      const captionExtension = current?.caption.extension ?? ".txt";
 
       for (const folderData of Object.values(folderResponses)) {
         if (!folderData) continue;
-        const item = folderData.items.find((entry) => entry.path === path);
+        const item = folderData.items.find((entry) => entry.file.path === path);
         if (!item) continue;
         savedItem = item;
-        item.caption_revision = savedRevision;
-        item.caption_read_error = null;
-        item.caption_extension = captionExtension;
+        item.caption.revision = savedRevision;
+        item.caption.read_error = null;
+        item.caption.extension = captionExtension;
 
-        item.description = hasDescription ? text : null;
-        item.has_description = hasDescription;
-        item.has_caption_file = true;
-        item.caption_status = hasDescription ? "text" : "empty";
+        item.caption.description = hasDescription ? text : null;
+        item.caption.has_description = hasDescription;
+        item.caption.has_caption_file = true;
+        item.caption.status = hasDescription ? "text" : "empty";
 
         if (resolveIssue) {
-          item.issue_fixes = [];
-          item.rule_findings = [];
-          item.has_issue_file = false;
+          item.review.issue_fixes = [];
+          item.review.rule_findings = [];
+          item.review.has_issue_file = false;
         }
       }
 
       const issueFields = {
-        issue_fixes: savedItem?.issue_fixes ?? [],
-        rule_findings: savedItem?.rule_findings ?? [],
-        has_issue_file: savedItem?.has_issue_file ?? false,
+        issue_fixes: savedItem?.review.issue_fixes ?? [],
+        rule_findings: savedItem?.review.rule_findings ?? [],
+        has_issue_file: savedItem?.review.has_issue_file ?? false,
       };
 
       return jsonResponse({
@@ -1001,7 +1505,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
 
       const destinationFolder = folderResponses[destination];
-      const existingNames = new Set(destinationFolder?.items.map((item) => item.name) ?? []);
+      const existingNames = new Set(destinationFolder?.items.map((item) => item.file.name) ?? []);
       const eligible: string[] = [];
       const conflicts: string[] = [];
       const skipped: string[] = [];
@@ -1057,7 +1561,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         const fileName = normalizedPath.split(/[/\\]/).pop() ?? "";
         const parent = normalizedPath.replace(/[/\\][^/\\]+$/, "");
         const existingIndex = destinationFolder.items.findIndex(
-          (item) => item.name.toLowerCase() === fileName.toLowerCase(),
+          (item) => item.file.name.toLowerCase() === fileName.toLowerCase(),
         );
 
         if (parent === destination) {
@@ -1072,7 +1576,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         let sourceFolder: FolderResponse | undefined;
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
-          const index = folderData.items.findIndex((entry) => entry.path === normalizedPath);
+          const index = folderData.items.findIndex((entry) => entry.file.path === normalizedPath);
           if (index >= 0) {
             sourceFolder = folderData;
             const item = isCopy ? folderData.items[index] : folderData.items.splice(index, 1)[0];
@@ -1082,13 +1586,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
               destinationFolder.items.splice(existingIndex, 1);
             }
 
-            const destinationPath = `${destination.replace(/[/\\]+$/, "")}\\${item.name}`;
-            destinationFolder.items.push({ ...item, path: destinationPath });
+            const destinationPath = `${destination.replace(/[/\\]+$/, "")}\\${item.file.name}`;
+            destinationFolder.items.push({
+              ...item,
+              file: { ...item.file, path: destinationPath },
+            });
             destinationFolder.item_count = destinationFolder.items.length;
 
-            const files = [item.name];
-            if (item.has_caption_file) {
-              files.push(item.name.replace(/\.[^.]+$/, ".txt"));
+            const files = [item.file.name];
+            if (item.caption.has_caption_file) {
+              files.push(item.file.name.replace(/\.[^.]+$/, ".txt"));
             }
 
             transferred.push({
@@ -1113,17 +1620,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const stem = url.searchParams.get("name") ?? "";
 
       for (const folderData of Object.values(folderResponses)) {
-        const item = folderData?.items.find((entry) => entry.path === path);
+        const item = folderData?.items.find((entry) => entry.file.path === path);
         if (!folderData || !item) continue;
 
-        const renamedName = `${stem}${item.name.slice(item.name.lastIndexOf("."))}`;
-        if (folderData.items.some((entry) => entry !== item && entry.name === renamedName)) {
+        const renamedName = `${stem}${item.file.name.slice(item.file.name.lastIndexOf("."))}`;
+        if (folderData.items.some((entry) => entry !== item && entry.file.name === renamedName)) {
           return jsonResponse({ detail: `"${renamedName}" already exists in this folder.` }, 409);
         }
 
-        const renamedPath = `${path.slice(0, path.length - item.name.length)}${renamedName}`;
-        item.name = renamedName;
-        item.path = renamedPath;
+        const renamedPath = `${path.slice(0, path.length - item.file.name.length)}${renamedName}`;
+        item.file.name = renamedName;
+        item.file.path = renamedPath;
         return jsonResponse({ source: path, destination: renamedPath });
       }
 
@@ -1137,8 +1644,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         key === "undefined" || !data
           ? []
           : data.items.filter((item) => {
-              if (item.starred_at == null || seen.has(item.path)) return false;
-              seen.add(item.path);
+              if (item.file.starred_at == null || seen.has(item.file.path)) return false;
+              seen.add(item.file.path);
               return true;
             }),
       );
@@ -1151,13 +1658,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const failed: StarFailure[] = [];
       for (const star of body.stars) {
         const listed = Object.values(folderResponses).flatMap(
-          (data) => data?.items.filter((entry) => entry.path === star.path) ?? [],
+          (data) => data?.items.filter((entry) => entry.file.path === star.path) ?? [],
         );
         if (listed.length === 0 && star.starred_at) {
           failed.push({ path: star.path, detail: `${folderLeafName(star.path)} no longer exists` });
           continue;
         }
-        for (const entry of listed) entry.starred_at = star.starred_at;
+        for (const entry of listed) entry.file.starred_at = star.starred_at;
         stars.push(star);
       }
       return jsonResponse({ stars, failed });
@@ -1174,10 +1681,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
       recycleBin.delete(path);
       for (const entry of entries) {
-        entry.item.starred_at = starredAt ?? null;
+        entry.item.file.starred_at = starredAt ?? null;
         entry.folderData.items.splice(entry.index, 0, entry.item);
         entry.folderData.item_count = entry.folderData.items.length;
-        entry.folderData.fingerprint = `fp-${nextMockRevision()}`;
+        entry.folderData.revision = nextMockRevision();
       }
       return jsonResponse({ restored: [path], missing: [], failed: [] });
     }
@@ -1195,19 +1702,19 @@ export function installMockBackend(options: MockBackendOptions = {}) {
 
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
-          const index = folderData.items.findIndex((entry) => entry.path === path);
+          const index = folderData.items.findIndex((entry) => entry.file.path === path);
           if (index < 0) continue;
           const item = folderData.items[index];
           if (recycledEntries.length === 0) {
-            starredAt = item.starred_at ?? null;
-            if (item.has_caption_file) {
-              deleted.push(item.name.replace(/\.[^.]+$/, ".txt"));
+            starredAt = item.file.starred_at ?? null;
+            if (item.caption.has_caption_file) {
+              deleted.push(item.file.name.replace(/\.[^.]+$/, ".txt"));
             }
           }
-          item.starred_at = null;
+          item.file.starred_at = null;
           folderData.items.splice(index, 1);
           folderData.item_count = folderData.items.length;
-          folderData.fingerprint = `fp-${nextMockRevision()}`;
+          folderData.revision = nextMockRevision();
           recycledEntries.push({ folderData, item, index });
         }
         if (options.recycleOnDelete && recycledEntries.length > 0) {
@@ -1257,207 +1764,840 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       });
     }
 
+    if (url.pathname === "/api/operations/catalog" && method === "GET") {
+      return jsonResponse({ operations: MOCK_OPERATION_CATALOG });
+    }
+
+    const opMatch = /^\/api\/operations\/([a-z_]+)\/(plan|sample|start)$/.exec(url.pathname);
+    if (opMatch && method === "POST") {
+      const opId = opMatch[1] as OperationId;
+      const action = opMatch[2];
+      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
+      const body = init?.body ? (JSON.parse(String(init.body)) as OperationRequest) : {};
+      const settings = body.settings ?? {};
+      const folderData = folderResponses[folderPath];
+      const folderItems = folderData?.items ?? [];
+      const itemByPath = new Map(folderItems.map((entry) => [entry.file.path, entry]));
+      const scopedItems: GalleryItem[] = Array.isArray(body.paths)
+        ? body.paths.map(
+            (filePath) => itemByPath.get(filePath) ?? syntheticGalleryItem(filePath, folderPath),
+          )
+        : folderItems;
+
+      if (action === "start" && NATIVE_OPERATION_IDS.has(opId)) {
+        return jsonResponse(createMockJob(folderPath, opId));
+      }
+
+      if (action === "sample") {
+        if (opId === "replace_captions") {
+          const { apply, error } = buildMockReplacer({
+            mode: settings.mode as CaptionReplaceMode | undefined,
+            search: settings.search as string | undefined,
+            replacement: settings.replacement as string | undefined,
+            use_regex: settings.use_regex as boolean | undefined,
+            case_sensitive: settings.case_sensitive as boolean | undefined,
+          });
+          if (error || !apply) {
+            return jsonResponse({
+              folder: folderPath,
+              total: 0,
+              matched: 0,
+              matched_paths: [],
+              samples: [],
+              error,
+            });
+          }
+          const captioned = scopedItems.filter(
+            (item) =>
+              item.file.media_type !== "audio" &&
+              item.file.media_type !== "model" &&
+              item.caption.has_description &&
+              item.caption.status !== "unreadable",
+          );
+          const matchedPaths: string[] = [];
+          const samples: Array<{ name: string; before: string; after: string }> = [];
+          for (const item of captioned) {
+            const before = item.caption.description ?? "";
+            const edited = apply(before);
+            if (edited !== null) {
+              matchedPaths.push(item.file.path);
+              if (samples.length < 3) {
+                samples.push({ name: item.file.name, before, after: edited.trim() });
+              }
+            }
+          }
+          return jsonResponse({
+            folder: folderPath,
+            total: captioned.length,
+            matched: matchedPaths.length,
+            matched_paths: matchedPaths,
+            samples,
+            error: null,
+          });
+        }
+
+        if (opId === "edit_captions") {
+          return jsonResponse({ samples: options.editSamples ?? [] });
+        }
+
+        if (opId === "resize") {
+          return jsonResponse({ sources: options.resizeSources ?? {} });
+        }
+
+        if (opId === "restore_captions") {
+          const backups = options.captionBackups ?? {};
+          const scopedSet = Array.isArray(body.paths) ? new Set(body.paths) : null;
+          const preview: RestoreCaptionsPreviewResponse = {
+            total: 0,
+            changed: 0,
+            missing: 0,
+            unchanged: 0,
+            unchanged_paths: [],
+            orphaned: 0,
+            updated_at: Object.keys(backups).length > 0 ? "2026-01-01T12:00:00Z" : null,
+            samples: [],
+          };
+          for (const [path, backup] of Object.entries(backups)) {
+            if (scopedSet && !scopedSet.has(path)) continue;
+            const item = scopedItems.find((entry) => entry.file.path === path);
+            if (!item) {
+              if (!scopedSet) preview.orphaned += 1;
+              continue;
+            }
+            preview.total += 1;
+            const current = item.caption.description?.trim() || null;
+            if ((current ?? "") === backup) {
+              preview.unchanged += 1;
+              preview.unchanged_paths.push(item.file.path);
+              continue;
+            }
+            preview[current === null ? "missing" : "changed"] += 1;
+            preview.samples.push({
+              name: item.file.name,
+              path: item.file.path,
+              backup,
+              current,
+              error: null,
+              revision: item.caption.revision ?? null,
+            });
+          }
+          return jsonResponse(preview);
+        }
+      }
+
+      if (action === "plan" && NATIVE_OPERATION_IDS.has(opId)) {
+        const visionProblem = options.visionUnreachable ? "Vision server is not reachable." : null;
+        const instructionReady = (kind: InstructionKind) => {
+          const desc = describeInstructionFile(kind, folderPath);
+          return Boolean(desc.has_file || desc.parent_folder);
+        };
+
+        if (opId === "batch_rename") {
+          const stem = String(settings.stem ?? "").trim();
+          const startNumber = Number(settings.start_number ?? 1);
+          let problem: string | null = null;
+          if (!stem) problem = "Enter a name stem.";
+          else if (
+            stem === "." ||
+            stem === ".." ||
+            /[<>:"/\\|?*]/.test(stem) ||
+            mockHasControlChars(stem)
+          ) {
+            problem = 'A name cannot contain < > : " / \\ | ? *';
+          } else if (!Number.isInteger(startNumber) || startNumber < 0) {
+            problem = "Start number must be 0 or higher.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [{ key: "write", tone: "run", label: "Rename", active: true }],
+              () => "write",
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "auto_caption") {
+          const captionFormat = (settings.caption_format as CaptionFormat | undefined) ?? "text";
+          const problem = !instructionReady("sysprompt")
+            ? "Add a system prompt in Instructions first."
+            : visionProblem;
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "from_scratch", tone: "run", label: "Write a caption", active: true },
+                { key: "draft", tone: "attn", label: "Expand a short draft", active: true },
+                {
+                  key: "keep",
+                  tone: "dim",
+                  label: captionFormat === "ideogram" ? "Keep, complete" : "Keep, long enough",
+                },
+                {
+                  key: "unsupported",
+                  tone: "dim",
+                  label: "Skip, format not supported",
+                  rare: true,
+                },
+              ],
+              (item) => {
+                if (captionFormat === "ideogram" && item.file.media_type === "video") {
+                  return "unsupported";
+                }
+                if (item.caption.status === "unreadable") return "unsupported";
+                if (!item.caption.has_description) return "from_scratch";
+                const text = item.caption.description?.trim() ?? "";
+                if (text.length < 30) return "draft";
+                return "keep";
+              },
+              { problem, sharedStem: true },
+            ),
+          );
+        }
+
+        if (opId === "set_captions") {
+          const caption = String(settings.caption ?? "");
+          const overwrite = Boolean(settings.overwrite);
+          const trimmed = caption.trim();
+          const clearing = !trimmed && overwrite;
+          const problem = !trimmed && !overwrite ? "Enter the caption text." : null;
+          const plan = buildMockOperationPlan(
+            scopedItems,
+            clearing
+              ? [
+                  { key: "over", tone: "attn", label: "Clear the caption", active: true },
+                  { key: "keep", tone: "dim", label: "Has no caption" },
+                ]
+              : [
+                  { key: "write", tone: "run", label: "Write", active: true },
+                  { key: "over", tone: "attn", label: "Overwrite", active: true },
+                  { key: "keep", tone: "dim", label: "Keep the existing caption" },
+                ],
+            (item) => {
+              if (item.caption.status === "unreadable") return overwrite ? "over" : "keep";
+              const text = item.caption.description ?? "";
+              const ideogramText = mockIdeogramDescription(text);
+              const effective = ideogramText !== null ? ideogramText : text.trim();
+              if (!effective) return clearing ? "keep" : "write";
+              return overwrite ? "over" : "keep";
+            },
+            { problem, sharedStem: true, deduplicateLegend: false },
+          );
+          if (clearing) {
+            plan.verb = `Clear ${plan.action_count.toLocaleString("en-US")} ${
+              plan.action_count === 1 ? "caption" : "captions"
+            }`;
+          }
+          return jsonResponse(plan);
+        }
+
+        if (opId === "replace_captions") {
+          const { apply, error } = buildMockReplacer({
+            mode: settings.mode as CaptionReplaceMode | undefined,
+            search: settings.search as string | undefined,
+            replacement: settings.replacement as string | undefined,
+            use_regex: settings.use_regex as boolean | undefined,
+            case_sensitive: settings.case_sensitive as boolean | undefined,
+          });
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Caption changes", active: true },
+                { key: "keep", tone: "dim", label: "No match" },
+              ],
+              (item) => {
+                if (
+                  !apply ||
+                  !item.caption.has_description ||
+                  item.caption.status === "unreadable"
+                ) {
+                  return "keep";
+                }
+                return apply(item.caption.description ?? "") !== null ? "write" : "keep";
+              },
+              { problem: error, sharedStem: true },
+            ),
+          );
+        }
+
+        if (opId === "edit_captions") {
+          const instruction = String(settings.instruction ?? "").trim();
+          const problem = !instruction ? "Enter an instruction." : visionProblem;
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Rewrite", active: true },
+                { key: "keep", tone: "dim", label: "Skip, no caption" },
+              ],
+              (item) =>
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
+              { problem, sharedStem: true },
+            ),
+          );
+        }
+
+        if (opId === "verify_captions") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Verify", active: true },
+                { key: "keep", tone: "dim", label: "Skip, no caption" },
+              ],
+              (item) =>
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
+              { problem: visionProblem },
+            ),
+          );
+        }
+
+        if (opId === "check_caption_rules") {
+          const problem = instructionReady("caption_rules")
+            ? null
+            : "Add caption rules in Instructions first.";
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Check", active: true },
+                { key: "keep", tone: "dim", label: "Skip, no caption" },
+              ],
+              (item) =>
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "backup_captions") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Copy", active: true },
+                { key: "skip", tone: "dim", label: "Skip, no caption" },
+              ],
+              (item) => (item.caption.has_caption_file ? "write" : "skip"),
+              { sharedStem: true },
+            ),
+          );
+        }
+
+        if (opId === "restore_captions") {
+          const backups = options.captionBackups ?? {};
+          const backupEntries = Object.entries(backups);
+          if (backupEntries.length === 0) {
+            return jsonResponse(
+              buildMockOperationPlan(
+                scopedItems,
+                [
+                  { key: "write", tone: "run", label: "Restore", active: true },
+                  { key: "keep", tone: "dim", label: "Same as the backup" },
+                  { key: "skip", tone: "dim", label: "Not in the backup" },
+                ],
+                () => "skip",
+                { problem: "No caption backup in this folder.", sharedStem: true },
+              ),
+            );
+          }
+          const mediaPaths = new Set(scopedItems.map((item) => item.file.path));
+          const orphaned = Array.isArray(body.paths)
+            ? 0
+            : backupEntries.filter(([path]) => !mediaPaths.has(path)).length;
+          const note =
+            orphaned > 0
+              ? `${orphaned} ${orphaned === 1 ? "backup has" : "backups have"} no media and will be skipped.`
+              : null;
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Restore", active: true },
+                { key: "keep", tone: "dim", label: "Same as the backup" },
+                { key: "skip", tone: "dim", label: "Not in the backup" },
+              ],
+              (item) => {
+                if (!(item.file.path in backups)) return "skip";
+                const current = item.caption.description?.trim() || "";
+                return current === backups[item.file.path] ? "keep" : "write";
+              },
+              { note, sharedStem: true },
+            ),
+          );
+        }
+
+        if (opId === "trim_video") {
+          const maxSeconds = Number(settings.max_seconds ?? 5);
+          const resetTrim = Boolean(settings.reset_trim);
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              resetTrim
+                ? [
+                    { key: "write", tone: "run", label: "Clear trim", active: true },
+                    { key: "keep", tone: "dim", label: "Not trimmed" },
+                    { key: "skip", tone: "dim", label: "Not a video" },
+                  ]
+                : [
+                    { key: "write", tone: "run", label: "Shorten", active: true },
+                    { key: "keep", tone: "dim", label: "Short enough" },
+                    { key: "skip", tone: "dim", label: "Not a video" },
+                  ],
+              (item) => {
+                if (item.file.media_type !== "video") return "skip";
+                if (resetTrim) return item.edit.has_backup ? "write" : "keep";
+                return (item.file.duration ?? 0) > maxSeconds ? "write" : "keep";
+              },
+            ),
+          );
+        }
+
+        if (opId === "find_duplicates") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [{ key: "write", tone: "run", label: "Compare", active: true }],
+              () => "write",
+            ),
+          );
+        }
+
+        if (opId === "check_quality") {
+          const resolution = Number(settings.resolution ?? 1024);
+          const videoResolution = Number(settings.video_resolution ?? 512);
+          const minSeconds = Number(settings.min_seconds ?? 0);
+          const maxSeconds = Number(settings.max_seconds ?? 10);
+          let problem: string | null = null;
+          if (
+            !Number.isInteger(resolution) ||
+            resolution < MIN_QUALITY_RESOLUTION ||
+            resolution > MAX_QUALITY_RESOLUTION
+          ) {
+            problem = `Image resolution must be ${MIN_QUALITY_RESOLUTION} to ${MAX_QUALITY_RESOLUTION} px.`;
+          } else if (
+            !Number.isInteger(videoResolution) ||
+            videoResolution < MIN_QUALITY_RESOLUTION ||
+            videoResolution > MAX_QUALITY_RESOLUTION
+          ) {
+            problem = `Video resolution must be ${MIN_QUALITY_RESOLUTION} to ${MAX_QUALITY_RESOLUTION} px.`;
+          } else if (
+            !Number.isFinite(minSeconds) ||
+            minSeconds < 0 ||
+            minSeconds > MAX_QUALITY_CLIP_SECONDS
+          ) {
+            problem = `Shortest clip must be 0 to ${MAX_QUALITY_CLIP_SECONDS} s.`;
+          } else if (
+            !Number.isFinite(maxSeconds) ||
+            maxSeconds <= 0 ||
+            maxSeconds > MAX_QUALITY_CLIP_SECONDS
+          ) {
+            problem = `Longest clip must be above 0 and at most ${MAX_QUALITY_CLIP_SECONDS} s.`;
+          } else if (minSeconds > maxSeconds) {
+            problem = "The shortest clip is longer than the longest.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Large enough", active: true },
+                { key: "small", tone: "attn", label: "Below the training size", active: true },
+                { key: "length", tone: "attn", label: "Clip too short or too long", active: true },
+              ],
+              (item) => {
+                const isVideo = item.file.media_type === "video";
+                if (!isVideo && !mockHasExt(item.file.name, MOCK_TRAINER_IMAGE_EXTS))
+                  return "small";
+                if (item.file.width && item.file.height) {
+                  const target = isVideo ? videoResolution : resolution;
+                  if (item.file.width * item.file.height < target * target * 0.92) return "small";
+                }
+                if (
+                  isVideo &&
+                  item.file.duration !== null &&
+                  item.file.duration !== undefined &&
+                  (item.file.duration < minSeconds || item.file.duration > maxSeconds)
+                ) {
+                  return "length";
+                }
+                return "write";
+              },
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "auto_adjust") {
+          const reset = Boolean(settings.reset_adjustments);
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: reset ? "Reset" : "Adjust", active: true },
+                { key: "keep", tone: "dim", label: "Nothing to reset", rare: true },
+                {
+                  key: "unsupported",
+                  tone: "dim",
+                  label: "Skip, format not supported",
+                  rare: true,
+                },
+              ],
+              (item) => {
+                if (!mockHasExt(item.file.name, MOCK_EDITABLE_EXTS)) return "unsupported";
+                if (reset && !item.edit.has_backup) return "keep";
+                return "write";
+              },
+            ),
+          );
+        }
+
+        if (opId === "resize") {
+          const resetSize = Boolean(settings.reset_size);
+          const megapixels = Number(settings.megapixels ?? 1);
+          const multiple = Number(settings.multiple ?? 16);
+          const mode = (settings.mode as ResizeMode | undefined) ?? "larger";
+          const frameRate =
+            settings.frame_rate === null || settings.frame_rate === undefined
+              ? null
+              : Number(settings.frame_rate);
+          const fit: SizeFit = { megapixels, multiple, mode };
+          const sources = options.resizeSources;
+          let problem: string | null = null;
+          if (!resetSize) {
+            if (
+              !Number.isFinite(megapixels) ||
+              megapixels <= 0 ||
+              megapixels > MAX_RESIZE_MEGAPIXELS
+            ) {
+              problem = `Megapixels must be above 0 and at most ${MAX_RESIZE_MEGAPIXELS}.`;
+            } else if (
+              !Number.isInteger(multiple) ||
+              multiple < 1 ||
+              multiple > MAX_RESIZE_MULTIPLE
+            ) {
+              problem = `The pixel multiple must be a whole number from 1 to ${MAX_RESIZE_MULTIPLE}.`;
+            }
+          }
+          let unknownCount = 0;
+          const plan = buildMockOperationPlan(
+            scopedItems,
+            resetSize
+              ? [
+                  { key: "shrink", tone: "run", label: "Reset to original", active: true },
+                  { key: "keep", tone: "dim", label: "Not resized" },
+                  {
+                    key: "unsupported",
+                    tone: "dim",
+                    label: "Skip, format not supported",
+                    rare: true,
+                  },
+                ]
+              : [
+                  { key: "shrink", tone: "run", label: "Shrink", active: true },
+                  { key: "grow", tone: "attn", label: "Enlarge", active: true },
+                  { key: "grid", tone: "dim", label: "Only trim to the grid", active: true },
+                  { key: "fits", tone: "dim", label: "Already fits" },
+                  {
+                    key: "unsupported",
+                    tone: "dim",
+                    label: "Skip, format not supported",
+                    rare: true,
+                  },
+                ],
+            (item) => {
+              const isVideo = mockHasExt(item.file.name, VIDEO_EDIT_EXTENSIONS);
+              if (!isVideo && !mockHasExt(item.file.name, IMAGE_EDIT_EXTENSIONS))
+                return "unsupported";
+              const source = sources?.[item.file.path];
+              const unknown = item.edit.has_backup && !sources;
+              if (resetSize) {
+                const resized = Boolean(source && (source.scale !== 1 || Boolean(source.fit)));
+                return resized || unknown ? "shrink" : "keep";
+              }
+              const width = source?.width ?? item.file.width;
+              const height = source?.height ?? item.file.height;
+              if (!width || !height || problem !== null) return "unsupported";
+              if (unknown) unknownCount += 1;
+              const frame = { width, height };
+              const stored = source?.fit;
+              if (stored && mockSameFit(stored, fit)) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              const scale = fitScale(frame, fit);
+              const scaled = Boolean(source && source.scale !== 1);
+              if (scale === 1 && (scaled || (stored && fitScale(frame, stored) !== 1))) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              const target = fittedSize(frame, fit, isVideo);
+              if (!target) return "fits";
+              if (
+                target.width === frame.width &&
+                target.height === frame.height &&
+                !stored &&
+                !scaled
+              ) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              if (scale === 1) return "grid";
+              return scale > 1 ? "grow" : "shrink";
+            },
+            { problem },
+          );
+          if (unknownCount > 0) plan.note = "Edited files may differ.";
+          return jsonResponse(plan);
+        }
+
+        if (opId === "split_video") {
+          const mode = String(settings.mode ?? "scenes");
+          const longest = Number(settings.longest_seconds ?? 5);
+          const interval = Number(settings.interval_seconds ?? 5);
+          const shortest = Number(settings.shortest_seconds ?? 1);
+          const active = mode === "scenes" ? longest : interval;
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === CLIPS_DIR_NAME) {
+            problem = `Cannot split videos inside a ${CLIPS_DIR_NAME} folder.`;
+          } else if (
+            !Number.isFinite(active) ||
+            active < MIN_SPLIT_CLIP_SECONDS ||
+            active > MAX_SPLIT_CLIP_SECONDS
+          ) {
+            problem = `Clip length must be ${MIN_SPLIT_CLIP_SECONDS} to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+          } else if (
+            !Number.isFinite(shortest) ||
+            shortest < 0 ||
+            shortest > MAX_SPLIT_CLIP_SECONDS
+          ) {
+            problem = `Shortest clip must be 0 to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+          } else if (shortest > active) {
+            problem = "The shortest clip is longer than the clip length.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Split", active: true },
+                { key: "skip", tone: "dim", label: "Not a video" },
+              ],
+              (item) => (mockHasExt(item.file.name, VIDEO_EXTENSIONS) ? "write" : "skip"),
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "watermark") {
+          const textEnabled = Boolean(settings.text_enabled);
+          const imageEnabled = Boolean(settings.image_enabled);
+          const text = String(settings.text ?? "");
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === "watermarked") {
+            problem = "Cannot watermark inside a watermarked folder.";
+          } else if (!textEnabled && !imageEnabled) {
+            problem = "Turn on the text or the image.";
+          } else if (textEnabled && !text.trim()) {
+            problem = "Enter the watermark text.";
+          } else if (textEnabled && mockHasControlChars(text)) {
+            problem = "Watermark text cannot contain control characters.";
+          } else if (imageEnabled && !watermarkImageAvailable) {
+            problem = "Choose a PNG for the watermark.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Mark a copy", active: true },
+                {
+                  key: "unsupported",
+                  tone: "dim",
+                  label: "Skip, format not supported",
+                  rare: true,
+                },
+              ],
+              (item) => (mockHasExt(item.file.name, MOCK_WATERMARK_EXTS) ? "write" : "unsupported"),
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "strip_metadata") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Strip", active: true },
+                { key: "skip", tone: "dim", label: "Nothing to strip" },
+              ],
+              (item) => (mockHasExt(item.file.name, MOCK_EDITABLE_EXTS) ? "write" : "skip"),
+            ),
+          );
+        }
+
+        if (opId === "comfy_run") {
+          const embedded = settings.source !== null && settings.source !== undefined;
+          const presetName = String(settings.preset ?? "").trim();
+          const presetInfo =
+            !embedded && presetName && options.comfyPresets
+              ? (options.comfyPresets.find((entry) => entry.name === presetName) ?? null)
+              : null;
+          const presetMissing =
+            !embedded && Boolean(presetName) && options.comfyPresets !== undefined && !presetInfo;
+          const generating =
+            embedded ||
+            settings.mode === "generate" ||
+            (settings.mode == null && presetInfo?.generates === true);
+          const count = Number(settings.count ?? 1);
+          const promptText = String(settings.prompt_text ?? "");
+          const namePrefix = String(settings.name_prefix ?? "");
+
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === STAGING_DIR_NAME) {
+            problem = `Cannot run ComfyUI inside a ${STAGING_DIR_NAME} folder.`;
+          } else if (options.comfyUnreachable) {
+            problem = "ComfyUI is not reachable.";
+          } else if (presetMissing) {
+            problem = "Choose an available preset.";
+          } else if (!embedded && !presetName) {
+            problem = "Choose a preset.";
+          } else if (generating) {
+            if (promptText.includes(COMFY_CAPTION_TOKEN) && presetInfo?.accepts_prompt !== false) {
+              problem = `${COMFY_CAPTION_TOKEN} works only when editing files. Remove it from the prompt.`;
+            } else if (!Number.isInteger(count) || count < 1 || count > MAX_COMFY_GENERATE_COUNT) {
+              problem = `Generations must be 1 to ${MAX_COMFY_GENERATE_COUNT}.`;
+            } else {
+              problem = mockValidatePrefix(namePrefix);
+            }
+          }
+
+          if (generating) {
+            const makes = Number.isInteger(count) && count > 0 ? count : 0;
+            return jsonResponse({
+              problem,
+              files: scopedItems.map((item) => ({
+                name: item.file.name,
+                effect: "unused",
+                text: "Not used by this run",
+              })),
+              legend: [],
+              action_count: makes,
+              makes,
+              generates: true,
+              verb: null,
+              note: null,
+            } satisfies OperationPlan);
+          }
+
+          const expectedKind = presetInfo?.source_kind ?? "image";
+          const overwriteCandidates = Boolean(settings.overwrite_candidates);
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                {
+                  key: "write",
+                  tone: "run",
+                  label: `Process into ${STAGING_DIR_NAME}/`,
+                  active: true,
+                },
+                { key: "keep", tone: "dim", label: "Candidate already waiting" },
+                { key: "skip", tone: "dim", label: "Skip, the preset cannot load it" },
+              ],
+              (item) => {
+                if (item.file.media_type !== "gif" && item.file.media_type !== expectedKind)
+                  return "skip";
+                if (item.candidate.has_candidate && !overwriteCandidates) return "keep";
+                return "write";
+              },
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "comfy_showcase") {
+          const presetName = String(settings.preset ?? "").trim();
+          const subjectLoras = Array.isArray(settings.subject_loras)
+            ? (settings.subject_loras as string[])
+            : [];
+          const showcaseItems = Array.isArray(settings.items)
+            ? (settings.items as ComfyShowcaseItem[])
+            : [];
+          const enabledCount = showcaseItems.filter((item) => item.enabled).length;
+          const total = enabledCount * subjectLoras.length;
+          const presetMissing =
+            Boolean(presetName) &&
+            options.comfyPresets !== undefined &&
+            !options.comfyPresets.some((entry) => entry.name === presetName);
+
+          let problem: string | null;
+          if (folderLeafName(folderPath).toLowerCase() === STAGING_DIR_NAME) {
+            problem = `Cannot run LoRA showcase inside a ${STAGING_DIR_NAME} folder.`;
+          } else if (options.comfyUnreachable) {
+            problem = "ComfyUI is not reachable.";
+          } else if (presetMissing) {
+            problem = "Choose an available preset.";
+          } else if (!presetName) {
+            problem = "Choose a preset.";
+          } else if (subjectLoras.length === 0) {
+            problem = "Choose at least one LoRA.";
+          } else if (enabledCount === 0) {
+            problem = "Turn on at least one item.";
+          } else if (total > 200) {
+            problem = "At most 200 generations per showcase run.";
+          } else if (Boolean(settings.make_sheet) && total > 64) {
+            problem = "A showcase sheet can hold at most 64 cells.";
+          } else {
+            problem = mockValidatePrefix(String(settings.name_prefix ?? ""));
+          }
+
+          return jsonResponse({
+            problem,
+            files: scopedItems.map((item) => ({
+              name: item.file.name,
+              effect: "unused",
+              text: "Not used by this job",
+            })),
+            legend: [],
+            action_count: total,
+            makes: total,
+            generates: true,
+            verb: null,
+            note: null,
+          } satisfies OperationPlan);
+        }
+      }
+    }
+
     if (url.pathname === "/api/automation/comfy-process/presets" && method === "GET") {
-      return jsonResponse({ presets: [], available: true, error: null });
-    }
-
-    if (url.pathname === "/api/automation/auto-caption/preview" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      const body = init?.body
-        ? (JSON.parse(init.body as string) as {
-            caption_format?: string;
-            paths?: string[] | null;
-          })
-        : {};
-      const items = (folderResponses[folderPath]?.items ?? []).filter(
-        (item) => !body.paths || body.paths.includes(item.path),
-      );
-      const outcomes: Record<string, string> = {};
-      let fromScratch = 0;
-      let drafts = 0;
-      let longEnough = 0;
-      let complete = 0;
-      let videos = 0;
-      let unreadable = 0;
-      for (const item of items) {
-        if (item.media_type === "audio" || item.media_type === "model") continue;
-        if (body.caption_format === "ideogram" && item.media_type === "video") {
-          videos += 1;
-          outcomes[item.path] = "video";
-        } else if (item.caption_status === "unreadable") {
-          unreadable += 1;
-          outcomes[item.path] = "unreadable";
-        } else if (!item.has_description) {
-          fromScratch += 1;
-          outcomes[item.path] = "from_scratch";
-        } else if ((item.description?.trim().length ?? 0) < 30) {
-          drafts += 1;
-          outcomes[item.path] = "draft";
-        } else if (body.caption_format === "ideogram") {
-          complete += 1;
-          outcomes[item.path] = "complete";
-        } else {
-          longEnough += 1;
-          outcomes[item.path] = "long_enough";
-        }
-      }
       return jsonResponse({
-        total: fromScratch + drafts + longEnough + complete + videos + unreadable,
-        drafts,
-        from_scratch: fromScratch,
-        unreadable,
-        long_enough: longEnough,
-        complete,
-        videos,
-        outcomes,
+        presets: options.comfyPresets ?? [],
+        available: !options.comfyUnreachable,
+        error: null,
       });
-    }
-
-    if (url.pathname === "/api/automation/replace-captions/preview" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      const body = init?.body
-        ? (JSON.parse(init.body as string) as {
-            mode?: string;
-            search?: string;
-            replacement?: string;
-            paths?: string[] | null;
-          })
-        : {};
-      const items = (folderResponses[folderPath]?.items ?? []).filter(
-        (item) => item.has_description && (!body.paths || body.paths.includes(item.path)),
-      );
-      const matchedPaths: string[] = [];
-      const samples: Array<{ name: string; before: string; after: string }> = [];
-      const mode = body.mode ?? "replace";
-      const search = body.search ?? "";
-      const replacement = body.replacement ?? "";
-      for (const item of items) {
-        const before = item.description ?? "";
-        let after = before;
-        if (mode === "replace" && search) {
-          after = before.split(search).join(replacement);
-        } else if (mode === "prepend" && replacement) {
-          after = before.startsWith(replacement) ? before : `${replacement}${before}`;
-        } else if (mode === "append" && replacement) {
-          after = before.endsWith(replacement) ? before : `${before}${replacement}`;
-        }
-        if (after !== before) {
-          matchedPaths.push(item.path);
-          if (samples.length < 3) samples.push({ name: item.name, before, after });
-        }
-      }
-      return jsonResponse({
-        folder: folderPath,
-        total: items.length,
-        matched: matchedPaths.length,
-        matched_paths: matchedPaths,
-        samples,
-      });
-    }
-
-    if (url.pathname === "/api/automation/edit-captions/preview" && method === "POST") {
-      return jsonResponse({ samples: [] });
-    }
-
-    if (url.pathname === "/api/automation/auto-caption" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "auto_caption"));
-    }
-
-    if (url.pathname === "/api/automation/strip-metadata" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "strip_metadata"));
-    }
-
-    if (url.pathname === "/api/automation/auto-adjust" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "auto_adjust"));
-    }
-
-    if (url.pathname === "/api/automation/resize" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "resize"));
-    }
-
-    if (url.pathname === "/api/automation/set-captions" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "set_captions"));
-    }
-
-    if (url.pathname === "/api/automation/batch-rename" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "batch_rename"));
-    }
-
-    if (url.pathname === "/api/automation/check-caption-rules" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "check_caption_rules"));
-    }
-
-    if (url.pathname === "/api/automation/verify-captions" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "verify_captions"));
-    }
-
-    if (url.pathname === "/api/automation/edit-captions" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "edit_captions"));
-    }
-
-    if (url.pathname === "/api/automation/watermark" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "watermark"));
     }
 
     if (url.pathname === "/api/automation/watermark/image/info" && method === "GET") {
-      return jsonResponse({ available: false, width: 0, height: 0, revision: 0 });
+      return jsonResponse({
+        available: watermarkImageAvailable,
+        width: watermarkImageAvailable ? 40 : 0,
+        height: watermarkImageAvailable ? 20 : 0,
+        revision: watermarkImageAvailable ? 1 : 0,
+      });
     }
 
     if (url.pathname === "/api/automation/watermark/image" && method === "PUT") {
+      watermarkImageAvailable = true;
       return jsonResponse({ available: true, width: 40, height: 20, revision: 1 });
-    }
-
-    if (url.pathname === "/api/automation/backup-captions" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "backup_captions"));
-    }
-
-    if (url.pathname === "/api/automation/resize/preview" && method === "POST") {
-      return jsonResponse({ sources: options.resizeSources ?? {} });
-    }
-
-    if (url.pathname === "/api/automation/restore-captions/preview" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      const items = folderResponses[folderPath]?.items ?? [];
-      const preview: RestoreCaptionsPreviewResponse = {
-        total: 0,
-        changed: 0,
-        missing: 0,
-        unchanged: 0,
-        unchanged_paths: [],
-        orphaned: 0,
-        updated_at: null,
-        samples: [],
-      };
-      for (const [path, backup] of Object.entries(options.captionBackups ?? {})) {
-        const item = items.find((entry) => entry.path === path);
-        if (!item) continue;
-        preview.total += 1;
-        const current = item.description?.trim() || null;
-        if ((current ?? "") === backup) {
-          preview.unchanged += 1;
-          preview.unchanged_paths.push(item.path);
-          continue;
-        }
-        preview[current === null ? "missing" : "changed"] += 1;
-        preview.samples.push({ name: item.name, path: item.path, backup, current, error: null });
-      }
-      return jsonResponse(preview);
-    }
-
-    if (url.pathname === "/api/automation/restore-captions" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "restore_captions"));
     }
 
     if (url.pathname === "/api/external/jobs") {
@@ -1584,21 +2724,21 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const renameItem = (folderPath: string, fromName: string, toName: string) => {
     const pathKey = normalizeFolderKey(folderPath);
     const data = pathKey ? folderResponses[pathKey] : undefined;
-    const item = data?.items.find((entry) => entry.name === fromName);
+    const item = data?.items.find((entry) => entry.file.name === fromName);
     if (!pathKey || !data || !item) {
       throw new Error(`No item named ${fromName} in ${folderPath}`);
     }
 
-    const removedPath = item.path;
-    const since = data.fingerprint;
+    const removedPath = item.file.path;
+    const since = data.revision;
 
-    item.name = toName;
-    item.path = `${pathKey.replace(/[/\\]+$/, "")}\\${toName}`;
-    data.fingerprint = `${since}-${toName}`;
+    item.file.name = toName;
+    item.file.path = `${pathKey.replace(/[/\\]+$/, "")}\\${toName}`;
+    data.revision = nextMockRevision();
 
     const report: FolderChangesResponse = {
       full: false,
-      fingerprint: data.fingerprint,
+      revision: data.revision,
       changed: [structuredClone(item)],
       removed: [removedPath],
       stale_subfolders: [],

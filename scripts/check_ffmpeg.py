@@ -35,7 +35,7 @@ def missing_encoders(executable: str) -> list[str]:
 
 
 def verify_ffmpeg(expected_version: str | None = None) -> str:
-    from ffmpeg_bin import PINNED_VERSION, ffmpeg_path
+    from dataforge.platform.ffmpeg.binary import PINNED_VERSION, ffmpeg_path
 
     series = f"{'.'.join(map(str, PINNED_VERSION))}.x"
     expected = expected_version or series

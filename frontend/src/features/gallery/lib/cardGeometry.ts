@@ -1,5 +1,5 @@
-import { getCardCaptionDisplay } from "@/features/gallery/lib/captionStatus";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { getCardCaptionDisplay } from "@/entities/asset/model/captionStatus";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import type { GalleryItem } from "@/shared/types";
 
 const FALLBACK_ASPECT = 4 / 3;
@@ -35,7 +35,7 @@ export function mediaAspectRatio(item: { width?: number | null; height?: number 
 export function clampedCardAspectRatio(item: {
   width?: number | null;
   height?: number | null;
-  media_type?: GalleryItem["media_type"];
+  media_type?: GalleryItem["file"]["media_type"];
 }): number {
   if (item.media_type === "audio") return FALLBACK_ASPECT;
   return clamp(mediaAspectRatio(item), CARD_MIN_ASPECT, CARD_MAX_ASPECT);
@@ -70,8 +70,8 @@ export function largeCardVisibleLines(
   maxLines: number,
 ): number {
   if (maxLines <= 0) return 0;
-  if (item.description) {
-    const preview = captionPreviewText(item.description);
+  if (item.caption.description) {
+    const preview = captionPreviewText(item.caption.description);
     if (!preview) return getCardCaptionDisplay(item) ? 1 : 0;
     const charsPerLine = Math.max(12, columnWidth / CHAR_WIDTH_PX);
     return clamp(Math.ceil(preview.length / charsPerLine + 0.25), 1, maxLines);
@@ -86,7 +86,7 @@ export function largeCardBox(
   captionLines: number,
 ): LargeCardBox {
   const mediaWidth = Math.max(0, columnWidth);
-  const media = Math.round(mediaWidth / clampedCardAspectRatio(item));
+  const media = Math.round(mediaWidth / clampedCardAspectRatio(item.file));
   const lines = largeCardVisibleLines(item, mediaWidth, captionLines);
   const body = largeCardCaptionBodyHeight(lines);
   return { media, body, captionLines: lines, total: media + body };

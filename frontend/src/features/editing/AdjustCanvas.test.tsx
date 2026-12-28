@@ -1,0 +1,241 @@
+import { StrictMode } from "react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { AdjustCanvas } from "./AdjustCanvas";
+import { IDENTITY_CROP, type CropRect } from "@/shared/geometry/crop";
+import { makeAdjustControls } from "@/test/colorAdjustControls";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
+import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
+import type * as RendererModule from "@/entities/edit/adjustRenderer";
+import type { AdjustedPicture } from "@/entities/edit/adjustedPicture";
+import type { StyleEffect } from "@/shared/types";
+
+const gpu = vi.hoisted(() => ({
+  create: vi.fn<(...args: unknown[]) => unknown>(),
+  renderer: {
+    hasSource: true,
+    floatTargets: true,
+    setSource: vi.fn<RendererModule.AdjustRenderer["setSource"]>(),
+    setLut: vi.fn<RendererModule.AdjustRenderer["setLut"]>(),
+    render: vi.fn<RendererModule.AdjustRenderer["render"]>(),
+    dispose: vi.fn<RendererModule.AdjustRenderer["dispose"]>(),
+  },
+}));
+
+vi.mock("@/entities/edit/adjustRenderer", async (importOriginal) => ({
+  ...(await importOriginal<typeof RendererModule>()),
+  AdjustRenderer: { create: gpu.create },
+}));
+vi.mock("@/shared/hooks/usePaintedBox", () => ({
+  usePaintedBox: () => ({ left: 0, top: 0, width: 320, height: 180 }),
+}));
+
+function preview(
+  overrides: Partial<ColorAdjustControls> = {},
+  crop: CropRect = IDENTITY_CROP,
+  effect: StyleEffect | null = null,
+) {
+  const video = document.createElement("video");
+  Object.defineProperties(video, {
+    videoWidth: { value: 640 },
+    videoHeight: { value: 360 },
+    readyState: { value: 2 },
+  });
+  const controls = makeAdjustControls({ active: true, ...overrides });
+  const onPictureChange = vi.fn<(picture: AdjustedPicture | null) => void>();
+  const onShowingChange = vi.fn<(showing: boolean) => void>();
+  const view = render(
+    <StrictMode>
+      <AdjustCanvas
+        mediaRef={{ current: video }}
+        sourceWidth={640}
+        sourceHeight={360}
+        crop={crop}
+        scale={1}
+        controls={controls}
+        effect={effect}
+        onPictureChange={onPictureChange}
+        onShowingChange={onShowingChange}
+      />
+    </StrictMode>,
+  );
+  return {
+    ...view,
+    video,
+    controls,
+    onPictureChange,
+    onShowingChange,
+    canvas: view.container.querySelector("canvas")!,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  gpu.renderer.floatTargets = true;
+  gpu.create.mockReturnValue(gpu.renderer);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("AdjustCanvas", () => {
+  it("keeps its renderer and published picture when playback switches to another decoder", () => {
+    const view = preview();
+    const next = document.createElement("video");
+    Object.defineProperties(next, {
+      videoWidth: { value: 640 },
+      videoHeight: { value: 360 },
+      readyState: { value: 2 },
+    });
+    const picture = view.onPictureChange.mock.calls.at(-1)![0];
+    const creations = gpu.create.mock.calls.length;
+    const disposals = gpu.renderer.dispose.mock.calls.length;
+    gpu.renderer.setSource.mockClear();
+    view.rerender(
+      <StrictMode>
+        <AdjustCanvas
+          mediaRef={{ current: next }}
+          sourceWidth={640}
+          sourceHeight={360}
+          crop={IDENTITY_CROP}
+          scale={1}
+          controls={view.controls}
+          onPictureChange={view.onPictureChange}
+          onShowingChange={view.onShowingChange}
+        />
+      </StrictMode>,
+    );
+    expect(gpu.renderer.setSource).toHaveBeenCalledWith(next, 640, 360, true);
+    expect(gpu.create).toHaveBeenCalledTimes(creations);
+    expect(gpu.renderer.dispose).toHaveBeenCalledTimes(disposals);
+    expect(view.onPictureChange.mock.calls.at(-1)![0]).toBe(picture);
+    gpu.renderer.setSource.mockClear();
+    fireEvent.seeked(view.video);
+    expect(gpu.renderer.setSource).not.toHaveBeenCalled();
+    fireEvent.seeked(next);
+    expect(gpu.renderer.setSource).toHaveBeenCalledWith(next, 640, 360, true);
+  });
+
+  it("uploads an already paused video and later seeks without waiting for playback", () => {
+    const { video, unmount } = preview();
+    expect(gpu.renderer.setSource).toHaveBeenCalledWith(video, 640, 360, true);
+    gpu.renderer.setSource.mockClear();
+    fireEvent.seeked(video);
+    expect(gpu.renderer.setSource).toHaveBeenCalledWith(video, 640, 360, true);
+    unmount();
+    expect(gpu.renderer.dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the original when WebGL is unavailable", () => {
+    gpu.create.mockReturnValue(null);
+    const { canvas, controls, onShowingChange, onPictureChange } = preview();
+    expect(canvas).toHaveAttribute("hidden");
+    expect(controls.setPreviewAvailable).toHaveBeenLastCalledWith(false);
+    expect(onShowingChange).toHaveBeenLastCalledWith(false);
+    expect(onPictureChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("does not pretend to preview noise reduction without floating point render targets", () => {
+    gpu.renderer.floatTargets = false;
+    const { canvas, controls } = preview({ values: { ...RESTING_ADJUST, noise_reduction: 0.5 } });
+    expect(canvas).toHaveAttribute("hidden");
+    expect(controls.setPreviewAvailable).toHaveBeenLastCalledWith(false);
+  });
+
+  it("uncovers the original on context loss and rebuilds after restoration", () => {
+    const { canvas, controls, onShowingChange } = preview();
+    fireEvent(canvas, new Event("webglcontextlost", { cancelable: true }));
+    expect(canvas).toHaveAttribute("hidden");
+    expect(onShowingChange).toHaveBeenLastCalledWith(false);
+    expect(controls.setPreviewAvailable).toHaveBeenLastCalledWith(false);
+    fireEvent(canvas, new Event("webglcontextrestored"));
+    expect(canvas).not.toHaveAttribute("hidden");
+    expect(controls.setPreviewAvailable).toHaveBeenLastCalledWith(true);
+    expect(gpu.create).toHaveBeenCalledTimes(3);
+  });
+
+  it("paints an image that finishes loading after the preview mounted", async () => {
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn<() => Promise<Pick<ImageBitmap, "width" | "height" | "close">>>(async () => ({
+        width: 640,
+        height: 360,
+        close: vi.fn<() => void>(),
+      })),
+    );
+    const image = document.createElement("img");
+    let loaded = false;
+    Object.defineProperties(image, {
+      complete: { get: () => loaded },
+      naturalWidth: { get: () => (loaded ? 640 : 0) },
+    });
+    render(
+      <StrictMode>
+        <AdjustCanvas
+          mediaRef={{ current: image }}
+          sourceWidth={640}
+          sourceHeight={360}
+          crop={IDENTITY_CROP}
+          scale={1}
+          controls={makeAdjustControls({ active: true })}
+        />
+      </StrictMode>,
+    );
+
+    loaded = true;
+    fireEvent.load(image);
+
+    await waitFor(() => expect(gpu.renderer.render).toHaveBeenCalled());
+  });
+
+  it("zooms a cropped frame to one output pixel per canvas pixel of the whole frame", () => {
+    // The stage shows the whole frame while editing; the crop is only an overlay on it.
+    const crop = { x: 0.1, y: 0.1, width: 0.4, height: 0.4 };
+    const { canvas, unmount } = preview({}, crop);
+    expect(canvas).toHaveClass("adjust-canvas--inspectable");
+    unmount();
+
+    gpu.renderer.render.mockClear();
+    preview({ zoomed: true }, crop);
+    expect(gpu.renderer.render).toHaveBeenCalledWith(
+      expect.objectContaining({ view: expect.objectContaining({ width: 0.5, height: 0.5 }) }),
+    );
+  });
+
+  it("stays live and uploads the effect LUT when Color is inactive, then hides when cleared", () => {
+    const view = preview({ active: false, values: { ...RESTING_ADJUST } }, IDENTITY_CROP, {
+      preset: "cinema",
+      strength: 0.7,
+    });
+
+    expect(view.canvas).not.toHaveAttribute("hidden");
+    expect(view.onShowingChange).toHaveBeenLastCalledWith(true);
+    expect(view.onPictureChange.mock.calls.at(-1)?.[0]).not.toBeNull();
+    expect(gpu.renderer.setLut).toHaveBeenCalledWith(
+      expect.any(Float32Array),
+      ADJUST_PREVIEW_LUT_SIZE,
+    );
+
+    view.rerender(
+      <StrictMode>
+        <AdjustCanvas
+          mediaRef={{ current: view.video }}
+          sourceWidth={640}
+          sourceHeight={360}
+          crop={IDENTITY_CROP}
+          scale={1}
+          controls={view.controls}
+          effect={null}
+          onPictureChange={view.onPictureChange}
+          onShowingChange={view.onShowingChange}
+        />
+      </StrictMode>,
+    );
+
+    expect(view.canvas).toHaveAttribute("hidden");
+    expect(view.onShowingChange).toHaveBeenLastCalledWith(false);
+    expect(view.onPictureChange).toHaveBeenLastCalledWith(null);
+  });
+});
