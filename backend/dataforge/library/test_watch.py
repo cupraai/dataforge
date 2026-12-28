@@ -16,9 +16,9 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
     """`events.subscribe` binds to the running loop, so these need one too."""
 
     async def asyncSetUp(self) -> None:
-        folder_watch.clear_watches_for_tests()
+        folder_watch.current_watch().clear()
         events.clear_subscribers_for_tests()
-        self.addCleanup(folder_watch.clear_watches_for_tests)
+        self.addCleanup(folder_watch.current_watch().clear)
 
     async def test_a_tab_without_a_live_stream_watches_nothing(self) -> None:
         folder_watch.touch("tab-a", "C:\\Photos")
@@ -55,7 +55,7 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
         with patch("dataforge.library.watch.WATCH_TTL_SECONDS", -1.0):
             folder_watch.watchers_by_folder()
 
-        self.assertNotIn("tab-a", folder_watch._watches)
+        self.assertNotIn("tab-a", folder_watch.current_watch()._watches)
 
     async def test_paths_differing_only_in_case_or_separator_are_one_folder(self) -> None:
         with _fake_subscriber("tab-a"), _fake_subscriber("tab-b"):
@@ -107,8 +107,8 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
 class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         events.clear_subscribers_for_tests()
-        folder_watch.clear_watches_for_tests()
-        self.addCleanup(folder_watch.clear_watches_for_tests)
+        folder_watch.current_watch().clear()
+        self.addCleanup(folder_watch.current_watch().clear)
 
     async def _run_feed(self):
         task = asyncio.create_task(run_folder_watch_feed())
@@ -338,7 +338,9 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         with TempMediaFolder() as root:
             for index in range(folder_watch.MAX_WATCHED_TABS + 25):
                 folder_watch.touch(f"tab-{index}", str(root))
-            self.assertLessEqual(len(folder_watch._watches), folder_watch.MAX_WATCHED_TABS)
+            self.assertLessEqual(
+                len(folder_watch.current_watch()._watches), folder_watch.MAX_WATCHED_TABS
+            )
 
 
 def _fake_subscriber(tab_id: str):

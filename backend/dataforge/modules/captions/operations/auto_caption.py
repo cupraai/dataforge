@@ -26,7 +26,6 @@ from dataforge.engine.wire import OperationPlan
 from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
-    caption_run_context,
     caption_undo_journal,
     caption_verdict,
     run_caption_job,
@@ -83,7 +82,7 @@ from dataforge.platform.model_server.client import (
     clean_model_text,
     close_model_client,
 )
-from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from dataforge.platform.settings import effective_settings
 
@@ -599,6 +598,7 @@ def run_auto_caption_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
+    on_thinking: ThinkingObserver | None = None,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -607,7 +607,9 @@ def run_auto_caption_job(
 
     system_prompts = build_system_prompts(folder, caption_audio=caption_audio, ideogram=ideogram)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
-    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+    with model_session(
+        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+    ) as (
         client,
         settings,
     ):
@@ -783,18 +785,18 @@ def _run_auto_caption(
     settings: AutoCaptionJobSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, thinking=True):
-        raw = run_auto_caption_job(
-            scope.folder,
-            thinking=settings.thinking,
-            preserve_thinking=settings.preserve_thinking,
-            caption_audio=settings.caption_audio,
-            caption_format=settings.caption_format,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-            journal=caption_undo_journal(ctx),
-        )
+    raw = run_auto_caption_job(
+        scope.folder,
+        thinking=settings.thinking,
+        preserve_thinking=settings.preserve_thinking,
+        caption_audio=settings.caption_audio,
+        caption_format=settings.caption_format,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        journal=caption_undo_journal(ctx),
+        on_thinking=ctx.thinking_recorder,
+    )
     return caption_result(raw)
 
 

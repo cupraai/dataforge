@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,7 +27,6 @@ from dataforge.modules.captions.files import (
 )
 from dataforge.modules.captions.operation_settings import SETTINGS_STORES
 from dataforge.modules.captions.undo import undo_record
-from dataforge.platform.model_server.served_model import observe_thinking
 
 
 def run_caption_job(
@@ -136,12 +134,3 @@ def caption_undo_journal(ctx: RunContext) -> CaptionJournal:
         ctx.undo_journal(undo_record(item))
 
     return record_undo
-
-
-@contextmanager
-def caption_run_context(ctx: RunContext, *, thinking: bool = False) -> Generator[None]:
-    """Wire ``ctx.thinking_recorder`` for one native caption run."""
-    with ExitStack() as stack:
-        if thinking:
-            stack.enter_context(observe_thinking(ctx.thinking_recorder))
-        yield

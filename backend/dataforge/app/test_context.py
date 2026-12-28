@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import isolate_test_database, write_image
 
 isolate_test_database()
 
@@ -132,6 +132,50 @@ class AppContextIsolationTests(unittest.TestCase):
 
             self.assertEqual(ctx_a.service_status.status("vision", eff), "ready")
             self.assertEqual(ctx_b.service_status.status("vision", eff), "offline")
+
+    def test_each_context_owns_isolated_platform_assets_and_library_services(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx_a = create_context(db_path=Path(tmp) / "a.db")
+            ctx_b = create_context(db_path=Path(tmp) / "b.db")
+            self.addCleanup(ctx_a.db.close_all_connections)
+            self.addCleanup(ctx_b.db.close_all_connections)
+
+            for attr in (
+                "revisions",
+                "comfy_gate",
+                "trash",
+                "media_cache",
+                "thumbnails",
+                "colors",
+                "favorites",
+                "watch",
+            ):
+                self.assertIsNot(getattr(ctx_a, attr), getattr(ctx_b, attr), attr)
+
+            self.assertIs(ctx_a.thumbnails._active_media_cache(), ctx_a.media_cache)
+            self.assertIs(ctx_b.thumbnails._active_media_cache(), ctx_b.media_cache)
+
+            rev_a = ctx_a.revisions.next()
+            rev_b = ctx_b.revisions.next()
+            self.assertGreater(rev_a, 0)
+            self.assertGreater(rev_b, 0)
+            self.assertNotEqual(rev_a, ctx_a.revisions.next())
+
+            ctx_a.watch.touch("tab-a", tmp)
+            self.assertIn("tab-a", ctx_a.watch._watches)
+            self.assertNotIn("tab-a", ctx_b.watch._watches)
+
+            ctx_a.init_storage()
+            media = write_image(Path(tmp), "clip.png")
+            trashed = Path(tmp) / "trashed.png"
+            ctx_a.trash.remember_macos_trashed(media, trashed)
+            self.assertEqual(len(ctx_a.trash._macos_trashed), 1)
+            self.assertEqual(len(ctx_b.trash._macos_trashed), 0)
+
+            with use_context(ctx_a):
+                ctx_a.colors.remember_thumbnail_color(media, media)
+            self.assertEqual(len(ctx_a.colors._remembered), 1)
+            self.assertEqual(len(ctx_b.colors._remembered), 0)
 
 
 class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):

@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -132,29 +131,19 @@ def resolve_thinking(client: Any, thinking: str, *, model: str) -> str:
 
 type ThinkingObserver = Callable[[str], None]
 
-_thinking_observer: ContextVar[ThinkingObserver | None] = ContextVar(
-    "thinking_observer", default=None
-)
-
-
-@contextmanager
-def observe_thinking(observer: ThinkingObserver) -> Generator[None]:
-    """A model session opened inside, on this thread, tells ``observer`` the thinking it sends."""
-    token = _thinking_observer.set(observer)
-    try:
-        yield
-    finally:
-        _thinking_observer.reset(token)
-
 
 @contextmanager
 def model_session(
-    model: str | None, *, thinking: str, preserve_thinking: bool
+    model: str | None,
+    *,
+    thinking: str,
+    preserve_thinking: bool,
+    on_thinking: ThinkingObserver | None = None,
 ) -> Generator[tuple[Any, ModelSettings]]:
     """A job's client, and the settings each of its requests sends."""
     resolved_model = model if model is not None else get_openai_model()
     with model_client() as client:
         resolved = resolve_thinking(client, thinking, model=resolved_model)
-        if observer := _thinking_observer.get():
-            observer(resolved)
+        if on_thinking is not None:
+            on_thinking(resolved)
         yield client, ModelSettings(resolved_model, resolved, preserve_thinking)

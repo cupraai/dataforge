@@ -1194,7 +1194,7 @@ def _restart_and_recover_in_process(
             stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
         close_all_connections()
         job_manager.clear_memory_for_tests()
-        folder_watch.clear_watches_for_tests()
+        folder_watch.current_watch().clear()
         clear_snapshots_for_tests()
         try:
             initialize_database()
@@ -1206,7 +1206,7 @@ def _restart_and_recover_in_process(
             recovered = capture_state(watched)
         finally:
             job_manager.clear_memory_for_tests()
-            folder_watch.clear_watches_for_tests()
+            folder_watch.current_watch().clear()
             clear_snapshots_for_tests()
             close_all_connections()
     # Re-bind the parent process's test DB once patch exits.

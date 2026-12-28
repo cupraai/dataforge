@@ -55,7 +55,6 @@ from dataforge.engine.store_access import JobStoreAccess
 from dataforge.engine.wire import JobHistoryStatus, JobType, OnFailedFiles
 from dataforge.platform.compute import ComputeExecutor, get_compute_pool
 from dataforge.platform.files.paths import normalize_user_path, resolve_path
-from dataforge.platform.model_server.served_model import observe_thinking
 from dataforge.platform.revisions import next_revision
 from dataforge.platform.settings import effective_settings
 
@@ -967,7 +966,7 @@ class JobManager:
         slot = (
             self._resources.acquire(op.slot, cancel_event) if op.slot is not None else nullcontext()
         )
-        with slot, observe_thinking(partial(self._record_thinking, job_id)):
+        with slot:
             if not self._begin_job(job_id, cancel_event):
                 return
 

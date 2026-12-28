@@ -21,6 +21,7 @@ from dataforge.platform.comfy.client import (
     history_outputs,
     interrupt,
 )
+from dataforge.platform.context import current_service
 
 NO_OUTPUT_MESSAGE = "The workflow produced no output"
 
@@ -31,20 +32,53 @@ class ComfyRunCancelled(Exception):
     """A cancel arrived while the prompt waited or ran."""
 
 
-_gpu_lock = threading.Lock()
+class ComfyGate:
+    """Serializes ComfyUI prompts so cancel stops only DataForge's own queued prompt."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def slot(self, should_cancel: ShouldCancel | None) -> Generator[None]:
+        """Polls so a cancel is noticed while another file holds the slot."""
+        while not self._lock.acquire(timeout=COMFY_POLL_INTERVAL_SECONDS):
+            if should_cancel and should_cancel():
+                raise ComfyRunCancelled
+
+        try:
+            yield
+        finally:
+            self._lock.release()
+
+
+_default_comfy_gate: ComfyGate | None = None
+
+
+def set_default_comfy_gate(gate: ComfyGate | None) -> None:
+    global _default_comfy_gate
+    _default_comfy_gate = gate
+
+
+def _fallback_comfy_gate() -> ComfyGate:
+    global _default_comfy_gate
+    if _default_comfy_gate is None:
+        _default_comfy_gate = ComfyGate()
+    return _default_comfy_gate
+
+
+def current_comfy_gate() -> ComfyGate:
+    """Return the active :class:`ComfyGate` (from context, else lazy default)."""
+    return current_service("comfy_gate", _fallback_comfy_gate)
 
 
 @contextmanager
-def gpu_slot(should_cancel: ShouldCancel | None) -> Generator[None]:
-    """Polls so a cancel is noticed while another file holds the slot."""
-    while not _gpu_lock.acquire(timeout=COMFY_POLL_INTERVAL_SECONDS):
-        if should_cancel and should_cancel():
-            raise ComfyRunCancelled
-
-    try:
+def gpu_slot(
+    should_cancel: ShouldCancel | None, *, gate: ComfyGate | None = None
+) -> Generator[None]:
+    """Acquire ``gate`` (or the active context's :class:`ComfyGate`)."""
+    active = gate if gate is not None else current_comfy_gate()
+    with active.slot(should_cancel):
         yield
-    finally:
-        _gpu_lock.release()
 
 
 def request_stop(client: httpx.Client, prompt_id: str) -> None:

@@ -21,14 +21,16 @@ from dataforge.assets.constants import (
 from dataforge.assets.media_cache import (
     PARTIAL_SUFFIX,
     THUMBNAIL_SUFFIX,
+    MediaCache,
     ThumbnailError,
     ThumbnailUnavailableError,
     _cached_thumbnails,
     _evict,
-    _prune_thumbnail_cache_periodically,
+    current_media_cache,
     get_thumbnail_cache_dir,
 )
 from dataforge.assets.wire import ThumbnailCacheCleared, ThumbnailCacheStats
+from dataforge.platform.context import current_service
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.imaging.io import displayed_image
 
@@ -49,9 +51,6 @@ AUDIO_THUMBNAIL_TIMEOUT_SECONDS = 120
 
 #: Striped lock table so concurrent renders of the same key serialize without unbounded RAM.
 _GENERATION_LOCK_STRIPES = 256
-_generation_locks: tuple[threading.Lock, ...] = tuple(
-    threading.Lock() for _ in range(_GENERATION_LOCK_STRIPES)
-)
 
 
 #: Part of the cache key; bump when rendering changes. 3: preserve alpha in WebP thumbnails.
@@ -73,10 +72,6 @@ def thumbnail_cache_path(source: Path, width: int) -> Path:
     key = f"{source.resolve()}|{width}|{stat.st_mtime_ns}:{stat.st_size}|{THUMBNAIL_RENDER_VERSION}"
     digest = hashlib.sha256(key.encode()).hexdigest()
     return get_thumbnail_cache_dir() / digest[:2] / f"{digest}{THUMBNAIL_SUFFIX}"
-
-
-def _generation_lock(cache_key: str) -> threading.Lock:
-    return _generation_locks[hash(cache_key) % _GENERATION_LOCK_STRIPES]
 
 
 def _prepare_thumbnail_image(image: Image.Image, width: int) -> Image.Image:
@@ -274,63 +269,114 @@ def clear_thumbnail_cache() -> ThumbnailCacheCleared:
     return ThumbnailCacheCleared(removed_files=removed, freed_bytes=freed)
 
 
-def get_or_create_thumbnail(source: Path, width: int) -> Path:
-    source = source.resolve()
-    normalized_width = normalize_thumbnail_width(width)
-    suffix = source.suffix.lower()
+class ThumbnailService:
+    """Owns striped thumbnail generation locks and delegates pruning to :class:`MediaCache`."""
 
-    if suffix not in GALLERY_EXTENSIONS:
-        raise ThumbnailError("Unsupported media type for thumbnails")
-    if suffix in MODEL_EXTENSIONS:
-        raise ThumbnailUnavailableError("Model files have no thumbnail")
+    def __init__(
+        self,
+        *,
+        media_cache: MediaCache | None = None,
+        lock_stripes: int = _GENERATION_LOCK_STRIPES,
+    ) -> None:
+        self._media_cache = media_cache
+        self._lock_stripes = lock_stripes
+        self._generation_locks: tuple[threading.Lock, ...] = tuple(
+            threading.Lock() for _ in range(lock_stripes)
+        )
 
-    def render(destination: Path) -> None:
-        if suffix in PILLOW_EXTENSIONS:
-            # GIF via Pillow: frame zero is the poster a still thumbnail wants.
-            _render_image_thumbnail(source, destination, normalized_width)
-        elif suffix in AUDIO_EXTENSIONS:
-            _render_audio_thumbnail(source, destination, normalized_width)
-        else:
-            _render_video_thumbnail(source, destination, normalized_width)
+    def _active_media_cache(self) -> MediaCache:
+        return self._media_cache if self._media_cache is not None else current_media_cache()
 
-    return _cached_render(thumbnail_cache_path(source, normalized_width), render)
+    def _generation_lock(self, cache_key: str) -> threading.Lock:
+        return self._generation_locks[hash(cache_key) % self._lock_stripes]
 
+    def get_or_create_thumbnail(self, source: Path, width: int) -> Path:
+        source = source.resolve()
+        normalized_width = normalize_thumbnail_width(width)
+        suffix = source.suffix.lower()
 
-def get_or_create_display_image(source: Path) -> Path:
-    """The whole picture as WebP for formats browsers cannot decode; cached with the thumbnails."""
-    source = source.resolve()
-    if source.suffix.lower() not in DISPLAY_RENDITION_EXTENSIONS:
-        raise ThumbnailError("This format is served as it is")
+        if suffix not in GALLERY_EXTENSIONS:
+            raise ThumbnailError("Unsupported media type for thumbnails")
+        if suffix in MODEL_EXTENSIONS:
+            raise ThumbnailUnavailableError("Model files have no thumbnail")
 
-    return _cached_render(
-        thumbnail_cache_path(source, _DISPLAY_RENDITION_KEY),
-        lambda destination: _render_display_image(source, destination),
-    )
+        def render(destination: Path) -> None:
+            if suffix in PILLOW_EXTENSIONS:
+                # GIF via Pillow: frame zero is the poster a still thumbnail wants.
+                _render_image_thumbnail(source, destination, normalized_width)
+            elif suffix in AUDIO_EXTENSIONS:
+                _render_audio_thumbnail(source, destination, normalized_width)
+            else:
+                _render_video_thumbnail(source, destination, normalized_width)
 
+        return self.cached_render(thumbnail_cache_path(source, normalized_width), render)
 
-def _cached_render(cached: Path, render: Callable[[Path], None]) -> Path:
-    if cached.is_file():
-        return cached
+    def get_or_create_display_image(self, source: Path) -> Path:
+        """Whole picture as WebP for formats browsers cannot decode; cached with thumbnails."""
+        source = source.resolve()
+        if source.suffix.lower() not in DISPLAY_RENDITION_EXTENSIONS:
+            raise ThumbnailError("This format is served as it is")
 
-    lock = _generation_lock(str(cached))
-    with lock:
+        return self.cached_render(
+            thumbnail_cache_path(source, _DISPLAY_RENDITION_KEY),
+            lambda destination: _render_display_image(source, destination),
+        )
+
+    def cached_render(self, cached: Path, render: Callable[[Path], None]) -> Path:
         if cached.is_file():
             return cached
 
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            dir=cached.parent,
-            suffix=PARTIAL_SUFFIX,
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
+        lock = self._generation_lock(str(cached))
+        with lock:
+            if cached.is_file():
+                return cached
 
-        try:
-            render(temp_path)
-            os.replace(temp_path, cached)
-        except Exception:
-            temp_path.unlink(missing_ok=True)
-            raise
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                dir=cached.parent,
+                suffix=PARTIAL_SUFFIX,
+                delete=False,
+            ) as handle:
+                temp_path = Path(handle.name)
 
-    _prune_thumbnail_cache_periodically()
-    return cached
+            try:
+                render(temp_path)
+                os.replace(temp_path, cached)
+            except Exception:
+                temp_path.unlink(missing_ok=True)
+                raise
+
+        self._active_media_cache().prune_periodically()
+        return cached
+
+
+_default_thumbnails: ThumbnailService | None = None
+
+
+def set_default_thumbnails(service: ThumbnailService | None) -> None:
+    global _default_thumbnails
+    _default_thumbnails = service
+
+
+def _fallback_thumbnails() -> ThumbnailService:
+    global _default_thumbnails
+    if _default_thumbnails is None:
+        _default_thumbnails = ThumbnailService()
+    return _default_thumbnails
+
+
+def current_thumbnails() -> ThumbnailService:
+    """Return the active :class:`ThumbnailService` (from context, else lazy default)."""
+    return current_service("thumbnails", _fallback_thumbnails)
+
+
+def get_or_create_thumbnail(source: Path, width: int) -> Path:
+    return current_thumbnails().get_or_create_thumbnail(source, width)
+
+
+def get_or_create_display_image(source: Path) -> Path:
+    return current_thumbnails().get_or_create_display_image(source)
+
+
+def _cached_render(cached: Path, render: Callable[[Path], None]) -> Path:
+    return current_thumbnails().cached_render(cached, render)

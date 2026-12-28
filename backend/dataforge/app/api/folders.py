@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from dataforge.app.api.resolve import resolve_folder
+from dataforge.app.context import AppContext, get_context
 from dataforge.assets.folders import (
     FolderExplorerError,
     delete_empty_folder,
@@ -11,13 +12,6 @@ from dataforge.assets.folders import (
     rename_empty_folder,
 )
 from dataforge.assets.wire import RenameResponse
-from dataforge.library.favorites import (
-    add_folder_favorite,
-    list_folder_favorites,
-    remove_folder_favorite,
-    rename_folder_favorite,
-    reorder_folder_favorites,
-)
 from dataforge.library.folders import create_subfolder
 from dataforge.library.wire import (
     FolderChildrenResponse,
@@ -60,28 +54,35 @@ def folder_children(
 
 
 @router.get("/folders/favorites", response_model=FolderFavoritesResponse)
-def read_folder_favorites() -> FolderFavoritesResponse:
-    return FolderFavoritesResponse(favorites=list_folder_favorites())
+def read_folder_favorites(
+    context: AppContext = Depends(get_context),
+) -> FolderFavoritesResponse:
+    return FolderFavoritesResponse(favorites=context.favorites.list_favorites())
 
 
 @router.post("/folders/favorites", response_model=FolderFavoritesResponse)
 def create_folder_favorite(
     path: str = Query(..., description="Absolute path to folder"),
+    context: AppContext = Depends(get_context),
 ) -> FolderFavoritesResponse:
-    favorites = add_folder_favorite(path)
+    favorites = context.favorites.add(path)
     return FolderFavoritesResponse(favorites=favorites)
 
 
 @router.put("/folders/favorites", response_model=FolderFavoritesResponse)
-def update_folder_favorite_order(request: FolderFavoritesOrderRequest) -> FolderFavoritesResponse:
-    return FolderFavoritesResponse(favorites=reorder_folder_favorites(request.paths))
+def update_folder_favorite_order(
+    request: FolderFavoritesOrderRequest,
+    context: AppContext = Depends(get_context),
+) -> FolderFavoritesResponse:
+    return FolderFavoritesResponse(favorites=context.favorites.reorder(request.paths))
 
 
 @router.delete("/folders/favorites", response_model=FolderFavoritesResponse)
 def delete_folder_favorite(
     path: str = Query(..., description="Absolute path to folder"),
+    context: AppContext = Depends(get_context),
 ) -> FolderFavoritesResponse:
-    favorites = remove_folder_favorite(path)
+    favorites = context.favorites.remove(path)
     return FolderFavoritesResponse(favorites=favorites)
 
 
@@ -112,11 +113,12 @@ def create_folder(
 @router.post("/folders/delete", response_model=FolderDeleteResponse)
 def delete_folder(
     path: str = Query(..., description="Absolute path to an empty folder"),
+    context: AppContext = Depends(get_context),
 ) -> FolderDeleteResponse:
     folder = resolve_folder(path)
     parent, recycled = delete_empty_folder(folder)
     # Otherwise a recreated folder would come back as a favorite.
-    remove_folder_favorite(str(folder))
+    context.favorites.remove(str(folder))
     return FolderDeleteResponse(
         path=str(folder),
         parent=str(parent),
@@ -128,8 +130,9 @@ def delete_folder(
 def rename_folder(
     path: str = Query(..., description="Absolute path to an empty folder"),
     name: str = Query(..., description="New name for the folder"),
+    context: AppContext = Depends(get_context),
 ) -> RenameResponse:
     folder = resolve_folder(path)
     renamed = rename_empty_folder(folder, name)
-    rename_folder_favorite(str(folder), str(renamed))
+    context.favorites.rename(str(folder), str(renamed))
     return RenameResponse(source=str(folder), destination=str(renamed))
