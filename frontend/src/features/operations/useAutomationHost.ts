@@ -88,6 +88,7 @@ type UseAutomationHostOptions = {
   comfyRunPresetsAvailable: boolean;
   comfyShowcasePresetsAvailable: boolean;
   getJobPaths: () => string[] | undefined;
+  getScopeKind?: () => BulkScopeKind;
   jobScopeKind?: BulkScopeKind;
   requestTransition?: WorkspaceTransition;
   automation: FolderAutomation;
@@ -123,6 +124,7 @@ export function useAutomationHost({
   comfyRunPresetsAvailable,
   comfyShowcasePresetsAvailable,
   getJobPaths,
+  getScopeKind,
   jobScopeKind,
   requestTransition,
   automation,
@@ -174,6 +176,7 @@ export function useAutomationHost({
     folderItems: items,
     folderItemCount: eligibleCount,
     getJobPaths,
+    getScopeKind,
     queuedAfter,
     estimate,
     comfyEditPresetsAvailable,

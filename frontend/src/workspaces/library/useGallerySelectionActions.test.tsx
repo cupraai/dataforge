@@ -9,6 +9,7 @@ import {
   restoreDeletedMedia,
   transferSelectedMedia,
 } from "@/entities/asset/api/media";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
 import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
@@ -44,12 +45,14 @@ function Wrapper({ children }: { children: ReactNode }) {
 function renderActions(selected: string[] = SELECTED) {
   const onDeleted = vi.fn<(paths: string[]) => void>();
   const onCopied = vi.fn<() => void>();
+  act(() => {
+    useSelectionStore.setState({ selectedPaths: new Set(selected) });
+  });
   const hook = renderHook(
     () =>
       useGallerySelectionActions({
         currentFolder: HOME_PATH,
-        visibleSelectedPaths: new Set(selected),
-        visibleSelectedCount: selected.length,
+        visiblePaths: selected,
         onDeleted,
         onMoved: vi.fn<(paths: string[]) => void>(),
         onCopied,

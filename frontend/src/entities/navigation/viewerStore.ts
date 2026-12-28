@@ -34,6 +34,8 @@ interface ViewerStoreState {
   /** Editing or capture expands a docked view for its duration without saving that layout. */
   editExpanded: boolean;
   openIntent: GalleryItemOpenIntent | null;
+  /** Keeps a just-renamed item selected while the listing patch catches up. */
+  pendingRename: { from: string; to: string } | null;
   open: (path: string, navigationPaths: string[], intent?: GalleryItemOpenIntent | null) => void;
   setSelectedPath: (path: string | null) => void;
   setAfterMissing: (successor: string | null) => void;
@@ -41,6 +43,7 @@ interface ViewerStoreState {
   close: () => void;
   removePaths: (deletedPaths: readonly string[]) => void;
   renamePath: (oldPath: string, renamedPath: string) => void;
+  clearPendingRename: () => void;
   setFocusView: (expanded: boolean) => void;
   setEditExpanded: (expanded: boolean) => void;
   setOpenIntent: (intent: GalleryItemOpenIntent | null) => void;
@@ -54,6 +57,7 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
   focusViewHydrated: false,
   editExpanded: false,
   openIntent: null,
+  pendingRename: null,
 
   open(path, navigationPaths, intent) {
     set((state) => ({
@@ -120,7 +124,12 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
         state.navigationPaths &&
         state.navigationPaths.map((entry) => (entry === oldPath ? renamedPath : entry)),
       selectedPath: state.selectedPath === oldPath ? renamedPath : state.selectedPath,
+      pendingRename: { from: oldPath, to: renamedPath },
     }));
+  },
+
+  clearPendingRename() {
+    set((state) => (state.pendingRename === null ? state : { pendingRename: null }));
   },
 
   setFocusView(expanded) {
@@ -146,6 +155,7 @@ registerStoreReset(() => {
     focusViewHydrated: false,
     editExpanded: false,
     openIntent: null,
+    pendingRename: null,
   });
 });
 

@@ -1,11 +1,10 @@
-import { useMemo } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import * as mediaApi from "@/entities/asset/api/media";
-import { useSelectedPaths, useSelectionStore } from "@/entities/asset/selectionStore";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
 import {
   acquireScrollLock,
   releaseScrollLock,
@@ -75,18 +74,9 @@ function ControlsHarness({
   onMoved?: (paths: string[]) => void | Promise<void>;
   onCopied?: () => void | Promise<void>;
 }) {
-  const selectedPaths = useSelectedPaths();
-  const visibleSelectedPaths = useMemo(() => {
-    const visible = new Set<string>();
-    for (const path of visiblePaths) {
-      if (selectedPaths.has(path)) visible.add(path);
-    }
-    return visible;
-  }, [selectedPaths, visiblePaths]);
   const actions = useGallerySelectionActions({
     currentFolder: HOME_PATH,
-    visibleSelectedPaths,
-    visibleSelectedCount: visibleSelectedPaths.size,
+    visiblePaths,
     onDeleted,
     onMoved,
     onCopied,

@@ -36,6 +36,7 @@ interface UseWorkflowHostOptions {
   folderItems: readonly GalleryItem[];
   folderItemCount: number;
   getJobPaths: () => string[] | undefined;
+  getScopeKind?: () => BulkScopeKind;
   queuedAfter: string | undefined;
   /** Paces the run dialog's estimate from past runs of each step. */
   estimate?: JobEstimator;
@@ -98,6 +99,7 @@ export function useWorkflowHost({
   folderItems,
   folderItemCount,
   getJobPaths,
+  getScopeKind,
   queuedAfter,
   estimate,
   comfyEditPresetsAvailable,
@@ -120,15 +122,16 @@ export function useWorkflowHost({
       // An emptied selection never widens to the whole folder.
       if (!folder || paths?.length === 0) return;
       // The scope is fixed now, as for any job: later selection changes do not reach the run.
+      const kind = getScopeKind?.() ?? liveScope.kind;
       const itemCount = paths?.length ?? liveScope.itemCount;
-      const whole = liveScope.kind !== "selected" && itemCount === folderItemCount;
+      const whole = kind !== "selected" && itemCount === folderItemCount;
       setPendingRun({
         name,
-        scope: { ...liveScope, itemCount, ...(whole && { kind: "folder" }) },
+        scope: { ...liveScope, kind: whole ? "folder" : kind, itemCount },
         paths: paths ? [...paths] : undefined,
       });
     },
-    [folder, folderItemCount, getJobPaths, liveScope],
+    [folder, folderItemCount, getJobPaths, getScopeKind, liveScope],
   );
 
   const onEditWorkflows = useCallback((name: string | null) => {

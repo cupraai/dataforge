@@ -27,7 +27,6 @@ export interface GallerySelectionBatchActions {
   busy: boolean;
   deleting: boolean;
   transferring: MediaTransferMode | null;
-  canAct: boolean;
   openDeleteConfirm: () => void;
   openDeleteConfirmFor: (path: string) => void;
   notifyCopyCaptionFailed: () => void;
