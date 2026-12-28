@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import json
 import posixpath
 import re
 import sys
@@ -22,7 +21,6 @@ require_python()
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND_PKG = ROOT / "backend" / "dataforge"
 FRONTEND_SRC = ROOT / "frontend" / "src"
-BASELINE_PATH = Path(__file__).resolve().with_name("layer_baseline.json")
 
 BACKEND_LEVELS: dict[str, int] = {
     "platform": 0,
@@ -389,86 +387,31 @@ def analyze_frontend(root: Path = FRONTEND_SRC) -> FrontendAnalysis:
     return FrontendAnalysis(sorted(violations), cycles, [])
 
 
-def _compare(label: str, actual: list[str], baseline: list[str]) -> list[str]:
-    actual_set = set(actual)
-    baseline_set = set(baseline)
-    problems: list[str] = []
-    for item in sorted(actual_set - baseline_set):
-        problems.append(f"New {label}: {item}")
-    for item in sorted(baseline_set - actual_set):
-        problems.append(f"Stale {label} in baseline (remove it): {item}")
-    return problems
+def _format_problems(label: str, items: list[str]) -> list[str]:
+    return [f"{label}: {item}" for item in items]
 
 
 def check_layers(
     scope: str = "all",
     *,
-    baseline_path: Path = BASELINE_PATH,
     backend_root: Path = BACKEND_PKG,
     frontend_root: Path = FRONTEND_SRC,
 ) -> list[str]:
-    baseline = (
-        json.loads(baseline_path.read_text(encoding="utf-8"))
-        if baseline_path.is_file()
-        else {}
-    )
     problems: list[str] = []
     if scope in ("all", "backend"):
         result = analyze_backend(backend_root)
         problems.extend(result.errors)
+        problems.extend(_format_problems("Backend layer violation", result.violations))
         problems.extend(
-            _compare(
-                "backend layer violation",
-                result.violations,
-                baseline.get("backend", []),
-            )
+            _format_problems("Backend FastAPI import outside app", result.http_violations)
         )
-        problems.extend(
-            _compare(
-                "backend FastAPI import outside app",
-                result.http_violations,
-                baseline.get("backend_http", []),
-            )
-        )
-        problems.extend(
-            _compare(
-                "backend import cycle",
-                result.cycles,
-                baseline.get("backend_cycles", []),
-            )
-        )
+        problems.extend(_format_problems("Backend import cycle", result.cycles))
     if scope in ("all", "frontend"):
         result = analyze_frontend(frontend_root)
         problems.extend(result.errors)
-        problems.extend(
-            _compare(
-                "frontend layer violation",
-                result.violations,
-                baseline.get("frontend", []),
-            )
-        )
-        problems.extend(
-            _compare(
-                "frontend import cycle",
-                result.cycles,
-                baseline.get("frontend_cycles", []),
-            )
-        )
+        problems.extend(_format_problems("Frontend layer violation", result.violations))
+        problems.extend(_format_problems("Frontend import cycle", result.cycles))
     return problems
-
-
-def _build_baseline_payload(
-    backend_root: Path = BACKEND_PKG, frontend_root: Path = FRONTEND_SRC
-) -> dict[str, list[str]]:
-    backend = analyze_backend(backend_root)
-    frontend = analyze_frontend(frontend_root)
-    return {
-        "backend": backend.violations,
-        "backend_http": backend.http_violations,
-        "backend_cycles": backend.cycles,
-        "frontend": frontend.violations,
-        "frontend_cycles": frontend.cycles,
-    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -476,16 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--scope", choices=("all", "backend", "frontend"), default="all"
     )
-    parser.add_argument(
-        "--print-baseline",
-        action="store_true",
-        help="Print the current violations and cycles as JSON.",
-    )
     args = parser.parse_args(argv)
-
-    if args.print_baseline:
-        print(json.dumps(_build_baseline_payload(), indent=2))
-        return 0
 
     problems = check_layers(args.scope)
     for problem in problems:

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import functools
 import importlib.util
-import json
 import sys
 import tempfile
 import unittest
@@ -156,12 +155,12 @@ class CheckLayersFrontendTests(unittest.TestCase):
         )
 
 
-class CheckLayersBaselineTests(unittest.TestCase):
+class CheckLayersEnforcementTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.mod = _load_check_layers()
 
-    def test_fails_on_new_or_stale_baseline_entries(self) -> None:
+    def test_reports_every_violation_with_no_baseline_allowance(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             pkg = root / "dataforge"
@@ -169,45 +168,18 @@ class CheckLayersBaselineTests(unittest.TestCase):
             _write(pkg, "platform/p.py", "from dataforge.assets import a\n")
             _write(pkg, "assets/a.py", "x = 1\n")
             _write(src, "shared/s.ts", "export const s = 1;\n")
-            baseline = root / "baseline.json"
-            baseline.write_text(
-                json.dumps(
-                    {
-                        "backend": ["dataforge.platform.p -> dataforge.assets.a"],
-                        "backend_http": [],
-                        "backend_cycles": [],
-                        "frontend": [],
-                        "frontend_cycles": [],
-                    }
-                ),
-                encoding="utf-8",
+
+            problems = self.mod.check_layers("all", backend_root=pkg, frontend_root=src)
+            self.assertEqual(
+                problems,
+                ["Backend layer violation: dataforge.platform.p -> dataforge.assets.a"],
             )
 
+            _write(pkg, "platform/p.py", "x = 1\n")
             self.assertEqual(
-                self.mod.check_layers(
-                    "all", baseline_path=baseline, backend_root=pkg, frontend_root=src
-                ),
+                self.mod.check_layers("all", backend_root=pkg, frontend_root=src),
                 [],
             )
-
-            baseline.write_text(
-                json.dumps(
-                    {
-                        "backend": ["dataforge.assets.stale -> dataforge.library.x"],
-                        "backend_http": [],
-                        "backend_cycles": [],
-                        "frontend": [],
-                        "frontend_cycles": [],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            problems = self.mod.check_layers(
-                "all", baseline_path=baseline, backend_root=pkg, frontend_root=src
-            )
-            self.assertEqual(len(problems), 2)
-            self.assertTrue(any("New backend layer violation" in p for p in problems))
-            self.assertTrue(any("Stale backend layer violation" in p for p in problems))
 
 
 if __name__ == "__main__":
