@@ -6,7 +6,6 @@ from dataforge.app.api._media_helpers import (
     _ORIGINAL_DESCRIPTION,
     ErrorStatus,
     _cache_control,
-    _edit_progress,
     _http_error,
 )
 from dataforge.app.api.resolve import resolve_editable_audio, resolve_sounding_file
@@ -15,19 +14,19 @@ from dataforge.assets.claims import cancel
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.audio_info import audio_duration
-from dataforge.modules.editing.audio import FFMPEG_MISSING_MESSAGE as AUDIO_FFMPEG_MISSING_MESSAGE
+from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.audio import (
-    apply_audio_edit,
+    AUDIO_EDIT_DIRECT_OPERATION_ID,
+    AudioEditDirectRequest,
     measure_loudness,
     read_audio_edit_spec,
     revert_audio_edit,
 )
-from dataforge.modules.editing.audio import expected_output_seconds as expected_audio_seconds
+from dataforge.modules.editing.audio import FFMPEG_MISSING_MESSAGE as AUDIO_FFMPEG_MISSING_MESSAGE
 from dataforge.modules.editing.audio import is_identity_spec as is_identity_audio_spec
 from dataforge.modules.editing.audio_effects import audio_proxy, needs_proxy, probe_audio
 from dataforge.modules.editing.constants import AUDIO_PITCH_MAX_SEMITONES
 from dataforge.modules.editing.wire import (
-    AudioEditEvent,
     AudioEditResponse,
     AudioEditSpec,
     AudioEditStateResponse,
@@ -78,16 +77,15 @@ def edit_audio(
     if not executable:
         raise HTTPException(status_code=503, detail=AUDIO_FFMPEG_MISSING_MESSAGE)
     probe = probe_audio(executable, original_path_for(media))
-    duration = expected_audio_seconds(body, probe.duration)
-    on_progress = _edit_progress(
-        tab,
-        lambda seconds: AudioEditEvent(
-            path=str(media), seconds=seconds, duration=duration
-        ).model_dump(),
-    )
+    request = AudioEditDirectRequest(spec=body, source_seconds=probe.duration, ffmpeg=executable)
 
     try:
-        return apply_audio_edit(media, body, ffmpeg=executable, on_progress=on_progress)
+        result = job_manager.run_and_wait(
+            AUDIO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
+        )
+        if not isinstance(result.details, AudioEditResponse):
+            raise FfmpegCancelled
+        return result.details
     except (FfmpegCancelled, ValueError, RuntimeError, OSError) as exc:
         raise _http_error(
             exc, _RENDER_EDIT_ERRORS, missing_tool=AUDIO_FFMPEG_MISSING_MESSAGE
@@ -114,8 +112,10 @@ def measure_audio_loudness(
 def cancel_audio_edit(
     path: str = Query(..., description="Absolute path to an audio file"),
 ) -> Response:
-    """Silent when there is none."""
-    cancel(resolve_editable_audio(path), "render")
+    """Silent when there is none; cancels both direct edits and job renders."""
+    media = resolve_editable_audio(path)
+    job_manager.cancel_target(media, operation_id=AUDIO_EDIT_DIRECT_OPERATION_ID)
+    cancel(media, "render")
 
     return Response(status_code=204)
 

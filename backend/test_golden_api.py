@@ -43,7 +43,6 @@ from dataforge.library import fingerprint as folder_fingerprint
 from dataforge.library import listing as media_listing
 from dataforge.library import watch as folder_watch
 from dataforge.modules.captions.files import caption_revision
-from dataforge.modules.editing.fill import operations as image_fill_jobs
 from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_template
 from dataforge.modules.editing.operations.watermark import watermark_image_path
 from dataforge.modules.generation import loras as comfy_loras
@@ -888,8 +887,6 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             media_listing.clear_folder_summary_cache_for_tests()
             reset_external_jobs_for_tests()
             job_manager.clear_direct_runs()
-            with image_fill_jobs._lock:
-                image_fill_jobs._operations.clear()
 
             stack.enter_context(
                 patch("dataforge.platform.comfy.client.open_comfy_client", comfy_factory)
@@ -945,8 +942,6 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 media_listing.clear_folder_summary_cache_for_tests()
                 reset_external_jobs_for_tests()
                 job_manager.clear_direct_runs()
-                with image_fill_jobs._lock:
-                    image_fill_jobs._operations.clear()
                 close_all_connections()
         # Re-initialize the default test DB for any test running after this one.
         init_db()

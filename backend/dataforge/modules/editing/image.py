@@ -11,6 +11,17 @@ from PIL import Image, ImageFilter
 from dataforge.assets.changes import FileChange, current_changes
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
+from dataforge.engine.operation import (
+    DirectLimits,
+    Operation,
+    PlanContext,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+)
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.color.adjust import (
     is_adjust_identity,
     is_global_identity,
@@ -280,3 +291,42 @@ def revert_image_edit(media: Path) -> ImageEditResponse:
         reverted = restore_backup(media, change=change)
 
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
+
+
+IMAGE_EDIT_DIRECT_OPERATION_ID = "image_edit"
+
+
+def _image_edit_direct_plan(
+    _ctx: PlanContext, _scope: Scope, _settings: ImageEditSpec
+) -> OperationPlan:
+    return OperationPlan()
+
+
+def _image_edit_direct_verdict(_stats: RunStats, _generates: bool) -> Verdict:
+    return Verdict(status="completed")
+
+
+def _run_image_edit_direct(
+    ctx: RunContext,
+    scope: Scope,
+    settings: ImageEditSpec,
+    _prepared: object,
+) -> RunResult:
+    assert scope.files
+    media = scope.files[0]
+    active_changes = ctx.changes if ctx.changes is not None else current_changes()
+    with active_changes.begin([media], "render", run_id=ctx.run_id, direction="replace") as change:
+        response = _apply_claimed(media, settings, change=change)
+    return RunResult(total=1, processed=1, stats={"success": 1}, details=response)
+
+
+IMAGE_EDIT_DIRECT_OPERATION: Operation[ImageEditSpec] = Operation(
+    id=IMAGE_EDIT_DIRECT_OPERATION_ID,
+    label="Edit image",
+    settings=ImageEditSpec,
+    plan=_image_edit_direct_plan,
+    run=_run_image_edit_direct,
+    verdict=_image_edit_direct_verdict,
+    direct=DirectLimits(active=None, per_target=1, remembered=20),
+    thread_prefix="image-edit",
+)

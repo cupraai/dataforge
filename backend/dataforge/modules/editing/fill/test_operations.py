@@ -17,8 +17,9 @@ import httpx
 from PIL import Image
 
 from dataforge.assets import edit_state as edit_sidecars
+from dataforge.engine.manager import job_manager
+from dataforge.engine.model import DirectLimitError
 from dataforge.modules.editing import image as image_edit
-from dataforge.modules.editing.fill import operations as image_fill_jobs
 from dataforge.modules.editing.fill.chain import (
     FillUnavailableError,
     file_digest,
@@ -26,7 +27,6 @@ from dataforge.modules.editing.fill.chain import (
     save_result,
 )
 from dataforge.modules.editing.fill.operations import (
-    FillInProgressError,
     cancel_fill_operation,
     get_fill_operation,
     start_fill,
@@ -127,10 +127,11 @@ class FakeComfy:
 
 
 def wait_until_finished(operation_id: str, timeout: float = 10.0):
+    terminal = {"succeeded", "failed", "cancelled"}
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         operation = get_fill_operation(operation_id)
-        if operation is not None and operation.finished:
+        if operation is not None and operation.status in terminal:
             return operation
         time.sleep(0.01)
     raise AssertionError(f"Fill {operation_id} did not finish")
@@ -152,8 +153,7 @@ class FillJobCase(ResultsFolder):
         )
         comfy.start()
         self.addCleanup(comfy.stop)
-        with image_fill_jobs._lock:
-            image_fill_jobs._operations.clear()
+        job_manager.clear_direct_runs()
         poll = patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.01)
         poll.start()
         self.addCleanup(poll.stop)
@@ -165,13 +165,13 @@ class FillJobCase(ResultsFolder):
 
     def tearDown(self) -> None:
         # A thread still polling a fake that never finishes would outlive the test.
-        with image_fill_jobs._lock:
-            operations = list(image_fill_jobs._operations.values())
-        for operation in operations:
-            operation.cancel_requested.set()
-        for operation in operations:
+        runs = job_manager.list_direct("image_fill")
+        for run in runs:
+            cancel_fill_operation(run.id)
+        for run in runs:
             with suppress(AssertionError):
-                wait_until_finished(operation.id)
+                wait_until_finished(run.id)
+        job_manager.clear_direct_runs()
 
     def request(self, **changes) -> ImageFillRequest:
         values = {
@@ -302,15 +302,28 @@ class RefusalTests(FillJobCase):
             self.run_fill(fake, self.request(fills=[missing.model_dump()]))
 
         self.assertEqual(fake.calls, [])
-        with image_fill_jobs._lock:
-            self.assertEqual(image_fill_jobs._operations, {})
+        self.assertEqual(job_manager.list_direct("image_fill"), [])
 
     def test_one_file_generates_one_fill_at_a_time(self) -> None:
         self.comfy_handler = FakeComfy(polls=10_000).handler
 
         start_fill(self.media, self.request())
-        with self.assertRaises(FillInProgressError):
+        with self.assertRaises(DirectLimitError):
             start_fill(self.media, self.request())
+
+    def test_global_active_limit_caps_fills_at_four(self) -> None:
+        self.comfy_handler = FakeComfy(polls=10_000).handler
+        extras = []
+        for idx in range(5):
+            path = self.root / f"extra_{idx}.png"
+            Image.new("RGB", (400, 300), (20, 40, 60)).save(path)
+            extras.append(path)
+
+        for path in extras[:4]:
+            start_fill(path, self.request())
+
+        with self.assertRaises(DirectLimitError):
+            start_fill(extras[4], self.request())
 
     def test_an_empty_instruction_sends_the_default_removal(self) -> None:
         fake = FakeComfy()
@@ -451,6 +464,74 @@ class CancelTests(FillJobCase):
 
         self.assertEqual(finished.status, "cancelled")
         self.assertEqual(fake.prompts, [])
+
+    def test_cancel_while_waiting_for_comfy_slot_queues_nothing(self) -> None:
+        fake = FakeComfy()
+        self.comfy_handler = fake.handler
+        hold = threading.Event()
+        acquired = threading.Event()
+
+        def hold_comfy_slot() -> None:
+            with job_manager._resources.acquire("comfy", threading.Event()):
+                acquired.set()
+                hold.wait(timeout=5)
+
+        holder = threading.Thread(target=hold_comfy_slot, daemon=True)
+        holder.start()
+        self.assertTrue(acquired.wait(timeout=5))
+        try:
+            operation = start_fill(self.media, self.request())
+            current = get_fill_operation(operation.id)
+            assert current is not None
+            self.assertEqual(current.status, "waiting")
+            cancel_fill_operation(operation.id)
+            finished = wait_until_finished(operation.id)
+        finally:
+            hold.set()
+            holder.join(timeout=5)
+
+        self.assertEqual(finished.status, "cancelled")
+        self.assertEqual(fake.prompts, [])
+
+    def test_lost_race_cancel_preserves_succeeded_fill_details(self) -> None:
+        from dataforge.engine.operation import Run
+        from dataforge.modules.editing.fill.operations import fill_response_from_run
+        from dataforge.modules.editing.wire import ImageFillOperationResponse
+
+        fill = make_fill(
+            FillBox(left=0, top=0, width=10, height=10), digest=file_digest(self.media)
+        )
+        succeeded_details = ImageFillOperationResponse(
+            id=fill.id,
+            path=str(self.media),
+            status="succeeded",
+            preset="quality",
+            fill=fill,
+        )
+        run = Run(
+            id=fill.id,
+            operation="image_fill",
+            folder=str(self.root),
+            target=str(self.media),
+            status="cancelled",
+            details=succeeded_details,
+            direct=True,
+        )
+        response = fill_response_from_run(run)
+        self.assertEqual(response.status, "succeeded")
+        self.assertEqual(response.fill, fill)
+
+        waiting_details = succeeded_details.model_copy(update={"status": "waiting", "fill": None})
+        waiting_run = Run(
+            id=fill.id,
+            operation="image_fill",
+            folder=str(self.root),
+            target=str(self.media),
+            status="cancelled",
+            details=waiting_details,
+            direct=True,
+        )
+        self.assertEqual(fill_response_from_run(waiting_run).status, "cancelled")
 
 
 class StaleResultTests(FillJobCase):

@@ -1,4 +1,4 @@
-"""In-memory fill generations; the source is never claimed across the model wait."""
+"""Generative fill direct operation; the source is never claimed across the model wait."""
 
 from __future__ import annotations
 
@@ -6,16 +6,29 @@ import logging
 import secrets
 import shutil
 import tempfile
-import threading
-from collections import OrderedDict
-from dataclasses import dataclass, field
+from contextlib import ExitStack
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.claims import claim
 from dataforge.assets.edit_state import original_path_for
+from dataforge.engine.direct import DirectPrepared, DirectRunContext
+from dataforge.engine.operation import (
+    DirectLimits,
+    Operation,
+    PlanContext,
+    Run,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+)
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.fill.chain import (
     FillAsset,
     FillInputs,
@@ -38,7 +51,6 @@ from dataforge.modules.editing.fill.workflow import (
 )
 from dataforge.modules.editing.wire import (
     FillOperationStatus,
-    FillPreset,
     ImageFill,
     ImageFillOperationResponse,
     ImageFillRequest,
@@ -56,160 +68,67 @@ from dataforge.platform.comfy.client import (
 from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, gpu_slot
 from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
-from dataforge.platform.errors import ConflictError
-from dataforge.platform.imaging.io import load_image_for_edit
+from dataforge.platform.imaging.io import load_image_for_edit, refuse_animated_webp
+
+if TYPE_CHECKING:
+    from dataforge.engine.manager import JobManager
 
 logger = logging.getLogger(__name__)
+
+IMAGE_FILL_OPERATION_ID = "image_fill"
 
 #: A deeper queue only delays the newest click.
 MAX_ACTIVE_FILL_OPERATIONS = 4
 #: Remembered for a late poll, oldest forgotten first.
-MAX_REMEMBERED_FILL_OPERATIONS = 32
-
-_TERMINAL: frozenset[FillOperationStatus] = frozenset({"succeeded", "failed", "cancelled"})
+MAX_REMEMBERED_FILL_OPERATIONS = 20
 
 #: Within what a browser number holds exactly.
 _SEED_LIMIT = 2**32
 
 
-class FillInProgressError(ConflictError):
-    code = "media_busy"
-
-
-@dataclass
-class FillOperation:
-    id: str
-    media: Path
-    preset: FillPreset
-    status: FillOperationStatus = "waiting"
-    error: str | None = None
-    fill: ImageFill | None = None
-    cancel_requested: threading.Event = field(default_factory=threading.Event)
-
-    @property
-    def finished(self) -> bool:
-        return self.status in _TERMINAL
-
-    def describe(self) -> ImageFillOperationResponse:
-        return ImageFillOperationResponse(
-            id=self.id,
-            path=str(self.media),
-            status=self.status,
-            preset=self.preset,
-            error=self.error,
-            fill=self.fill,
-        )
-
-
 @dataclass(frozen=True)
-class _Job:
-    operation: FillOperation
+class _PreparedFill:
+    media: Path
     template: FillTemplate
     inputs: FillInputs
     fill: ImageFill
 
 
-_lock = threading.Lock()
-_operations: OrderedDict[str, FillOperation] = OrderedDict()
+_TERMINAL_FILL_STATUSES: frozenset[FillOperationStatus] = frozenset(
+    {"succeeded", "failed", "cancelled"}
+)
 
 
-def _active() -> list[FillOperation]:
-    return [operation for operation in _operations.values() if not operation.finished]
-
-
-def _remember(operation: FillOperation) -> None:
-    _operations[operation.id] = operation
-    finished = [op_id for op_id, op in _operations.items() if op.finished]
-    while len(_operations) > MAX_REMEMBERED_FILL_OPERATIONS and finished:
-        _operations.pop(finished.pop(0), None)
-
-
-def get_fill_operation(operation_id: str) -> FillOperation | None:
-    with _lock:
-        return _operations.get(operation_id)
-
-
-def cancel_fill_operation(operation_id: str) -> FillOperation | None:
-    """Quiet when it already finished."""
-    with _lock:
-        operation = _operations.get(operation_id)
-    if operation is not None and not operation.finished:
-        operation.cancel_requested.set()
-    return operation
-
-
-def _set_status(operation: FillOperation, status: FillOperationStatus, **changes: object) -> None:
-    with _lock:
-        if operation.finished:
-            return
-        operation.status = status
-        for key, value in changes.items():
-            setattr(operation, key, value)
-
-
-def _reserve(media: Path, preset: FillPreset) -> FillOperation:
-    with _lock:
-        active = _active()
-        if any(operation.media == media for operation in active):
-            raise FillInProgressError(
-                f"A fill is already generating for {media.name}. Wait for it or cancel it."
-            )
-        if len(active) >= MAX_ACTIVE_FILL_OPERATIONS:
-            raise FillInProgressError(
-                "Too many fills are waiting for ComfyUI. Try again when one finishes."
-            )
-        operation = FillOperation(id=secrets.token_hex(16), media=media, preset=preset)
-        _remember(operation)
-    return operation
-
-
-def _forget(operation: FillOperation) -> None:
-    with _lock:
-        _operations.pop(operation.id, None)
-
-
-def start_fill(media: Path, request: ImageFillRequest) -> FillOperation:
-    """Snapshot the source, plan the crop and queue; raises before queueing."""
-    template = load_fill_template(request.preset)
-    operation = _reserve(media, request.preset)
-    try:
-        with _lock:
-            active_ids = {op.id for op in _active()}
-        sweep_results(active_ids)
-
-        with claim([media], "fill"):
-            source = original_path_for(media)
-            image, _ = load_image_for_edit(source)
-            digest = file_digest(source)
-            chain = resolve_fill_chain(media, request.fills, digest)
-            base = apply_fill_chain(image, chain)
-
-        inputs = prepare_fill_inputs(base, decode_mask(request.mask_png, base.size))
-    except BaseException:
-        _forget(operation)
-        raise
-
-    seed = request.seed if request.seed is not None else secrets.randbelow(_SEED_LIMIT)
-    geometry = inputs.geometry
-    fill = ImageFill(
-        id=operation.id,
-        parent_id=request.fills[-1].id if request.fills else None,
-        source_digest=digest,
-        box=geometry.box,
-        inference_width=geometry.inference_width,
-        inference_height=geometry.inference_height,
-        instruction=request.instruction.strip(),
-        preset=request.preset,
-        seed=seed,
-        workflow=template.identity,
-        created_at=datetime.now(tz=UTC).isoformat(),
+def fill_response_from_run(run: Run) -> ImageFillOperationResponse:
+    """Convert a direct ``image_fill`` :class:`Run` into its wire response."""
+    details = run.details
+    if isinstance(details, ImageFillOperationResponse):
+        # Preserve terminal details so a lost-race cancel still reports a stored fill.
+        if details.status in _TERMINAL_FILL_STATUSES:
+            return details
+        if run.status == "cancelled":
+            return details.model_copy(update={"status": "cancelled"})
+        if run.status == "failed":
+            return details.model_copy(update={"status": "failed", "error": run.error})
+        return details
+    status: FillOperationStatus
+    if run.status == "queued":
+        status = "waiting"
+    elif run.status == "running":
+        status = "running"
+    elif run.status == "completed":
+        status = "succeeded"
+    elif run.status == "cancelled":
+        status = "cancelled"
+    else:
+        status = "failed"
+    return ImageFillOperationResponse(
+        id=run.id,
+        path=run.target or run.folder,
+        status=status,
+        preset="quality",
+        error=run.error,
     )
-
-    job = _Job(operation=operation, template=template, inputs=inputs, fill=fill)
-    threading.Thread(
-        target=_run, args=(job,), name=f"image-fill-{operation.id[:8]}", daemon=True
-    ).start()
-    return operation
 
 
 def _write_png(image: Image.Image, path: Path) -> None:
@@ -227,70 +146,235 @@ def _decoded_output(path: Path) -> Image.Image:
         ) from error
 
 
-def _generate(job: _Job, work: Path) -> FillAsset:
-    operation = job.operation
-    should_cancel = operation.cancel_requested.is_set
+def _format_fill_error(error: BaseException) -> str:
+    if isinstance(error, ComfyUnavailableError):
+        return f"ComfyUI is not reachable: {error}"
+    if isinstance(error, OSError):
+        return f"Could not store the result: {error}"
+    return str(error) or type(error).__name__
+
+
+def _generate(
+    ctx: RunContext,
+    prepared: _PreparedFill,
+    work: Path,
+    update_status,
+) -> FillAsset:
+    should_cancel = ctx.should_cancel
     settings = get_fill_settings()
-    tag = operation.id[:12]
+    tag = ctx.run_id[:12]
 
     image_path = work / f"fill_{tag}.png"
     mask_path = work / f"fill_{tag}_mask.png"
-    _write_png(job.inputs.model_image, image_path)
-    _write_png(job.inputs.model_mask, mask_path)
+    _write_png(prepared.inputs.model_image, image_path)
+    _write_png(prepared.inputs.model_mask, mask_path)
 
     with open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS) as client:
-        settings = with_comfy_file_names(client, job.template, settings)
+        settings = with_comfy_file_names(client, prepared.template, settings)
         image_ref = upload_media(client, image_path, name=image_path.name)
         mask_ref = upload_media(client, mask_path, name=mask_path.name)
         prompt = build_fill_prompt(
-            job.template,
+            prepared.template,
             image_ref=image_ref,
             mask_ref=mask_ref,
-            prompt_text=fill_prompt_text(job.fill.instruction),
-            seed=job.fill.seed,
+            prompt_text=fill_prompt_text(prepared.fill.instruction),
+            seed=prepared.fill.seed,
             filename_prefix=f"DataForge/fill/{tag}",
             settings=settings,
         )
 
-        with gpu_slot(should_cancel):
+        # Hold the shared ComfyUI slot per prompt so fills slip between job files.
+        with ExitStack() as stack:
+            stack.enter_context(ctx.slot("comfy"))
             if should_cancel():
                 raise ComfyRunCancelled
-            prompt_id = submit_prompt(client, prompt, client_id=operation.id)
-            _set_status(operation, "queued")
+            stack.enter_context(gpu_slot(should_cancel))
+            if should_cancel():
+                raise ComfyRunCancelled
+            prompt_id = submit_prompt(client, prompt, client_id=ctx.run_id)
+            update_status("queued")
             ref = await_output(
                 client,
                 prompt_id,
-                output_node=job.template.workflow.output_node,
+                output_node=prepared.template.workflow.output_node,
                 timeout=get_comfy_image_timeout(),
                 should_cancel=should_cancel,
-                on_running=lambda: _set_status(operation, "running"),
+                on_running=lambda: update_status("running"),
             )
             output_path = work / "output.png"
             download_view_to(client, ref, output_path, should_cancel=should_cancel)
 
-    patch = generated_patch(_decoded_output(output_path), job.inputs)
-    return FillAsset(fill=job.fill, generated=patch, blend=job.inputs.blend)
+    patch = generated_patch(_decoded_output(output_path), prepared.inputs)
+    return FillAsset(fill=prepared.fill, generated=patch, blend=prepared.inputs.blend)
 
 
-def _run(job: _Job) -> None:
-    operation = job.operation
+def _image_fill_plan(
+    _ctx: PlanContext, _scope: Scope, _settings: ImageFillRequest
+) -> OperationPlan:
+    return OperationPlan()
+
+
+def _image_fill_verdict(_stats: RunStats, _generates: bool) -> Verdict:
+    return Verdict(status="completed")
+
+
+def _prepare_image_fill(ctx: RunContext, scope: Scope, request: ImageFillRequest) -> DirectPrepared:
+    assert scope.files
+    media = scope.files[0]
+    refuse_animated_webp(original_path_for(media))
+    template = load_fill_template(request.preset)
+    active_ids = (
+        {run.id for run in ctx.active_runs()} if isinstance(ctx, DirectRunContext) else set()
+    )
+    sweep_results(active_ids)
+
+    with claim([media], "fill"):
+        source = original_path_for(media)
+        image, _ = load_image_for_edit(source)
+        digest = file_digest(source)
+        chain = resolve_fill_chain(media, request.fills, digest)
+        base = apply_fill_chain(image, chain)
+
+    inputs = prepare_fill_inputs(base, decode_mask(request.mask_png, base.size))
+    seed = request.seed if request.seed is not None else secrets.randbelow(_SEED_LIMIT)
+    geometry = inputs.geometry
+    fill = ImageFill(
+        id=ctx.run_id,
+        parent_id=request.fills[-1].id if request.fills else None,
+        source_digest=digest,
+        box=geometry.box,
+        inference_width=geometry.inference_width,
+        inference_height=geometry.inference_height,
+        instruction=request.instruction.strip(),
+        preset=request.preset,
+        seed=seed,
+        workflow=template.identity,
+        created_at=datetime.now(tz=UTC).isoformat(),
+    )
+    initial = ImageFillOperationResponse(
+        id=ctx.run_id,
+        path=str(media),
+        status="waiting",
+        preset=request.preset,
+    )
+    return DirectPrepared(
+        payload=_PreparedFill(media=media, template=template, inputs=inputs, fill=fill),
+        details=initial,
+    )
+
+
+def _run_image_fill(
+    ctx: RunContext,
+    _scope: Scope,
+    request: ImageFillRequest,
+    raw_prepared: object,
+) -> RunResult:
+    assert isinstance(raw_prepared, _PreparedFill)
+    prepared = raw_prepared
+    current = ImageFillOperationResponse(
+        id=ctx.run_id,
+        path=str(prepared.media),
+        status="waiting",
+        preset=request.preset,
+    )
+
+    def update_status(
+        status: FillOperationStatus,
+        *,
+        error: str | None = None,
+        fill: ImageFill | None = None,
+    ) -> None:
+        nonlocal current
+        current = current.model_copy(update={"status": status, "error": error, "fill": fill})
+        if isinstance(ctx, DirectRunContext):
+            ctx.update_details(current)
+
     work = Path(tempfile.mkdtemp(prefix="dataforge-fill-"))
     try:
-        asset = _generate(job, work)
-        save_result(operation.media, asset)
+        asset = _generate(ctx, prepared, work, update_status)
+        save_result(prepared.media, asset)
     except ComfyRunCancelled, ComfyDownloadCancelled:
-        _set_status(operation, "cancelled")
+        update_status("cancelled")
+        raise
     except ComfyUnavailableError as error:
-        _set_status(operation, "failed", error=f"ComfyUI is not reachable: {error}")
+        message = _format_fill_error(error)
+        update_status("failed", error=message)
+        raise ComfyUnavailableError(message) from error
     except (ComfyError, ComfyWorkflowError, FillOutputError) as error:
-        _set_status(operation, "failed", error=str(error))
+        update_status("failed", error=str(error))
+        raise
     except OSError as error:
-        _set_status(operation, "failed", error=f"Could not store the result: {error}")
+        message = _format_fill_error(error)
+        update_status("failed", error=message)
+        raise RuntimeError(message) from error
     except Exception as error:
-        logger.exception("Fill %s failed", operation.id)
-        _set_status(operation, "failed", error=str(error) or type(error).__name__)
-    else:
-        # A cancel that lost the race still gets the stored pixels.
-        _set_status(operation, "succeeded", fill=asset.fill)
+        logger.exception("Fill %s failed", ctx.run_id)
+        update_status("failed", error=_format_fill_error(error))
+        raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+    # A cancel that lost the race still gets the stored pixels.
+    update_status("succeeded", fill=asset.fill)
+    return RunResult(total=1, processed=1, stats={"success": 1}, details=current)
+
+
+IMAGE_FILL_OPERATION: Operation[ImageFillRequest] = Operation(
+    id=IMAGE_FILL_OPERATION_ID,
+    label="Generative fill",
+    settings=ImageFillRequest,
+    plan=_image_fill_plan,
+    prepare=_prepare_image_fill,
+    run=_run_image_fill,
+    verdict=_image_fill_verdict,
+    direct=DirectLimits(
+        active=MAX_ACTIVE_FILL_OPERATIONS,
+        per_target=1,
+        remembered=MAX_REMEMBERED_FILL_OPERATIONS,
+    ),
+    thread_prefix="image-fill",
+)
+
+
+def _resolve_engine(engine: JobManager | None) -> JobManager:
+    if engine is not None:
+        return engine
+    from dataforge.engine.manager import job_manager
+
+    return job_manager
+
+
+def start_fill(
+    media: Path,
+    request: ImageFillRequest,
+    *,
+    engine: JobManager | None = None,
+) -> ImageFillOperationResponse:
+    """Snapshot the source, plan the crop, and start a direct fill run."""
+    run = _resolve_engine(engine).start_direct(IMAGE_FILL_OPERATION_ID, media, request)
+    return fill_response_from_run(run)
+
+
+def get_fill_operation(
+    operation_id: str,
+    *,
+    engine: JobManager | None = None,
+) -> ImageFillOperationResponse | None:
+    run = _resolve_engine(engine).get(operation_id)
+    if run is None or not run.direct or run.operation != IMAGE_FILL_OPERATION_ID:
+        return None
+    return fill_response_from_run(run)
+
+
+def cancel_fill_operation(
+    operation_id: str,
+    *,
+    engine: JobManager | None = None,
+) -> ImageFillOperationResponse | None:
+    """Quiet when it already finished."""
+    resolved = _resolve_engine(engine)
+    existing = resolved.get(operation_id)
+    if existing is None or not existing.direct or existing.operation != IMAGE_FILL_OPERATION_ID:
+        return None
+    cancelled = resolved.cancel(operation_id)
+    return fill_response_from_run(cancelled) if cancelled is not None else None

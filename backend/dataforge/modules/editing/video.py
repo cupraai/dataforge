@@ -7,11 +7,26 @@ import math
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 
+from pydantic import BaseModel
+
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.claims import claim
-from dataforge.assets.edit_state import read_spec, restore_backup, staged_edit
+from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import SourceProbe, StreamColor, probe_source, probe_stream_color
+from dataforge.engine.operation import (
+    DirectLimits,
+    Operation,
+    PlanContext,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+)
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.color.adjust import (
     adjust_lut,
     is_adjust_identity,
@@ -25,7 +40,13 @@ from dataforge.modules.editing.color.detail import (
     noise_params,
 )
 from dataforge.modules.editing.constants import VIDEO_EDIT_MUXERS
-from dataforge.modules.editing.wire import MaskRegion, VideoEditResponse, VideoEditSpec
+from dataforge.modules.editing.wire import (
+    MaskRegion,
+    VideoEditEvent,
+    VideoEditResponse,
+    VideoEditSpec,
+)
+from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
@@ -515,9 +536,15 @@ def apply_video_edit(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     probe: SourceProbe | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> VideoEditResponse:
     """Render ``spec`` from the original; on failure the live file is untouched."""
-    with claim([media], "render") as held:
+    active_changes = changes if changes is not None else current_changes()
+    with (
+        active_changes.begin([media], "render", run_id=run_id, direction="replace") as change,
+        claim([media], "render") as held,
+    ):
         return _apply_claimed(
             media,
             spec,
@@ -525,6 +552,7 @@ def apply_video_edit(
             on_progress=on_progress,
             should_cancel=held.cancel_check(should_cancel),
             probe=probe,
+            change=change,
         )
 
 
@@ -536,11 +564,12 @@ def _apply_claimed(
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel,
     probe: SourceProbe | None,
+    change=None,
 ) -> VideoEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
 
-    with staged_edit(media) as edit:
+    with staged_edit(media, change=change) as edit:
         source = edit.source
         # Probed from the backup: the live file may already have been retimed or rescaled.
         probe = probe or probe_source(source)
@@ -575,7 +604,99 @@ def _apply_claimed(
 
 
 def revert_video_edit(media: Path) -> VideoEditResponse:
-    with claim([media], "render"):
-        reverted = restore_backup(media)
+    with current_changes().begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, change=change)
 
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
+
+
+VIDEO_EDIT_DIRECT_OPERATION_ID = "video_edit"
+_EDIT_EVENT_MIN_INTERVAL_SECONDS = 0.25
+
+
+class VideoEditDirectRequest(BaseModel):
+    """Internal settings wrapper for single-file ``video_edit`` direct runs."""
+
+    spec: VideoEditSpec
+    source_seconds: float | None = None
+    frame_rate: float | None = None
+    width: int | None = None
+    height: int | None = None
+
+
+def _video_edit_direct_plan(
+    _ctx: PlanContext, _scope: Scope, _settings: BaseModel
+) -> OperationPlan:
+    return OperationPlan()
+
+
+def _video_edit_direct_verdict(_stats: RunStats, _generates: bool) -> Verdict:
+    return Verdict(status="completed")
+
+
+def _run_video_edit_direct(
+    ctx: RunContext,
+    scope: Scope,
+    settings: VideoEditDirectRequest,
+    _prepared: object,
+) -> RunResult:
+    assert scope.files
+    media = scope.files[0]
+    probe = (
+        SourceProbe(
+            frame_rate=settings.frame_rate,
+            size=(settings.width, settings.height)
+            if settings.width is not None and settings.height is not None
+            else None,
+            seconds=settings.source_seconds,
+        )
+        if settings.frame_rate is not None
+        or settings.source_seconds is not None
+        or (settings.width is not None and settings.height is not None)
+        else probe_source(original_path_for(media))
+    )
+    duration = expected_output_seconds(settings.spec, probe.seconds)
+    on_progress: ProgressCallback | None = None
+    if ctx.tab:
+        tab = ctx.tab
+        last_published = 0.0
+
+        def publish_progress(seconds: float) -> None:
+            nonlocal last_published
+            now = monotonic()
+            if now - last_published < _EDIT_EVENT_MIN_INTERVAL_SECONDS:
+                return
+            last_published = now
+            events.publish_to_tabs(
+                [tab],
+                VideoEditEvent(path=str(media), seconds=seconds, duration=duration).model_dump(),
+            )
+            if ctx.on_progress is not None:
+                total = max(1, round(duration * 1000)) if duration else 0
+                done = min(total, round(seconds * 1000)) if total else round(seconds * 1000)
+                ctx.on_progress(str(media), media.name, done, total, {})
+
+        on_progress = publish_progress
+
+    response = apply_video_edit(
+        media,
+        settings.spec,
+        on_progress=on_progress,
+        should_cancel=ctx.should_cancel,
+        probe=probe,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
+    )
+    return RunResult(total=1, processed=1, stats={"success": 1}, details=response)
+
+
+VIDEO_EDIT_DIRECT_OPERATION: Operation[VideoEditDirectRequest] = Operation(
+    id=VIDEO_EDIT_DIRECT_OPERATION_ID,
+    label="Edit video",
+    settings=VideoEditDirectRequest,
+    plan=_video_edit_direct_plan,
+    run=_run_video_edit_direct,
+    verdict=_video_edit_direct_verdict,
+    direct=DirectLimits(active=None, per_target=1, remembered=20),
+    thread_prefix="video-edit",
+)

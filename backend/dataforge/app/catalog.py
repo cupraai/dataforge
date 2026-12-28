@@ -19,12 +19,17 @@ from dataforge.modules.captions.operations.replace_captions import REPLACE_CAPTI
 from dataforge.modules.captions.operations.restore_captions import RESTORE_CAPTIONS_OPERATION
 from dataforge.modules.captions.operations.set_captions import SET_CAPTIONS_OPERATION
 from dataforge.modules.captions.operations.verify_captions import VERIFY_CAPTIONS_OPERATION
+from dataforge.modules.editing.animation_to_mp4 import ANIMATION_TO_MP4_DIRECT_OPERATION
+from dataforge.modules.editing.audio import AUDIO_EDIT_DIRECT_OPERATION
+from dataforge.modules.editing.fill.operations import IMAGE_FILL_OPERATION
+from dataforge.modules.editing.image import IMAGE_EDIT_DIRECT_OPERATION
 from dataforge.modules.editing.operations.auto_adjust import AUTO_ADJUST_OPERATION
 from dataforge.modules.editing.operations.resize import RESIZE_OPERATION
 from dataforge.modules.editing.operations.split_video import SPLIT_VIDEO_OPERATION
 from dataforge.modules.editing.operations.strip_metadata import STRIP_METADATA_OPERATION
 from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
 from dataforge.modules.editing.operations.watermark import WATERMARK_OPERATION
+from dataforge.modules.editing.video import VIDEO_EDIT_DIRECT_OPERATION
 from dataforge.modules.generation.operations.comfy_run import COMFY_RUN_OPERATION
 from dataforge.modules.generation.operations.comfy_showcase import COMFY_SHOWCASE_OPERATION
 from dataforge.modules.review.operations.check_quality import CHECK_QUALITY_OPERATION
@@ -115,7 +120,16 @@ def create_catalog() -> OperationCatalog:
         )
     }
     ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
-    ordered.append(TIMELINE_EXPORT_OPERATION)
+    ordered.extend(
+        (
+            TIMELINE_EXPORT_OPERATION,
+            IMAGE_FILL_OPERATION,
+            IMAGE_EDIT_DIRECT_OPERATION,
+            VIDEO_EDIT_DIRECT_OPERATION,
+            AUDIO_EDIT_DIRECT_OPERATION,
+            ANIMATION_TO_MP4_DIRECT_OPERATION,
+        )
+    )
     return OperationCatalog(ordered)
 
 

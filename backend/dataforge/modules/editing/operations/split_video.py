@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from dataforge.assets.claims import MediaBusyError, claim
-from dataforge.assets.companions import media_group_paths
+from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.companions import (
+    media_group_paths,
+    publish_leftover_paths,
+    shared_stem_paths,
+)
 from dataforge.assets.constants import VIDEO_EXTENSIONS
-from dataforge.assets.delete import delete_media_with_sidecars
 from dataforge.assets.probe.scene_detect import (
     ANALYSIS_FRAME_BYTES,
     ANALYSIS_HEIGHT,
@@ -20,6 +25,7 @@ from dataforge.assets.probe.scene_detect import (
     frame_features,
 )
 from dataforge.assets.probe.video_frames import VideoFrames, read_video_frames
+from dataforge.assets.stars import forget_star
 from dataforge.assets.wire import SceneSensitivity
 from dataforge.engine.operation import (
     FolderFile,
@@ -55,11 +61,8 @@ from dataforge.platform.ffmpeg.run import (
     run_ffmpeg,
     stream_ffmpeg,
 )
-from dataforge.platform.files.publish import (
-    publish_replacing,
-    sweep_marker_leftovers,
-    unlink_quietly,
-)
+from dataforge.platform.files.publish import publish_replacing, unlink_quietly
+from dataforge.platform.files.trash import delete_path
 
 CLIP_EXTENSION = ".mp4"
 SPLIT_TEMP_MARKER = ".split-tmp"
@@ -228,10 +231,9 @@ def earlier_clips(output_dir: Path, stem: str) -> list[Path]:
     return sorted(entry for entry in entries if pattern.fullmatch(entry.name) and entry.is_file())
 
 
-def _sweep_temp_files(output_dir: Path) -> None:
-    sweep_marker_leftovers(
-        output_dir, temp_marker=SPLIT_TEMP_MARKER, stale_marker=SPLIT_STALE_MARKER
-    )
+def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> None:
+    # Registered leftover rules are anchored at the dataset root (`folder/clips`).
+    (changes if changes is not None else current_changes()).sweep(output_dir.parent)
 
 
 def recover_split_video_folder(folder: Path) -> None:
@@ -248,6 +250,8 @@ def split_file(
     ffmpeg: str,
     stem: str | None = None,
     should_cancel: ShouldCancel | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> int:
     """Write ``<stem>_001.mp4`` on into ``output_dir``; returns how many were kept."""
     stem = stem or source.stem
@@ -271,40 +275,66 @@ def split_file(
         output_dir / f"{stem}{SPLIT_TEMP_MARKER}-{index:04d}{CLIP_EXTENSION}"
         for index in range(len(kept))
     ]
-    try:
-        for piece, temp in zip(kept, temps, strict=True):
-            run_ffmpeg(
-                build_clip_command(
-                    ffmpeg,
-                    source,
-                    temp,
-                    piece,
-                    frame_seconds=frames.frame_seconds,
-                    frame_rate=settings.frame_rate,
-                ),
-                should_cancel=should_cancel,
-            )
+    old_clips = earlier_clips(output_dir, stem)
+    finals = [
+        output_dir / f"{stem}_{number:03d}{CLIP_EXTENSION}" for number in range(1, len(temps) + 1)
+    ]
+    final_keys = {os.path.normcase(os.path.abspath(path)) for path in finals}
+    claimed = [source, *(path for clip in old_clips for path in media_group_paths(clip)), *finals]
+    stales = [
+        final.with_name(f"{final.stem}{SPLIT_STALE_MARKER}{CLIP_EXTENSION}") for final in finals
+    ]
 
-        if should_cancel and should_cancel():
-            raise FfmpegCancelled
+    trash_paths: list[Path] = []
+    seen_trash: set[str] = set()
+    for clip in old_clips:
+        shared = shared_stem_paths(clip)
+        related = [path for path in media_group_paths(clip)[1:] if path not in shared]
+        related.extend(publish_leftover_paths(clip))
+        candidates = (
+            related if os.path.normcase(os.path.abspath(clip)) in final_keys else [clip, *related]
+        )
+        for path in candidates:
+            key = os.path.normcase(os.path.abspath(path))
+            if key not in seen_trash and path.is_file():
+                seen_trash.add(key)
+                trash_paths.append(path)
 
-        old_clips = earlier_clips(output_dir, stem)
-        finals = [
-            output_dir / f"{stem}_{number:03d}{CLIP_EXTENSION}"
-            for number in range(1, len(temps) + 1)
-        ]
-        claimed = [path for clip in old_clips for path in media_group_paths(clip)] + finals
-        # Claim every old clip and output atomically so a busy clip never loses half its siblings.
-        with claim(claimed, "export"):
+    active_changes = changes if changes is not None else current_changes()
+    # Open Changes before ffmpeg so mid-encode crashes sweep clips/*.split-tmp-*.
+    with active_changes.begin(claimed, "export", run_id=run_id, direction="replace") as change:
+        try:
+            for piece, temp in zip(kept, temps, strict=True):
+                run_ffmpeg(
+                    build_clip_command(
+                        ffmpeg,
+                        source,
+                        temp,
+                        piece,
+                        frame_seconds=frames.frame_seconds,
+                        frame_rate=settings.frame_rate,
+                    ),
+                    should_cancel=should_cancel,
+                )
+
+            if should_cancel and should_cancel():
+                raise FfmpegCancelled
+
+            for temp, final, stale in zip(temps, finals, stales, strict=True):
+                change.plan_replace(final, temp, stale_path=stale)
+            if trash_paths:
+                change.plan_trash(*trash_paths)
+
+            for temp, final, stale in zip(temps, finals, stales, strict=True):
+                change.replace(final, temp, stale_path=stale, publish=publish_replacing)
+
+            for path in trash_paths:
+                change.trash(path, trasher=delete_path)
             for clip in old_clips:
-                delete_media_with_sidecars(clip)
-
-            for temp, final in zip(temps, finals, strict=True):
-                stale = final.with_name(f"{final.stem}{SPLIT_STALE_MARKER}{CLIP_EXTENSION}")
-                publish_replacing(temp, final, stale)
-    finally:
-        for temp in temps:
-            unlink_quietly(temp)
+                forget_star(clip)
+        finally:
+            for temp in temps:
+                unlink_quietly(temp)
 
     return len(kept)
 
@@ -316,6 +346,8 @@ def run_split_video_job(
     should_cancel: ShouldCancel | None = None,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
     **settings: object,
 ) -> dict[str, object]:
     validate_split_video_folder(folder, selected_paths)
@@ -327,7 +359,7 @@ def run_split_video_job(
     media_files = filter_media_list(videos, selected_paths)
     output_dir = folder / CLIPS_DIR_NAME
     output_dir.mkdir(exist_ok=True)
-    _sweep_temp_files(output_dir)
+    _sweep_temp_files(output_dir, changes=changes)
 
     def process(media_path: Path) -> FileOutcome:
         try:
@@ -338,6 +370,8 @@ def run_split_video_job(
                 ffmpeg=resolved_ffmpeg,
                 stem=clip_stem(media_path, videos),
                 should_cancel=should_cancel,
+                changes=changes,
+                run_id=run_id,
             )
             return FileOutcome(status="success", stats={"success": 1, "clips": clips})
         except FfmpegCancelled:
@@ -464,6 +498,8 @@ def _run_split_video(
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
         **settings.model_dump(),
     )
     raw_total = raw.get("total")
