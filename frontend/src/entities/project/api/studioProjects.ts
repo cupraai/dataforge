@@ -8,6 +8,7 @@ import type {
   StudioTakesResponse,
   StudioTextRequest,
   StudioTextResponse,
+  StudioVideoProjectResponse,
 } from "@/shared/types";
 
 const BASE = "/api/studio-projects";
@@ -48,6 +49,11 @@ export function listStudioTakes(projectPath: string): Promise<StudioTakesRespons
 /** What rendering a prompt would send right now, whether the project is saved or not. */
 export function readStudioText(request: StudioTextRequest): Promise<StudioTextResponse> {
   return postJson(`${BASE}/text`, request);
+}
+
+/** Makes a video editor project of the takes on show, in the folder they are in. */
+export function makeVideoProject(projectPath: string): Promise<StudioVideoProjectResponse> {
+  return postJson(`${BASE}/video-project`, { path: projectPath });
 }
 
 /** Renders prompts of the project as it is saved; answers everything that is in line then. */

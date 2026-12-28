@@ -250,6 +250,15 @@ export function AppContent() {
     (path: string) => switchStudio(path, () => showFolderUnderEditor(parentFolderPath(path))),
     [showFolderUnderEditor, switchStudio],
   );
+  const openVideoOfStory = useCallback(
+    (path: string) =>
+      closeStudio(() => {
+        void showFolderUnderEditor(parentFolderPath(path)).then(() =>
+          openEditor({ kind: "project", path }),
+        );
+      }),
+    [closeStudio, openEditor, showFolderUnderEditor],
+  );
   const showInFolder = useCallback(
     (path: string, target: string) => {
       void navigateTo(target);
@@ -547,6 +556,8 @@ export function AppContent() {
                     onExit={() => closeEditor()}
                     onRelocate={studio.relocate}
                     onOpenProject={openStoryElsewhere}
+                    onOpenVideoProject={openVideoOfStory}
+                    onShowFolder={(path) => closeEditor(() => void navigateTo(path))}
                   />
                 </Suspense>
               </ErrorBoundary>

@@ -58,6 +58,7 @@ import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { classNames } from "@/shared/lib/classNames";
 import { isTextEntryTarget } from "@/shared/lib/isEditableTarget";
 import type { GalleryItem, VideoProjectDocument } from "@/shared/types";
+import { useTabList } from "@/shared/hooks/useTabList";
 import { Button } from "@/shared/ui/Button";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
@@ -81,6 +82,8 @@ import type { VideoEditorWorkspaceProps } from "./VideoEditorWorkspace";
 type EditorSessionProps = Omit<VideoEditorWorkspaceProps, "request"> & {
   document: VideoProjectDocument;
 };
+
+const MONITOR_MODES: readonly MonitorMode[] = ["timeline", "source"];
 
 /** The dialog that is open over the editor; one at a time, each leads back here. */
 type OpenDialog = "projects" | "settings" | "versions" | "delete" | "files" | "paste" | "keys";
@@ -246,6 +249,12 @@ export function EditorSession({
   };
   // Ctrl picks a file without showing it; until one is shown the monitor offers the last pick.
   const offered = opened ?? files.find((file) => file.file.path === picks.at(-1)) ?? null;
+  // On the Source tab without a file, the first one picked shows itself.
+  if (mode === "source" && !opened && offered) setOpened(offered);
+  const tabs = useTabList(MONITOR_MODES, mode, (next) => {
+    if (next === "source") engine.pause();
+    setMode(next);
+  });
   const videosInOrder = files
     .filter((file) => editorMediaKind(file.file.name) === "video")
     .map((file) => file.file.path);
@@ -409,12 +418,7 @@ export function EditorSession({
       >
         <EditorTopBar
           state={state}
-          mode={mode}
-          onMode={(next) => {
-            if (next === "source" && !opened && offered) return openFile(offered);
-            if (next === "source") engine.pause();
-            setMode(next);
-          }}
+          tabs={tabs}
           sourceName={offered?.file.name ?? null}
           problems={unsettled.length + unplayable.length}
           onFiles={() => setDialog("files")}
@@ -476,66 +480,88 @@ export function EditorSession({
           )}
           aria-label="Preview"
         >
-          {mode === "source" && opened ? (
-            <SourceMonitor
-              key={opened.file.path}
-              item={opened}
-              range={sourceRange}
-              onRange={setSourceRange}
-              onAdd={() => placeFiles([opened.file.path], false, sourceRange)}
-              onInsert={() => placeFiles([opened.file.path], true, sourceRange)}
-              onReplace={(policy) =>
-                only &&
-                void sources.replace(opened.file.path, only.id, policy, sourceRange, showTimeline)
-              }
-              replaceLabel={only && only.kind !== "title" ? clipLabel(project, only) : null}
-              frameRate={project.frame_rate}
-              transportRef={transportRef}
-            />
-          ) : (
-            <TimelineMonitor
-              ref={monitorRef}
-              engine={engine}
-              project={project}
-              view={monitor.view}
-              onView={monitor.update}
-              guides={layout.guides}
-              onGuides={() => panes.update({ guides: !layout.guides })}
-              clip={only && isVisualClip(only) ? only : null}
-              handles={tabShown !== "color" && tabShown !== "effects"}
-              range={range}
-              timelineView={timelineView}
-              onShowSpan={(span) => timelineRef.current?.showSpan(span)}
-              onJump={commands.jumpToCut}
-              onPick={(clip) => setSelection(clip ? clipSelection([clip.id]) : NOTHING_SELECTED)}
-              onTransform={commands.transform}
-              onTitle={commands.editTitle}
-              onEdit={commands.editOnly}
-              onEditText={editText}
-              onError={(text) => say(notice.error(text))}
-              renderFrame={(time) => renderVideoProjectFrame(state.folder, project, time)}
-              emptyAction={
-                <EmptyState
-                  title="An empty timeline"
-                  description="Drag files from Media onto a track, or pick several and add them in one go."
-                  action={
-                    <>
-                      {videosInOrder.length > 0 && (
-                        <Button
-                          variant="primary"
-                          busy={sources.busy}
-                          onClick={() => placeFiles(videosInOrder, false)}
-                        >
-                          Add all videos in order
-                        </Button>
-                      )}
-                      {state.canUndo && <Button onClick={state.undo}>Undo</Button>}
-                    </>
+          <div className="project-view" {...tabs.panelProps(mode)}>
+            {mode === "source" ? (
+              opened ? (
+                <SourceMonitor
+                  key={opened.file.path}
+                  item={opened}
+                  range={sourceRange}
+                  onRange={setSourceRange}
+                  onAdd={() => placeFiles([opened.file.path], false, sourceRange)}
+                  onInsert={() => placeFiles([opened.file.path], true, sourceRange)}
+                  onReplace={(policy) =>
+                    only &&
+                    void sources.replace(
+                      opened.file.path,
+                      only.id,
+                      policy,
+                      sourceRange,
+                      showTimeline,
+                    )
                   }
+                  replaceLabel={only && only.kind !== "title" ? clipLabel(project, only) : null}
+                  frameRate={project.frame_rate}
+                  transportRef={transportRef}
                 />
-              }
-            />
-          )}
+              ) : (
+                <div className="video-editor__no-source">
+                  <EmptyState
+                    title="No file picked"
+                    description="Click one in Media to play it on its own and mark the part to use."
+                    action={
+                      !browserShown && (
+                        <Button onClick={() => panes.toggle("browser")}>Show Media</Button>
+                      )
+                    }
+                  />
+                </div>
+              )
+            ) : (
+              <TimelineMonitor
+                ref={monitorRef}
+                engine={engine}
+                project={project}
+                view={monitor.view}
+                onView={monitor.update}
+                guides={layout.guides}
+                onGuides={() => panes.update({ guides: !layout.guides })}
+                clip={only && isVisualClip(only) ? only : null}
+                handles={tabShown !== "color" && tabShown !== "effects"}
+                range={range}
+                timelineView={timelineView}
+                onShowSpan={(span) => timelineRef.current?.showSpan(span)}
+                onJump={commands.jumpToCut}
+                onPick={(clip) => setSelection(clip ? clipSelection([clip.id]) : NOTHING_SELECTED)}
+                onTransform={commands.transform}
+                onTitle={commands.editTitle}
+                onEdit={commands.editOnly}
+                onEditText={editText}
+                onError={(text) => say(notice.error(text))}
+                renderFrame={(time) => renderVideoProjectFrame(state.folder, project, time)}
+                emptyAction={
+                  <EmptyState
+                    title="An empty timeline"
+                    description="Drag files from Media onto a track, or pick several and add them in one go."
+                    action={
+                      <>
+                        {videosInOrder.length > 0 && (
+                          <Button
+                            variant="primary"
+                            busy={sources.busy}
+                            onClick={() => placeFiles(videosInOrder, false)}
+                          >
+                            Add all videos in order
+                          </Button>
+                        )}
+                        {state.canUndo && <Button onClick={state.undo}>Undo</Button>}
+                      </>
+                    }
+                  />
+                }
+              />
+            )}
+          </div>
         </section>
 
         {inspectorShown && (
@@ -654,7 +680,7 @@ export function EditorSession({
 
         <EditorStatusBar
           hint={editorHint({
-            mode,
+            mode: opened ? mode : "timeline",
             cropping: monitor.view.cropping,
             tool,
             edges,

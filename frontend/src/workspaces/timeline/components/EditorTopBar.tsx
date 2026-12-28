@@ -5,6 +5,7 @@ import { ProjectSaveStatus } from "@/entities/project/ui/ProjectSaveStatus";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import type { TabListState } from "@/shared/hooks/useTabList";
 import {
   iconChevronDown,
   iconClapperboard,
@@ -22,8 +23,8 @@ import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
-import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
+import { TabList } from "@/shared/ui/TabList";
 
 export interface ProjectActions {
   onOpenProject: () => void;
@@ -34,11 +35,13 @@ export interface ProjectActions {
   onDelete: () => void;
 }
 
+const TAB_LABELS: Record<MonitorMode, string> = { timeline: "Timeline", source: "Source" };
+
 interface EditorTopBarProps {
   state: VideoProjectState;
-  mode: MonitorMode;
-  onMode: (mode: MonitorMode) => void;
-  /** The file picked in Media, which the monitor can show; null before the first pick. */
+  /** What the monitor shows. */
+  tabs: TabListState<MonitorMode>;
+  /** The file picked in Media, which Source shows; null before the first pick. */
   sourceName: string | null;
   /** Files the timeline uses that are missing, changed or cannot be played. */
   problems: number;
@@ -58,8 +61,7 @@ interface EditorTopBarProps {
 /** Where the editor goes back to, what is open and saved, what the monitor shows, and Export. */
 export function EditorTopBar({
   state,
-  mode,
-  onMode,
+  tabs,
   sourceName,
   problems,
   onFiles,
@@ -85,20 +87,14 @@ export function EditorTopBar({
         <ProjectSaveStatus state={state} copyLabel="Save as a new draft" />
       </ProjectHeading>
 
-      <SegmentedControl
-        className="video-editor__monitor-switch"
-        label="Monitor"
-        value={mode}
-        options={[
-          { value: "timeline", label: "Timeline" },
-          {
-            value: "source",
-            label: sourceName ?? "Source",
-            hint: sourceName ? undefined : "Pick a file in Media to see it on its own",
-            disabled: sourceName === null,
-          },
-        ]}
-        onChange={onMode}
+      <TabList
+        tabs={tabs}
+        label="Views"
+        className="project-tabs"
+        item={(id) => ({
+          label: TAB_LABELS[id],
+          detail: id === "source" ? (sourceName ?? undefined) : undefined,
+        })}
       />
 
       <div className="video-editor__topbar-end">

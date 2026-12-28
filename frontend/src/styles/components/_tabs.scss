@@ -94,6 +94,15 @@
     }
   }
 
+  &__detail {
+    max-width: 10rem;
+    color: var(--text-subtle);
+    font-weight: var(--font-normal);
+    // The tab's line is as high as its capitals, which would cut a descender.
+    --line: var(--leading-normal);
+    @include truncate;
+  }
+
   // As wide as the total, so the next tab does not move with every file that is selected.
   &__part {
     display: inline-block;

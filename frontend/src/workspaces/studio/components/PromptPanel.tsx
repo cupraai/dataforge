@@ -11,13 +11,14 @@ import { usePlugs } from "@/workspaces/studio/hooks/usePlugs";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import type { PromptState } from "@/workspaces/studio/lib/standing";
 import { editPrompt, type Prompt, type Story } from "@/workspaces/studio/lib/story";
-import { plugReference } from "@/workspaces/studio/lib/storyActions";
+import { plugReference, sendToWorkflow } from "@/workspaces/studio/lib/storyActions";
 import { ChangedMark } from "./ChangedMark";
 import { OwnSettings } from "./OwnSettings";
 import { PromptSlots } from "./PromptSlots";
 import { PromptText } from "./PromptText";
 import { PromptTitle } from "./PromptTitle";
 import { SentText } from "./SentText";
+import { WorkflowSelect } from "./WorkflowSelect";
 
 interface PromptPanelProps {
   story: Story;
@@ -84,6 +85,17 @@ export function PromptPanel({
             onType={(change) => editor.edit(editPrompt(id, change), { typing: `text ${id}` })}
           />
         </section>
+        {studio.workflows.size > 1 && (
+          <section className="studio-settings__section">
+            <div className="studio-settings__head">
+              <h3>Workflow</h3>
+            </div>
+            <WorkflowSelect
+              value={workflow.workflow.id}
+              onChange={(open) => sendToWorkflow(studio, [prompt], open)}
+            />
+          </section>
+        )}
         {groups.length > 0 && (
           <section className="studio-settings__section">
             <div className="studio-settings__head">

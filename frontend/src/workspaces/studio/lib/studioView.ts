@@ -26,6 +26,8 @@ export interface StudioView {
   dragged: Dragged | null;
   /** The reference pointed at, whose prompts light up. */
   lit: string | null;
+  /** The workflow whose settings were picked, until another prompt is worked on. */
+  workflow: string | null;
   /** What the panel beside Focus shows. */
   panel: FocusPanel;
   /** Whether the text that is sent is unfolded beside the prompt in Focus. */
@@ -36,7 +38,7 @@ export type StudioViewStore = StoreApi<StudioView>;
 
 /** What is chosen, folded and dragged in one open project; none of it is saved. */
 export function createStudioView(): StudioViewStore {
-  return createStore<StudioView>(() => ({
+  const view = createStore<StudioView>(() => ({
     tab: "prompts",
     current: null,
     wanted: null,
@@ -45,7 +47,12 @@ export function createStudioView(): StudioViewStore {
     filter: "all",
     dragged: null,
     lit: null,
+    workflow: null,
     panel: "prompt",
     showsSent: false,
   }));
+  view.subscribe((now, before) => {
+    if (now.current !== before.current && now.workflow !== null) view.setState({ workflow: null });
+  });
+  return view;
 }

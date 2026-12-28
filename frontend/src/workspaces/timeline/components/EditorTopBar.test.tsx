@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { useTabList } from "@/shared/hooks/useTabList";
 import { makeProject } from "@/test/videoProject";
 import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
@@ -33,9 +34,8 @@ function renderBar(
     onShortcuts: none(),
     onDelete: none(),
   };
+  const onMode = vi.fn<(mode: MonitorMode) => void>();
   const props = {
-    mode: "timeline" as const,
-    onMode: vi.fn<(mode: MonitorMode) => void>(),
     sourceName: null,
     problems: 0,
     onFiles: none(),
@@ -49,8 +49,12 @@ function renderBar(
     onBack: none(),
     ...overrides,
   };
-  render(<EditorTopBar state={state} {...props} />);
-  return { ...props, state, user: userEvent.setup() };
+  function Bar() {
+    const tabs = useTabList<MonitorMode>(["timeline", "source"], "timeline", onMode);
+    return <EditorTopBar state={state} tabs={tabs} {...props} />;
+  }
+  render(<Bar />);
+  return { ...props, onMode, state, user: userEvent.setup() };
 }
 
 describe("EditorTopBar", () => {
@@ -80,12 +84,10 @@ describe("EditorTopBar", () => {
     );
   });
 
-  it("switches the monitor to the picked file once there is one", async () => {
-    const { user } = renderBar();
-    expect(screen.getByRole("radio", { name: "Source" })).toBeDisabled();
-
-    const { onMode } = renderBar({ sourceName: "beach.mp4" });
-    await user.click(screen.getByRole("radio", { name: "beach.mp4" }));
+  it("switches the monitor, and names the picked file on its tab", async () => {
+    const { user, onMode } = renderBar({ sourceName: "beach.mp4" });
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Source beach.mp4" }));
     expect(onMode).toHaveBeenCalledWith("source");
   });
 

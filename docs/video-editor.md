@@ -25,6 +25,7 @@ Combine videos, still images, audio, and titles on a multi-track timeline, then 
 
 - **From a video.** In a video's viewer, click the **clapperboard**. The video starts at 00:00 on V1, with its sound linked on A1 when it has audio.
 - **Empty project.** In the sidebar, choose **Video editor**. An empty project starts at 1920 × 1080 and 24 fps; the first video you add sets its frame size, frame rate, and name. **Add all videos in order** puts every video of the folder on the timeline, end to end.
+- **From a story.** **Make a video project** in [Studio](studio.md#hand-the-takes-to-the-video-editor) puts the takes of a story on V1 in order, with a marker for each part.
 - **Continue an edit.** Open it on the gallery's shelf, or with **Open a project...** in the menu beside the project's name, which lists the projects of every folder.
 - **From an export.** Opening an exported video that has a project snapshot restores the recorded edit as a new draft; see [Save and manage projects](#save-and-manage-projects).
 
@@ -59,9 +60,9 @@ Keep the files you want to use in the project's folder.
 
 GIF and other gallery video formats are not editor sources. A supported suffix does not guarantee that the browser can play the codec; see [Check the picture](#check-the-picture).
 
-Click a file in **Media** to see it in the monitor, then **Add** it: it goes at the playhead on the first free track of its kind, and existing clips keep their places. Double-click a file to add it at once, or drag it to choose its track and time.
+Click a file in **Media** to see it on the **Source** tab, then **Add** it: it goes at the playhead on the first free track of its kind, and existing clips keep their places. Double-click a file to add it at once, or drag it to choose its track and time.
 
-- **Part of a file.** Mark it with `I` / `O`, or drag the ends of the strip under the picture. While the monitor shows a file, the playback keys act on it; `Escape` goes back to the timeline.
+- **Part of a file.** Mark it with `I` / `O`, or drag the ends of the strip under the picture. While **Source** is open, the playback keys act on the file; `Escape` goes back to **Timeline**.
 - **Several files.** `Ctrl`+click or `Shift`+click picks files in order, and **Add** or a drag places them one after another as a single step.
 - **Finding files.** Move the pointer across a video's tile to run through it. The dashed circle hides everything that is already on the timeline.
 - **Linked sound.** A video with sound also needs a free audio track. If there is none, move the playhead or add a track.

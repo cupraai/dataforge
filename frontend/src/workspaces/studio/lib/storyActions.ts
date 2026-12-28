@@ -2,8 +2,10 @@
 import { notice } from "@/entities/project/editorNotice";
 import { MAX_STUDIO_ITEMS } from "@/shared/constants";
 import { newId } from "@/shared/lib/newId";
+import type { ComfyPresetSummary } from "@/shared/types";
 import type { StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "./openWorkflow";
+import { presetSettings, setPreset } from "./settings";
 import { plugAnywhere, whyNotPlugged } from "./slots";
 import { passesFilter } from "./standing";
 import type { StudioTab } from "./studioView";
@@ -26,7 +28,9 @@ import {
   workflowAt,
   type Part,
   type Prompt,
+  type Story,
 } from "./story";
+import { lostOnTheWay, moveIntoWorkflow, removeWorkflow } from "./workflows";
 
 export type Studio = Pick<StudioContextValue, "editor" | "renders" | "view" | "say">;
 
@@ -128,6 +132,58 @@ export function deletePrompt(
 export function sendToPart({ editor }: Studio, prompt: Prompt, part: Part): void {
   editor.edit(moveToPart(prompt.id, part.id), {
     done: `${promptLabel(prompt)} moved to the end of ${partLabel(part)}.`,
+  });
+}
+
+/** Has another workflow render these prompts, and says which references that leaves out. */
+export function sendToWorkflow(
+  { editor }: Studio,
+  prompts: readonly Prompt[],
+  open: OpenWorkflow,
+): void {
+  const { id, preset } = open.workflow;
+  const moving = prompts.filter(({ workflow_id }) => workflow_id !== id);
+  const [first] = moving;
+  if (!first) return;
+  editor.edit(moveIntoWorkflow(new Set(moving.map((prompt) => prompt.id)), open), {
+    done: movedInto(moving, open, preset, editor.read()),
+  });
+}
+
+function movedInto(
+  prompts: readonly Prompt[],
+  open: OpenWorkflow,
+  preset: string,
+  { references }: Story,
+): string {
+  const who =
+    prompts.length === 1 ? `${promptLabel(prompts[0])} is` : `${prompts.length} prompts are`;
+  const lost = lostOnTheWay(prompts, open, references).map(({ name }) => name);
+  const rest = lost.length > 0 ? ` It has no slot for ${inWords.format(lost)}.` : "";
+  return `${who} rendered with ${preset} now.${rest}`;
+}
+
+const inWords = new Intl.ListFormat("en", { type: "conjunction" });
+
+/**
+ * Gives a workflow another preset. One that the story has already takes over the prompts, and
+ * the workflow leaves.
+ */
+export function changePreset(
+  { editor, workflows }: Pick<StudioContextValue, "editor" | "workflows">,
+  { workflow }: OpenWorkflow,
+  preset: ComfyPresetSummary,
+): void {
+  const known = [...workflows.values()].find((open) => open.workflow.preset === preset.name);
+  if (!known) {
+    editor.edit(setPreset(workflow.id, preset.name, presetSettings(preset)));
+    return;
+  }
+  const story = editor.read();
+  const prompts = promptsOf(story).filter(({ workflow_id }) => workflow_id === workflow.id);
+  const ids = new Set(prompts.map(({ id }) => id));
+  editor.edit((current) => removeWorkflow(workflow.id)(moveIntoWorkflow(ids, known)(current)), {
+    done: prompts.length > 0 ? movedInto(prompts, known, preset.name, story) : undefined,
   });
 }
 

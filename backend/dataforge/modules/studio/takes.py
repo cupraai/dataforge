@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,6 +96,34 @@ def shown_take(prompt: StudioPrompt, takes: Iterable[StudioTakeRecord]) -> Studi
     if choice is None or newest.number > choice.newest:
         return newest
     return next((take for take in own if take.id == choice.take_id), newest)
+
+
+@dataclass(frozen=True)
+class Shot:
+    """The take on show of one prompt."""
+
+    path: Path
+    #: The name of the part it is the first one of.
+    opens: str | None
+
+
+def shots_of(project: StudioProject, project_path: Path) -> list[Shot]:
+    """In story order, without the prompts that have no take."""
+    takes: defaultdict[str, list[FoundTake]] = defaultdict(list)
+    for take in read_takes(project_path, project.id):
+        takes[take.record.prompt_id].append(take)
+    shots: list[Shot] = []
+    opens: str | None = None
+    for item in project.items:
+        if item.type == "part":
+            opens = item.name.strip() or "Untitled part"
+            continue
+        own = {take.record.id: take.path for take in takes[item.id]}
+        shown = shown_take(item, (take.record for take in takes[item.id]))
+        if shown is not None:
+            shots.append(Shot(path=own[shown.id], opens=opens))
+            opens = None
+    return shots
 
 
 def _name_part(text: str) -> str:

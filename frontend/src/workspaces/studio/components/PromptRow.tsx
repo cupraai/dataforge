@@ -15,6 +15,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
+import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { halfOf, useDragHandle, useDropTarget } from "@/workspaces/studio/hooks/useDragAndDrop";
@@ -45,6 +46,7 @@ import { PromptOutput } from "./PromptOutput";
 import { PromptSlots } from "./PromptSlots";
 import { PromptText } from "./PromptText";
 import { PromptTitle } from "./PromptTitle";
+import { WorkflowMenuGroup } from "./WorkflowMenuGroup";
 
 interface PromptRowProps {
   prompt: Prompt;
@@ -74,6 +76,8 @@ export const PromptRow = memo(function PromptRow({
   const rowRef = useRef<HTMLElement>(null);
   const textRef = useRef<Pick<HTMLElement, "focus">>(null);
   const { rows, plugged } = usePlugs(prompt, groups);
+  // Only a prompt that is not rendered like the rest says so.
+  const isOther = [...studio.workflows.keys()][0] !== workflow.workflow.id;
 
   const current = useStudioView((shown) => shown.current === id);
   const lit = useStudioView(
@@ -127,6 +131,11 @@ export const PromptRow = memo(function PromptRow({
       <div className="studio-row__body">
         <div className="studio-row__head">
           <PromptTitle prompt={prompt} number={number} />
+          {isOther && (
+            <Tooltip content={`Rendered with ${workflow.workflow.preset}`}>
+              <span className="studio-row__workflow">{workflow.workflow.preset}</span>
+            </Tooltip>
+          )}
           {standing === "changed" && <ChangedMark changed={state.changed} />}
           <PromptMenu prompt={prompt} number={number} wasRendered={state.takes.length > 0} />
         </div>
@@ -255,6 +264,7 @@ function PromptMenuItems({
           })}
         </MenuGroup>
       )}
+      <WorkflowMenuGroup prompts={[prompt]} onClose={onClose} />
       <MenuSeparator />
       <MenuItem
         icon={iconTrash2}

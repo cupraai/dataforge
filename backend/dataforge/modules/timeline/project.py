@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
@@ -27,13 +30,17 @@ from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_AUDIO_EXTENSIONS,
     VIDEO_PROJECT_DRAFT_TAG,
     VIDEO_PROJECT_IMAGE_EXTENSIONS,
+    VIDEO_PROJECT_MIN_CLIP_SECONDS,
+    VIDEO_PROJECT_STILL_SECONDS,
     VIDEO_PROJECT_UNTITLED_NAME,
     VIDEO_PROJECT_VIDEO_EXTENSIONS,
 )
 from dataforge.modules.timeline.wire import (
+    MAX_PROJECT_SOURCES,
     VideoProject,
     VideoProjectClip,
     VideoProjectDocument,
+    VideoProjectMarker,
     VideoProjectSource,
     VideoProjectSourceInfo,
     VideoProjectSourceKind,
@@ -256,6 +263,77 @@ def new_project_for_video(media: Path) -> VideoProject:
         sources=[source],
         tracks=tracks,
         clips=clips,
+    )
+
+
+def _on_frame(seconds: float, frame_rate: float) -> float:
+    """As many whole frames as fit, so that the cut after them lies between two."""
+    return math.floor(seconds * frame_rate + 1e-3) / frame_rate
+
+
+def new_project_for_sequence(
+    name: str, media: Sequence[Path], *, chapters: Mapping[int, str]
+) -> VideoProject:
+    """The files one after the other on V1, with their sound linked on A1.
+
+    ``chapters`` name the places of the files that begin one; each gets a marker.
+    """
+    if len(media) > MAX_PROJECT_SOURCES:
+        raise ValueError(f"A video project holds up to {MAX_PROJECT_SOURCES} files")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        infos = list(pool.map(probe_source_file, media))
+    film = next((info for info in infos if info.kind == "video"), None)
+    canvas = film or next((info for info in infos if info.kind == "image"), None)
+    width, height = DEFAULT_CANVAS
+    if canvas and canvas.width and canvas.height:
+        width, height = canvas.width, canvas.height
+    frame_rate = round((film.frame_rate if film else None) or DEFAULT_FRAME_RATE, 3)
+
+    tracks = default_tracks()
+    _, v1, a1, _ = tracks
+    sources: list[VideoProjectSource] = []
+    clips: list[VideoProjectClip] = []
+    markers: list[VideoProjectMarker] = []
+    start = 0.0
+    for index, info in enumerate(infos):
+        length = VIDEO_PROJECT_STILL_SECONDS if info.kind == "image" else info.duration
+        if length is None:
+            raise ValueError(f"The length of {info.name} could not be read")
+        duration = max(_on_frame(length, frame_rate), VIDEO_PROJECT_MIN_CLIP_SECONDS)
+        if index in chapters:
+            markers.append(VideoProjectMarker(id=new_id(), time=start, name=chapters[index][:80]))
+        source = source_from_info(info)
+        sources.append(source)
+        sounds = info.kind == "video" and info.has_audio
+        clip = VideoProjectClip(
+            id=new_id(),
+            track_id=a1.id if info.kind == "audio" else v1.id,
+            kind=info.kind,
+            source_id=source.id,
+            start=start,
+            duration=duration,
+            link_id=new_id() if sounds else None,
+        )
+        clips.append(clip)
+        if sounds:
+            linked = {"id": new_id(), "track_id": a1.id, "kind": "audio"}
+            clips.append(clip.model_copy(update=linked))
+        # Counted in frames, as many lengths added up would drift off them.
+        start = round((start + duration) * frame_rate) / frame_rate
+
+    stamp = now_iso()
+    return VideoProject(
+        id=new_id(),
+        name=name,
+        created_at=stamp,
+        updated_at=stamp,
+        width=_even(width),
+        height=_even(height),
+        frame_rate=frame_rate,
+        sources=sources,
+        tracks=tracks,
+        clips=clips,
+        markers=markers,
     )
 
 

@@ -502,7 +502,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `watermarked/` | Watermarked media | Watermark | You delete it |
 | `clips/<stem>_001.mp4`, ... | Video clips | Split into clips | You delete it, or split the same video again |
 | `staging/` | Results and their `<result-name>.comfy.json` records | Run ComfyUI workflow, Edit | It is accepted, rejected, or deleted |
-| `<project>/` | [Takes](studio.md#takes) of the Studio project of that name | Rendering in Studio | You delete it |
+| `<project>/` | [Takes](studio.md#takes) of the Studio project of that name, and the video projects made of them | Rendering in Studio | You delete it |
 | `<prefix>_0001.png`, ... | Generated media, in the folder itself | Run ComfyUI workflow, Generate; LoRA showcase | You delete it |
 
 **App data in `backend/data/`**

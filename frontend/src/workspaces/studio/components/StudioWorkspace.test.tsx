@@ -359,7 +359,8 @@ describe("the render settings", () => {
 
     expect(await settings().findByText(/not in the presets folder any more/)).toBeInTheDocument();
     expect(within(row(1)).getByRole("button", { name: "Image 2: Mara" })).toBeInTheDocument();
-    await user.selectOptions(settings().getByRole("combobox"), "other_refs");
+    await user.click(settings().getByRole("button", { name: "Use another preset" }));
+    await user.click(screen.getByRole("menuitem", { name: "other_refs" }));
     expect(settings().queryByText(/not in the presets folder/)).not.toBeInTheDocument();
 
     const story = await saved();
@@ -385,7 +386,13 @@ describe("the project", () => {
     installMockBackend();
     const onExit = vi.fn<() => void>();
     renderWithProviders(
-      <StudioWorkspace path={STUDIO_PATH} items={STUDIO_FILES} onExit={onExit} />,
+      <StudioWorkspace
+        path={STUDIO_PATH}
+        items={STUDIO_FILES}
+        onExit={onExit}
+        onOpenVideoProject={vi.fn<(path: string) => void>()}
+        onShowFolder={vi.fn<(path: string) => void>()}
+      />,
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

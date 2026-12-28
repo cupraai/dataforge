@@ -579,7 +579,10 @@ describe("VideoEditorWorkspace", () => {
     await opened();
 
     await user.click(screen.getByRole("button", { name: "sky.png" }));
-    expect(screen.getByRole("radio", { name: "sky.png" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Source sky.png" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Add to timeline" }));
 
     expect(await screen.findByRole("button", { name: /^sky\.png, 00:00:00 to / })).toHaveAttribute(
@@ -588,7 +591,7 @@ describe("VideoEditorWorkspace", () => {
     );
     expect(screen.getByRole("button", { name: "sky.png, on the timeline" })).toBeInTheDocument();
     // The monitor is back on the timeline, after the new still, where the next file goes.
-    expect(screen.getByRole("radio", { name: "Timeline" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("slider", { name: "Playhead" })).toHaveAttribute(
       "aria-valuetext",
       "00:05:00",
@@ -764,12 +767,15 @@ describe("VideoEditorWorkspace", () => {
     await opened();
 
     await user.click(screen.getByRole("button", { name: "take.mp4" }));
-    expect(screen.getByRole("radio", { name: "take.mp4" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Source take.mp4" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     pressKey(" ");
     expect(play).toHaveBeenCalled();
 
     pressKey("Escape");
-    expect(screen.getByRole("radio", { name: "Timeline" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
     pressKey("End");
     expect(screen.getByRole("slider", { name: "Playhead" })).toHaveAttribute(
       "aria-valuetext",

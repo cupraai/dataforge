@@ -35,7 +35,17 @@ export async function openStudio(
     comfyPresets: presets,
   });
   const onExit = vi.fn<() => void>();
-  renderWithProviders(<StudioWorkspace path={STUDIO_PATH} items={STUDIO_FILES} onExit={onExit} />);
+  const onOpenVideoProject = vi.fn<(path: string) => void>();
+  const onShowFolder = vi.fn<(path: string) => void>();
+  renderWithProviders(
+    <StudioWorkspace
+      path={STUDIO_PATH}
+      items={STUDIO_FILES}
+      onExit={onExit}
+      onOpenVideoProject={onOpenVideoProject}
+      onShowFolder={onShowFolder}
+    />,
+  );
   // What its workflow takes is known once the presets are read.
   await screen.findByText(/^Takes .*\.$|not in the presets folder/);
   const user = userEvent.setup();
@@ -45,7 +55,7 @@ export async function openStudio(
     await waitFor(() => expect(onExit).toHaveBeenCalled());
     return backend.savedStory(STUDIO_PATH)!;
   };
-  return { user, saved, backend, onExit };
+  return { user, saved, backend, onExit, onOpenVideoProject, onShowFolder };
 }
 
 export const promptsIn = (story: StudioProject) =>

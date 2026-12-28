@@ -8,7 +8,9 @@ import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import { usePlugs } from "@/workspaces/studio/hooks/usePlugs";
 import { insertItems, newPrompt } from "@/workspaces/studio/lib/story";
 import { reveal } from "@/workspaces/studio/lib/storyActions";
+import { intoWorkflow } from "@/workspaces/studio/lib/workflows";
 import { PromptText } from "./PromptText";
+import { WorkflowSelect } from "./WorkflowSelect";
 
 const FILM_FRAMES = Array.from({ length: 9 }, (_frame, index) => index);
 
@@ -24,8 +26,9 @@ interface FirstPromptProps {
 export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps) {
   const studio = useStudio();
   const { editor, references, say, workflows } = studio;
-  const [open] = workflows.values();
-  const [prompt, setPrompt] = useState(() => newPrompt(open.workflow.id));
+  const [first] = workflows.values();
+  const [prompt, setPrompt] = useState(() => newPrompt(first.workflow.id));
+  const open = workflows.get(prompt.workflow_id) ?? first;
   const { plugged } = usePlugs(prompt, open.groups);
   const ready = prompt.text.trim() !== "";
   const someone = references.find(({ kind }) => kind === "image");
@@ -84,7 +87,14 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
           onType={(change) => setPrompt(change)}
         />
         <div className="studio-first__foot">
-          <span className="studio-first__workflow">{open.workflow.preset}</span>
+          {workflows.size > 1 ? (
+            <WorkflowSelect
+              value={open.workflow.id}
+              onChange={(next) => setPrompt(intoWorkflow(prompt, next, references))}
+            />
+          ) : (
+            <span className="studio-first__workflow">{open.workflow.preset}</span>
+          )}
           {canUndo && (
             <Button variant="text" icon={iconUndo2} onClick={editor.undo}>
               Undo

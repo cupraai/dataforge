@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from collections import defaultdict
 from collections.abc import Collection, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -546,14 +547,19 @@ def start_renders(
     engine: JobManager,
     claims: ClaimRegistry,
 ) -> list[StudioRender]:
-    """Render these prompts in story order, except the ones that are waiting already."""
+    """Render these prompts, except the ones that are waiting already.
+
+    In story order, but workflow by workflow, as changing models can take longer than a render.
+    """
     project = read_saved_project(project_path, claims=claims)
     waiting = {render.prompt_id for render in active_renders(project_path, engine=engine)}
-    chosen = [
-        item.id
-        for item in project.items
-        if item.id in prompt_ids and item.id not in waiting and _find_prompt(project, item.id)
-    ]
+    by_workflow: defaultdict[str, list[str]] = defaultdict(list)
+    for item in project.items:
+        if item.id in prompt_ids and item.id not in waiting:
+            prompt = _find_prompt(project, item.id)
+            if prompt is not None:
+                by_workflow[prompt.workflow_id].append(prompt.id)
+    chosen = [prompt_id for group in by_workflow.values() for prompt_id in group]
     if chosen:
         folder = takes_folder(project_path)
         folder.mkdir(exist_ok=True)

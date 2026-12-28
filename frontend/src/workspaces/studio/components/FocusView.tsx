@@ -180,7 +180,7 @@ function NoTake({
   }
   return (
     <EmptyState
-      buddy="resting"
+      buddy="not-rendered"
       title="Not rendered yet"
       description={
         estimate === null

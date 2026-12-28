@@ -46,6 +46,7 @@ import {
   partAbove,
 } from "@/workspaces/studio/lib/storyActions";
 import { InsertLine } from "./InsertLine";
+import { WorkflowMenuGroup } from "./WorkflowMenuGroup";
 
 interface PartHeadingProps extends PartTally {
   part: Part;
@@ -219,7 +220,8 @@ function PartMenuItems({
   const story = editor.read();
   const parts = partsOf(story);
   const at = parts.findIndex((entry) => entry.id === id);
-  const count = promptsUnder(story, id).length;
+  const prompts = promptsUnder(story, id);
+  const count = prompts.length;
   const above = partAbove(studio, id);
   const allFolded = useStudioView(({ folded }) =>
     parts.every((entry) => folded.includes(entry.id)),
@@ -262,6 +264,7 @@ function PartMenuItems({
           )}
         />
       )}
+      <WorkflowMenuGroup prompts={prompts} onClose={onClose} />
       <MenuSeparator />
       {count > 0 && (
         <MenuItem

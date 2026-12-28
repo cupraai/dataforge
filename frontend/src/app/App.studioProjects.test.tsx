@@ -2,12 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as studioProjectsApi from "@/entities/project/api/studioProjects";
+import * as videoProjectsApi from "@/entities/project/api/videoProjects";
 import { ApiError } from "@/shared/api/http";
-import type { StudioProjectDocument } from "@/shared/types";
+import type { StudioProjectDocument, StudioPrompt } from "@/shared/types";
 import { HOME_PATH, job, VACATION_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
-import { makePreset, makePrompt, makeStory } from "@/test/studio";
+import { makePreset, makePrompt, makeStory, makeTake } from "@/test/studio";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -117,6 +118,31 @@ describe("App Studio projects", () => {
 
     expect(await projectName()).toHaveValue("Summit");
     expect(at()).toEqual({ pathname: "/studio", path });
+  });
+
+  it("opens the video project of a story's takes in the video editor, in its folder", async () => {
+    const user = userEvent.setup();
+    const story = storyIn(HOME_PATH, "Harbor");
+    const [prompt] = story.project.items;
+    installMockBackend({
+      comfyPresets: [makePreset()],
+      studioProjects: [story],
+      studioTakes: { [story.path]: { takes: [makeTake(prompt as StudioPrompt, 1)] } },
+    });
+    const path = `${VACATION_PATH}\\Harbor-edit.video-project.json`;
+    vi.spyOn(studioProjectsApi, "makeVideoProject").mockResolvedValue({ path, skipped: [] });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockRejectedValue(new ApiError(404, "Gone"));
+    renderApp();
+    await openStory(user, "Harbor");
+
+    await user.click(screen.getByRole("tab", { name: "Story" }));
+    const make = screen.getByRole("button", { name: "Make a video project" });
+    await waitFor(() => expect(make).toBeEnabled());
+    await user.click(make);
+
+    await waitFor(() => expect(at()).toEqual({ pathname: "/editor/project", path }));
+    await user.click(await screen.findByRole("button", { name: "Back to gallery" }));
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: VACATION_PATH }));
   });
 
   it("asks before leaving a story that could not be saved", async () => {

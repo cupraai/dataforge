@@ -8,7 +8,9 @@ import type { TabListState } from "@/shared/hooks/useTabList";
 import {
   iconBookImage,
   iconChevronDown,
+  iconClapperboard,
   iconCopy,
+  iconFolderOpen,
   iconKeyboard,
   iconPanelRight,
   iconPanelTop,
@@ -21,11 +23,15 @@ import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import { TabList } from "@/shared/ui/TabList";
 import type { Story } from "@/workspaces/studio/lib/story";
 import type { StudioTab } from "@/workspaces/studio/lib/studioView";
-import { RenderButton, type RenderCounts } from "./RenderButton";
+import { RenderButton, type RenderPlans } from "./RenderButton";
 
 export interface StudioProjectActions {
   onOpenProject: () => void;
   onDuplicate: () => void;
+  /** Null before the first take. */
+  onMakeVideo: (() => void) | null;
+  /** Null before the first take, as its folder is made with it. */
+  onShowFiles: (() => void) | null;
   onShortcuts: () => void;
   onDelete: () => void;
 }
@@ -46,7 +52,7 @@ interface StudioTopBarProps {
   panelOpen: boolean;
   onToggleShelf: () => void;
   onTogglePanel: () => void;
-  counts: RenderCounts;
+  plans: RenderPlans;
   /** The app's Activity button. */
   activity?: ReactNode;
   project: StudioProjectActions;
@@ -62,7 +68,7 @@ export function StudioTopBar({
   panelOpen,
   onToggleShelf,
   onTogglePanel,
-  counts,
+  plans,
   activity,
   project,
 }: StudioTopBarProps) {
@@ -80,7 +86,7 @@ export function StudioTopBar({
       <TabList
         tabs={tabs}
         label="Views"
-        className="studio__tabs"
+        className="project-tabs"
         item={(id) => ({
           label: TAB_LABELS[id],
           count: id === "prompts" ? promptCount : undefined,
@@ -102,7 +108,7 @@ export function StudioTopBar({
           />
         </div>
         {activity}
-        <RenderButton counts={counts} />
+        <RenderButton plans={plans} />
       </div>
     </header>
   );
@@ -134,6 +140,21 @@ function ProjectMenu({ actions }: { actions: StudioProjectActions }) {
           label="Duplicate project"
           description="Keeps this one and continues in the copy"
           onSelect={pick(actions.onDuplicate)}
+        />
+        <MenuSeparator />
+        <MenuItem
+          icon={iconClapperboard}
+          label="Make a video project"
+          description="The takes in order, for the video editor"
+          disabled={!actions.onMakeVideo}
+          onSelect={pick(() => actions.onMakeVideo?.())}
+        />
+        <MenuItem
+          icon={iconFolderOpen}
+          label="Show the files"
+          description="The takes, in their folder in the gallery"
+          disabled={!actions.onShowFiles}
+          onSelect={pick(() => actions.onShowFiles?.())}
         />
         <MenuSeparator />
         <MenuItem

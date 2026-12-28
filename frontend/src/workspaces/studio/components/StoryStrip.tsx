@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
-import { iconChevronLeft, iconChevronRight, iconPlay, iconRedo2, iconUndo2 } from "@/shared/icons";
+import {
+  iconChevronLeft,
+  iconChevronRight,
+  iconClapperboard,
+  iconPlay,
+  iconRedo2,
+  iconUndo2,
+} from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Strip, type StripTick, type StripTone } from "@/shared/ui/Strip";
+import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
 import {
   passesFilter,
@@ -38,6 +46,8 @@ interface StoryStripProps {
   /** A take is there to be played. */
   canPlay: boolean;
   onPlay: () => void;
+  onMakeVideo: () => void;
+  makingVideo: boolean;
 }
 
 const TONES: Record<Standing, StripTone> = {
@@ -70,6 +80,8 @@ export function StoryStrip({
   canRedo,
   canPlay,
   onPlay,
+  onMakeVideo,
+  makingVideo,
 }: StoryStripProps) {
   const studio = useStudio();
   const tab = useStudioView((view) => view.tab);
@@ -115,9 +127,22 @@ export function StoryStrip({
       {tab === "prompts" && <FilterChoice states={states} />}
       {tab === "focus" && <PromptPager story={story} />}
       {tab === "story" && (
-        <Button size="sm" icon={iconPlay} disabled={!canPlay} onClick={onPlay}>
-          Play the story
-        </Button>
+        <div className="studio__story-tools">
+          <Button size="sm" icon={iconPlay} disabled={!canPlay} onClick={onPlay}>
+            Play the story
+          </Button>
+          <Tooltip content="The takes in order on one track, to cut in the video editor">
+            <Button
+              size="sm"
+              icon={iconClapperboard}
+              disabled={!canPlay}
+              busy={makingVideo}
+              onClick={onMakeVideo}
+            >
+              Make a video project
+            </Button>
+          </Tooltip>
+        </div>
       )}
       <Strip
         className="studio__strip"

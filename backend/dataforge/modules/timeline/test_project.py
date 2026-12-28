@@ -24,6 +24,7 @@ from dataforge.modules.timeline.project import (
     is_draft_file,
     is_snapshot_file,
     list_drafts,
+    new_project_for_sequence,
     new_project_for_video,
     probe_source_file,
     read_project_file,
@@ -109,6 +110,51 @@ class NewProjectTests(unittest.TestCase):
 
             self.assertEqual(project.sources[0].name, "clip.mp4")
             self.assertAlmostEqual(project.clips[0].duration, 2.0, places=1)
+
+
+class SequenceTests(unittest.TestCase):
+    def test_files_follow_each_other_on_frames_with_their_sound_and_a_marker_per_chapter(self):
+        with TempMediaFolder() as root:
+            media = [
+                write_image(root, "title.png", width=65, height=48),
+                write_video(root, "quay.mp4", seconds=1.5),
+                write_wav(root, "bell.wav", seconds=1.27),
+                write_video(root, "storm.mp4", audio=False),
+            ]
+            project = new_project_for_sequence(
+                "Harbor nights", media, chapters={0: "Arrival", 3: "The storm"}
+            )
+
+        # The first film sets the canvas and the rate, which is 10 here.
+        self.assertEqual((project.width, project.height, project.frame_rate), (64, 48, 10.0))
+        names = {source.id: source.name for source in project.sources}
+        tracks = {track.id: track.name for track in project.tracks}
+        placed = [
+            (names[clip.source_id or ""], tracks[clip.track_id], clip.start, clip.duration)
+            for clip in project.clips
+        ]
+        self.assertEqual(
+            placed,
+            [
+                ("title.png", "V1", 0.0, 5.0),
+                ("quay.mp4", "V1", 5.0, 1.5),
+                ("quay.mp4", "A1", 5.0, 1.5),
+                ("bell.wav", "A1", 6.5, 1.2),
+                ("storm.mp4", "V1", 7.7, 2.0),
+            ],
+        )
+        self.assertEqual(project.clips[1].link_id, project.clips[2].link_id)
+        self.assertIsNone(project.clips[4].link_id)
+        markers = [(marker.name, marker.time) for marker in project.markers]
+        self.assertEqual(markers, [("Arrival", 0.0), ("The storm", 7.7)])
+        self.assertEqual(_draft_stem(project), "Harbor nights")
+
+    def test_pictures_alone_set_the_canvas(self) -> None:
+        with TempMediaFolder() as root:
+            project = new_project_for_sequence(
+                "Stills", [write_image(root, "a.png", width=101, height=70)], chapters={}
+            )
+        self.assertEqual((project.width, project.height, project.frame_rate), (100, 70, 24.0))
 
 
 class ProjectStructureTests(unittest.TestCase):

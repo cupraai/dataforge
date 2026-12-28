@@ -15,6 +15,8 @@ export interface TabItem {
   total?: number;
   /** Attention tone for counts that ask for work (e.g. Review queue count). */
   countTone?: "attn";
+  /** What the tab is about right now, such as a file; cut short when it is long. */
+  detail?: string;
   /** A dot after the label, also read out: "unsaved" edits, or edits already "changed". */
   mark?: "unsaved" | "changed";
 }
@@ -55,7 +57,7 @@ export function TabList<T extends string>({
     >
       <span className="tab-list__bar" aria-hidden="true" />
       {tabs.ids.map((id) => {
-        const { label: name, icon, count, total, countTone, mark } = item(id);
+        const { label: name, icon, count, total, countTone, detail, mark } = item(id);
         return (
           <button
             key={id}
@@ -89,6 +91,12 @@ export function TabList<T extends string>({
                     </>
                   )}
                 </span>
+              </>
+            )}
+            {detail && (
+              <>
+                {" "}
+                <span className="tab-list__detail">{detail}</span>
               </>
             )}
             {mark && (

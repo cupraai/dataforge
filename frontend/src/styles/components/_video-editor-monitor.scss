@@ -12,6 +12,14 @@ $phone: 640px;
 }
 
 .video-editor {
+  // The Source tab before a file is picked.
+  &__no-source {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 1rem;
+  }
+
   &__monitor {
     display: flex;
     flex-direction: column;

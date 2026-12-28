@@ -12,7 +12,7 @@ import {
   type PromptStates,
 } from "@/workspaces/studio/lib/standing";
 import { promptNumbers, sectionsOf, type Prompt, type Story } from "@/workspaces/studio/lib/story";
-import { addPart, addPrompt } from "@/workspaces/studio/lib/storyActions";
+import { addPart, addPrompt, showTab } from "@/workspaces/studio/lib/storyActions";
 import { EmptyPart, PartHeading } from "./PartHeading";
 import { TakePicture } from "./TakePicture";
 import { PromptRow } from "./PromptRow";
@@ -102,7 +102,13 @@ export function PromptList({
           </Fragment>
         );
       })}
-      {sections.length === 0 && <NothingShown filter={filter} count={numbers.size} />}
+      {sections.length === 0 && (
+        <NothingShown
+          filter={filter}
+          count={numbers.size}
+          ready={[...states.values()].filter((state) => passesFilter("ready", state)).length}
+        />
+      )}
       {!carrying && filter === "all" && (
         <div className="studio-list__end">
           <Button icon={iconPlus} onClick={() => addPrompt(studio)}>
@@ -135,25 +141,56 @@ function PartPictures({ prompts, states }: { prompts: readonly Prompt[]; states:
   );
 }
 
-/** Why the filter leaves nothing to show. */
-function NothingShown({ filter, count }: { filter: PromptFilter; count: number }) {
-  const { view } = useStudio();
-  const show = (next: PromptFilter) => () => view.setState({ filter: next });
-  return filter === "open" ? (
+interface NothingShownProps {
+  filter: PromptFilter;
+  count: number;
+  /** How many of them are rendered as they stand. */
+  ready: number;
+}
+
+/** Why the filter leaves nothing to show, and where to go on. */
+function NothingShown({ filter, count, ready }: NothingShownProps) {
+  const studio = useStudio();
+  const show = (next: PromptFilter) => () => studio.view.setState({ filter: next });
+  if (filter === "ready") {
+    return (
+      <EmptyState
+        buddy="resting"
+        title="Nothing is rendered yet"
+        description="A prompt shows up here once it has been rendered as it stands."
+        action={<Button onClick={show("open")}>Show what is left to render</Button>}
+      />
+    );
+  }
+  if (ready === 0) {
+    return (
+      <EmptyState
+        buddy="resting"
+        title="Nothing to render yet"
+        description="A prompt shows up here once it has a text."
+        action={<Button onClick={show("all")}>Show all prompts</Button>}
+      />
+    );
+  }
+  return (
     <EmptyState
       buddy="queue-cleared"
       title="Everything is rendered"
       description={
-        count === 1 ? "The prompt is up to date." : `All ${count} prompts are up to date.`
+        ready < count
+          ? `${ready} of ${count} prompts ${ready === 1 ? "is" : "are"} up to date. The rest has no text yet.`
+          : count === 1
+            ? "The prompt is up to date."
+            : `All ${count} prompts are up to date.`
       }
-      action={<Button onClick={show("all")}>Show all prompts</Button>}
-    />
-  ) : (
-    <EmptyState
-      buddy="resting"
-      title="Nothing is rendered yet"
-      description="A prompt shows up here once it has been rendered as it stands."
-      action={<Button onClick={show("open")}>Show what is left to render</Button>}
+      action={
+        <>
+          <Button variant="primary" onClick={() => showTab(studio, "story")}>
+            Go to the story
+          </Button>
+          <Button onClick={show("all")}>Show all prompts</Button>
+        </>
+      }
     />
   );
 }

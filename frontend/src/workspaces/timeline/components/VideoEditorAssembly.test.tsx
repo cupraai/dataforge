@@ -90,7 +90,10 @@ function renderEditor(items = [TAKE]) {
 /** Shows the one file of Media in the monitor. */
 async function openTake(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "take2.mp4" }));
-  expect(screen.getByRole("radio", { name: "take2.mp4" })).toBeChecked();
+  expect(screen.getByRole("tab", { name: "Source take2.mp4" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 }
 const monitor = () => within(screen.getByRole("region", { name: "Preview" }));
 
@@ -134,17 +137,17 @@ describe("VideoEditorWorkspace assembly", () => {
     expect(clipsNamed("clip.mp4, ")).toHaveLength(2);
   });
 
-  it("offers the monitor a file that is picked with Ctrl", async () => {
+  it("shows a file on the Source tab once it is picked with Ctrl", async () => {
     const user = userEvent.setup();
     renderEditor();
-    const source = await screen.findByRole("radio", { name: "Source" });
-    expect(source).toBeDisabled();
+    await user.click(await screen.findByRole("tab", { name: "Source" }));
+    expect(monitor().getByText("No file picked")).toBeInTheDocument();
 
     await user.keyboard("{Control>}");
     await user.click(screen.getByRole("button", { name: "take2.mp4" }));
     await user.keyboard("{/Control}");
-    await user.click(screen.getByRole("radio", { name: "take2.mp4" }));
 
+    expect(screen.getByRole("tab", { name: "Source take2.mp4" })).toBeInTheDocument();
     expect(monitor().getByRole("button", { name: "Play source" })).toBeInTheDocument();
   });
 
@@ -296,7 +299,10 @@ describe("VideoEditorWorkspace assembly", () => {
     fireEvent.contextMenu(clipsNamed("clip.mp4, 0")[0], { clientX: 60, clientY: 70 });
     await user.click(await screen.findByRole("menuitem", { name: "Show in Media" }));
     // The monitor shows the file, with the part the clip uses marked.
-    expect(screen.getByRole("radio", { name: "clip.mp4" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Source clip.mp4" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     expect(screen.getByRole("slider", { name: "End of the part to use" })).toHaveAttribute(
       "aria-valuetext",
       "00:02:00",
@@ -311,7 +317,7 @@ describe("VideoEditorWorkspace assembly", () => {
     chooseClip(clipsNamed("still.png, ")[0]);
 
     pressKey("Escape");
-    expect(screen.getByRole("radio", { name: "Timeline" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("radio", { name: "Blade" })).toBeChecked();
     pressKey("Escape");
     expect(screen.getByRole("radio", { name: "Select" })).toBeChecked();

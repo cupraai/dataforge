@@ -1,4 +1,5 @@
 import logging
+from itertools import chain, count
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ from dataforge.modules.studio.project import (
 )
 from dataforge.modules.studio.render import active_renders, start_renders, stop_renders
 from dataforge.modules.studio.sending import text_to_send
-from dataforge.modules.studio.takes import read_takes, takes_folder
+from dataforge.modules.studio.takes import read_takes, shots_of, takes_folder
 from dataforge.modules.studio.wire import (
     StudioProjectDocument,
     StudioProjectListResponse,
@@ -31,7 +32,16 @@ from dataforge.modules.studio.wire import (
     StudioRenderRequest,
     StudioTextRequest,
     StudioTextResponse,
+    StudioVideoProjectRequest,
+    StudioVideoProjectResponse,
 )
+from dataforge.modules.timeline.project import (
+    DRAFT_INDEX,
+    list_drafts,
+    new_project_for_sequence,
+    source_kind_for,
+)
+from dataforge.modules.timeline.project import save_project as save_video_project
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.files.paths import normalize_user_path
 
@@ -161,6 +171,40 @@ def read_studio_text(body: StudioTextRequest) -> StudioTextResponse:
         return StudioTextResponse(text=text_to_send(body.project, prompt, folder))
     except ComfyWorkflowError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/studio-projects/video-project", response_model=StudioVideoProjectResponse)
+def make_video_project(
+    body: StudioVideoProjectRequest, context: ContextDep
+) -> StudioVideoProjectResponse:
+    """A new project beside the takes on show, with them in story order; the parts are markers."""
+    project_path = _project_file(body.path)
+    with project_open_errors():
+        story = read_saved_project(project_path, claims=context.claims)
+        shots = shots_of(story, project_path)
+        usable = [shot for shot in shots if source_kind_for(shot.path) is not None]
+        if not usable:
+            raise ValueError("No prompt has a take that the video editor can use")
+        folder = takes_folder(project_path)
+        taken = {draft.name for draft in list_drafts(folder)}
+        numbered = (f"{story.name[:110]} {number}" for number in count(2))
+        project = new_project_for_sequence(
+            next(name for name in chain([story.name], numbered) if name not in taken),
+            [shot.path for shot in usable],
+            chapters={
+                index: shot.opens for index, shot in enumerate(usable) if shot.opens is not None
+            },
+        )
+    with project_write_errors("saved"):
+        path, _ = save_video_project(folder, None, None, project, changes=context.changes)
+    try:
+        DRAFT_INDEX.remember(context.db, [path])
+    except Exception:
+        # Indexed again when its folder is listed.
+        logger.warning("Could not index %s", path.name, exc_info=True)
+    return StudioVideoProjectResponse(
+        path=str(path), skipped=[shot.path.name for shot in shots if shot not in usable]
+    )
 
 
 @router.post("/studio-projects/renders", response_model=StudioRendersResponse)

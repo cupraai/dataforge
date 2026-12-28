@@ -14,6 +14,7 @@ import {
   wink,
 } from "./idlePlays";
 import {
+  canvas,
   clapper,
   comet,
   fireworks,
@@ -38,6 +39,7 @@ export const ANVIL_BUDDY_PLAYS = {
   boing,
   bonk,
   butterfly,
+  canvas,
   catnap,
   clapper,
   comet,

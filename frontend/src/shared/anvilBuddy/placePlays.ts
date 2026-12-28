@@ -773,3 +773,73 @@ export const clapper: Play = {
     }
   },
 };
+
+// A Studio prompt without a take.
+
+const EASEL_PICTURE = art(`
+  iiiiiiiiizzzii
+  iiwwiiiiizzzii
+  iwwwwiiiizzzii
+  iiiiiiiiiiiiii
+  iiiiieeiiiiiii
+  ieeieeeeiieeei
+  eeeeeeeeeeeeee
+  EEEeeeeEEeeeEE
+  EEEEEEEEEEEEEE
+`);
+const STATIC: readonly ColorKey[] = ["G", "g", "k", "u", "G", "l"];
+
+/** An easel with a canvas of 14×9 pixels, which ``pixel`` colors. */
+function easel(s: Stage, x: number, y: number, pixel: (dx: number, dy: number) => ColorKey) {
+  for (const [from, to] of [
+    [3, 0],
+    [14, 17],
+  ]) {
+    s.line(x + from, y + 13, x + to, FLOOR + 1, "o");
+    s.line(x + from + 1, y + 13, x + to + 1, FLOOR + 1, "n");
+  }
+  s.rect(x + 8, y - 3, 2, FLOOR + 3 - y, "n");
+  s.box(x, y, 18, 13, "l");
+  for (let dy = 0; dy < 9; dy += 1) {
+    for (let dx = 0; dx < 14; dx += 1) s.dot(x + 2 + dx, y + 2 + dy, pixel(dx, dy));
+  }
+  s.rect(x - 1, y + 13, 20, 1, "N");
+}
+
+/** Static on a blank canvas settles into a picture, and is gone again: it was only imagined. */
+export const canvas: Play = {
+  ticks: 140,
+  draw(s, t) {
+    const x = t < 104 ? glide(t, 2, 16, 56, 27, easeOut) : glide(t, 118, 130, 27, 58, easeIn);
+    // How much of the canvas is static, and how much of that has become the picture.
+    const noise = t < 60 ? (t - 18) / 8 : (108 - t) / 8;
+    const clear = t < 60 ? (t - 28) / 26 : (100 - t) / 10;
+    const seen = within(t, 56, 92);
+    const lost = within(t, 100, 120);
+    const joy = jump(t, 57, 3, 6);
+    s.buddy({
+      y: joy.y,
+      feet: joy.air ? "air" : "stand",
+      head: joy.head || (within(t, 24, 52) ? -1 : 0),
+      look: t < 4 || t >= 110 ? [0, 0] : lookAt(x + 8, 3),
+      eyes: seen
+        ? "happy"
+        : within(t, 108, 116)
+          ? "half"
+          : blinks(t, 20, 42, 98, 126)
+            ? "closed"
+            : "open",
+      brows: lost && t >= 110 ? "worry" : null,
+      blush: seen,
+    });
+    if (t >= 131) return;
+    easel(s, x, -3, (dx, dy) => {
+      const order = scatter(dx * 31 + dy * 17);
+      if (order >= noise) return "l";
+      if (order < clear) return EASEL_PICTURE[dy][dx] as ColorKey;
+      return STATIC[Math.floor(scatter(dx * 7 + dy * 13 + Math.floor(t / 2) * 29) * STATIC.length)];
+    });
+    if (within(t, 60, 66)) s.spark(x + 16, -5, t < 63 ? 0 : 1);
+    if (within(t, 70, 76)) s.spark(x + 2, -5, t < 73 ? 0 : 1);
+  },
+};

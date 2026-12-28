@@ -1,36 +1,30 @@
-import { useQuery } from "@tanstack/react-query";
 import { LOADABLE_KINDS } from "@/entities/asset/model/loadableKind";
-import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
 import {
   MAX_STUDIO_FILE_NAME_LENGTH,
   MAX_STUDIO_TAKES_PER_RENDER,
   MAX_STUDIO_TEXT_LENGTH,
   STUDIO_FILE_NAME_FIELDS,
 } from "@/shared/constants";
-import { iconNetwork } from "@/shared/icons";
 import type { StudioMentions, StudioOutput } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextArea, TextInput } from "@/shared/ui/Field";
-import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
-import { Select } from "@/shared/ui/Select";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
-import { studioPresets } from "@/workspaces/studio/lib/presets";
-import {
-  presetSettings,
-  setMentions,
-  setPerPrompt,
-  setPreset,
-  setShared,
-} from "@/workspaces/studio/lib/settings";
+import { setMentions, setPerPrompt, setShared } from "@/workspaces/studio/lib/settings";
 import type { SlotGroup } from "@/workspaces/studio/lib/slots";
 import { SettingField } from "./SettingField";
+import { WorkflowList } from "./WorkflowList";
 
 interface RenderSettingsProps {
+  /** The workflow whose settings are shown; the text and the output are the same for all. */
+  open: OpenWorkflow;
+  /** How many prompts each workflow renders, by its id. */
+  counts: ReadonlyMap<string, number>;
+  onShow: (workflowId: string) => void;
   sharedText: string;
   output: StudioOutput;
   /** Where the next take goes; unset until there is a prompt. */
@@ -43,18 +37,26 @@ interface RenderSettingsProps {
 
 /** What every prompt shares. A setting can get a field on each prompt instead. */
 export function RenderSettings({
+  open,
+  counts,
+  onShow,
   sharedText,
   output,
   nextFile,
   presetsRead,
   onMap,
 }: RenderSettingsProps) {
-  const { editor, workflows } = useStudio();
-  const [open] = workflows.values();
+  const { editor } = useStudio();
   const { workflow, settings, groups } = open;
   return (
     <div className="studio-settings" data-scroll-lock-allow>
-      <WorkflowChoice open={open} presetsRead={presetsRead} onMap={onMap} />
+      <WorkflowList
+        shown={open}
+        counts={counts}
+        presetsRead={presetsRead}
+        onShow={onShow}
+        onMap={onMap}
+      />
       {settings.length > 0 && (
         <section className="studio-settings__section">
           <div className="studio-settings__head">
@@ -218,61 +220,4 @@ function takes(groups: readonly SlotGroup[]): string {
   }
   const list = inWords.format([...numbered, ...roles]);
   return numbered.length > 0 ? `Takes up to ${list}.` : `Takes ${list}, if you like.`;
-}
-
-function WorkflowChoice({
-  open,
-  presetsRead,
-  onMap,
-}: {
-  open: OpenWorkflow;
-  presetsRead: boolean;
-  onMap: () => void;
-}) {
-  const { editor, say } = useStudio();
-  const { data } = useQuery(comfyPresetsQueryOptions());
-  const { workflow, preset } = open;
-  const presets = studioPresets(data?.presets ?? []);
-  const lost = presetsRead && !preset;
-  return (
-    <section className="studio-settings__section">
-      <div className="studio-settings__head">
-        <h3>Workflow</h3>
-        <IconButton
-          icon={iconNetwork}
-          label="Show the workflow map"
-          size="xs"
-          variant="ghost"
-          disabled={!preset}
-          onClick={onMap}
-        />
-      </div>
-      <Select
-        size="sm"
-        aria-label="ComfyUI workflow"
-        value={workflow.preset}
-        onChange={(event) => {
-          const chosen = presets.find(({ name }) => name === event.currentTarget.value);
-          if (!chosen) return;
-          editor.edit(setPreset(workflow.id, chosen.name, presetSettings(chosen)));
-          say(null);
-        }}
-      >
-        {!presets.some(({ name }) => name === workflow.preset) && (
-          <option value={workflow.preset}>{workflow.preset}</option>
-        )}
-        {presets.map(({ name }) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </Select>
-      {lost && (
-        <p className="studio-settings__hint studio-settings__hint--warning" role="status">
-          This preset is not in the presets folder any more. The prompts keep what they have; choose
-          another one, or put it back.
-        </p>
-      )}
-    </section>
-  );
 }

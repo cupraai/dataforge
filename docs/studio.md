@@ -15,6 +15,7 @@ To try it, open `studio_project` in [`sample_media/`](../sample_media/). Its wor
 - [Focus: one prompt, large](#focus-one-prompt-large)
 - [Story: the takes in order](#story-the-takes-in-order)
 - [Render settings](#render-settings)
+  - [Several workflows](#several-workflows)
 - [Save and manage projects](#save-and-manage-projects)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 
@@ -22,7 +23,7 @@ To try it, open `studio_project` in [`sample_media/`](../sample_media/). Its wor
 
 In the sidebar, choose **Studio**. The dialog asks for a name, a ComfyUI workflow, and whether to take the folder's files along as references. The first prompt is written right on the empty page; **Paste a list** makes a prompt of each paragraph instead.
 
-- **Workflows.** Every [preset](comfyui.md#write-a-preset) with a `DataForge Prompt` node is listed. Its loaders decide which references a prompt takes, its other titled nodes which settings there are.
+- **Workflows.** Every [preset](comfyui.md#write-a-preset) with a `DataForge Prompt` node is listed. Its loaders decide which references a prompt takes, its other titled nodes which settings there are. A story can get [more of them](#several-workflows) later.
 - **Continue a story.** Open it on the gallery's shelf, or with **Open a project...** in the menu beside the project's name, which lists the projects of every folder.
 
 ## References
@@ -65,9 +66,9 @@ The model does not read `@Mara`. **Send @Mara as** in the render settings decide
 
 ## Rendering
 
-**Render** at the top renders every prompt that is new, changed, or failed, and says how many there are. Its menu renders only the failed ones, the current one, or all of them. A part's heading and each prompt have a **Render** button of their own.
+**Render** at the top renders every prompt that is new, changed, or failed, and says how many there are. Its menu renders only the failed ones, the current one, or all of them, and says about how long that takes once each workflow has rendered something. A part's heading and each prompt have a **Render** button of their own.
 
-- **Several prompts** run one after another as one job in [Activity](user-guide.md#activity), also while Studio is closed. **Stop** in the bar at the bottom ends the one being rendered and drops the rest.
+- **Several prompts** run one after another as one job in [Activity](user-guide.md#activity), also while Studio is closed. Those of one workflow go together, so ComfyUI does not change models in between. **Stop** in the bar at the bottom ends the one being rendered and drops the rest.
 - **A single prompt** goes next, right after the one ComfyUI is working on.
 - **Edits count until a prompt's turn comes.** A waiting prompt is rendered as it is saved then.
 - **A failed prompt** shows ComfyUI's reason and **Try again**. The prompts behind it still run.
@@ -76,7 +77,7 @@ The model does not read `@Mara`. **Send @Mara as** in the render settings decide
 
 Every render adds a take and never replaces one. The newest stands for its prompt; click another one below the picture to pick it instead, until the next take is rendered. Click the picture to open it in [Focus](#focus-one-prompt-large).
 
-Takes are saved in a folder named like the project file, beside it. What each was made with lies next to it in a `.take.json` file, which moves, copies, and goes with it. A take that is moved to another folder leaves the project.
+Takes are saved in a folder named like the project file, beside it. What each was made with lies next to it in a `.take.json` file, which moves, copies, and goes with it. A take that is moved to another folder leaves the project. **Show the files** in the menu beside the project's name opens the folder in the gallery.
 
 ### What changed
 
@@ -92,7 +93,7 @@ The buttons beside the takes work on the one on show:
 - **Keep this seed** renders the prompt with the same seed from now on. Click it again to let go.
 - **Use as a reference** adds the take to the project's references, for the prompts that go on from there.
 - **Go back to this take's prompt** brings back the text, references, and settings the prompt had then. What all prompts share stays as it is; the bar at the bottom names what still differs.
-- **Delete this take...** deletes its file, with **Undo** where there is a Recycle Bin or Trash.
+- **Delete this take...** deletes its file, with **Undo** where there is a Recycle Bin or Trash. It says so when the take is a reference, and which prompts need it.
 
 **What ComfyUI gets** in the panel shows the exact text a render sends, with its tags and what is added to every prompt, and the text the take got if that was another one.
 
@@ -104,6 +105,12 @@ The buttons beside the takes work on the one on show:
 - **Look closer.** Point at a clip to play it. Double-click a picture to open it in Focus.
 - **Play the story** runs through all takes over the whole window: clips with their sound, pictures for three seconds each. Click a segment of the bar to jump. `Space` pauses, `←` and `→` step, `Escape` closes.
 
+### Hand the takes to the video editor
+
+**Make a video project**, in Story and in the menu beside the project's name, opens the [video editor](video-editor.md) with the takes on show: one after the other on V1, their sound linked on A1, pictures for five seconds each, and a marker where each part begins. The first clip sets the frame size and rate.
+
+The video project is saved beside the takes, and each time a new one is made, so an edit is never overwritten. Later takes do not reach it by themselves; **Replace** a clip there with the newer file. Takes in formats the video editor cannot use, such as GIF, are left out.
+
 ## Render settings
 
 The panel on the right holds what all prompts share; in Focus it is the second tab. An empty field runs the value saved in the preset; an empty seed is a new one each time.
@@ -113,7 +120,17 @@ The panel on the right holds what all prompts share; in Focus it is the second t
 - **Takes per render** makes up to eight takes at once. A fixed seed counts up from take to take.
 - **File names** can use `{number}`, `{title}`, `{part}`, and `{project}`; the take's number follows. Files that are already there keep their names.
 - **Save the prompt as caption** writes each take's prompt beside it, with plain names in place of tags.
-- **Workflow** can be changed at any time. References and settings the new preset has too are kept. The button beside it draws the [workflow map](comfyui.md#the-workflow-map) with what the current prompt puts into it.
+- **Use another preset**, beside a workflow's name, changes it at any time. References and settings the new preset has too are kept.
+- **Show the workflow map** draws the [map](comfyui.md#the-workflow-map) with what the current prompt puts into it.
+
+### Several workflows
+
+**+** beside **Workflow** adds another preset to the story, such as one for stills and one for clips. Each has settings of its own; the added text and the output are the same for all.
+
+- **Choose** what renders a prompt under **Workflow** in its **...** menu or in Focus, and for all prompts of a part in the part's menu. New prompts take the workflow of the one above. A prompt that is not rendered with the first workflow shows the name of its own.
+- **References move along.** They keep a slot of the same name and type, else they go where there is room. The bar at the bottom names what found none, with **Undo**.
+- **The panel follows** the prompt you work on. Click another workflow to see its settings.
+- **Merge or remove.** **Use another preset** with one that is in the story already moves the prompts there. The × removes a workflow without prompts.
 
 ## Save and manage projects
 

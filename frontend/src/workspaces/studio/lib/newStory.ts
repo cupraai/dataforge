@@ -4,9 +4,9 @@ import { newId } from "@/shared/lib/newId";
 import { loadableKind } from "@/entities/asset/model/loadableKind";
 import type { ComfyPresetSummary, GalleryItem, StudioReference } from "@/shared/types";
 import { mentionedIn, nameFromFile } from "./mentions";
-import { presetSettings, usuallyPerPrompt } from "./settings";
 import { plugAnywhere, type SlotGroup } from "./slots";
 import { newPrompt, type Prompt, type Story } from "./story";
+import { newWorkflow } from "./workflows";
 
 /** The files as references, named after them and apart from the ones there are. */
 export function referencesFor(
@@ -41,15 +41,7 @@ export function newStory({
     revision: 0,
     created_at: now,
     updated_at: now,
-    workflows: [
-      {
-        id: newId(),
-        preset: preset.name,
-        inputs: {},
-        per_prompt: usuallyPerPrompt(presetSettings(preset)),
-        mentions: "tag",
-      },
-    ],
+    workflows: [newWorkflow(preset)],
     references: referencesFor(files),
     items: [],
     shared_text: "",

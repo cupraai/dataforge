@@ -394,6 +394,31 @@ class RenderJobTests(unittest.TestCase):
             self.assertEqual(comfy.texts(), ["One.", "Two, edited."])
             self.assertEqual(job.stats, {"total": 3, "success": 2, "skipped": 1})
 
+    def test_prompts_of_one_workflow_are_rendered_together(self) -> None:
+        with studio_folder() as (folder, comfy):
+            presets = folder.parent / "presets"
+            (presets / "more.json").write_bytes((presets / "refs.json").read_bytes())
+            clip = {"workflow_id": "w2"}
+            path = save_story(
+                folder,
+                [
+                    prompt("p1", "1."),
+                    prompt("p2", "2.", **clip),
+                    prompt("p3", "3."),
+                    prompt("p4", "4.", **clip),
+                ],
+                workflows=[{"id": "w1", "preset": "refs"}, {"id": "w2", "preset": "more"}],
+            )
+            (first, *_others) = self.start(path, "p1", "p2", "p3", "p4")
+            wait_for_job(first.run_id)
+
+            self.assertEqual(comfy.texts(), ["1.", "3.", "2.", "4."])
+            presets_used = {
+                take.record.prompt_id: take.record.recipe.preset
+                for take in read_takes(path, story_id(folder))
+            }
+            self.assertEqual(presets_used, {"p1": "refs", "p2": "more", "p3": "refs", "p4": "more"})
+
     def test_a_single_prompt_starts_after_the_one_being_rendered(self) -> None:
         with studio_folder() as (folder, comfy):
             path = save_story(

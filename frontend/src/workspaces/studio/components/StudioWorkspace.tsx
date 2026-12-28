@@ -19,6 +19,10 @@ export interface StudioWorkspaceProps {
   onRelocate?: (path: string) => void;
   /** Moves the app to a project's folder first, as if opened from its gallery. */
   onOpenProject?: (path: string) => Promise<void>;
+  /** Leaves for the video editor, which opens a project made of the takes. */
+  onOpenVideoProject: (path: string) => void;
+  /** Leaves for a folder in the gallery. */
+  onShowFolder: (path: string) => void;
 }
 
 /** Reads the project, then hands over to the session that edits it. */

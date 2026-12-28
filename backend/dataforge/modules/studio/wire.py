@@ -263,6 +263,18 @@ class StudioRenderRequest(BaseModel):
     prompt_ids: list[ProjectId] = Field(min_length=1, max_length=MAX_STUDIO_ITEMS)
 
 
+class StudioVideoProjectRequest(BaseModel):
+    path: str
+
+
+class StudioVideoProjectResponse(BaseModel):
+    """The video editor project made of a story's takes."""
+
+    path: str
+    #: The names of the takes that the video editor cannot use.
+    skipped: list[str] = Field(default_factory=list)
+
+
 class StudioRenderSettings(BaseModel):
     project_path: str
     prompt_ids: list[ProjectId] = Field(min_length=1, max_length=MAX_STUDIO_ITEMS)

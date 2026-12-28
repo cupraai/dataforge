@@ -21,6 +21,8 @@ interface DeleteFilesDialogProps {
   paths: readonly string[];
   /** Names the one file the dialog is about. */
   fileName?: string;
+  /** What else depends on the files, said first. */
+  note?: string;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -30,6 +32,7 @@ interface DeleteFilesDialogProps {
 export function DeleteFilesDialog({
   paths,
   fileName,
+  note,
   busy = false,
   onConfirm,
   onCancel,
@@ -50,6 +53,7 @@ export function DeleteFilesDialog({
       }
       description={
         <>
+          {note && <strong className="delete-files__note">{note}</strong>}
           Captions, findings and kept originals go with {one ? "it" : "them"}.{" "}
           <TrashNote folders={paths.map((path) => parentFolderPath(path))}>
             You can undo this, or restore the {one ? "file" : "files"} from the {trashName()}.

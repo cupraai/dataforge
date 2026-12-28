@@ -27,6 +27,7 @@ import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { StudioContext, type StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
 import { renderableIn, useRenders, type RenderScope } from "@/workspaces/studio/hooks/useRenders";
 import { useStoryEdits } from "@/workspaces/studio/hooks/useStoryEdits";
+import { useMakeVideoProject } from "@/workspaces/studio/hooks/useMakeVideoProject";
 import { useStudioFiles } from "@/workspaces/studio/hooks/useStudioFiles";
 import { useStudioKeys } from "@/workspaces/studio/hooks/useStudioKeys";
 import { useStudioLayout } from "@/workspaces/studio/hooks/useStudioLayout";
@@ -44,6 +45,7 @@ import {
 } from "@/workspaces/studio/lib/story";
 import { showTab } from "@/workspaces/studio/lib/storyActions";
 import { createStudioView, type StudioTab } from "@/workspaces/studio/lib/studioView";
+import { promptsPerWorkflow } from "@/workspaces/studio/lib/workflows";
 import { DeleteTakeDialog } from "./DeleteTakeDialog";
 import { FirstPrompt } from "./FirstPrompt";
 import { FocusView, NoPrompts } from "./FocusView";
@@ -51,6 +53,7 @@ import { PastePromptsDialog } from "./PastePromptsDialog";
 import { PromptList } from "./PromptList";
 import { PromptPanel } from "./PromptPanel";
 import { ReferenceShelf } from "./ReferenceShelf";
+import type { RenderPlan } from "./RenderButton";
 import { RenderProgress } from "./RenderProgress";
 import { RenderSettings } from "./RenderSettings";
 import { SidePanel } from "./SidePanel";
@@ -85,6 +88,8 @@ export function StudioSession({
   onExit,
   onRelocate,
   onOpenProject,
+  onOpenVideoProject,
+  onShowFolder,
 }: StudioSessionProps) {
   const state = useStoredProject(document, saveStudioProject);
   const { project, folder, path } = state;
@@ -128,8 +133,15 @@ export function StudioSession({
     return state.flush();
   };
   const renders = useRenders({ story: project, path, workflows, states, flush, say });
-  const countIn = (scope: RenderScope) =>
-    found ? renderableIn(project, scope, workflows, states).length : 0;
+  const planOf = (scope: RenderScope): RenderPlan => {
+    const ids = new Set(found ? renderableIn(project, scope, workflows, states) : []);
+    const seconds = prompts.reduce((sum: number | null, prompt) => {
+      if (!ids.has(prompt.id)) return sum;
+      const usual = estimates.get(prompt.workflow_id) ?? null;
+      return sum === null || usual === null ? null : sum + usual;
+    }, 0);
+    return { count: ids.size, seconds };
+  };
 
   const studio = useMemo<StudioContextValue>(
     () => ({ folder, files, references, workflows, editor, renders, view, say }),
@@ -172,6 +184,13 @@ export function StudioSession({
     onOpenElsewhere: onOpenProject,
   });
 
+  const videoProject = useMakeVideoProject({
+    path,
+    flush,
+    say,
+    onOpen: (made) => leave(() => onOpenVideoProject(made)),
+  });
+
   useStudioKeys({ frameRef, studio, onShortcuts: () => setDialog("keys") });
 
   const closeDialog = () => setDialog(null);
@@ -202,8 +221,15 @@ export function StudioSession({
     if (!take) return [];
     return [{ promptId: prompt.id, label: `${index + 1}. ${promptLabel(prompt)}`, take }];
   });
+  // Follows the prompt that is worked on, unless another workflow was picked since.
+  const picked = useStore(view, (shown) => shown.workflow);
+  const shownWorkflow =
+    workflows.get(picked ?? nextPrompt?.workflow_id ?? "") ?? [...workflows.values()][0];
   const settings = (
     <RenderSettings
+      open={shownWorkflow}
+      counts={promptsPerWorkflow(project)}
+      onShow={(workflow) => view.setState({ workflow })}
       sharedText={project.shared_text}
       output={output}
       nextFile={
@@ -238,16 +264,20 @@ export function StudioSession({
             panelOpen={layout.panel}
             onToggleShelf={layout.toggleShelf}
             onTogglePanel={layout.togglePanel}
-            counts={{
-              open: countIn("open"),
-              failed: countIn("failed"),
-              current: current === null ? 0 : countIn({ prompt: current }),
-              all: countIn("all"),
+            plans={{
+              open: planOf("open"),
+              failed: planOf("failed"),
+              current: current === null ? { count: 0, seconds: null } : planOf({ prompt: current }),
+              all: planOf("all"),
             }}
             activity={activity?.button}
             project={{
               onOpenProject: () => setDialog("projects"),
               onDuplicate: () => void duplicate(),
+              onMakeVideo: shots.length > 0 && !videoProject.busy ? videoProject.make : null,
+              onShowFiles: found?.takes.length
+                ? () => leave(() => onShowFolder(found.folder))
+                : null,
               onShortcuts: () => setDialog("keys"),
               onDelete: () => setDialog("delete"),
             }}
@@ -255,7 +285,7 @@ export function StudioSession({
 
           <main className="studio__main">
             {layout.shelf && <ReferenceShelf uses={uses} />}
-            <div className="studio__view" {...tabs.panelProps(tab)}>
+            <div className="project-view" {...tabs.panelProps(tab)}>
               {empty ? (
                 <FirstPrompt
                   key={project.id}
@@ -273,6 +303,8 @@ export function StudioSession({
                   canRedo={state.canRedo}
                   canPlay={shots.length > 0}
                   onPlay={() => setDialog("play")}
+                  onMakeVideo={videoProject.make}
+                  makingVideo={videoProject.busy}
                 />
               )}
               {!empty && tab === "prompts" && (
@@ -371,10 +403,17 @@ export function StudioSession({
             />
           )}
           {deleted && (
-            <DeleteTakeDialog projectPath={path} take={deleted} onClose={() => setDeleted(null)} />
+            <DeleteTakeDialog
+              projectPath={path}
+              take={deleted}
+              uses={uses}
+              onClose={() => setDeleted(null)}
+            />
           )}
           {dialog === "play" && <StoryPlayer shots={shots} onClose={closeDialog} />}
-          {dialog === "map" && <WorkflowMapDialog story={project} onClose={closeDialog} />}
+          {dialog === "map" && (
+            <WorkflowMapDialog story={project} open={shownWorkflow} onClose={closeDialog} />
+          )}
           {dialog === "keys" && (
             <ShortcutsDialog
               title="Shortcuts of Studio"

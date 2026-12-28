@@ -13,7 +13,13 @@ from dataforge.modules.studio.test_render import (
     story_id,
     studio_folder,
 )
-from testing_fixtures import TempMediaFolder, get_test_context, wait_for_job, write_media
+from testing_fixtures import (
+    TempMediaFolder,
+    get_test_context,
+    private_trash,
+    wait_for_job,
+    write_media,
+)
 
 BASE = "/api/studio-projects"
 
@@ -159,6 +165,65 @@ class StudioRenderEndpointTests(unittest.TestCase):
             self.assertNotEqual(copy, original)
             self.assertEqual(result["takes"], [])
             self.assertEqual(result["references"][file]["file"]["name"], "01_take1.png")
+
+    def test_a_deleted_take_comes_back_with_what_it_was_made_with(self) -> None:
+        with private_trash(), studio_folder() as (folder, _comfy):
+            path = save_story(folder, [prompt("p1", "A quay.")])
+            render_now(path, "p1")
+            render_now(path, "p1")
+            before = self.takes(path)["takes"]
+            deleted = client.delete(f"/api/media?path={quote(before[1]['item']['file']['path'])}")
+            recycled = deleted.json()["recycled"]
+            left = [take["number"] for take in self.takes(path)["takes"]]
+            restored = client.post(
+                "/api/media/restore", json={"path": recycled[0], "files": recycled[1:]}
+            ).json()
+
+            self.assertEqual(left, [1])
+            self.assertEqual([Path(entry).suffix for entry in recycled], [".png", ".json"])
+            self.assertEqual((restored["missing"], restored["failed"]), ([], []))
+            after = self.takes(path)["takes"]
+            self.assertEqual([take["id"] for take in after], [take["id"] for take in before])
+            self.assertEqual(after[1]["prompt"], before[1]["prompt"])
+
+    def test_the_takes_on_show_become_a_video_project_beside_them(self) -> None:
+        with studio_folder() as (folder, _comfy):
+            chosen = {"take_id": "", "newest": 2}
+            items: list[dict] = [
+                {"type": "part", "id": "a", "name": "Arrival"},
+                prompt("p1", "A quay."),
+                {"type": "part", "id": "b", "name": ""},
+                prompt("p2", "Not rendered."),
+                {"type": "part", "id": "c", "name": "The storm"},
+                prompt("p3", "A storm."),
+            ]
+            path = save_story(folder, items)
+            url = f"{BASE}/video-project"
+            self.assertEqual(client.post(url, json={"path": str(path)}).status_code, 400)
+            render_now(path, "p1")
+            chosen["take_id"] = render_now(path, "p3")[-1].id
+            render_now(path, "p3")
+            items[5]["chosen_take"] = chosen
+            save_story(folder, items, path=path)
+
+            made = [client.post(url, json={"path": str(path)}).json() for _ in range(2)]
+
+            self.assertEqual(
+                [Path(entry["path"]).name for entry in made],
+                [
+                    "Harbor nights-edit.video-project.json",
+                    "Harbor nights 2-edit.video-project.json",
+                ],
+            )
+            self.assertEqual(made[0]["skipped"], [])
+            opened = client.get(f"/api/video-projects/project?path={quote(made[0]['path'])}").json()
+            names = [source["name"] for source in opened["project"]["sources"]]
+            self.assertEqual(names, ["01_take1.png", "03_take1.png"])
+            markers = [marker["name"] for marker in opened["project"]["markers"]]
+            self.assertEqual(markers, ["Arrival", "The storm"])
+            self.assertEqual({entry["state"] for entry in opened["sources"]}, {"ok"})
+            listed = client.get("/api/video-projects/all").json()["projects"]
+            self.assertIn(made[1]["path"], [entry["path"] for entry in listed])
 
     def test_the_text_a_prompt_sends_is_told_before_it_is_rendered(self) -> None:
         with studio_folder() as (folder, comfy):

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import * as mediaApi from "@/entities/asset/api/media";
 import { openStudio, orderOf, promptsIn, STUDIO_PATH } from "@/test/openStudio";
 import { makePart, makePrompt, makeTake } from "@/test/studio";
 
@@ -101,6 +102,54 @@ describe("Focus", () => {
     expect(backend.requestsTo(url, "DELETE")).toHaveLength(1);
   });
 
+  it("brings a deleted take back with Undo", async () => {
+    const { user, backend } = await openFocus();
+    const { path } = takes[2].item.file;
+    const recycled = [path, `${path}.take.json`];
+    vi.spyOn(mediaApi, "deleteMedia").mockResolvedValue({
+      path,
+      deleted: ["quay_take3.png"],
+      retained: [],
+      recycled,
+      starred_at: null,
+    });
+    const restore = vi
+      .spyOn(mediaApi, "restoreDeletedMedia")
+      .mockResolvedValue({ restored: recycled, missing: [], failed: [] });
+
+    await user.click(button("Delete this take..."));
+    backend.setStudioTakes(STUDIO_PATH, { takes: takes.slice(0, 2) });
+    await user.click(button("Delete"));
+    await waitFor(() => expect(screen.queryByText("Take 3")).not.toBeInTheDocument());
+
+    backend.setStudioTakes(STUDIO_PATH, { takes });
+    const toast = (await screen.findByText("Deleted quay_take3.png.")).closest("[role]")!;
+    await user.click(within(toast as HTMLElement).getByRole("button", { name: "Undo" }));
+
+    expect(await screen.findByText("Take 3")).toBeInTheDocument();
+    expect(restore).toHaveBeenCalledWith(recycled, null);
+  });
+
+  it("warns that a take to be deleted is a reference, and who needs it", async () => {
+    const { user, saved } = await openFocus();
+
+    await user.click(button("Use as a reference"));
+    await user.click(button("Delete this take..."));
+    const note = () => within(screen.getByRole("alertdialog")).getByText(/^It is also/);
+    expect(note()).toHaveTextContent(
+      "It is also the reference The quay 3, which will miss its file.",
+    );
+    await user.click(button("Cancel"));
+    await user.click(screen.getByRole("combobox", { name: "Prompt 1" }));
+    await user.paste(" As in @The quay 3.");
+    await user.click(button("Delete this take..."));
+    expect(note()).toHaveTextContent(
+      "It is also the reference The quay 3, which prompt 1 needs to be rendered.",
+    );
+    await user.click(button("Cancel"));
+    await saved();
+  });
+
   it("tells the text that is sent, and the one a take got", async () => {
     const { user } = await openFocus();
 
@@ -194,5 +243,55 @@ describe("Story", () => {
     const { user } = await openStudio({ items });
     await user.click(tab("Story"));
     expect(button("Play the story")).toBeDisabled();
+  });
+
+  it("is where a list leads that has nothing left to render", async () => {
+    const { user } = await openStudio({ items: [quay, makePrompt("last")] }, undefined, { takes });
+
+    await user.click(screen.getByRole("radio", { name: /^To render/ }));
+    expect(await screen.findByText("Everything is rendered")).toBeInTheDocument();
+    expect(screen.getByText(/^1 of 2 prompts is up to date/)).toBeInTheDocument();
+    await user.click(button("Go to the story"));
+    expect(tab("Story")).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("the menus on top", () => {
+  it("say how long a render takes, once each workflow has rendered something", async () => {
+    const timed = takes.map((take) => ({ ...take, seconds: 90 }));
+    const { user } = await openStudio(
+      { items: [quay, storm], output: { takes: 2, file_name: "{number}", caption: false } },
+      undefined,
+      { takes: timed },
+    );
+
+    await waitFor(() => expect(button("Render 1")).toBeEnabled());
+    await user.click(button("More to render"));
+    // Two takes of a minute and a half each.
+    expect(
+      screen.getByRole("menuitem", { name: /^New, changed and failed \(1\)/ }),
+    ).toHaveTextContent("About 3 min");
+    expect(screen.getByRole("menuitem", { name: /^All prompts \(2\)/ })).toHaveTextContent(
+      "About 6 min. Those that are up to date get another take",
+    );
+    expect(screen.getByRole("menuitem", { name: /^Failed \(0\)/ })).not.toHaveTextContent("About");
+  });
+
+  it("lead to the takes in the gallery", async () => {
+    const { user, onShowFolder } = await openStudio({ items }, undefined, {
+      takes,
+      folder: "C:\\story\\Harbor nights",
+    });
+
+    await waitFor(() => expect(button("Open take 3 of prompt 1")).toBeInTheDocument());
+    await user.click(button("Project"));
+    await user.click(screen.getByRole("menuitem", { name: /^Show the files/ }));
+    await waitFor(() => expect(onShowFolder).toHaveBeenCalledWith("C:\\story\\Harbor nights"));
+  });
+
+  it("show no files before there are any", async () => {
+    const { user } = await openStudio({ items });
+    await user.click(button("Project"));
+    expect(screen.getByRole("menuitem", { name: /^Show the files/ })).toBeDisabled();
   });
 });

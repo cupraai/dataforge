@@ -106,6 +106,14 @@
     margin-left: 0.625rem;
   }
 
+  // As wide while it is saving, so that the tabs behind it stay where they are. A narrow bar
+  // shows only its icon.
+  @container editor-topbar (min-width: 1001px) {
+    .project-save {
+      min-width: 4.5rem;
+    }
+  }
+
   @container editor-topbar (max-width: 1000px) {
     &__folder,
     &__sep,
@@ -133,6 +141,29 @@
 
 .project-menu {
   width: min(17rem, calc(100vw - 2rem));
+}
+
+// The editor's views, beside the project's name in the top bar.
+.project-tabs.tab-list {
+  flex: none;
+  align-self: stretch;
+  margin-left: 0.25rem;
+  border-bottom: 0;
+
+  @container editor-topbar (max-width: 1000px) {
+    .tab-list__detail {
+      display: none;
+    }
+  }
+}
+
+// What the chosen tab shows.
+.project-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 // Ink while its panel is open; the accent is for tools that change something.
