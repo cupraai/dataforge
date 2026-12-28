@@ -327,7 +327,9 @@ def plan_restore_captions(
     stems = {
         stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
     }
-    current_reads = read_folder_captions(scope.folder, backup_by_stem.keys())
+    current_reads = read_folder_captions(
+        scope.folder, backup_by_stem.keys() & stems, normalized=True
+    )
     backup_reads: dict[str, CaptionRead] = {}
 
     # A media selection never inspects orphans; a full-folder plan counts backups without media.

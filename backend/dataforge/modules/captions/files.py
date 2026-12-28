@@ -142,12 +142,20 @@ def stem_key_for_name(name: str) -> str:
 
 
 def _scan_caption_entries(
-    folder: Path, stems: Iterable[str] | None = None
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
 ) -> dict[str, os.DirEntry[str]]:
     """Highest-precedence caption sidecar entry per ``normcase(stem)`` in one scandir."""
-    wanted = (
-        None if stems is None else ({stem.lower() for stem in stems} if _IS_WINDOWS else set(stems))
-    )
+    if stems is None:
+        wanted: set[str] | frozenset[str] | None = None
+    elif normalized and isinstance(stems, (set, frozenset)):
+        wanted = stems
+    elif _IS_WINDOWS:
+        wanted = {stem.lower() for stem in stems}
+    else:
+        wanted = set(stems)
     if wanted is not None and not wanted:
         return {}
 
@@ -185,17 +193,25 @@ def _scan_caption_entries(
     return {stem_key: entry for stem_key, (_priority, entry) in chosen.items()}
 
 
-def caption_sidecar_stems(folder: Path, stems: Iterable[str] | None = None) -> set[str]:
+def caption_sidecar_stems(
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
+) -> set[str]:
     """``normcase(stem)`` keys that have any caption sidecar in ``folder``."""
-    return set(_scan_caption_entries(folder, stems))
+    return set(_scan_caption_entries(folder, stems, normalized=normalized))
 
 
 def read_folder_captions(
-    folder: Path, stems: Iterable[str] | None = None
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
 ) -> dict[str, CaptionRead]:
     """Read caption sidecars in ``folder`` in one scandir, keyed by ``normcase(stem)``."""
     reads: dict[str, CaptionRead] = {}
-    for stem_key, entry in _scan_caption_entries(folder, stems).items():
+    for stem_key, entry in _scan_caption_entries(folder, stems, normalized=normalized).items():
         try:
             stat = entry.stat()
         except OSError:

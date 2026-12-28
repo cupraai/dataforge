@@ -729,16 +729,10 @@ def plan_auto_caption(
     """Classify scoped captions using one folder scandir, counting shared stems once."""
     problem = _auto_caption_problem(ctx, scope)
     items = ctx.folder_view.files(scope)
-    stems = (
-        None
-        if scope.files is None
-        else (
-            stem_key_for_name(item.name)
-            for item in items
-            if item.media_type not in _NON_MEDIA_TYPES
-        )
-    )
-    captions = read_folder_captions(scope.folder, stems)
+    stems = {
+        stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
+    }
+    captions = read_folder_captions(scope.folder, stems, normalized=True)
     threshold = ctx.settings.draft_caption_threshold
 
     def classify(item: FolderFile) -> str:

@@ -446,16 +446,12 @@ def plan_replace_captions(
     matched_stems: set[str] = set()
 
     if replacer is not None:
-        stems = (
-            None
-            if scope.files is None
-            else (
-                stem_key_for_name(item.name)
-                for item in items
-                if item.media_type not in _NON_MEDIA_TYPES
-            )
-        )
-        captions = read_folder_captions(scope.folder, stems)
+        stems = {
+            stem_key_for_name(item.name)
+            for item in items
+            if item.media_type not in _NON_MEDIA_TYPES
+        }
+        captions = read_folder_captions(scope.folder, stems, normalized=True)
         deadline = monotonic() + PREVIEW_BUDGET_SECONDS
         for stem_key, read in captions.items():
             if monotonic() > deadline:

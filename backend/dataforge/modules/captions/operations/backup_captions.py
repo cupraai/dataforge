@@ -151,16 +151,10 @@ def plan_backup_captions(
 ) -> OperationPlan:
     """Mark every scoped media file that has a caption sidecar, counting shared stems once."""
     items = ctx.folder_view.files(scope)
-    stems = (
-        None
-        if scope.files is None
-        else (
-            stem_key_for_name(item.name)
-            for item in items
-            if item.media_type not in _NON_MEDIA_TYPES
-        )
-    )
-    backed_stems = caption_sidecar_stems(scope.folder, stems)
+    stems = {
+        stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
+    }
+    backed_stems = caption_sidecar_stems(scope.folder, stems, normalized=True)
 
     def classify(item: FolderFile) -> str:
         return "write" if stem_key_for_name(item.name) in backed_stems else "skip"

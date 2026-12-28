@@ -155,16 +155,10 @@ def plan_check_caption_rules(
     """Classify scoped files per file, since each media file holds its own issue sidecar."""
     problem = _rules_plan_problem(scope)
     items = ctx.folder_view.files(scope)
-    stems = (
-        None
-        if scope.files is None
-        else (
-            stem_key_for_name(item.name)
-            for item in items
-            if item.media_type not in _NON_MEDIA_TYPES
-        )
-    )
-    captions = read_folder_captions(scope.folder, stems)
+    stems = {
+        stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
+    }
+    captions = read_folder_captions(scope.folder, stems, normalized=True)
 
     def classify(item: FolderFile) -> str:
         read = captions.get(stem_key_for_name(item.name), NO_CAPTION_FILE)

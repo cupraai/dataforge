@@ -837,6 +837,56 @@ class CaptionOperationContractTests(unittest.TestCase):
             self.assertEqual(selected_plan.action_count, 1)
             self.assertIsNone(selected_plan.note)
 
+    def test_plans_ignore_unrelated_sidecars_and_audio_captions(self) -> None:
+        with TempMediaFolder() as root:
+            photo = write_image(root, "sunset.png")
+            write_txt_caption(photo, "A warm sunset over cliffs.")
+            other = write_image(root, "harbor.png")
+            write_txt_caption(other, "Boats moored at dusk.")
+            # Audio file with its own caption + unrelated .txt/.json files.
+            (root / "ambient_rain.wav").write_bytes(b"")
+            (root / "ambient_rain.txt").write_text("TRIGGER_BAD_GROUP", encoding="utf-8")
+            (root / "notes.txt").write_text("TRIGGER_BAD_GROUP", encoding="utf-8")
+            (root / "manifest.json").write_text('{"note": "TRIGGER_BAD_GROUP"}', encoding="utf-8")
+
+            backup_dir = root / CAPTION_BACKUP_DIR_NAME
+            backup_dir.mkdir()
+            (backup_dir / "sunset.txt").write_text("Old sunset.", encoding="utf-8")
+            (backup_dir / "harbor.txt").write_text("Old harbor.", encoding="utf-8")
+
+            ctx = PlanContext(folder_view=ScanFolderView(root), settings=effective_settings())
+
+            # A regex with an invalid group reference (\9) only fails if evaluated against a match.
+            plan = REPLACE_CAPTIONS_OPERATION.plan(
+                ctx,
+                Scope(folder=root),
+                ReplaceCaptionsRunSettings(
+                    search="TRIGGER_BAD_GROUP",
+                    replacement=r"\9",
+                    use_regex=True,
+                ),
+            )
+            self.assertIsNone(plan.problem)
+            self.assertEqual(plan.action_count, 0)
+
+            # A 1-file restore selection reads only that selected stem's current caption.
+            read_stems: list[set[str]] = []
+            from dataforge.modules.captions.operations import restore_captions as restore_mod
+
+            orig_read = restore_mod.read_folder_captions
+
+            def spy_read(folder: Path, stems=None, *, normalized: bool = False):
+                if stems is not None:
+                    read_stems.append(set(stems))
+                return orig_read(folder, stems, normalized=normalized)
+
+            with patch.object(restore_mod, "read_folder_captions", side_effect=spy_read):
+                selected = RESTORE_CAPTIONS_OPERATION.plan(
+                    ctx, Scope(folder=root, files=[photo]), RestoreCaptionsJobSettings()
+                )
+            self.assertEqual(selected.action_count, 1)
+            self.assertEqual(read_stems, [{"sunset"}])
+
 
 class CaptionPlanScalePerformanceTests(unittest.TestCase):
     def test_caption_plans_for_10000_cached_files_answer_under_200ms(self) -> None:
