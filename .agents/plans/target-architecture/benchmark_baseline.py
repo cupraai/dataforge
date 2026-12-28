@@ -276,19 +276,12 @@ def _wait_job_settled(base: str, job_id: str, *, cancel: bool = False, timeout: 
 def _start_lint_job(base: str, folder: Path, paths: list[str] | None) -> tuple[float, str]:
     encoded = urllib.parse.quote(str(folder), safe="")
     body: dict[str, Any] = {}
+    op_body: dict[str, Any] = {"settings": {}}
     if paths is not None:
-        body["paths"] = paths
+        op_body["paths"] = paths
     status, data, elapsed = _http_json(
-        "POST", f"{base}/api/automation/check-caption-rules?path={encoded}", body
+        "POST", f"{base}/api/operations/check_caption_rules/start?path={encoded}", op_body
     )
-    if status == 404:
-        # Post-Wave-3 generic operation endpoint.
-        op_body: dict[str, Any] = {"folder": str(folder), "settings": {}}
-        if paths is not None:
-            op_body["paths"] = paths
-        status, data, elapsed = _http_json(
-            "POST", f"{base}/api/operations/check_caption_rules/start", op_body
-        )
     if status != 200 or not isinstance(data, dict):
         raise RuntimeError(f"Starting lint job failed ({status}): {data}")
     return elapsed, str(data["id"])
@@ -298,32 +291,18 @@ def _measure_preview_10k(base: str, folder: Path, paths: list[str]) -> float:
     encoded = urllib.parse.quote(str(folder), safe="")
     status, data, elapsed = _http_json(
         "POST",
-        f"{base}/api/automation/replace-captions/preview?path={encoded}",
+        f"{base}/api/operations/replace_captions/plan?path={encoded}",
         {
             "paths": paths,
-            "mode": "replace",
-            "search": "daylight",
-            "replacement": "sunlight",
-            "use_regex": False,
-            "case_sensitive": False,
+            "settings": {
+                "mode": "replace",
+                "search": "daylight",
+                "replacement": "sunlight",
+                "use_regex": False,
+                "case_sensitive": False,
+            },
         },
     )
-    if status == 404:
-        status, data, elapsed = _http_json(
-            "POST",
-            f"{base}/api/operations/replace_captions/plan",
-            {
-                "folder": str(folder),
-                "paths": paths,
-                "settings": {
-                    "mode": "replace",
-                    "search": "daylight",
-                    "replacement": "sunlight",
-                    "use_regex": False,
-                    "case_sensitive": False,
-                },
-            },
-        )
     if status != 200:
         raise RuntimeError(f"10k preview/plan failed ({status}): {data}")
     return round(elapsed, 1)
