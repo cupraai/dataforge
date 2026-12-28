@@ -1192,11 +1192,11 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": false,
+          "has_sample": true,
           "id": "replace_captions",
           "label": "Find & replace",
           "needs": null,
-          "sample_mode": "none",
+          "sample_mode": "preview",
           "step_eligible": true,
           "step_last": false,
           "undo_kind": "undo",
@@ -1346,11 +1346,11 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
+          "has_sample": true,
           "id": "restore_captions",
           "label": "Restore captions",
           "needs": null,
-          "sample_mode": "none",
+          "sample_mode": "preview",
           "step_eligible": true,
           "step_last": false,
           "undo_kind": "undo",

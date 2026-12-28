@@ -48,7 +48,12 @@ class GenericOperationRoutesTests(unittest.TestCase):
         self.assertEqual(by_id["edit_captions"]["needs"], "vision")
         self.assertEqual(by_id["comfy_run"]["needs"], "comfy")
         for entry in entries:
-            expected_mode = "manual" if entry["id"] == "edit_captions" else "none"
+            if entry["id"] == "edit_captions":
+                expected_mode = "manual"
+            elif entry["id"] in {"replace_captions", "restore_captions"}:
+                expected_mode = "preview"
+            else:
+                expected_mode = "none"
             self.assertEqual(entry["sample_mode"], expected_mode)
             self.assertEqual(entry["has_sample"], expected_mode != "none")
 
@@ -83,7 +88,8 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 ],
             )
             with patch(
-                "dataforge.app.legacy_operations.preview_caption_edits", return_value=canned
+                "dataforge.modules.captions.operations.edit_captions.preview_caption_edits",
+                return_value=canned,
             ) as preview:
                 resp = client.post(
                     f"/api/operations/edit_captions/sample?path={quote(str(root))}",

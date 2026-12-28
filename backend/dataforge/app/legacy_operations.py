@@ -43,7 +43,6 @@ from dataforge.library.operations.batch_rename import (
     run_rename_media_job,
     validate_rename_media_folder,
 )
-from dataforge.library.wire import BatchRenameJobSettings
 from dataforge.modules.captions.files import CaptionUndo, journal_caption_writes
 from dataforge.modules.captions.operations.auto_caption import (
     OUTCOME_RULES as AUTO_CAPTION_OUTCOME_RULES,
@@ -76,7 +75,6 @@ from dataforge.modules.captions.operations.edit_captions import (
 )
 from dataforge.modules.captions.operations.edit_captions import (
     edit_captions_failure_message,
-    preview_caption_edits,
     run_edit_captions_job,
     validate_edit_captions_folder,
 )
@@ -107,19 +105,7 @@ from dataforge.modules.captions.operations.verify_captions import (
     validate_verify_captions_folder,
     verify_captions_failure_message,
 )
-from dataforge.modules.captions.undo import undo_caption_writes, undo_record
-from dataforge.modules.captions.wire import (
-    AutoCaptionJobSettings,
-    BackupCaptionsJobSettings,
-    EditCaptionsJobSettings,
-    EditCaptionsPreviewResponse,
-    EditCaptionsRunSettings,
-    ReplaceCaptionsJobSettings,
-    ReplaceCaptionsRunSettings,
-    SetCaptionsJobSettings,
-    SetCaptionsRunSettings,
-    VerifyCaptionsJobSettings,
-)
+from dataforge.modules.captions.undo import undo_record
 from dataforge.modules.editing.operations.auto_adjust import (
     OUTCOME_RULES as AUTO_ADJUST_OUTCOME_RULES,
 )
@@ -555,10 +541,6 @@ def workflow_job_step(
     )
 
 
-def _caption_undo(records: UndoRecords) -> UndoOutcome:
-    return undo_caption_writes(records)
-
-
 def _folder_memory[S: BaseModel](
     job_type: str, response_model: type[BaseModel]
 ) -> SettingsMemory[S]:
@@ -588,16 +570,6 @@ def _comfy_run_memory() -> SettingsMemory[ComfyRunRunSettings]:
         save=lambda folder_key, settings: remember_comfy_run_settings(settings, folder_key),
         folder_keys=lambda: COMFY_FOLDER_STORE.folder_keys(),
         forget_folders=lambda: COMFY_FOLDER_STORE.forget_folders(),
-    )
-
-
-def _edit_captions_sample(
-    _ctx: RunContext, scope: Scope, settings: EditCaptionsRunSettings
-) -> BaseModel:
-    return preview_caption_edits(
-        scope.folder,
-        selected_paths=scope.files,
-        **settings.model_dump(),
     )
 
 
@@ -727,59 +699,8 @@ def adapt_legacy_operation[S: BaseModel](
 
 
 def build_legacy_operations() -> tuple[Operation[Any], ...]:
-    """Build adapted :class:`Operation` definitions for the 18 non-pilot jobs."""
+    """Build adapted :class:`Operation` definitions for remaining unported jobs."""
     return (
-        adapt_legacy_operation(
-            "auto_caption",
-            settings=AutoCaptionJobSettings,
-            memory=_folder_memory("auto_caption", AutoCaptionJobSettings),
-            step_settings=AutoCaptionJobSettings,
-            undo=_caption_undo,
-            undo_kind="undo",
-            needs="vision",
-        ),
-        adapt_legacy_operation(
-            "set_captions",
-            settings=SetCaptionsRunSettings,
-            memory=_folder_memory("set_captions", SetCaptionsJobSettings),
-            step_settings=SetCaptionsRunSettings,
-            undo=_caption_undo,
-            undo_kind="undo",
-        ),
-        adapt_legacy_operation(
-            "replace_captions",
-            settings=ReplaceCaptionsRunSettings,
-            memory=_folder_memory("replace_captions", ReplaceCaptionsJobSettings),
-            step_settings=ReplaceCaptionsRunSettings,
-            undo=_caption_undo,
-            undo_kind="undo",
-        ),
-        adapt_legacy_operation(
-            "edit_captions",
-            settings=EditCaptionsRunSettings,
-            memory=_folder_memory("edit_captions", EditCaptionsJobSettings),
-            step_settings=EditCaptionsRunSettings,
-            undo=_caption_undo,
-            undo_kind="undo",
-            needs="vision",
-            sample=_edit_captions_sample,
-            sample_response=EditCaptionsPreviewResponse,
-            sample_mode="manual",
-        ),
-        adapt_legacy_operation(
-            "check_caption_rules",
-            settings=EmptyJobSettings,
-            step_settings=EmptyJobSettings,
-            undo_kind="none",
-        ),
-        adapt_legacy_operation(
-            "verify_captions",
-            settings=VerifyCaptionsJobSettings,
-            memory=_folder_memory("verify_captions", VerifyCaptionsJobSettings),
-            step_settings=VerifyCaptionsJobSettings,
-            undo_kind="none",
-            needs="vision",
-        ),
         adapt_legacy_operation(
             "find_duplicates",
             settings=FindDuplicatesJobSettings,
@@ -826,20 +747,6 @@ def build_legacy_operations() -> tuple[Operation[Any], ...]:
             settings=EmptyJobSettings,
             step_settings=EmptyJobSettings,
             undo_kind="irreversible",
-        ),
-        adapt_legacy_operation(
-            "backup_captions",
-            settings=BackupCaptionsJobSettings,
-            memory=_folder_memory("backup_captions", BackupCaptionsJobSettings),
-            step_settings=BackupCaptionsJobSettings,
-            undo_kind="none",
-        ),
-        adapt_legacy_operation(
-            "restore_captions",
-            settings=EmptyJobSettings,
-            step_settings=EmptyJobSettings,
-            undo=_caption_undo,
-            undo_kind="undo",
         ),
         adapt_legacy_operation(
             "comfy_run",

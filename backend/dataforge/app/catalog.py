@@ -12,6 +12,14 @@ from dataforge.engine.operation import Catalog, Operation, undo_note_for
 from dataforge.engine.outcome import OutcomeRules, OutcomeRulesMap
 from dataforge.engine.wire import OperationCatalogEntry, OperationCatalogResponse
 from dataforge.library.operations.batch_rename import BATCH_RENAME_OPERATION
+from dataforge.modules.captions.operations.auto_caption import AUTO_CAPTION_OPERATION
+from dataforge.modules.captions.operations.backup_captions import BACKUP_CAPTIONS_OPERATION
+from dataforge.modules.captions.operations.check_caption_rules import CHECK_CAPTION_RULES_OPERATION
+from dataforge.modules.captions.operations.edit_captions import EDIT_CAPTIONS_OPERATION
+from dataforge.modules.captions.operations.replace_captions import REPLACE_CAPTIONS_OPERATION
+from dataforge.modules.captions.operations.restore_captions import RESTORE_CAPTIONS_OPERATION
+from dataforge.modules.captions.operations.set_captions import SET_CAPTIONS_OPERATION
+from dataforge.modules.captions.operations.verify_captions import VERIFY_CAPTIONS_OPERATION
 from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
 from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
@@ -75,8 +83,19 @@ class OperationCatalog:
 def create_catalog() -> OperationCatalog:
     """Build a fresh catalog: 19 queued operations plus direct operations (e.g. export)."""
     by_id: dict[str, Operation[Any]] = {op.id: op for op in build_legacy_operations()}
-    by_id[BATCH_RENAME_OPERATION.id] = BATCH_RENAME_OPERATION
-    by_id[TRIM_VIDEO_OPERATION.id] = TRIM_VIDEO_OPERATION
+    for native in (
+        AUTO_CAPTION_OPERATION,
+        SET_CAPTIONS_OPERATION,
+        REPLACE_CAPTIONS_OPERATION,
+        EDIT_CAPTIONS_OPERATION,
+        CHECK_CAPTION_RULES_OPERATION,
+        VERIFY_CAPTIONS_OPERATION,
+        BACKUP_CAPTIONS_OPERATION,
+        RESTORE_CAPTIONS_OPERATION,
+        BATCH_RENAME_OPERATION,
+        TRIM_VIDEO_OPERATION,
+    ):
+        by_id[native.id] = native
     ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
     ordered.append(TIMELINE_EXPORT_OPERATION)
     return OperationCatalog(ordered)
