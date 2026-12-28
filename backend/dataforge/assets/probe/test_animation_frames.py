@@ -17,14 +17,14 @@ from dataforge.assets.probe.animation_frames import (
     AnimationFrameUnavailableError,
     _walk_to_frame,
     animation_frame_count,
-    clear_animation_caches_for_tests,
     extract_animation_first_frame,
     extract_animation_frame,
-    get_animation_frame_cache_bytes_for_tests,
     warm_animation_frames,
 )
 from testing_fixtures import (
     TempMediaFolder,
+    clear_animation_caches,
+    get_animation_frame_cache_bytes,
     write_animated_webp,
     write_gif,
     write_media,
@@ -34,7 +34,7 @@ from testing_fixtures import (
 
 class GifFrameCountTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_counts_every_frame(self) -> None:
         with TempMediaFolder() as root:
@@ -67,7 +67,7 @@ class GifFrameCountTests(unittest.TestCase):
 
 class AnimatedWebpFrameTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_counts_every_frame_and_a_still_webp_as_one(self) -> None:
         with TempMediaFolder() as root:
@@ -104,7 +104,7 @@ class AnimatedWebpFrameTests(unittest.TestCase):
 
 class ExtractGifFrameTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_returns_jpeg_bytes_for_a_frame_in_range(self) -> None:
         with TempMediaFolder() as root:
@@ -180,7 +180,7 @@ class GifFrameCacheTests(unittest.TestCase):
     """GIF frames are deltas, so reading them one at a time replays the file each time."""
 
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_a_warmed_frame_matches_the_walked_one_byte_for_byte(self) -> None:
         # Cached strip and fallback walk must not disagree about a single byte.
@@ -259,7 +259,7 @@ class GifFrameCacheTests(unittest.TestCase):
             second = write_gif(root, "second.gif", frames=12)
 
             self.assertTrue(warm_animation_frames(first))
-            resident = get_animation_frame_cache_bytes_for_tests()
+            resident = get_animation_frame_cache_bytes()
 
             with patch(
                 "dataforge.assets.probe.animation_frames.ANIMATION_FRAME_CACHE_BUDGET_BYTES",
@@ -268,7 +268,7 @@ class GifFrameCacheTests(unittest.TestCase):
                 self.assertTrue(warm_animation_frames(second))
 
             # Both cannot fit, so the older strip is the one that goes.
-            self.assertLessEqual(get_animation_frame_cache_bytes_for_tests(), resident * 2)
+            self.assertLessEqual(get_animation_frame_cache_bytes(), resident * 2)
             self.assertTrue(extract_animation_frame(first, 3))
             self.assertTrue(extract_animation_frame(second, 3))
 
@@ -277,7 +277,7 @@ class ExtractGifFirstFrameTests(unittest.TestCase):
     """The single frame the captioning jobs describe a GIF from."""
 
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_returns_the_opening_frame_as_rgb(self) -> None:
         with TempMediaFolder() as root:
@@ -324,7 +324,7 @@ class GifFileHandleTests(unittest.TestCase):
     """Pillow holds a multi-frame image's file open, which locks it on Windows."""
 
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_frame_extraction_leaves_the_gif_movable(self) -> None:
         with TempMediaFolder() as root:

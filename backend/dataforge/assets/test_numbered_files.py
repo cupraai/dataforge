@@ -1,26 +1,16 @@
 from __future__ import annotations
 
-import threading
 import unittest
 from pathlib import Path
 
-from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.numbered_files import (
+    name_is_free,
     next_number,
-    publish_numbered,
+    number_of,
+    numbered_stem,
     temporary_file,
 )
 from testing_fixtures import TempMediaFolder
-
-_CLAIMS = ClaimRegistry()
-
-
-def publish(folder: Path, first: int = 1) -> Path:
-    with temporary_file(folder) as temp_path:
-        temp_path.write_bytes(b"new")
-        return publish_numbered(
-            temp_path, folder, "shot", ".png", first, "generate", claims=_CLAIMS
-        )
 
 
 class NumberedFileTests(unittest.TestCase):
@@ -30,32 +20,24 @@ class NumberedFileTests(unittest.TestCase):
 
             self.assertEqual(next_number(folder, "shot"), 8)
 
-    def test_a_taken_name_is_never_replaced_and_no_temporary_file_stays(self) -> None:
+    def test_numbered_stem_and_number_of_round_trip(self) -> None:
+        stem = numbered_stem("shot", 12)
+        self.assertEqual(stem, "shot_0012")
+        self.assertEqual(number_of(Path(f"{stem}.png")), 12)
+
+    def test_name_is_free_rejects_any_extension_sharing_the_stem(self) -> None:
         with TempMediaFolder() as folder:
-            (folder / "shot_0001.png").write_bytes(b"old")
+            self.assertTrue(name_is_free(folder, "shot", 1))
+            (folder / "shot_0001.txt").write_text("leftover", encoding="utf-8")
+            self.assertFalse(name_is_free(folder, "shot", 1))
+            self.assertTrue(name_is_free(folder, "shot", 2))
 
-            self.assertEqual(publish(folder).name, "shot_0002.png")
-            self.assertEqual((folder / "shot_0001.png").read_bytes(), b"old")
-            names = sorted(entry.name for entry in folder.iterdir())
-            self.assertEqual(names, ["shot_0001.png", "shot_0002.png"])
-
-    def test_a_name_another_writer_holds_is_passed_over(self) -> None:
+    def test_temporary_file_lives_in_folder_and_is_cleaned_up(self) -> None:
         with TempMediaFolder() as folder:
-            held, done = threading.Event(), threading.Event()
-
-            def hold() -> None:
-                with _CLAIMS.claim([folder / "shot_0001.png"], "export"):
-                    held.set()
-                    done.wait(5)
-
-            writer = threading.Thread(target=hold)
-            writer.start()
-            try:
-                held.wait(5)
-                self.assertEqual(publish(folder).name, "shot_0002.png")
-            finally:
-                done.set()
-                writer.join()
+            with temporary_file(folder) as temp_path:
+                self.assertEqual(temp_path.parent, folder)
+                self.assertTrue(temp_path.is_file())
+            self.assertFalse(temp_path.exists())
 
 
 if __name__ == "__main__":

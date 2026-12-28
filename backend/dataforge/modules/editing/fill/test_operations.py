@@ -42,6 +42,7 @@ from dataforge.modules.editing.wire import FillBox, ImageEditSpec, ImageFillRequ
 from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import (
     TempMediaFolder,
+    clear_direct_runs,
     forget_saved_settings,
     get_test_context,
     mock_comfy_client,
@@ -162,7 +163,7 @@ class FillJobCase(ResultsFolder):
         )
         comfy.start()
         self.addCleanup(comfy.stop)
-        self.engine.clear_direct_runs()
+        clear_direct_runs(self.engine)
         poll = patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.01)
         poll.start()
         self.addCleanup(poll.stop)
@@ -180,7 +181,7 @@ class FillJobCase(ResultsFolder):
         for run in runs:
             with suppress(AssertionError):
                 wait_until_finished(run.id)
-        self.engine.clear_direct_runs()
+        clear_direct_runs(self.engine)
 
     def request(self, **changes) -> ImageFillRequest:
         values = {

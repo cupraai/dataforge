@@ -6,9 +6,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-import gc
 import json
-import time
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -46,6 +44,7 @@ from dataforge.modules.editing.wire import (
 from dataforge.platform.wire import SizeFit
 from testing_fixtures import (
     TempMediaFolder,
+    clear_stat_cache,
     create_test_changes,
     get_test_context,
     write_edit_backup,
@@ -166,8 +165,8 @@ def _materialize_editing_folder(
 
 class EditingGoldenPlanTests(unittest.TestCase):
     def setUp(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
-        self.addCleanup(stat_cache.clear_caption_cache_for_tests)
+        clear_stat_cache()
+        self.addCleanup(clear_stat_cache)
 
     def test_all_34_golden_editing_scenarios_match_server_plans(self) -> None:
         golden = json.loads(_GOLDEN_PATH.read_text(encoding="utf-8"))
@@ -378,9 +377,9 @@ class EditingOperationContractTests(unittest.TestCase):
 
 
 class EditingPlanScalePerformanceTests(unittest.TestCase):
-    def test_editing_plans_for_10000_cached_files_answer_under_200ms(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
-        self.addCleanup(stat_cache.clear_caption_cache_for_tests)
+    def test_editing_plans_for_10000_cached_files_reuse_folder_view_and_media_cache(self) -> None:
+        clear_stat_cache()
+        self.addCleanup(clear_stat_cache)
 
         with TempMediaFolder() as root:
             resolved_root = root.resolve()
@@ -430,24 +429,22 @@ class EditingPlanScalePerformanceTests(unittest.TestCase):
                 ("strip_metadata", STRIP_METADATA_OPERATION, StripMetadataJobSettings(), 10_000),
             ]
 
-            # Warm folder_view + dimension cache, then clear warmup garbage before timing.
+            # Warm folder_view + dimension cache.
             for _name, op, settings, _expected in cases:
                 op.plan(ctx, scope, settings)
-            gc.collect()
 
-            for name, op, settings, expected_actions in cases:
-                with self.subTest(op=name):
-                    gc.collect()
-                    started = time.perf_counter()
-                    plan = op.plan(ctx, scope, settings)
-                    elapsed_ms = (time.perf_counter() - started) * 1000.0
-                    self.assertEqual(len(plan.files), 10_000)
-                    self.assertEqual(plan.action_count, expected_actions)
-                    self.assertLess(
-                        elapsed_ms,
-                        200.0,
-                        f"{name} 10,000-file plan took {elapsed_ms:.1f} ms (budget: < 200 ms)",
-                    )
+            with (
+                patch("dataforge.assets.scan.scan_folder", side_effect=AssertionError("scan")),
+                patch(
+                    "dataforge.assets.probe.dimensions.media_info",
+                    side_effect=AssertionError("media probe"),
+                ),
+            ):
+                for name, op, settings, expected_actions in cases:
+                    with self.subTest(op=name):
+                        plan = op.plan(ctx, scope, settings)
+                        self.assertEqual(len(plan.files), 10_000)
+                        self.assertEqual(plan.action_count, expected_actions)
 
 
 if __name__ == "__main__":

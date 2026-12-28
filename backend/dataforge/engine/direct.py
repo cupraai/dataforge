@@ -343,15 +343,6 @@ class DirectRunRegistry:
             state.run.revision = self._revisions.next()
             self._trim_remembered_unlocked(state.run.operation, state.limits.remembered)
 
-    def clear(self) -> None:
-        """Cancel any active direct runs and drop remembered entries (used by tests)."""
-        with self._lock:
-            for state in self._runs.values():
-                if state.run.status in ACTIVE_STATUSES:
-                    state.cancel_event.set()
-            self._runs.clear()
-            self._evicted_for_wait.clear()
-
     def _enforce_limits_unlocked(
         self, operation_id: str, target_key: str, limits: DirectLimits
     ) -> None:

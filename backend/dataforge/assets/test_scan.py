@@ -22,7 +22,6 @@ from dataforge.assets.scan import (
     scan_folder,
 )
 from dataforge.assets.stars import star_name_key
-from dataforge.assets.stat_cache import clear_caption_cache_for_tests
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.listing import (
     FOLDER_COVER_SIZE,
@@ -47,6 +46,7 @@ from dataforge.modules.review.duplicates import (
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
+    clear_stat_cache,
     create_test_context,
     get_test_context,
     unreadable_files,
@@ -652,10 +652,10 @@ class FolderCoverTests(unittest.TestCase):
 
 class CaptionCacheTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def tearDown(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_reuses_parsed_caption_while_stat_is_unchanged(self) -> None:
         with TempMediaFolder() as root:

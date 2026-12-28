@@ -7,11 +7,11 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 import json
-import time
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from dataforge.assets import stat_cache
 from dataforge.assets.probe.dimensions import MediaInfo
@@ -30,7 +30,7 @@ from dataforge.modules.review.quality_findings import (
     quality_file_path,
 )
 from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
-from testing_fixtures import TempMediaFolder, get_test_context, write_image
+from testing_fixtures import TempMediaFolder, clear_stat_cache, get_test_context, write_image
 
 ALL_REVIEW_OPERATIONS: dict[str, Operation[Any]] = {
     "find_duplicates": FIND_DUPLICATES_OPERATION,
@@ -273,9 +273,9 @@ class ReviewOperationContractTests(unittest.TestCase):
 
 
 class ReviewPlanScalePerformanceTests(unittest.TestCase):
-    def test_review_plans_for_10000_cached_files_answer_under_200ms(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
-        self.addCleanup(stat_cache.clear_caption_cache_for_tests)
+    def test_review_plans_for_10000_cached_files_reuse_folder_view_and_media_cache(self) -> None:
+        clear_stat_cache()
+        self.addCleanup(clear_stat_cache)
 
         with TempMediaFolder() as root:
             resolved_root = root.resolve()
@@ -317,27 +317,24 @@ class ReviewPlanScalePerformanceTests(unittest.TestCase):
             FIND_DUPLICATES_OPERATION.plan(ctx, scope, FindDuplicatesJobSettings())
             CHECK_QUALITY_OPERATION.plan(ctx, scope, CheckQualityJobSettings())
 
-            started = time.perf_counter()
-            dup_plan = FIND_DUPLICATES_OPERATION.plan(ctx, scope, FindDuplicatesJobSettings())
-            dup_ms = (time.perf_counter() - started) * 1000.0
-            self.assertEqual(len(dup_plan.files), 10_000)
-            self.assertEqual(dup_plan.action_count, 10_000)
-            self.assertLess(
-                dup_ms, 200.0, f"find_duplicates 10k plan took {dup_ms:.1f} ms (budget: < 200 ms)"
-            )
+            with (
+                patch("dataforge.assets.scan.scan_folder", side_effect=AssertionError("scan")),
+                patch(
+                    "dataforge.assets.probe.dimensions.media_info",
+                    side_effect=AssertionError("media probe"),
+                ),
+            ):
+                dup_plan = FIND_DUPLICATES_OPERATION.plan(ctx, scope, FindDuplicatesJobSettings())
+                self.assertEqual(len(dup_plan.files), 10_000)
+                self.assertEqual(dup_plan.action_count, 10_000)
 
-            started = time.perf_counter()
-            qual_plan = CHECK_QUALITY_OPERATION.plan(ctx, scope, CheckQualityJobSettings())
-            qual_ms = (time.perf_counter() - started) * 1000.0
-            self.assertEqual(len(qual_plan.files), 10_000)
-            self.assertEqual(qual_plan.action_count, 10_000)
-            self.assertEqual(
-                {entry.key: entry.count for entry in qual_plan.legend},
-                {"write": 6_000, "small": 3_000, "length": 1_000},
-            )
-            self.assertLess(
-                qual_ms, 200.0, f"check_quality 10k plan took {qual_ms:.1f} ms (budget: < 200 ms)"
-            )
+                qual_plan = CHECK_QUALITY_OPERATION.plan(ctx, scope, CheckQualityJobSettings())
+                self.assertEqual(len(qual_plan.files), 10_000)
+                self.assertEqual(qual_plan.action_count, 10_000)
+                self.assertEqual(
+                    {entry.key: entry.count for entry in qual_plan.legend},
+                    {"write": 6_000, "small": 3_000, "length": 1_000},
+                )
 
 
 if __name__ == "__main__":

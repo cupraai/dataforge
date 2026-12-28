@@ -63,14 +63,6 @@ def _finding_from_json(raw: bytes) -> DuplicateFinding | None:
     return _finding_from_data(data)
 
 
-def _finding_from_file(sidecar_path: Path) -> DuplicateFinding | None:
-    try:
-        raw = sidecar_path.read_bytes()
-    except OSError:
-        return None
-    return _finding_from_json(raw)
-
-
 def duplicate_finding_from_sidecar(
     sidecar_path: Path,
     mtime_ns: int,

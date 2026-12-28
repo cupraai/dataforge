@@ -27,7 +27,7 @@ from dataforge.engine.operation import (
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.wire import OperationPlan
 from dataforge.platform.compute import InlineComputePool
-from testing_fixtures import TempMediaFolder, write_media
+from testing_fixtures import TempMediaFolder, clear_direct_runs, write_media
 
 
 def _new_engine(catalog: OperationCatalog, *, changes=None, compute=None) -> JobManager:
@@ -324,7 +324,7 @@ class DirectRunEngineTests(unittest.TestCase):
             engine.wait(r2.id, timeout=5.0)
             self.assertEqual(len(engine.list_direct("seeded_direct", folder=root)), 2)
 
-            engine.clear_direct_runs()
+            clear_direct_runs(engine)
             self.assertEqual(engine.list_direct("seeded_direct"), [])
 
     def test_trim_remembered_keeps_all_runs_below_limit_and_trims_oldest_above(self) -> None:

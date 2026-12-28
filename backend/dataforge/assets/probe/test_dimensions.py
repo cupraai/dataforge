@@ -16,9 +16,9 @@ from dataforge.assets.probe.dimensions import (
     media_dimensions,
     media_info,
 )
-from dataforge.assets.stat_cache import clear_caption_cache_for_tests
 from testing_fixtures import (
     TempMediaFolder,
+    clear_stat_cache,
     unreadable_files,
     write_gif,
     write_image,
@@ -45,7 +45,7 @@ def _dimensions(path, media_type: str):
 
 class ImageDimensionTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_reads_png_jpeg_and_gif(self) -> None:
         with TempMediaFolder() as root:
@@ -90,7 +90,7 @@ class ImageDimensionTests(unittest.TestCase):
 
 class VideoDimensionTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_reads_the_track_header(self) -> None:
         with TempMediaFolder() as root:
@@ -173,7 +173,7 @@ class VideoDimensionTests(unittest.TestCase):
 
 class VideoDurationTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_reads_seconds_from_the_media_header(self) -> None:
         with TempMediaFolder() as root:
@@ -184,7 +184,7 @@ class VideoDurationTests(unittest.TestCase):
 
 class AudioTrackTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_a_sound_track_is_found_beside_the_picture_track(self) -> None:
         with TempMediaFolder() as root:
@@ -201,10 +201,10 @@ class AudioTrackTests(unittest.TestCase):
 
 class DimensionCacheTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def tearDown(self) -> None:
-        clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_rereads_only_after_the_file_changes(self) -> None:
         with TempMediaFolder() as root:

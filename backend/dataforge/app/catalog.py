@@ -38,27 +38,28 @@ from dataforge.modules.timeline.compatible_copy import COMPATIBLE_COPY_OPERATION
 from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
 #: Canonical display and generation order for the 19 queued operations.
-OPERATION_ORDER: tuple[str, ...] = (
-    "auto_caption",
-    "set_captions",
-    "replace_captions",
-    "edit_captions",
-    "check_caption_rules",
-    "verify_captions",
-    "find_duplicates",
-    "check_quality",
-    "auto_adjust",
-    "resize",
-    "trim_video",
-    "split_video",
-    "watermark",
-    "batch_rename",
-    "strip_metadata",
-    "backup_captions",
-    "restore_captions",
-    "comfy_run",
-    "comfy_showcase",
+_QUEUED_OPERATIONS: tuple[Operation[Any], ...] = (
+    AUTO_CAPTION_OPERATION,
+    SET_CAPTIONS_OPERATION,
+    REPLACE_CAPTIONS_OPERATION,
+    EDIT_CAPTIONS_OPERATION,
+    CHECK_CAPTION_RULES_OPERATION,
+    VERIFY_CAPTIONS_OPERATION,
+    FIND_DUPLICATES_OPERATION,
+    CHECK_QUALITY_OPERATION,
+    AUTO_ADJUST_OPERATION,
+    RESIZE_OPERATION,
+    TRIM_VIDEO_OPERATION,
+    SPLIT_VIDEO_OPERATION,
+    WATERMARK_OPERATION,
+    BATCH_RENAME_OPERATION,
+    STRIP_METADATA_OPERATION,
+    BACKUP_CAPTIONS_OPERATION,
+    RESTORE_CAPTIONS_OPERATION,
+    COMFY_RUN_OPERATION,
+    COMFY_SHOWCASE_OPERATION,
 )
+OPERATION_ORDER: tuple[str, ...] = tuple(op.id for op in _QUEUED_OPERATIONS)
 
 
 class OperationCatalog:
@@ -99,33 +100,9 @@ class OperationCatalog:
 
 def create_catalog() -> OperationCatalog:
     """Build a fresh catalog: 19 native queued operations plus direct operations."""
-    by_id: dict[str, Operation[Any]] = {
-        op.id: op
-        for op in (
-            AUTO_CAPTION_OPERATION,
-            SET_CAPTIONS_OPERATION,
-            REPLACE_CAPTIONS_OPERATION,
-            EDIT_CAPTIONS_OPERATION,
-            CHECK_CAPTION_RULES_OPERATION,
-            VERIFY_CAPTIONS_OPERATION,
-            FIND_DUPLICATES_OPERATION,
-            CHECK_QUALITY_OPERATION,
-            AUTO_ADJUST_OPERATION,
-            RESIZE_OPERATION,
-            TRIM_VIDEO_OPERATION,
-            SPLIT_VIDEO_OPERATION,
-            WATERMARK_OPERATION,
-            BATCH_RENAME_OPERATION,
-            STRIP_METADATA_OPERATION,
-            BACKUP_CAPTIONS_OPERATION,
-            RESTORE_CAPTIONS_OPERATION,
-            COMFY_RUN_OPERATION,
-            COMFY_SHOWCASE_OPERATION,
-        )
-    }
-    ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
-    ordered.extend(
+    return OperationCatalog(
         (
+            *_QUEUED_OPERATIONS,
             TIMELINE_EXPORT_OPERATION,
             COMPATIBLE_COPY_OPERATION,
             IMAGE_FILL_OPERATION,
@@ -135,7 +112,6 @@ def create_catalog() -> OperationCatalog:
             ANIMATION_TO_MP4_DIRECT_OPERATION,
         )
     )
-    return OperationCatalog(ordered)
 
 
 def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse:

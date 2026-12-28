@@ -25,6 +25,7 @@ from dataforge.modules.editing.wire import FillBox
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
+    clear_direct_runs,
     mock_comfy_client,
     write_animated_webp,
 )
@@ -50,7 +51,7 @@ class FillRouteCase(ResultsFolder):
         )
         comfy.start()
         self.addCleanup(comfy.stop)
-        job_manager.clear_direct_runs()
+        clear_direct_runs(job_manager)
         self.folder = TempMediaFolder()
         self.root = self.folder.__enter__()
         self.addCleanup(self.folder.__exit__, None, None, None)

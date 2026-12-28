@@ -394,11 +394,6 @@ def _read_media_bytes(file_path: Path) -> bytes:
         return b""
 
 
-def clear_comfy_workflow_cache_for_tests() -> None:
-    with _comfy_workflow_cache_lock:
-        _comfy_workflow_cache.clear()
-
-
 def _comfy_workflow_cache_token(file_path: Path) -> tuple[int, int] | None:
     try:
         stat = file_path.stat()
