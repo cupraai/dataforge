@@ -1,12 +1,18 @@
 import { create } from "zustand";
 import { registerStoreReset } from "@/shared/stores/storeRegistry";
-import type { ActivityTab } from "./jobsActions";
+import type { Job } from "@/shared/types";
+
+export type ActivityTab = "jobs" | "training" | "notifications";
 
 interface ActivityPanelStoreState {
   open: boolean;
   tab: ActivityTab;
   /** Job requested by `showJob`, kept until the panel scrolls its card into view. */
   focusedJobId: string | null;
+  /** Timestamp of the last close/tab leave; null until hydrated from localStorage. */
+  seenAtMs: number | null;
+  /** Active Jobs tab filter predicate, or null when every job is shown. */
+  shownJobFilter: ((job: Job) => boolean) | null;
   openActivity: (tab?: ActivityTab) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -14,12 +20,16 @@ interface ActivityPanelStoreState {
   setTab: (tab: ActivityTab) => void;
   showJob: (jobId: string) => void;
   clearFocusedJob: () => void;
+  setSeenAtMs: (seenAtMs: number) => void;
+  setShownJobFilter: (isShown: ((job: Job) => boolean) | null) => void;
 }
 
 export const useActivityPanelStore = create<ActivityPanelStoreState>((set) => ({
   open: false,
   tab: "jobs",
   focusedJobId: null,
+  seenAtMs: null,
+  shownJobFilter: null,
 
   openActivity(tab = "jobs") {
     set({ tab, open: true });
@@ -48,6 +58,14 @@ export const useActivityPanelStore = create<ActivityPanelStoreState>((set) => ({
   clearFocusedJob() {
     set({ focusedJobId: null });
   },
+
+  setSeenAtMs(seenAtMs) {
+    set({ seenAtMs });
+  },
+
+  setShownJobFilter(isShown) {
+    set({ shownJobFilter: isShown });
+  },
 }));
 
 registerStoreReset(() => {
@@ -55,6 +73,8 @@ registerStoreReset(() => {
     open: false,
     tab: "jobs",
     focusedJobId: null,
+    seenAtMs: null,
+    shownJobFilter: null,
   });
 });
 
@@ -68,4 +88,8 @@ export function useActivityTab(): ActivityTab {
 
 export function useFocusedJobId(): string | null {
   return useActivityPanelStore((state) => state.focusedJobId);
+}
+
+export function useActivitySeenAtMs(): number | null {
+  return useActivityPanelStore((state) => state.seenAtMs);
 }

@@ -1,6 +1,6 @@
-import { queryOptions } from "@tanstack/react-query";
+import { useQuery, queryOptions } from "@tanstack/react-query";
 import { fetchExternalJobs } from "@/entities/operation/api/externalJobs";
-import { jobKeys } from "@/entities/operation/jobQueries";
+import { jobKeys, jobsPollDelay } from "@/entities/operation/jobQueries";
 import { newerExternalJobs } from "@/entities/operation/jobsCache";
 import { mergedRead } from "@/shared/query/queryClient";
 import type { ExternalJobsResponse } from "@/shared/types";
@@ -26,4 +26,23 @@ export function externalJobsQueryOptions() {
     queryFn: readExternalJobs,
     meta: { pushFed: true },
   });
+}
+
+/** Mounted once by `ActivitySync` so external training polling runs in one place. */
+export function useExternalJobsQuery(streamConnected: boolean) {
+  return useQuery({
+    ...externalJobsQueryOptions(),
+    refetchInterval: (query) =>
+      jobsPollDelay(streamConnected, (query.state.data?.active_count ?? 0) > 0),
+    refetchIntervalInBackground: true,
+  });
+}
+
+/** Subscribes to cached external training runs without starting extra polling timers. */
+export function useExternalJobs(): ExternalJobsResponse {
+  const query = useQuery({
+    ...externalJobsQueryOptions(),
+    staleTime: Infinity,
+  });
+  return query.data ?? NO_EXTERNAL_JOBS;
 }

@@ -1,6 +1,12 @@
 import { useCallback, useMemo } from "react";
 import { foldersMatch } from "@/shared/lib/folderPath";
-import { useFolderJob, useJobTransitions, useJobs } from "@/entities/operation/JobsContext";
+import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
+import {
+  useCancellingJobId,
+  useStartingJob,
+  useStartingWorkflow,
+} from "@/entities/operation/jobPendingStore";
+import { useFolderJob, useJobTransitions, useLiveJobs } from "@/entities/operation/jobQueries";
 import { useJobsActions } from "@/entities/operation/jobsActions";
 import type { JobType } from "@/shared/types";
 
@@ -8,8 +14,12 @@ export function useFolderAutomation(
   folder: string | undefined,
   reloadFolder: () => Promise<unknown>,
 ) {
-  const { cancellingJobId, startingJob, startingWorkflow } = useJobs();
-  const { startJob, cancelJob, runWorkflow, openDrawer, getJobs } = useJobsActions();
+  const { jobs } = useLiveJobs();
+  const cancellingJobId = useCancellingJobId(jobs);
+  const startingJob = useStartingJob();
+  const startingWorkflow = useStartingWorkflow();
+  const openDrawer = useActivityPanelStore((state) => state.openDrawer);
+  const { startJob, cancelJob, runWorkflow, getJobs } = useJobsActions();
   const { job: folderJob, queuedJobs } = useFolderJob(folder);
 
   const handleTerminalJob = useCallback(

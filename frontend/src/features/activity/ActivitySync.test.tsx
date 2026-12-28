@@ -1,28 +1,35 @@
 import { memo } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { startOperation } from "@/entities/operation/api/operations";
-import type * as OperationsApi from "@/entities/operation/api/operations";
 import { FOLDER_INSTRUCTIONS_KEY } from "@/entities/caption/useFolderInstructions";
-import { cancelJob, deleteAllJobs, deleteJob, fetchJobs } from "@/entities/operation/api/jobs";
+import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { fetchExternalJobs, stopExternalJob } from "@/entities/operation/api/externalJobs";
-import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
-import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
-import type { ExternalJobsResponse, JobsResponse } from "@/shared/types";
-import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
-import { JOBS_SEEN_AT_KEY } from "@/entities/operation/jobSeen";
-import { externalJob, externalJobsListing, job } from "@/test/fixtures";
-import { queryWrapper } from "@/test/queryClient";
-import { useDeleteAllJobs } from "@/entities/operation/useDeleteAllJobs";
+import {
+  cancelJob,
+  deleteAllJobs,
+  deleteJob,
+  fetchJobs,
+  type fetchLatestFolderJob,
+} from "@/entities/operation/api/jobs";
+import type * as OperationsApi from "@/entities/operation/api/operations";
+import { startOperation } from "@/entities/operation/api/operations";
+import { useCancellingJobId } from "@/entities/operation/jobPendingStore";
 import {
   CONNECTED_ACTIVE_POLL_MS,
   DISCONNECTED_ACTIVE_POLL_MS,
-  JobsProvider,
-  useJobs,
-} from "./JobsContext";
-import { useJobsActions } from "./jobsActions";
-import type { fetchLatestFolderJob } from "@/entities/operation/api/jobs";
+} from "@/entities/operation/jobQueries";
+import { useJobsActions, type JobsActions } from "@/entities/operation/jobsActions";
+import { JOBS_SEEN_AT_KEY } from "@/entities/operation/jobSeen";
+import { useDeleteAllJobs } from "@/entities/operation/useDeleteAllJobs";
+import { ActivitySync } from "@/features/activity/ActivitySync";
+import { useLiveActivity, type LiveActivitySnapshot } from "@/features/activity/useLiveActivity";
+import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
+import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
+import type { ExternalJobsResponse, Job, JobsResponse } from "@/shared/types";
+import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
+import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
+import { queryWrapper } from "@/test/queryClient";
 
 vi.mock("@/entities/operation/api/jobs", () => ({
   fetchJobs: vi.fn<typeof fetchJobs>(),
@@ -72,36 +79,56 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Delete-all lives outside the context, but its optimistic removal edits the context's jobs. */
-const deleteAllRef = { current: null as (() => Promise<boolean>) | null };
-
-interface ProbeProps {
-  onRender: (value: ReturnType<typeof useJobs>) => void;
-  onDeleteAll: (deleteAll: () => Promise<boolean>) => void;
+interface CombinedActivityState extends LiveActivitySnapshot, JobsActions {
+  cancellingJobId: string | null;
+  toggleDrawer: () => void;
+  closeDrawer: () => void;
+  setShownJobFilter: (isShown: ((job: Job) => boolean) | null) => void;
 }
 
-function Probe({ onRender, onDeleteAll }: ProbeProps) {
-  onRender(useJobs());
+const deleteAllRef = { current: null as (() => Promise<boolean>) | null };
+
+function Probe({
+  onRender,
+  onDeleteAll,
+}: {
+  onRender: (value: CombinedActivityState) => void;
+  onDeleteAll: (deleteAll: () => Promise<boolean>) => void;
+}) {
+  const live = useLiveActivity();
+  const actions = useJobsActions();
+  const cancellingJobId = useCancellingJobId(live.jobs);
+  const toggleDrawer = useActivityPanelStore((state) => state.toggleDrawer);
+  const closeDrawer = useActivityPanelStore((state) => state.closeDrawer);
+  const setShownJobFilter = useActivityPanelStore((state) => state.setShownJobFilter);
+
+  onRender({
+    ...live,
+    ...actions,
+    cancellingJobId,
+    toggleDrawer,
+    closeDrawer,
+    setShownJobFilter,
+  });
   onDeleteAll(useDeleteAllJobs().deleteAll);
   return null;
 }
 
-function renderProvider({ wrapper } = queryWrapper()) {
-  const latest = { current: null as ReturnType<typeof useJobs> | null };
+function renderActivity({ wrapper } = queryWrapper()) {
+  const latest = { current: null as CombinedActivityState | null };
 
   render(
     <NotificationsProvider>
       <ServerEventsProvider>
-        <JobsProvider>
-          <Probe
-            onRender={(value) => {
-              latest.current = value;
-            }}
-            onDeleteAll={(deleteAll) => {
-              deleteAllRef.current = deleteAll;
-            }}
-          />
-        </JobsProvider>
+        <ActivitySync />
+        <Probe
+          onRender={(value) => {
+            latest.current = value;
+          }}
+          onDeleteAll={(deleteAll) => {
+            deleteAllRef.current = deleteAll;
+          }}
+        />
       </ServerEventsProvider>
     </NotificationsProvider>,
     { wrapper },
@@ -129,6 +156,7 @@ function becomeVisible() {
 beforeEach(() => {
   listJobs.mockResolvedValue(listing());
   listExternalJobs.mockResolvedValue(externalSnapshot(1, false));
+  installMockBackend();
 });
 
 afterEach(() => {
@@ -137,15 +165,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-beforeEach(() => {
-  installMockBackend();
-});
-
-describe("JobsProvider", () => {
+describe("ActivitySync and split activity hooks", () => {
   it("polls on a timer while there is no push stream", async () => {
     vi.useFakeTimers();
 
-    renderProvider();
+    renderActivity();
 
     await vi.waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
 
@@ -157,7 +181,7 @@ describe("JobsProvider", () => {
   it("takes push updates while connected and only safety-polls on a slow cadence", async () => {
     vi.useFakeTimers();
     const stream = installFakeEventSource();
-    renderProvider();
+    renderActivity();
     await vi.waitFor(() => expect(listJobs).toHaveBeenCalled());
 
     await act(async () => {
@@ -181,7 +205,7 @@ describe("JobsProvider", () => {
 
   it("ignores a frame type it does not recognise", async () => {
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
@@ -196,7 +220,7 @@ describe("JobsProvider", () => {
 
   it("resumes polling when the stream drops", async () => {
     const stream = installFakeEventSource();
-    renderProvider();
+    renderActivity();
     await connect(stream);
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
 
@@ -208,7 +232,7 @@ describe("JobsProvider", () => {
 
   it("applies a pushed job snapshot without refetching", async () => {
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
@@ -231,7 +255,7 @@ describe("JobsProvider", () => {
   it("re-reads folder instructions when a job that locks them finishes", async () => {
     const stream = installFakeEventSource();
     const query = queryWrapper();
-    const latest = renderProvider(query);
+    const latest = renderActivity(query);
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
@@ -251,7 +275,7 @@ describe("JobsProvider", () => {
     listJobs.mockReturnValue(new Promise(() => {}));
 
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
 
     act(() => {
@@ -272,7 +296,7 @@ describe("JobsProvider", () => {
 
   it("drops a job deleted in another tab without waiting for a poll", async () => {
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
     listJobs.mockReturnValue(new Promise(() => {}));
@@ -286,7 +310,7 @@ describe("JobsProvider", () => {
 
   it("does not let a listing read before a deletion bring the job back", async () => {
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
@@ -311,7 +335,7 @@ describe("JobsProvider", () => {
   });
 
   it("refetches when the jobs drawer opens", async () => {
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
 
     const callsBeforeOpen = listJobs.mock.calls.length;
@@ -321,7 +345,7 @@ describe("JobsProvider", () => {
   });
 
   it("refetches when the tab becomes visible again", async () => {
-    renderProvider();
+    renderActivity();
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
 
     const callsBeforeVisible = listJobs.mock.calls.length;
@@ -333,7 +357,7 @@ describe("JobsProvider", () => {
   it("removes a deleted job at once, before the server answers", async () => {
     const answer = deferred<{ deleted_count: number }>();
     deleteJobMock.mockReturnValue(answer.promise);
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     act(() => {
@@ -350,7 +374,7 @@ describe("JobsProvider", () => {
 
   it("puts the job back and tells the user when a single delete fails", async () => {
     deleteJobMock.mockRejectedValue(new Error("Job not found"));
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     let deleted: boolean | undefined;
@@ -365,7 +389,7 @@ describe("JobsProvider", () => {
 
   it("tells the user when clearing every job fails", async () => {
     deleteAllJobsMock.mockRejectedValue(new Error("Database is locked"));
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     await act(async () => {
@@ -380,7 +404,7 @@ describe("JobsProvider", () => {
 
   it("reports success once every job is cleared", async () => {
     deleteAllJobsMock.mockResolvedValue({ deleted_count: 1 });
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     let cleared: boolean | undefined;
@@ -396,17 +420,17 @@ describe("JobsProvider", () => {
     [
       "start",
       () => startOperationMock,
-      (jobs: ReturnType<typeof useJobs>) => jobs.startJob("auto_caption", "C:/data"),
+      (state: CombinedActivityState) => state.startJob("auto_caption", "C:/data"),
     ],
-    ["cancel", () => cancelJobMock, (jobs: ReturnType<typeof useJobs>) => jobs.cancelJob("job-1")],
+    ["cancel", () => cancelJobMock, (state: CombinedActivityState) => state.cancelJob("job-1")],
     [
       "stop",
       () => stopExternalMock,
-      (jobs: ReturnType<typeof useJobs>) => jobs.stopExternalJob(externalJob()),
+      (state: CombinedActivityState) => state.stopExternalJob(externalJob()),
     ],
   ] as const)("tells the user when a %s request fails", async (_action, mock, run) => {
     mock().mockRejectedValue(new Error("Backend unreachable"));
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     await act(async () => {
@@ -418,7 +442,7 @@ describe("JobsProvider", () => {
 
   it("refetches the external runs after a stop", async () => {
     stopExternalMock.mockResolvedValue(undefined as never);
-    const latest = renderProvider();
+    const latest = renderActivity();
     await waitFor(() => expect(listExternalJobs).toHaveBeenCalled());
     const reads = listExternalJobs.mock.calls.length;
 
@@ -432,10 +456,9 @@ describe("JobsProvider", () => {
   });
 
   it("marks a job as cancelling until it leaves the active states", async () => {
-    const { cancelJob } = await import("@/entities/operation/api/jobs");
     vi.mocked(cancelJob).mockResolvedValue(runningJob);
     const stream = installFakeEventSource();
-    const latest = renderProvider();
+    const latest = renderActivity();
     await connect(stream);
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
@@ -467,7 +490,7 @@ describe("JobsProvider", () => {
     });
 
     it("counts jobs that finished after the drawer was last closed", async () => {
-      const latest = renderProvider();
+      const latest = renderActivity();
 
       await waitFor(() => expect(latest.current?.unseenCount).toBe(2));
       expect(latest.current?.unseenFailed).toBe(true);
@@ -486,7 +509,7 @@ describe("JobsProvider", () => {
           }),
         ]),
       );
-      const latest = renderProvider();
+      const latest = renderActivity();
 
       await waitFor(() => expect(latest.current?.unseenCount).toBe(1));
       expect(latest.current?.unseenWarning).toBe(true);
@@ -494,7 +517,7 @@ describe("JobsProvider", () => {
     });
 
     it("keeps them unseen while the drawer is open and marks them seen on close", async () => {
-      const latest = renderProvider();
+      const latest = renderActivity();
       await waitFor(() => expect(latest.current?.unseenCount).toBe(2));
 
       act(() => latest.current!.toggleDrawer());
@@ -509,7 +532,7 @@ describe("JobsProvider", () => {
     });
 
     it("keeps a job the drawer's filter hid unseen on close", async () => {
-      const latest = renderProvider();
+      const latest = renderActivity();
       await waitFor(() => expect(latest.current?.unseenCount).toBe(2));
 
       act(() => latest.current!.toggleDrawer());
@@ -521,7 +544,7 @@ describe("JobsProvider", () => {
     });
 
     it("follows another tab marking the same jobs seen", async () => {
-      const latest = renderProvider();
+      const latest = renderActivity();
       await waitFor(() => expect(latest.current?.unseenCount).toBe(2));
 
       const later = String(Date.parse("2026-03-10T12:00:00.000Z"));
@@ -552,9 +575,8 @@ describe("JobsProvider", () => {
     render(
       <NotificationsProvider>
         <ServerEventsProvider>
-          <JobsProvider>
-            <ActionConsumer recordRender={onRender} />
-          </JobsProvider>
+          <ActivitySync />
+          <ActionConsumer recordRender={onRender} />
         </ServerEventsProvider>
       </NotificationsProvider>,
       { wrapper },

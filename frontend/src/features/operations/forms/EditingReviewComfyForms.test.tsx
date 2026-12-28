@@ -2,7 +2,7 @@ import { fireEvent, renderHook, screen, waitFor, within } from "@testing-library
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
-import { JobsProvider, useJobs } from "@/entities/operation/JobsContext";
+import { useJobsActions } from "@/entities/operation/jobsActions";
 import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import { useStepCounts } from "@/features/operations/workflows/useStepCounts";
 import { WorkflowRunDialog } from "@/features/operations/workflows/WorkflowRunDialog";
@@ -42,7 +42,7 @@ const PORTRAIT_PRESET: ComfyPresetSummary = {
 function renderNativeSheet(initialJob: JobType, overrides: Partial<JobSheetProps> = {}) {
   const onClose = vi.fn<() => void>();
   function StartHarness() {
-    const { startJob } = useJobs();
+    const { startJob } = useJobsActions();
     return (
       <JobSheet
         folderPath={FOLDER}
@@ -68,9 +68,7 @@ function renderNativeSheet(initialJob: JobType, overrides: Partial<JobSheetProps
   const view = renderWithQueryClient(
     <ServerEventsProvider>
       <NotificationsProvider>
-        <JobsProvider>
-          <StartHarness />
-        </JobsProvider>
+        <StartHarness />
       </NotificationsProvider>
     </ServerEventsProvider>,
   );

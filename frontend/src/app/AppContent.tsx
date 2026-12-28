@@ -32,8 +32,9 @@ import { usePictureSize } from "@/features/gallery/hooks/usePictureSize";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
 import { ActivityPanel } from "@/features/activity/ActivityPanel";
-import { useJobsActions } from "@/entities/operation/jobsActions";
-import { useJobs } from "@/entities/operation/JobsContext";
+import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
+import { useExternalJobs } from "@/entities/operation/externalJobsQuery";
+import { useLiveJobs } from "@/entities/operation/jobQueries";
 import { useJobOutcomeNotificationActions } from "@/features/activity/useJobOutcomeNotificationActions";
 import { useJobUndoNotifications } from "@/features/activity/useJobUndoNotifications";
 import { anvilBuddyWork } from "@/features/activity/anvilBuddyWork";
@@ -80,7 +81,8 @@ const OPEN_EXPORT_TIMEOUT_MS = 15_000;
 function SidebarHost(
   props: Omit<ComponentProps<typeof WorkspaceSidebar>, "activeJobFolders" | "buddyWork">,
 ) {
-  const { jobs, externalJobs } = useJobs();
+  const { jobs } = useLiveJobs();
+  const { jobs: externalJobs } = useExternalJobs();
   const activeJobFolders = useMemo(
     () => jobs.filter((job) => isActiveJobStatus(job.status)).map((job) => job.folder),
     [jobs],
@@ -278,7 +280,8 @@ export function AppContent() {
     starredView && gallery.selectedPath ? parentFolderPath(gallery.selectedPath) : folder?.path;
   useExportNotifications(editorRequest === null ? openExport : null);
   useJobUndoNotifications();
-  const { showJob, openActivity } = useJobsActions();
+  const showJob = useActivityPanelStore((state) => state.showJob);
+  const openActivity = useActivityPanelStore((state) => state.openActivity);
   useJobOutcomeNotificationActions({
     currentFolder: folder?.path,
     actions: automation.actions,

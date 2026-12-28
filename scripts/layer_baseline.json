@@ -7,7 +7,6 @@
     "entities/asset/model/models.ts -> entities/folder/query.ts",
     "entities/edit/ui/EditPanelParts.tsx -> features/editing/video/videoEdit.ts",
     "entities/edit/ui/TimecodeField.tsx -> workspaces/timeline/lib/timeline.ts",
-    "entities/operation/JobsContext.tsx -> entities/project/useVideoExports.ts",
     "entities/operation/automationActions.ts -> entities/navigation/useGalleryItemDialog.ts",
     "entities/operation/automationActions.ts -> features/operations/workflows/useWorkflowHost.ts",
     "entities/preferences/cardOptions.ts -> entities/asset/model/cardActions.ts",

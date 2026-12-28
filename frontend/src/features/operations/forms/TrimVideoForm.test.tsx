@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
-import { JobsProvider, useJobs } from "@/entities/operation/JobsContext";
+import { useJobsActions } from "@/entities/operation/jobsActions";
 import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import { WorkflowEditorDialog } from "@/features/operations/workflows/WorkflowEditorDialog";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
@@ -341,12 +341,12 @@ describe("trim_video pilot in JobSheet and catalog integration", () => {
     expect(planRequests).toHaveLength(0);
   });
 
-  it("starts trim_video through POST /api/operations/trim_video/start via JobsProvider", async () => {
+  it("starts trim_video through POST /api/operations/trim_video/start via useJobsActions", async () => {
     const user = userEvent.setup();
     const { startRequests } = installOperationRoutes({});
 
     function TrimStartHarness() {
-      const { startJob } = useJobs();
+      const { startJob } = useJobsActions();
       return (
         <JobSheet
           folderPath={FOLDER}
@@ -371,9 +371,7 @@ describe("trim_video pilot in JobSheet and catalog integration", () => {
     renderWithQueryClient(
       <ServerEventsProvider>
         <NotificationsProvider>
-          <JobsProvider>
-            <TrimStartHarness />
-          </JobsProvider>
+          <TrimStartHarness />
         </NotificationsProvider>
       </ServerEventsProvider>,
     );

@@ -14,7 +14,8 @@ import {
   usageLevel,
   type UsageLevel,
 } from "@/entities/service/systemLevels";
-import { useJobs, type ActivityTab } from "@/entities/operation/JobsContext";
+import type { ActivityTab } from "@/entities/operation/activityPanelStore";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { externalJobProgressPercent } from "@/entities/operation/externalJobs";
 import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/entities/operation/jobs";
 import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
@@ -199,7 +200,7 @@ export function StatusBar({
   onOpenActivity,
   onOpenSettingsPage,
 }: StatusBarProps) {
-  const { jobs, externalJobs, videoExports } = useJobs();
+  const { jobs, externalJobs, videoExports } = useLiveActivity();
   const sysMenu = usePopupMenu();
   const specs = useSystemSpecs(true, sysMenu.open ? REFRESH_INTERVAL_MS : STATUS_SPECS_POLL_MS);
 
