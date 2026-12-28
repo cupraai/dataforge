@@ -538,7 +538,7 @@ export function JobSheet({
       needsVision &&
       usesServerPlan &&
       previous !== visionServiceState &&
-      previous !== "checking"
+      visionServiceState !== "checking"
     ) {
       void queryClient.invalidateQueries({
         queryKey: ["operations", "plan", activeJob, folderPath],
@@ -581,10 +581,9 @@ export function JobSheet({
   /* ---------- Validation, time estimate & submit ---------- */
 
   const serverPlanData = serverPlanQuery.data;
-  const serverPlanProblem =
-    activeJob === "replace_captions" && (!replacePlanSettled || serverPlanQuery.isPlaceholderData)
-      ? null
-      : (serverPlanData?.problem ?? null);
+  const replacePlanPending =
+    activeJob === "replace_captions" && (!replacePlanSettled || serverPlanQuery.isPlaceholderData);
+  const serverPlanProblem = replacePlanPending ? null : (serverPlanData?.problem ?? null);
   const serverPlanErrorMessage =
     serverPlanEnabled && serverPlanQuery.isError && !serverPlanQuery.isFetching
       ? formatApiError(serverPlanQuery.error)
@@ -622,7 +621,8 @@ export function JobSheet({
   ]);
 
   const busy = startingJobType === activeJob || uploadingPng;
-  const canSubmit = !busy && validationError === null && plan.actionCount > 0;
+  const canSubmit =
+    !busy && !replacePlanPending && validationError === null && plan.actionCount > 0;
 
   const estimatedSeconds = useMemo(() => {
     if (!estimate || plan.actionCount <= 0) return null;

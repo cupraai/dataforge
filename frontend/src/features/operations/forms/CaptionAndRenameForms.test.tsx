@@ -106,8 +106,8 @@ describe("ported native caption and rename forms", () => {
       missingBackend.requestsTo(
         `/api/operations/auto_caption/plan?path=${encodeURIComponent(FOLDER)}`,
         "POST",
-      ),
-    ).toHaveLength(1);
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
     missing.unmount();
 
     const { requestsTo } = installMockBackend();
@@ -162,10 +162,11 @@ describe("ported native caption and rename forms", () => {
     expect(await within(dialog).findByText("sunset.png")).toBeInTheDocument();
     expect(requestsTo(sampleUrl, "POST").length).toBeGreaterThanOrEqual(1);
 
-    // Enabling regex with an invalid pattern surfaces the server plan error on the field & footer.
+    // Enabling regex and typing a broken pattern disables Run immediately (before debounce)
+    // and then surfaces the server plan error on both Search for and footer.
     await user.click(within(dialog).getByRole("checkbox", { name: "Regular expression" }));
-    await user.clear(within(dialog).getByLabelText("Search for"));
     await user.type(within(dialog).getByLabelText("Search for"), "[[");
+    expect(within(dialog).getByRole("button", { name: /^Run on/ })).toBeDisabled();
 
     await waitFor(() => {
       expect(within(dialog).getAllByText(/Invalid regular expression/i).length).toBeGreaterThan(0);
@@ -236,6 +237,75 @@ describe("ported native caption and rename forms", () => {
     expect(runBtn).toBeEnabled();
     await user.click(runBtn);
     await waitFor(() => expect(requestsTo(startUrl, "POST")).toHaveLength(1));
+  });
+
+  it("refreshes a vision operation /plan once vision-llm settles from checking to ready", async () => {
+    let resolveVision!: (response: Response) => void;
+    let visionSettled = false;
+    let planCalls = 0;
+    const { fetchMock } = installMockBackend();
+    const baseFetch = fetchMock.getMockImplementation();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const rawUrl =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/system/vision-llm") {
+          return new Promise<Response>((resolve) => {
+            resolveVision = (response) => {
+              visionSettled = true;
+              resolve(response);
+            };
+          });
+        }
+        if (url.pathname === "/api/operations/verify_captions/plan") {
+          planCalls += 1;
+          const base = baseFetch
+            ? await baseFetch(input, init)
+            : new Response("Not found", { status: 404 });
+          const payload = (await base.json()) as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              ...payload,
+              problem: visionSettled ? null : "Checking the vision server...",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
+      }),
+    );
+
+    renderNativeSheet("verify_captions");
+    const dialog = screen.getByRole("dialog", { name: "Verify captions" });
+
+    // Initial cold /plan reports "Checking the vision server..." and keeps Run disabled.
+    expect(await within(dialog).findByText("Checking the vision server...")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeDisabled();
+    expect(planCalls).toBe(1);
+
+    // Once GET /api/system/vision-llm resolves, JobSheet invalidates /plan and clears the warning.
+    resolveVision(
+      new Response(
+        JSON.stringify({
+          model: "qwen38",
+          base_url: "http://127.0.0.1:8888/v1",
+          served_model: null,
+          thinking_choices: ["off", "on"],
+          detail: null,
+          reachable: true,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeEnabled();
+    });
+    expect(within(dialog).queryByText("Checking the vision server...")).toBeNull();
+    expect(planCalls).toBe(2);
   });
 
   it("plans check_caption_rules and backup_captions via /plan and starts generically", async () => {
