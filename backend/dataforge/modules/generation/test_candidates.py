@@ -496,7 +496,6 @@ class SettleClaimTests(unittest.TestCase):
             changes = _changes()
             vol_folder = os_volume_id(folder) or "unknown"
             vol_staging = os_volume_id(staging) or "unknown"
-            changes._ensure_table()
             changes._insert_row(
                 "test-accept-stale",
                 folder,

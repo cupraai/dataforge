@@ -439,7 +439,7 @@ class EditCaptionsBackupTests(unittest.TestCase):
                 return real_copy(src, dst, *args, **kwargs)
 
             with (
-                patch("dataforge.platform.files.write.shutil.copy2", side_effect=flaky_copy),
+                patch("dataforge.modules.captions.backup_dir.shutil.copy2", side_effect=flaky_copy),
                 patch(
                     "dataforge.modules.captions.operations.edit_captions.edit_caption",
                     return_value=EDITED,

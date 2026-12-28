@@ -22,7 +22,7 @@ import time
 import unittest
 import zlib
 from collections.abc import Generator, Mapping
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -35,6 +35,7 @@ from dataforge.assets import rename as media_rename
 from dataforge.assets import transfer as media_transfer
 from dataforge.assets.constants import WATERMARK_DIR_NAME
 from dataforge.assets.probe import video_frames
+from dataforge.engine.operation import RunContext, Scope
 from dataforge.library.operations import batch_rename as rename_media
 from dataforge.modules.captions.files import read_caption, save_caption
 from dataforge.modules.editing import animation_to_mp4, audio_effects
@@ -57,6 +58,7 @@ from dataforge.modules.editing.wire import (
     EditCropRect,
     ImageEditSpec,
     MaskRegion,
+    TrimVideoRunSettings,
     VideoEditSpec,
 )
 from dataforge.modules.generation import candidate_metadata, showcase_sheet
@@ -1717,16 +1719,31 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             _set_file_times(video, SOURCE_TIME)
             vid_ref = _stat_times(video)
 
+            run_ctx = RunContext(
+                run_id="golden-trim",
+                changes=_CTX.changes,
+                compute=_CTX.compute,
+                settings=_CTX.settings.effective(),
+                should_cancel=lambda: False,
+                on_progress=None,
+                slot=lambda _resource: nullcontext(),
+                undo_journal=lambda _record: None,
+                thinking_recorder=lambda _t: None,
+                events=_CTX.events,
+                media_cache=_CTX.media_cache,
+                claims=_CTX.claims,
+                db=_CTX.db,
+                revisions=_CTX.revisions,
+                trash=_CTX.trash,
+            )
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                result = trim_video.run_trim_video_job(
-                    root,
-                    ffmpeg=executable,
-                    selected_paths=[video],
-                    changes=_CTX.changes,
-                    max_seconds=0.8,
-                    keep="middle",
+                result = trim_video.TRIM_VIDEO_OPERATION.run(
+                    run_ctx,
+                    Scope(folder=root, files=[video]),
+                    TrimVideoRunSettings(max_seconds=0.8, keep="middle"),
+                    executable,
                 )
-            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(result.stats["success"], 1)
 
             self._record_or_assert_render(
                 "trim_video",

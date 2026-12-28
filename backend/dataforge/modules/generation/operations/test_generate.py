@@ -683,7 +683,6 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
         changes = get_test_context().changes
         resolved = folder.resolve()
         vol = os_volume_id(resolved) or "unknown"
-        changes._ensure_table()
         changes._insert_row(
             f"test-gen-{direction}",
             resolved,

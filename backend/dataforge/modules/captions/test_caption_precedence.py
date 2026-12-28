@@ -244,7 +244,6 @@ class CaptionChangesTests(unittest.TestCase):
 
             changes = _changes()
             vol = os_volume_id(folder) or "unknown"
-            changes._ensure_table()
             changes._insert_row(
                 "test-put-back-shadow",
                 folder,
