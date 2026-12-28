@@ -4,6 +4,7 @@ import os
 import sqlite3
 import sys
 import threading
+import weakref
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -19,6 +20,23 @@ type TableInitializer = Callable[[], None]
 def _started_by_test_runner() -> bool:
     spec = getattr(sys.modules.get("__main__"), "__spec__", None)
     return spec is not None and spec.name.split(".")[0] in _TEST_RUNNERS
+
+
+class _ThreadConnSentinel:
+    """Cleared with ``threading.local()`` when its owning worker thread exits."""
+
+
+def _close_if_current(
+    connections: dict[int, sqlite3.Connection],
+    lock: threading.Lock,
+    tid: int,
+    conn: sqlite3.Connection,
+) -> None:
+    with lock:
+        if connections.get(tid) is not conn:
+            return
+        del connections[tid]
+    conn.close()
 
 
 class Database:
@@ -86,8 +104,13 @@ class Database:
             self._connections[tid] = conn
         if replaced is not None:
             replaced.close()
+        sentinel = _ThreadConnSentinel()
+        weakref.finalize(
+            sentinel, _close_if_current, self._connections, self._connections_lock, tid, conn
+        )
         self._local.conn = conn
         self._local.path = db_path
+        self._local.sentinel = sentinel
         return conn
 
     @contextmanager

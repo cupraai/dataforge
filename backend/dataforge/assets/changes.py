@@ -1268,7 +1268,7 @@ class Changes:
                         "SELECT id, folder, payload FROM file_changes WHERE status = 'open'"
                     ).fetchall()
             except Exception:
-                rows = []
+                return {}
             for row_id, folder, payload in rows:
                 loaded[str(row_id)] = self._folder_strings_from_payload(str(folder), str(payload))
             self._open_row_folders = loaded
@@ -1572,14 +1572,14 @@ class Changes:
             return 0
         folder = resolve_path(folder)
         folder_key = _norm_key(folder)
+        active_ids = self._active_snapshot()
         open_map = self._ensure_open_row_folders()
         if not any(
-            os.path.normcase(os.path.normpath(item)) == folder_key
-            for keys in open_map.values()
-            for item in keys
+            row_id not in active_ids
+            and any(os.path.normcase(os.path.normpath(item)) == folder_key for item in keys)
+            for row_id, keys in open_map.items()
         ):
             return 0
-        active_ids = self._active_snapshot()
         crashed = [
             row for row in self._list_open_rows(folder=folder) if row["id"] not in active_ids
         ]

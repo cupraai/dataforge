@@ -7,6 +7,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import weakref
 import zlib
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -42,6 +43,7 @@ def mock_comfy_client(handler: Callable[[httpx.Request], httpx.Response]) -> htt
 
 _test_data_dir: tempfile.TemporaryDirectory[str] | None = None
 _test_context: AppContext | None = None
+_test_databases: weakref.WeakSet[Database] = weakref.WeakSet()
 
 #: Real HTTP requests refused since the last check; ``run_tests.py`` fails the test that made one.
 refused_requests: list[str] = []
@@ -123,6 +125,10 @@ def _cleanup_test_database() -> None:
     if _test_context is not None:
         _test_context.db.close_all_connections()
         _test_context = None
+
+    for db in list(_test_databases):
+        db.close_all_connections()
+    _test_databases.clear()
 
     if _test_data_dir is None:
         return
@@ -207,6 +213,7 @@ def create_test_context(*, db_path: Path | None = None, **overrides: Any) -> App
     if "compute" not in overrides:
         overrides["compute"] = InlineComputePool()
     ctx = create_context(db_path=target, **overrides)
+    _test_databases.add(ctx.db)
     ctx.init_storage()
     return ctx
 
@@ -231,6 +238,7 @@ def create_test_db(path: Path | None = None) -> Database:
     from dataforge.platform.db import Database
 
     db = Database(path=path if path is not None else isolate_test_database())
+    _test_databases.add(db)
     register_all_tables(db)
     db.init_db()
     return db

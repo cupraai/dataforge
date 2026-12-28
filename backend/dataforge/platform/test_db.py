@@ -153,6 +153,33 @@ class DatabaseConnectionReuseTests(unittest.TestCase):
 
         self.assertIsNone(database.get_preference("c"))
 
+    def test_worker_thread_exit_closes_and_removes_connection(self) -> None:
+        import gc
+        import sqlite3
+        import threading
+
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        database = db.Database(path=Path(tmp) / "worker.db")
+        self.addCleanup(database.close_all_connections)
+        database.init_db()
+        worker_conn: list[sqlite3.Connection] = []
+
+        def run_worker() -> None:
+            with database.get_connection() as conn:
+                conn.execute("SELECT 1").fetchone()
+                worker_conn.append(conn)
+
+        worker = threading.Thread(target=run_worker)
+        worker.start()
+        worker.join()
+        gc.collect()
+
+        self.assertEqual(len(worker_conn), 1)
+        self.assertEqual(len(database._connections), 1)
+        self.assertNotIn(worker_conn[0], database._connections.values())
+        with self.assertRaises(sqlite3.ProgrammingError):
+            worker_conn[0].execute("SELECT 1")
+
 
 if __name__ == "__main__":
     unittest.main()

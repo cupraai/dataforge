@@ -1668,6 +1668,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
 
         real_connect = sqlite3.connect
         connect_calls = 0
+        commit_calls = 0
         executed_sql: list[str] = []
 
         class TracingConnection(sqlite3.Connection):
@@ -1678,6 +1679,11 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             def executescript(self, sql_script, /):
                 executed_sql.append(str(sql_script))
                 return super().executescript(sql_script)
+
+            def commit(self, /):
+                nonlocal commit_calls
+                commit_calls += 1
+                return super().commit()
 
         def tracing_connect(*args, **kwargs):
             nonlocal connect_calls
@@ -1695,6 +1701,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             # Warm open-row cache once (as startup recover() does).
             changes.recover(wait=True)
             connect_before = connect_calls
+            commit_before = commit_calls
             executed_sql.clear()
 
             for index in range(10):
@@ -1705,6 +1712,8 @@ class ChangesEdgeCaseTests(unittest.TestCase):
 
             self.assertLessEqual(connect_calls - connect_before, 0)
             self.assertLessEqual(connect_calls, 1)
+            # Exact crash-safe journal cadence: INSERT, pre-write UPDATE, post-write UPDATE, DELETE.
+            self.assertEqual(commit_calls - commit_before, 40)
             self.assertEqual(
                 [sql for sql in executed_sql if "CREATE TABLE" in sql.upper()],
                 [],
@@ -1722,6 +1731,51 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                     (dataset / f"item_{index:02d}.txt").read_text(encoding="utf-8"),
                     f"caption {index}",
                 )
+
+    def test_transient_error_loading_open_rows_does_not_poison_cache(self) -> None:
+        raw = self.enterContext(tempfile.TemporaryDirectory())
+        root = Path(raw).resolve()
+        dataset = root / "dataset"
+        dataset.mkdir()
+        changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+        self.addCleanup(db.close_all_connections)
+
+        target = dataset / "photo.png"
+        staged = dataset / ".photo.png.tmp"
+        target.write_bytes(b"OLD")
+        staged.write_bytes(b"NEW")
+        _insert_crashed_row(
+            changes,
+            folder=dataset,
+            direction="undo",
+            initial={str(target): stamp_file(target)},
+            steps=[
+                {
+                    "seq": 0,
+                    "kind": "replace",
+                    "status": "started",
+                    "target": str(target),
+                    "staged": str(staged),
+                    "before_target": stamp_file(target).to_dict(),
+                    "staged_stamp": stamp_file(staged).to_dict(),
+                    "after_target": None,
+                }
+            ],
+        )
+        # Simulate a fresh restart whose first SQLite read hits a transient OperationalError.
+        fresh = Changes(
+            db=db,
+            claims=ClaimRegistry(),
+            companions=create_companions(),
+            volume_id_of=lambda _p: "vol-1",
+        )
+        with patch.object(db, "get_connection", side_effect=RuntimeError("database is locked")):
+            self.assertEqual(fresh.settle_folder(dataset), 0)
+        self.assertIsNone(fresh._open_row_folders)
+        self.assertEqual(fresh.settle_folder(dataset), 1)
+        self.assertEqual(changes.list_rows(), [])
+        self.assertEqual(target.read_bytes(), b"OLD")
+        self.assertFalse(staged.exists())
 
 
 if __name__ == "__main__":
