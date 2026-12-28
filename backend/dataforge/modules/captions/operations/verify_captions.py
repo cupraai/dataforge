@@ -26,7 +26,6 @@ from dataforge.engine.wire import OperationPlan
 from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
-    caption_run_context,
     caption_verdict,
     vision_plan_problem,
 )
@@ -60,7 +59,7 @@ from dataforge.platform.model_server.client import (
     close_model_client,
     strip_code_fences,
 )
-from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from dataforge.platform.wire import Thinking
 
@@ -464,6 +463,7 @@ def run_verify_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    on_thinking: ThinkingObserver | None = None,
 ) -> dict[str, object]:
     validate_verify_captions_folder(folder)
 
@@ -474,7 +474,9 @@ def run_verify_captions_job(
     )
     media_files = filter_media_list(list_verify_captions_media(folder), selected_paths)
 
-    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+    with model_session(
+        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+    ) as (
         client,
         settings,
     ):
@@ -612,17 +614,17 @@ def _run_verify_captions(
     settings: VerifyCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, thinking=True):
-        raw = run_verify_captions_job(
-            scope.folder,
-            thinking=settings.thinking,
-            preserve_thinking=settings.preserve_thinking,
-            instruction=settings.instruction,
-            sysprompt_placement=settings.sysprompt_placement,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-        )
+    raw = run_verify_captions_job(
+        scope.folder,
+        thinking=settings.thinking,
+        preserve_thinking=settings.preserve_thinking,
+        instruction=settings.instruction,
+        sysprompt_placement=settings.sysprompt_placement,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        on_thinking=ctx.thinking_recorder,
+    )
     return caption_result(raw)
 
 

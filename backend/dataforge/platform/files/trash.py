@@ -13,6 +13,7 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from dataforge.platform.context import current_service
 from dataforge.platform.files.windows_drives import drive_kind
 
 if sys.platform == "win32":
@@ -134,37 +135,70 @@ if sys.platform == "darwin":
 #: macOS has no public lookup from an original path to its trashed copy. Undo only lives as long
 #: as its notice, so a bounded map in memory is enough; after a restart restore finds nothing.
 _MACOS_TRASHED_LIMIT = 1000
-_macos_trashed: OrderedDict[str, list[Path]] = OrderedDict()
-_macos_trashed_lock = threading.Lock()
+
+
+class TrashService:
+    """Owns the bounded in-memory macOS trash ledger for undoable restores."""
+
+    def __init__(self, *, macos_limit: int = _MACOS_TRASHED_LIMIT) -> None:
+        self._limit = macos_limit
+        self._macos_trashed: OrderedDict[str, list[Path]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def remember_macos_trashed(self, original: Path, trashed: Path) -> None:
+        key = os.path.normcase(str(original))
+        with self._lock:
+            self._macos_trashed.setdefault(key, []).append(trashed)
+            self._macos_trashed.move_to_end(key)
+            while len(self._macos_trashed) > self._limit:
+                self._macos_trashed.popitem(last=False)
+
+    def restore_macos(self, original: Path) -> bool:
+        key = os.path.normcase(str(original))
+        with self._lock:
+            copies = self._macos_trashed.get(key, [])
+            while copies:
+                trashed = copies[-1]
+                if not os.path.lexists(trashed):
+                    copies.pop()
+                    continue
+                if os.path.lexists(original):
+                    raise FileExistsError(f"{original.name} already exists")
+                os.rename(trashed, original)
+                copies.pop()
+                if not copies:
+                    self._macos_trashed.pop(key, None)
+                return True
+            self._macos_trashed.pop(key, None)
+        return False
+
+
+_default_trash: TrashService | None = None
+
+
+def set_default_trash(service: TrashService | None) -> None:
+    global _default_trash
+    _default_trash = service
+
+
+def _fallback_trash() -> TrashService:
+    global _default_trash
+    if _default_trash is None:
+        _default_trash = TrashService()
+    return _default_trash
+
+
+def current_trash() -> TrashService:
+    """Return the active :class:`TrashService` (from context, else lazy default)."""
+    return current_service("trash", _fallback_trash)
 
 
 def _remember_macos_trashed(original: Path, trashed: Path) -> None:
-    key = os.path.normcase(str(original))
-    with _macos_trashed_lock:
-        _macos_trashed.setdefault(key, []).append(trashed)
-        _macos_trashed.move_to_end(key)
-        while len(_macos_trashed) > _MACOS_TRASHED_LIMIT:
-            _macos_trashed.popitem(last=False)
+    current_trash().remember_macos_trashed(original, trashed)
 
 
 def _restore_macos(original: Path) -> bool:
-    key = os.path.normcase(str(original))
-    with _macos_trashed_lock:
-        copies = _macos_trashed.get(key, [])
-        while copies:
-            trashed = copies[-1]
-            if not os.path.lexists(trashed):
-                copies.pop()
-                continue
-            if os.path.lexists(original):
-                raise FileExistsError(f"{original.name} already exists")
-            os.rename(trashed, original)
-            copies.pop()
-            if not copies:
-                _macos_trashed.pop(key, None)
-            return True
-        _macos_trashed.pop(key, None)
-    return False
+    return current_trash().restore_macos(original)
 
 
 # freedesktop.org Trash spec 1.0: one trash in the home folder and one per mounted volume.

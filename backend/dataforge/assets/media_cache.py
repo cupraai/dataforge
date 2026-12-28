@@ -9,6 +9,7 @@ import zlib
 from itertools import chain
 from pathlib import Path
 
+from dataforge.platform.context import current_service
 from dataforge.platform.data_dir import data_path
 from dataforge.platform.settings import effective_settings
 
@@ -33,11 +34,11 @@ ADTS_PLAYBACK_SUFFIX = ".m4a"
 # In-progress renders share the shard folder; a different suffix keeps eviction off them.
 PARTIAL_SUFFIX = ".partial"
 
+#: Part of the cache key; bump it when either picture is drawn differently.
+TIMELINE_MEDIA_VERSION = 2
 
-_prune_guard = threading.Lock()
-
-
-_thumbnails_since_prune = 0
+#: Striped lock table so concurrent renders serialize without unbounded memory growth.
+_LOCK_STRIPES = 256
 
 
 class ThumbnailError(Exception):
@@ -110,35 +111,81 @@ def prune_thumbnail_cache(budget_bytes: int | None = None) -> int:
     return reclaimed
 
 
+class MediaCache:
+    """Owns striped render locks and periodic thumbnail cache pruning state."""
+
+    def __init__(self, *, lock_stripes: int = _LOCK_STRIPES) -> None:
+        self._prune_guard = threading.Lock()
+        self._thumbnails_since_prune = 0
+        self._lock_stripes = lock_stripes
+        self._locks: tuple[threading.Lock, ...] = tuple(
+            threading.Lock() for _ in range(lock_stripes)
+        )
+
+    def _lock_for(self, key: str) -> threading.Lock:
+        stripe = zlib.crc32(key.encode("utf-8", errors="surrogateescape")) % self._lock_stripes
+        return self._locks[stripe]
+
+    def prune(self, budget_bytes: int | None = None) -> int:
+        return prune_thumbnail_cache(budget_bytes)
+
+    def prune_periodically(self) -> None:
+        with self._prune_guard:
+            self._thumbnails_since_prune += 1
+            if self._thumbnails_since_prune < PRUNE_EVERY_N_THUMBNAILS:
+                return
+            self._thumbnails_since_prune = 0
+
+        try:
+            prune_thumbnail_cache()
+        except OSError:
+            logger.debug("Thumbnail cache prune failed", exc_info=True)
+
+    def cached_render(self, destination: Path, build) -> Path:
+        if destination.is_file():
+            return destination
+        with self._lock_for(str(destination)):
+            if destination.is_file():
+                return destination
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            descriptor, name = tempfile.mkstemp(
+                dir=destination.parent, prefix="timeline-", suffix=PARTIAL_SUFFIX
+            )
+            os.close(descriptor)
+            partial = Path(name)
+            try:
+                build(partial)
+                if not partial.is_file() or partial.stat().st_size == 0:
+                    raise ThumbnailUnavailableError("ffmpeg produced nothing")
+                os.replace(partial, destination)
+            finally:
+                partial.unlink(missing_ok=True)
+        self.prune_periodically()
+        return destination
+
+
+_default_media_cache: MediaCache | None = None
+
+
+def set_default_media_cache(cache: MediaCache | None) -> None:
+    global _default_media_cache
+    _default_media_cache = cache
+
+
+def _fallback_media_cache() -> MediaCache:
+    global _default_media_cache
+    if _default_media_cache is None:
+        _default_media_cache = MediaCache()
+    return _default_media_cache
+
+
+def current_media_cache() -> MediaCache:
+    """Return the active :class:`MediaCache` (from context, else lazy default)."""
+    return current_service("media_cache", _fallback_media_cache)
+
+
 def _prune_thumbnail_cache_periodically() -> None:
-    global _thumbnails_since_prune
-
-    with _prune_guard:
-        _thumbnails_since_prune += 1
-        if _thumbnails_since_prune < PRUNE_EVERY_N_THUMBNAILS:
-            return
-        _thumbnails_since_prune = 0
-
-    try:
-        prune_thumbnail_cache()
-    except OSError:
-        logger.debug("Thumbnail cache prune failed", exc_info=True)
-
-
-#: Part of the cache key; bump it when either picture is drawn differently.
-TIMELINE_MEDIA_VERSION = 2
-
-
-#: Striped lock table so concurrent renders serialize without unbounded memory growth.
-_LOCK_STRIPES = 256
-
-
-_locks: tuple[threading.Lock, ...] = tuple(threading.Lock() for _ in range(_LOCK_STRIPES))
-
-
-def _lock_for(key: str) -> threading.Lock:
-    stripe = zlib.crc32(key.encode("utf-8", errors="surrogateescape")) % _LOCK_STRIPES
-    return _locks[stripe]
+    current_media_cache().prune_periodically()
 
 
 def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_SUFFIX) -> Path:
@@ -153,23 +200,4 @@ def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_
 
 
 def cached_render(destination: Path, build) -> Path:
-    if destination.is_file():
-        return destination
-    with _lock_for(str(destination)):
-        if destination.is_file():
-            return destination
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, name = tempfile.mkstemp(
-            dir=destination.parent, prefix="timeline-", suffix=PARTIAL_SUFFIX
-        )
-        os.close(descriptor)
-        partial = Path(name)
-        try:
-            build(partial)
-            if not partial.is_file() or partial.stat().st_size == 0:
-                raise ThumbnailUnavailableError("ffmpeg produced nothing")
-            os.replace(partial, destination)
-        finally:
-            partial.unlink(missing_ok=True)
-    _prune_thumbnail_cache_periodically()
-    return destination
+    return current_media_cache().cached_render(destination, build)

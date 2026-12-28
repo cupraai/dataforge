@@ -6,7 +6,6 @@ SQLite, acquire file claims, or publish events.
 
 from __future__ import annotations
 
-import atexit
 import logging
 import multiprocessing
 import os
@@ -43,10 +42,6 @@ COMPUTE_WORKER_ENV = "DATAFORGE_COMPUTE_WORKER"
 _TEST_RUNNERS = frozenset({"unittest", "pytest"})
 _STARTUP_TIMEOUT_SECONDS = 30.0
 _DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 5.0
-
-_live_pools_lock = threading.Lock()
-_live_pools: weakref.WeakSet[ComputePool] = weakref.WeakSet()
-_atexit_registered = False
 
 
 class ComputeWorkerError(DomainError, RuntimeError):
@@ -257,26 +252,30 @@ def _terminate_unregistered(process: SpawnProcess | None, conn: WorkerConnection
         process.close()
 
 
-def _register_pool(pool: ComputePool) -> None:
-    global _atexit_registered
-    with _live_pools_lock:
-        _live_pools.add(pool)
-        if not _atexit_registered:
-            atexit.register(_shutdown_live_pools)
-            _atexit_registered = True
-
-
-def _unregister_pool(pool: ComputePool) -> None:
-    with _live_pools_lock:
-        _live_pools.discard(pool)
-
-
-def _shutdown_live_pools() -> None:
-    with _live_pools_lock:
-        pools = list(_live_pools)
-    for pool in pools:
-        with suppress(Exception):
-            pool.shutdown(timeout=2.0)
+def _finalize_pool(
+    lock: threading.Lock,
+    idle: list[_WorkerSlot],
+    busy: set[_WorkerSlot],
+) -> None:
+    """Best-effort cleanup if a :class:`ComputePool` is collected or exited without shutdown."""
+    with lock:
+        idle_slots = list(idle)
+        busy_slots = list(busy)
+        idle.clear()
+    for slot in idle_slots:
+        conn = slot.conn
+        if conn is not None:
+            with suppress(EOFError, BrokenPipeError, OSError):
+                conn.send(None)
+            with suppress(OSError):
+                conn.close()
+            slot.conn = None
+        with slot.proc_lock:
+            _reap_process_locked(slot, grace_seconds=0.2, force_terminate=True)
+    # Match shutdown(): do not race a daemon thread using a busy slot's pipe.
+    for slot in busy_slots:
+        with slot.proc_lock:
+            _reap_process_locked(slot, grace_seconds=0.2, force_terminate=True)
 
 
 class ComputePool:
@@ -302,7 +301,7 @@ class ComputePool:
         self._spawning = 0
         self._next_slot_id = 0
         self._closed = False
-        _register_pool(self)
+        self._finalizer = weakref.finalize(self, _finalize_pool, self._lock, self._idle, self._busy)
 
     @property
     def max_workers(self) -> int:
@@ -650,7 +649,7 @@ class ComputePool:
                 continue
             thread.join(timeout=max(0.1, deadline - time.monotonic()))
 
-        _unregister_pool(self)
+        self._finalizer.detach()
 
     def __enter__(self) -> Self:
         return self
@@ -674,22 +673,29 @@ def default_compute_pool(
     return ComputePool(max_workers=max_workers, warmup=warmup)
 
 
-_pool_lock = threading.Lock()
-_configured_pool: ComputeExecutor | None = None
-_lazy_default_pool: ComputeExecutor | None = None
-
-
 class _FallbackComputeSlot:
     """Wrapper stored in ``platform.context`` fallbacks so ``set_compute_pool`` stays live."""
 
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._configured: ComputeExecutor | None = None
+        self._lazy_default: ComputeExecutor | None = None
+
+    def configured(self) -> ComputeExecutor | None:
+        with self._lock:
+            return self._configured
+
+    def set(self, pool: ComputeExecutor | None) -> None:
+        with self._lock:
+            self._configured = pool
+
     def resolve(self) -> ComputeExecutor:
-        global _lazy_default_pool
-        with _pool_lock:
-            if _configured_pool is not None:
-                return _configured_pool
-            if _lazy_default_pool is None:
-                _lazy_default_pool = default_compute_pool()
-            return _lazy_default_pool
+        with self._lock:
+            if self._configured is not None:
+                return self._configured
+            if self._lazy_default is None:
+                self._lazy_default = default_compute_pool()
+            return self._lazy_default
 
 
 _FALLBACK_SLOT = _FallbackComputeSlot()
@@ -700,9 +706,9 @@ def get_compute_pool() -> ComputeExecutor:
     scoped: Any = scoped_service_override("compute")
     if scoped is not None:
         return scoped
-    with _pool_lock:
-        if _configured_pool is not None:
-            return _configured_pool
+    configured = _FALLBACK_SLOT.configured()
+    if configured is not None:
+        return configured
     service: Any = current_service("compute", lambda: _FALLBACK_SLOT)
     if isinstance(service, _FallbackComputeSlot):
         return service.resolve()
@@ -711,9 +717,7 @@ def get_compute_pool() -> ComputeExecutor:
 
 def set_compute_pool(pool: ComputeExecutor | None) -> None:
     """Install or clear the process-wide fallback compute pool."""
-    global _configured_pool
-    with _pool_lock:
-        _configured_pool = pool
+    _FALLBACK_SLOT.set(pool)
 
 
 @contextmanager

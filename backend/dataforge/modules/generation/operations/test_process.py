@@ -706,14 +706,15 @@ class VideoJobTests(unittest.TestCase):
             def run() -> None:
                 outcome["result"] = self.run_video(workspace, should_cancel=should_cancel)
 
-            comfy_execution._gpu_lock.acquire()
+            gate = comfy_execution.current_comfy_gate()
+            gate._lock.acquire()
             try:
                 worker = threading.Thread(target=run, daemon=True)
                 worker.start()
                 worker.join(timeout=10)
                 self.assertFalse(worker.is_alive(), "cancel blocked behind the GPU lock")
             finally:
-                comfy_execution._gpu_lock.release()
+                gate._lock.release()
 
             self.assertEqual(outcome["result"]["stats"].get("cancelled"), 1)
 

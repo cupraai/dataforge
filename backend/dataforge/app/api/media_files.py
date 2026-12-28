@@ -18,6 +18,7 @@ from dataforge.app.api.resolve import (
     resolve_model_file,
     resolve_optional_media_file,
 )
+from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
@@ -37,7 +38,6 @@ from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.audio_info import is_adts
 from dataforge.assets.rename import rename_media_file
 from dataforge.assets.stars import starred_us_from_text
-from dataforge.assets.thumbnails import get_or_create_display_image
 from dataforge.assets.transfer import TransferMode, preview_media_transfer, transfer_media_batch
 from dataforge.assets.wire import (
     MediaCleanupRequest,
@@ -64,6 +64,7 @@ router = APIRouter()
 
 @router.get("/media")
 def serve_media(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to image or video file"),
     v: str | None = Query(
         None,
@@ -78,7 +79,7 @@ def serve_media(
 
     if file_path.suffix.lower() in DISPLAY_RENDITION_EXTENSIONS:
         try:
-            rendition = get_or_create_display_image(file_path)
+            rendition = context.thumbnails.get_or_create_display_image(file_path)
         except ThumbnailError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except OSError as exc:

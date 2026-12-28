@@ -56,7 +56,6 @@ from dataforge.modules.captions.wire import (
     VerifyCaptionsJobSettings,
 )
 from dataforge.platform.model_server.client import ModelSettings
-from dataforge.platform.model_server.served_model import _thinking_observer
 from dataforge.platform.settings import effective_settings
 from testing_fixtures import TempMediaFolder, write_image, write_media, write_txt_caption
 
@@ -694,9 +693,15 @@ class CaptionOperationContractTests(unittest.TestCase):
 
             # Edit sample accepts EditCaptionsRunSettings (with backup=False) and records thinking.
             @contextmanager
-            def fake_session(_model: str | None, *, thinking: str, preserve_thinking: bool):
-                if observer := _thinking_observer.get():
-                    observer("high")
+            def fake_session(
+                _model: str | None,
+                *,
+                thinking: str,
+                preserve_thinking: bool,
+                on_thinking=None,
+            ):
+                if on_thinking is not None:
+                    on_thinking("high")
                 yield object(), ModelSettings("fake", "high", preserve_thinking)
 
             thinking_seen: list[str] = []
@@ -727,9 +732,15 @@ class CaptionOperationContractTests(unittest.TestCase):
 
     def test_native_model_runs_record_thinking_and_undo(self) -> None:
         @contextmanager
-        def fake_session(_model: str | None, *, thinking: str, preserve_thinking: bool):
-            if observer := _thinking_observer.get():
-                observer("medium")
+        def fake_session(
+            _model: str | None,
+            *,
+            thinking: str,
+            preserve_thinking: bool,
+            on_thinking=None,
+        ):
+            if on_thinking is not None:
+                on_thinking("medium")
             yield object(), ModelSettings("fake", "medium", preserve_thinking)
 
         with TempMediaFolder() as root:

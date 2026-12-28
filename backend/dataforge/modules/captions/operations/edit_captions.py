@@ -28,7 +28,6 @@ from dataforge.modules.captions.backup_dir import back_up_caption, ensure_backup
 from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
-    caption_run_context,
     caption_undo_journal,
     caption_verdict,
     run_caption_job,
@@ -82,7 +81,7 @@ from dataforge.platform.model_server.client import (
     run_chat_completion,
     strip_code_fences,
 )
-from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from dataforge.platform.wire import Thinking
 
@@ -467,6 +466,7 @@ def preview_caption_edits(
     vision: bool = False,
     sysprompt_placement: SyspromptPlacement = "off",
     selected_paths: list[Path] | None = None,
+    on_thinking: ThinkingObserver | None = None,
 ) -> EditCaptionsPreviewResponse:
     """Up to three readable captions, without writing sidecars."""
     validate_edit_captions_folder(folder, instruction=instruction)
@@ -476,7 +476,9 @@ def preview_caption_edits(
     )
     samples: list[CaptionEditPreviewSample] = []
 
-    with model_session(None, thinking=thinking, preserve_thinking=preserve_thinking) as (
+    with model_session(
+        None, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+    ) as (
         client,
         settings,
     ):
@@ -542,6 +544,7 @@ def run_edit_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
+    on_thinking: ThinkingObserver | None = None,
 ) -> dict[str, object]:
     validate_edit_captions_folder(folder, instruction=instruction)
 
@@ -560,7 +563,9 @@ def run_edit_captions_job(
             # A failed backup would break the restore promise.
             raise OSError(f"Could not back up the caption: {exc}") from exc
 
-    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+    with model_session(
+        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+    ) as (
         client,
         settings,
     ):
@@ -712,16 +717,16 @@ def plan_edit_captions(
 def sample_edit_captions(
     ctx: RunContext, scope: Scope, settings: EditCaptionsRunSettings
 ) -> EditCaptionsPreviewResponse:
-    with caption_run_context(ctx, thinking=True):
-        return preview_caption_edits(
-            scope.folder,
-            instruction=settings.instruction,
-            thinking=settings.thinking,
-            preserve_thinking=settings.preserve_thinking,
-            vision=settings.vision,
-            sysprompt_placement=settings.sysprompt_placement,
-            selected_paths=scope.files,
-        )
+    return preview_caption_edits(
+        scope.folder,
+        instruction=settings.instruction,
+        thinking=settings.thinking,
+        preserve_thinking=settings.preserve_thinking,
+        vision=settings.vision,
+        sysprompt_placement=settings.sysprompt_placement,
+        selected_paths=scope.files,
+        on_thinking=ctx.thinking_recorder,
+    )
 
 
 def _prepare_edit_captions(
@@ -736,20 +741,20 @@ def _run_edit_captions(
     settings: EditCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, thinking=True):
-        raw = run_edit_captions_job(
-            scope.folder,
-            instruction=settings.instruction,
-            backup=settings.backup,
-            thinking=settings.thinking,
-            preserve_thinking=settings.preserve_thinking,
-            vision=settings.vision,
-            sysprompt_placement=settings.sysprompt_placement,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-            journal=caption_undo_journal(ctx),
-        )
+    raw = run_edit_captions_job(
+        scope.folder,
+        instruction=settings.instruction,
+        backup=settings.backup,
+        thinking=settings.thinking,
+        preserve_thinking=settings.preserve_thinking,
+        vision=settings.vision,
+        sysprompt_placement=settings.sysprompt_placement,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        journal=caption_undo_journal(ctx),
+        on_thinking=ctx.thinking_recorder,
+    )
     return caption_result(raw)
 
 

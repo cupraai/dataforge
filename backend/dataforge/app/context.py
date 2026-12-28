@@ -24,18 +24,24 @@ from dataforge.assets.facets import (
     register_default_facets_factory,
     set_default_facets,
 )
+from dataforge.assets.media_cache import MediaCache, set_default_media_cache
+from dataforge.assets.thumbnails import ThumbnailService, set_default_thumbnails
 from dataforge.engine.catalog_slot import (
     register_default_catalog_factory,
     set_default_catalog,
 )
+from dataforge.library.colors import MediaColorStore, set_default_colors
+from dataforge.library.favorites import FavoritesStore, set_default_favorites
 from dataforge.library.snapshots import (
     SnapshotService,
     register_default_snapshots_factory,
     set_default_snapshots,
 )
+from dataforge.library.watch import FolderWatchService, set_default_watch
 from dataforge.modules.editing.color.auto import warm_auto_adjust_worker
 from dataforge.modules.system.service import SystemMonitor
 from dataforge.modules.training.feed import TrainingService
+from dataforge.platform.comfy.execution import ComfyGate, set_default_comfy_gate
 from dataforge.platform.compute import (
     ComputeExecutor,
     ComputePool,
@@ -46,7 +52,9 @@ from dataforge.platform.context import current_context, fallback_service, set_cu
 from dataforge.platform.data_dir import data_dir
 from dataforge.platform.db import Database, current_db
 from dataforge.platform.events import EventHub
+from dataforge.platform.files.trash import TrashService, set_default_trash
 from dataforge.platform.logging_config import LOG_DIR_NAME, configure_logging, write_logs_to
+from dataforge.platform.revisions import RevisionCounter, set_default_revisions
 from dataforge.platform.settings import SettingsStore, current_settings_store
 
 if TYPE_CHECKING:
@@ -222,6 +230,14 @@ class AppContext:
         service_status: ServiceStatusCache,
         system: SystemMonitor,
         training: TrainingService,
+        revisions: RevisionCounter,
+        comfy_gate: ComfyGate,
+        trash: TrashService,
+        media_cache: MediaCache,
+        thumbnails: ThumbnailService,
+        colors: MediaColorStore,
+        favorites: FavoritesStore,
+        watch: FolderWatchService,
     ) -> None:
         self.db = db
         self.events = events
@@ -238,6 +254,14 @@ class AppContext:
         self.service_status = service_status
         self.system = system
         self.training = training
+        self.revisions = revisions
+        self.comfy_gate = comfy_gate
+        self.trash = trash
+        self.media_cache = media_cache
+        self.thumbnails = thumbnails
+        self.colors = colors
+        self.favorites = favorites
+        self.watch = watch
 
     def init_storage(self) -> None:
         """Create database tables and load persisted settings into memory."""
@@ -277,6 +301,14 @@ def create_context(
     service_status: ServiceStatusCache | None = None,
     system: SystemMonitor | None = None,
     training: TrainingService | None = None,
+    revisions: RevisionCounter | None = None,
+    comfy_gate: ComfyGate | None = None,
+    trash: TrashService | None = None,
+    media_cache: MediaCache | None = None,
+    thumbnails: ThumbnailService | None = None,
+    colors: MediaColorStore | None = None,
+    favorites: FavoritesStore | None = None,
+    watch: FolderWatchService | None = None,
 ) -> AppContext:
     """Build an isolated ``AppContext`` with all package tables registered."""
     database = db if db is not None else Database(path=db_path)
@@ -296,10 +328,17 @@ def create_context(
         facet_registry = create_facets()
     else:
         facet_registry = facets
+    revision_counter = revisions if revisions is not None else RevisionCounter()
+    color_store = colors if colors is not None else MediaColorStore(db=database)
     snapshot_service = (
         snapshots
         if snapshots is not None
-        else SnapshotService(facets=facet_registry, companions=companion_registry)
+        else SnapshotService(
+            facets=facet_registry,
+            companions=companion_registry,
+            colors=color_store,
+            revisions=revision_counter,
+        )
     )
     file_changes = (
         changes
@@ -332,7 +371,23 @@ def create_context(
         job_engine = engine
     training_service = training if training is not None else TrainingService()
     system_monitor = system if system is not None else SystemMonitor()
-    app_feeds = feeds if feeds is not None else AppFeeds(external_jobs=training_service.run_feed)
+    gate = comfy_gate if comfy_gate is not None else ComfyGate()
+    trash_service = trash if trash is not None else TrashService()
+    cache_service = media_cache if media_cache is not None else MediaCache()
+    thumbnail_service = (
+        thumbnails if thumbnails is not None else ThumbnailService(media_cache=cache_service)
+    )
+    favorites_store = favorites if favorites is not None else FavoritesStore(db=database)
+    watch_service = watch if watch is not None else FolderWatchService(snapshots=snapshot_service)
+    app_feeds = (
+        feeds
+        if feeds is not None
+        else AppFeeds(
+            prune_cache=cache_service.prune,
+            external_jobs=training_service.run_feed,
+            folder_watch=watch_service.run_feed,
+        )
+    )
     status_cache = service_status if service_status is not None else ServiceStatusCache()
     return AppContext(
         db=database,
@@ -350,6 +405,14 @@ def create_context(
         service_status=status_cache,
         system=system_monitor,
         training=training_service,
+        revisions=revision_counter,
+        comfy_gate=gate,
+        trash=trash_service,
+        media_cache=cache_service,
+        thumbnails=thumbnail_service,
+        colors=color_store,
+        favorites=favorites_store,
+        watch=watch_service,
     )
 
 
@@ -370,18 +433,6 @@ def get_default_context() -> AppContext:
             register_default_facets_factory(_default_facets_factory)
             facet_registry = get_default_facets()
             set_default_facets(facet_registry)
-
-            register_default_snapshots_factory(_default_snapshots_factory)
-            snapshot_service = SnapshotService(
-                facets=facet_registry,
-                companions=companion_registry,
-            )
-            set_default_snapshots(snapshot_service)
-
-            register_default_catalog_factory(_default_catalog_factory)
-            op_catalog = get_default_catalog()
-            set_default_catalog(op_catalog)
-            job_manager.bind_catalog(op_catalog)
 
             # Adopt services already touched before main.py imported (e.g. isolate_test_database).
             existing_db = fallback_service("db")
@@ -404,6 +455,22 @@ def get_default_context() -> AppContext:
                 if isinstance(existing_compute, (ComputePool, InlineComputePool))
                 else default_compute_pool(warmup=warm_auto_adjust_worker)
             )
+            revision_counter = RevisionCounter()
+            color_store = MediaColorStore(db=database)
+            register_default_snapshots_factory(_default_snapshots_factory)
+            snapshot_service = SnapshotService(
+                facets=facet_registry,
+                companions=companion_registry,
+                colors=color_store,
+                revisions=revision_counter,
+            )
+            set_default_snapshots(snapshot_service)
+
+            register_default_catalog_factory(_default_catalog_factory)
+            op_catalog = get_default_catalog()
+            set_default_catalog(op_catalog)
+            job_manager.bind_catalog(op_catalog)
+
             file_changes = Changes(
                 db=database,
                 claims=claim_registry,
@@ -411,6 +478,20 @@ def get_default_context() -> AppContext:
                 on_warning=_record_recovery_warning,
             )
             set_default_changes(file_changes)
+            gate = ComfyGate()
+            trash_service = TrashService()
+            cache_service = MediaCache()
+            thumbnail_service = ThumbnailService(media_cache=cache_service)
+            favorites_store = FavoritesStore(db=database)
+            watch_service = FolderWatchService(snapshots=snapshot_service)
+            set_default_revisions(revision_counter)
+            set_default_comfy_gate(gate)
+            set_default_trash(trash_service)
+            set_default_media_cache(cache_service)
+            set_default_thumbnails(thumbnail_service)
+            set_default_colors(color_store)
+            set_default_favorites(favorites_store)
+            set_default_watch(watch_service)
             job_manager.bind_services(changes=file_changes, compute=compute_pool)
             _default_context = create_context(
                 db=database,
@@ -424,6 +505,14 @@ def get_default_context() -> AppContext:
                 catalog=op_catalog,
                 engine=job_manager,
                 compute=compute_pool,
+                revisions=revision_counter,
+                comfy_gate=gate,
+                trash=trash_service,
+                media_cache=cache_service,
+                thumbnails=thumbnail_service,
+                colors=color_store,
+                favorites=favorites_store,
+                watch=watch_service,
             )
             if current_context() is None:
                 set_current_context(_default_context)

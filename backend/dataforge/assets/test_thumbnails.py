@@ -21,11 +21,11 @@ from dataforge.assets.media_cache import (
 from dataforge.assets.thumbnails import (
     _GENERATION_LOCK_STRIPES,
     WAVEFORM_ASPECT,
-    _generation_lock,
     _render_display_image,
     _render_image_thumbnail,
     _video_thumbnail_commands,
     clear_thumbnail_cache,
+    current_thumbnails,
     get_or_create_display_image,
     get_or_create_thumbnail,
     thumbnail_cache_path,
@@ -76,7 +76,8 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                 self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
 
     def test_generation_locks_stay_bounded_across_many_keys(self) -> None:
-        locks = {id(_generation_lock(f"key-{index}")) for index in range(1000)}
+        thumbnails = current_thumbnails()
+        locks = {id(thumbnails._generation_lock(f"key-{index}")) for index in range(1000)}
         self.assertLessEqual(len(locks), _GENERATION_LOCK_STRIPES)
 
     def test_reuses_cached_thumbnail_until_source_changes(self) -> None:

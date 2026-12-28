@@ -453,14 +453,15 @@ class CancelTests(FillJobCase):
 
         fake = FakeComfy()
         self.comfy_handler = fake.handler
-        comfy_execution._gpu_lock.acquire()
+        gate = comfy_execution.current_comfy_gate()
+        gate._lock.acquire()
         try:
             operation = start_fill(self.media, self.request())
             self.assertEqual(get_fill_operation(operation.id).status, "waiting")
             cancel_fill_operation(operation.id)
             finished = wait_until_finished(operation.id)
         finally:
-            comfy_execution._gpu_lock.release()
+            gate._lock.release()
 
         self.assertEqual(finished.status, "cancelled")
         self.assertEqual(fake.prompts, [])
