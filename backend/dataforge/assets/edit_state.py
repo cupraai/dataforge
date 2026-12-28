@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import shutil
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
@@ -221,39 +220,6 @@ def publish_with_spec(
         EditRecord(spec=spec.model_dump(), published=fingerprint_of(temp_path)),
         change=change,
     )
-
-
-def publish_rewrite(
-    rewritten: Path, media: Path, *, claims: ClaimRegistry, change: FileChange
-) -> None:
-    """Replace ``media`` with an in-app rewrite of it that keeps its edit lineage.
-
-    A file with no edit state, or one replaced outside DataForge, has no lineage to keep:
-    the rewrite simply replaces it, and an external replacement is adopted by the next edit.
-    """
-    _keep_creation_time(media, rewritten)
-    record = _read_record(media)
-    if record is None or _is_replaced(media, record):
-        change.replace(
-            media,
-            rewritten,
-            keep_created=True,
-            stale_path=stale_path_for(media),
-            publish=publish_replacing,
-        )
-        return
-
-    _require_claim(media, claims)
-    temp_path = temp_path_for(media)
-    os.replace(rewritten, temp_path)
-    try:
-        _publish_recorded(
-            media,
-            record.model_copy(update={"published": fingerprint_of(temp_path)}),
-            change=change,
-        )
-    finally:
-        unlink_quietly(temp_path)
 
 
 def _finish_cut_off_publish(temp_path: Path, claims: ClaimRegistry) -> None:

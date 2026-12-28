@@ -947,9 +947,6 @@ class SnapshotService:
                 self._evict_locked()
             return snapshot
 
-    def get_or_refresh(self, folder: Path) -> FolderSnapshot | None:
-        return self.refresh(folder)
-
     def changes_since(self, folder: Path, since: int) -> FolderDelta | None:
         """Return net changes after ``since``, or ``None`` when a full resync is required."""
         key = _folder_key(folder)

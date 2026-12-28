@@ -413,7 +413,8 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertIsNone(service.changes_since(root, s2.revision))
 
     def test_build_folder_response_json_matches_pydantic_folder_response(self) -> None:
-        from dataforge.library.contents import build_folder_response, build_folder_response_json
+        from dataforge.library.contents import build_folder_response_json
+        from dataforge.library.wire import FolderResponse
 
         ctx = create_test_context()
         with TempMediaFolder() as root:
@@ -427,13 +428,7 @@ class SnapshotMetadataTests(unittest.TestCase):
                 snapshots=ctx.snapshots,
                 remember_last=False,
             )
-            model = build_folder_response(
-                root,
-                db=ctx.db,
-                changes=ctx.changes,
-                snapshots=ctx.snapshots,
-                remember_last=False,
-            )
+            model = FolderResponse.model_validate_json(encoded)
             self.assertEqual(json.loads(encoded), model.model_dump())
 
 

@@ -282,52 +282,6 @@ class ExternalReplacementTests(unittest.TestCase):
             self.assertEqual(media.read_bytes(), b"replacement")
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
 
-    def test_an_in_app_rewrite_keeps_the_lineage(self) -> None:
-        with TempMediaFolder() as root:
-            media = self._edited(root)
-            rewritten = root / "stripped.png"
-            rewritten.write_bytes(b"metadata stripped")
-
-            with _CHANGES.begin([media], "strip") as change:
-                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS, change=change)
-
-            self.assertEqual(media.read_bytes(), b"metadata stripped")
-            self.assertTrue(edit_sidecars.has_backup(media))
-            self.assertEqual(
-                edit_sidecars.read_spec(media, ImageEditSpec), ImageEditSpec(rotate=90)
-            )
-
-    def test_a_rewrite_of_a_replaced_file_does_not_claim_the_old_original(self) -> None:
-        with TempMediaFolder() as root:
-            media = self._edited(root)
-            _replace_externally(media, b"replacement")
-            rewritten = root / "stripped.png"
-            rewritten.write_bytes(b"replacement, stripped")
-
-            with _CHANGES.begin([media], "strip") as change:
-                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS, change=change)
-
-            self.assertEqual(media.read_bytes(), b"replacement, stripped")
-            self.assertFalse(edit_sidecars.has_backup(media))
-
-    def test_a_rewrite_killed_before_the_file_lands_is_finished_by_the_next_edit(self) -> None:
-        with TempMediaFolder() as root:
-            media = self._edited(root)
-            rewritten = root / "stripped.png"
-            rewritten.write_bytes(b"metadata stripped")
-            with _CHANGES.begin([media], "strip") as change, _killed_at_the_publish():
-                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS, change=change)
-
-            with (
-                _CHANGES.begin([media], "render") as change,
-                self.assertLogs(edit_sidecars.logger, "WARNING"),
-            ):
-                start = edit_sidecars.begin_edit(media, claims=_CLAIMS, change=change)
-
-            self.assertFalse(start.adopted)
-            self.assertEqual(media.read_bytes(), b"metadata stripped")
-            self.assertEqual(start.source.read_bytes(), b"pristine-original")
-
     def test_a_backup_without_a_record_is_trusted(self) -> None:
         """Nothing says the file changed, so the original stays the one to render from."""
         with TempMediaFolder() as root:

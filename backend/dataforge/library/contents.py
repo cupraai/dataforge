@@ -90,50 +90,6 @@ def _prepare_folder_listing(
     return shell, snapshot.items, started, scanned
 
 
-def build_folder_response(
-    folder: Path,
-    *,
-    db: Database,
-    changes: Changes,
-    snapshots: SnapshotService,
-    remember_last: bool = True,
-) -> FolderResponse:
-    shell, items, started, scanned = _prepare_folder_listing(
-        folder,
-        db=db,
-        changes=changes,
-        snapshots=snapshots,
-        remember_last=remember_last,
-    )
-    listed = perf_counter()
-    response = FolderResponse(
-        path=shell.path,
-        home=shell.home,
-        parent=shell.parent,
-        breadcrumbs=shell.breadcrumbs,
-        subfolders=shell.subfolders,
-        items=items,
-        has_sysprompt=shell.has_sysprompt,
-        sysprompt_applies=shell.sysprompt_applies,
-        has_caption_backup=shell.has_caption_backup,
-        has_caption_rules=shell.has_caption_rules,
-        note=shell.note,
-        item_count=len(items),
-        subfolder_count=shell.subfolder_count,
-        revision=shell.revision,
-    )
-    logger.debug(
-        "folder %s: %d items, %d subfolders (scan %.3fs, list %.3fs, assemble %.3fs)",
-        folder,
-        len(items),
-        shell.subfolder_count,
-        scanned - started,
-        listed - scanned,
-        perf_counter() - listed,
-    )
-    return response
-
-
 def build_folder_response_json(
     folder: Path,
     *,

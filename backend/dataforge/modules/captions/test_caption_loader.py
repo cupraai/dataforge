@@ -36,7 +36,8 @@ class CaptionLoaderTests(unittest.TestCase):
 
 class UnreadableSidecarTests(unittest.TestCase):
     def test_a_non_utf8_caption_does_not_break_the_folder_listing(self) -> None:
-        from dataforge.library.contents import build_folder_response
+        from dataforge.library.contents import build_folder_response_json
+        from dataforge.library.wire import FolderResponse
 
         with TempMediaFolder() as root:
             broken = write_media(root, "broken.png")
@@ -45,12 +46,14 @@ class UnreadableSidecarTests(unittest.TestCase):
             write_txt_caption(fine, "Readable.")
 
             ctx = get_test_context()
-            response = build_folder_response(
-                root,
-                db=ctx.db,
-                changes=ctx.changes,
-                snapshots=ctx.snapshots,
-                remember_last=False,
+            response = FolderResponse.model_validate_json(
+                build_folder_response_json(
+                    root,
+                    db=ctx.db,
+                    changes=ctx.changes,
+                    snapshots=ctx.snapshots,
+                    remember_last=False,
+                )
             )
 
             by_name = {Path(item.file.path).name: item for item in response.items}

@@ -66,14 +66,6 @@ def temporary_file(folder: Path) -> Generator[Path]:
         unlink_quietly(path)
 
 
-def sweep_temporary_files(folder: Path) -> None:
-    """One job runs per folder, so none is in use when it starts."""
-    with suppress(OSError):
-        for leftover in folder.glob(f"{_TEMP_PREFIX}*{_TEMP_SUFFIX}"):
-            with suppress(OSError):
-                leftover.unlink()
-
-
 def publish_numbered(
     temp_path: Path,
     folder: Path,

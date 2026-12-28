@@ -1090,12 +1090,34 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
                 break
             time.sleep(0.05)
     elif writer == "compatible_copy":
-        from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+        from dataforge.app.catalog import create_catalog
+        from dataforge.engine.manager import JobManager
+        from dataforge.modules.timeline.compatible_copy import (
+            COMPATIBLE_COPY_OPERATION_ID,
+            CompatibleCopySettings,
+        )
         from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         executable = ffmpeg_path()
         assert executable is not None
-        make_compatible_copy(executable, dataset / "clip.mp4", changes=ctx.changes)
+        engine = JobManager(
+            catalog=create_catalog(),
+            db=ctx.db,
+            events=ctx.events,
+            changes=ctx.changes,
+            compute=ctx.compute,
+            revisions=ctx.revisions,
+            settings=ctx.settings,
+            notifications=ctx.notifications,
+            media_cache=ctx.media_cache,
+            claims=ctx.claims,
+            trash=ctx.trash,
+        )
+        engine.run_and_wait(
+            COMPATIBLE_COPY_OPERATION_ID,
+            dataset / "clip.mp4",
+            CompatibleCopySettings(executable=executable),
+        )
     elif writer == "project_save":
         from dataforge.modules.timeline.project import save_project
         from dataforge.modules.timeline.wire import VideoProject
@@ -1191,7 +1213,7 @@ def _restart_and_recover_in_process(
     work_dir: Path, watched: dict[str, Path]
 ) -> dict[str, FileFingerprint]:
     """Runs today's server startup recovery + folder open against a crashed child's DB/folder."""
-    from dataforge.library.contents import build_folder_response
+    from dataforge.library.contents import build_folder_response_json
     from testing_fixtures import create_test_context, refused_requests
 
     data_dir = work_dir / "data"
@@ -1218,7 +1240,7 @@ def _restart_and_recover_in_process(
             ctx.changes.recover(wait=True)
             for folder in watched.values():
                 if folder.is_dir():
-                    build_folder_response(
+                    build_folder_response_json(
                         folder,
                         db=ctx.db,
                         changes=ctx.changes,

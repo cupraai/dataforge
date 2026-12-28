@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import tempfile
 import time
 from collections.abc import Callable, Generator
@@ -54,16 +53,4 @@ def publish_new_file(temporary: Path, destination: Path) -> bool:
             os.link(temporary, destination)
     except FileExistsError:
         return False
-    return True
-
-
-def copy_file_atomic(source: Path, destination: Path, *, overwrite: bool = True) -> bool:
-    if not overwrite and destination.exists():
-        return False
-    with _temporary_file(destination) as temporary:
-        shutil.copy2(source, temporary)
-        if overwrite:
-            os.replace(temporary, destination)
-        else:
-            return publish_new_file(temporary, destination)
     return True

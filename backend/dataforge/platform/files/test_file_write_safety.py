@@ -11,14 +11,13 @@ isolate_test_database()
 _CHANGES = create_test_changes()
 
 import errno
-import shutil
 import unittest
 from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, SYSPROMPT_FILENAME
-from dataforge.assets.edit_state import edit_spec_path, publish_rewrite
+from dataforge.assets.edit_state import edit_spec_path
 from dataforge.library.operations.batch_rename import run_rename_media_job
 from dataforge.modules.captions.files import read_caption, save_caption, save_issue_findings
 from dataforge.modules.captions.instructions import save_instruction_file
@@ -31,7 +30,7 @@ from dataforge.modules.editing.wire import ImageEditSpec
 from dataforge.modules.generation.candidates import write_candidate_sidecar
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
-from dataforge.platform.files.write import copy_file_atomic, write_text_atomic
+from dataforge.platform.files.write import write_text_atomic
 from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
 
 
@@ -67,12 +66,14 @@ def _save_landscape_caption(media: Path) -> None:
 
 
 def _record_edit(media: Path) -> None:
+    from dataforge.modules.editing.operations.strip_metadata import _publish_rewrite_with_changes
+
     if not edit_spec_path(media).exists():
         write_edit_spec(media, ImageEditSpec(rotate=90))
     rewritten = media.with_name(f"rewritten{media.suffix}")
     rewritten.write_bytes(media.read_bytes())
     with _CHANGES.begin([media], "strip") as change:
-        publish_rewrite(rewritten, media, claims=_CHANGES.claims, change=change)
+        _publish_rewrite_with_changes(rewritten, media, change=change)
 
 
 def _failed_copy(source, destination, *args, **kwargs) -> None:
@@ -198,45 +199,19 @@ class RenameFailureSafetyTests(unittest.TestCase):
 
 class AtomicPublicationTests(unittest.TestCase):
     def test_failed_publication_preserves_existing_file_and_cleans_temporary_files(self) -> None:
-        writers: dict[str, Callable[[Path], object]] = {
-            "text": lambda destination: write_text_atomic(destination, "New caption."),
-            "copy": lambda destination: copy_file_atomic(
-                destination.with_name("source.txt"), destination
-            ),
-        }
-        for name, writer in writers.items():
-            with self.subTest(writer=name), TempMediaFolder() as root:
-                (root / "source.txt").write_text("New caption.", encoding="utf-8")
-                destination = root / "landscape.txt"
-                destination.write_text("Original caption.", encoding="utf-8")
-                before = _snapshot(root)
-
-                with patch(
-                    "dataforge.platform.files.write.os.replace",
-                    side_effect=PermissionError("File is locked"),
-                ):
-                    with self.assertRaises(PermissionError):
-                        writer(destination)
-
-                self.assertEqual(_snapshot(root), before)
-
-    def test_backup_created_during_copy_is_preserved_without_overwrite(self) -> None:
         with TempMediaFolder() as root:
-            source = root / "source.txt"
-            source.write_bytes(b"new caption")
-            destination = root / "backup.txt"
-            real_copy = shutil.copy2
+            destination = root / "landscape.txt"
+            destination.write_text("Original caption.", encoding="utf-8")
+            before = _snapshot(root)
 
-            def copy(source, target):
-                real_copy(source, target)
-                destination.write_bytes(b"original caption")
+            with patch(
+                "dataforge.platform.files.write.os.replace",
+                side_effect=PermissionError("File is locked"),
+            ):
+                with self.assertRaises(PermissionError):
+                    write_text_atomic(destination, "New caption.")
 
-            with patch("dataforge.platform.files.write.shutil.copy2", copy):
-                copied = copy_file_atomic(source, destination, overwrite=False)
-
-            self.assertFalse(copied)
-            self.assertEqual(destination.read_bytes(), b"original caption")
-            self.assertEqual(set(root.iterdir()), {source, destination})
+            self.assertEqual(_snapshot(root), before)
 
 
 if __name__ == "__main__":

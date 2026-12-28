@@ -226,18 +226,3 @@ def scan_folder(folder: Path) -> FolderScan | None:
         caption_rules=caption_rules,
         note=note,
     )
-
-
-def folder_entries_in_order(scan: FolderScan) -> list[tuple[str, ScannedEntry]]:
-    """In directory order, as the fingerprint reads them."""
-    tagged: list[tuple[str, ScannedEntry]] = [("dir", entry) for entry in scan.dirs]
-    tagged.extend(("media", entry) for entry in scan.media)
-    if scan.sysprompt is not None:
-        tagged.append(("sysprompt", scan.sysprompt))
-    if scan.caption_rules is not None:
-        tagged.append(("caption_rules", scan.caption_rules))
-    if scan.note is not None:
-        tagged.append(("note", scan.note))
-
-    tagged.sort(key=lambda pair: _sort_key(pair[1]))
-    return tagged

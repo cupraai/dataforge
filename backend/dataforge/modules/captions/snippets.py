@@ -30,10 +30,6 @@ class TooManySnippetsError(ValueError):
     pass
 
 
-def preference_key(book: SnippetBook) -> str:
-    return _STORES[book].key
-
-
 def _name_key(snippet: SavedSnippet) -> str:
     return snippet.name.casefold()
 

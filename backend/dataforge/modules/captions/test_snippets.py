@@ -7,10 +7,10 @@ from unittest.mock import patch
 from dataforge.app.api._test_client import client
 from dataforge.modules.captions import snippets as saved_snippets
 from dataforge.modules.captions.snippets import (
+    _STORES,
     TooManySnippetsError,
     delete_snippet,
     list_snippets,
-    preference_key,
     save_snippet,
 )
 from dataforge.modules.captions.wire import SavedSnippet, SnippetBook
@@ -31,7 +31,7 @@ def _names(book: SnippetBook = "instructions") -> list[str]:
 def _clear_books() -> None:
     with _db().get_connection() as conn:
         for book in BOOKS:
-            conn.execute("DELETE FROM preferences WHERE key = ?", (preference_key(book),))
+            conn.execute("DELETE FROM preferences WHERE key = ?", (_STORES[book].key,))
         conn.commit()
 
 

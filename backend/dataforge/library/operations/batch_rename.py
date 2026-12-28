@@ -20,7 +20,6 @@ from dataforge.assets.rename_journal import (
     rename_media_group,
     rollback_after_phase2_failure,
     rollback_temp_entries,
-    undo_second_pass,
     write_rename_journal,
 )
 from dataforge.assets.rename_journal import (
@@ -202,10 +201,6 @@ def _progress_files(step: int, total: int) -> int:
 
 def _rollback_temp_entries(temp_entries: list[RenameEntry], changes: Changes) -> None:
     rollback_temp_entries(temp_entries, rename_group=_group_renamer(changes), log=logger)
-
-
-def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry], changes: Changes) -> bool:
-    return undo_second_pass(folder, temp_entries, rename_group=_group_renamer(changes), log=logger)
 
 
 def _rollback_after_phase2_failure(
