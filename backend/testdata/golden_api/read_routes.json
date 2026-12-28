@@ -314,83 +314,107 @@
           "max_distance": 1,
           "members": [
             {
-              "candidate_name": null,
-              "candidate_preset": null,
-              "caption_extension": ".txt",
-              "caption_read_error": null,
-              "caption_revision": "5bdc8582efd2687b",
-              "caption_status": "text",
-              "created_at": "<created_at>",
-              "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-              "duplicate_group": "dae0affbe827",
-              "duration": null,
-              "has_backup": false,
-              "has_candidate": false,
-              "has_caption_file": true,
-              "has_description": true,
-              "has_duplicate_file": true,
-              "has_issue_file": false,
-              "has_watermarked_copy": false,
-              "height": 480,
-              "issue_fixes": [],
-              "issue_fixes_revision": null,
-              "media_type": "image",
-              "model_kind": null,
-              "modified_at": "<timestamp>",
-              "name": "city_night.jpg",
-              "path": "<dataset>/city_night.jpg",
-              "placeholder_color": null,
-              "quality_findings": [],
-              "rule_findings": [],
-              "rule_findings_revision": null,
-              "size": 43217,
-              "starred_at": null,
-              "width": 640
+              "candidate": {
+                "has_candidate": false,
+                "name": null,
+                "preset": null
+              },
+              "caption": {
+                "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+                "extension": ".txt",
+                "has_caption_file": true,
+                "has_description": true,
+                "read_error": null,
+                "revision": "5bdc8582efd2687b",
+                "status": "text"
+              },
+              "edit": {
+                "has_backup": false,
+                "has_watermarked_copy": false
+              },
+              "file": {
+                "created_at": "<created_at>",
+                "duration": null,
+                "height": 480,
+                "media_type": "image",
+                "modified_at": "<timestamp>",
+                "name": "city_night.jpg",
+                "path": "<dataset>/city_night.jpg",
+                "placeholder_color": null,
+                "size": 43217,
+                "starred_at": null,
+                "width": 640
+              },
+              "model": {
+                "kind": null
+              },
+              "review": {
+                "duplicate_group": "dae0affbe827",
+                "has_duplicate_file": true,
+                "has_issue_file": false,
+                "issue_fixes": [],
+                "issue_fixes_revision": null,
+                "quality_findings": [],
+                "rule_findings": [],
+                "rule_findings_revision": null
+              }
             },
             {
-              "candidate_name": null,
-              "candidate_preset": null,
-              "caption_extension": ".txt",
-              "caption_read_error": null,
-              "caption_revision": "5bdc8582efd2687b",
-              "caption_status": "text",
-              "created_at": "<created_at>",
-              "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-              "duplicate_group": "dae0affbe827",
-              "duration": null,
-              "has_backup": false,
-              "has_candidate": false,
-              "has_caption_file": true,
-              "has_description": true,
-              "has_duplicate_file": true,
-              "has_issue_file": false,
-              "has_watermarked_copy": false,
-              "height": 240,
-              "issue_fixes": [],
-              "issue_fixes_revision": null,
-              "media_type": "image",
-              "model_kind": null,
-              "modified_at": "<timestamp>",
-              "name": "city_night_small.jpg",
-              "path": "<dataset>/city_night_small.jpg",
-              "placeholder_color": null,
-              "quality_findings": [
-                {
-                  "check": "low_resolution",
-                  "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
-                  "severity": "error"
-                },
-                {
-                  "check": "dark",
-                  "message": "Very dark: half of it is below 10% brightness.",
-                  "severity": "warning"
-                }
-              ],
-              "rule_findings": [],
-              "rule_findings_revision": null,
-              "size": 15219,
-              "starred_at": null,
-              "width": 320
+              "candidate": {
+                "has_candidate": false,
+                "name": null,
+                "preset": null
+              },
+              "caption": {
+                "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+                "extension": ".txt",
+                "has_caption_file": true,
+                "has_description": true,
+                "read_error": null,
+                "revision": "5bdc8582efd2687b",
+                "status": "text"
+              },
+              "edit": {
+                "has_backup": false,
+                "has_watermarked_copy": false
+              },
+              "file": {
+                "created_at": "<created_at>",
+                "duration": null,
+                "height": 240,
+                "media_type": "image",
+                "modified_at": "<timestamp>",
+                "name": "city_night_small.jpg",
+                "path": "<dataset>/city_night_small.jpg",
+                "placeholder_color": null,
+                "size": 15219,
+                "starred_at": null,
+                "width": 320
+              },
+              "model": {
+                "kind": null
+              },
+              "review": {
+                "duplicate_group": "dae0affbe827",
+                "has_duplicate_file": true,
+                "has_issue_file": false,
+                "issue_fixes": [],
+                "issue_fixes_revision": null,
+                "quality_findings": [
+                  {
+                    "check": "low_resolution",
+                    "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+                    "severity": "error"
+                  },
+                  {
+                    "check": "dark",
+                    "message": "Very dark: half of it is below 10% brightness.",
+                    "severity": "warning"
+                  }
+                ],
+                "rule_findings": [],
+                "rule_findings_revision": null
+              }
             }
           ],
           "threshold": "near"
@@ -567,291 +591,387 @@
       "item_count": 8,
       "items": [
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "ae08d089a1a11d1b",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
-          "duplicate_group": null,
-          "duration": 1.625,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": false,
-          "has_issue_file": true,
-          "has_watermarked_copy": false,
-          "height": 478,
-          "issue_fixes": [
-            "The caption says \"sun peaking just above the clouds\", but the sun is already set, casting rays across the sky."
-          ],
-          "issue_fixes_revision": null,
-          "media_type": "video",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "beach_rays.mp4",
-          "path": "<dataset>/beach_rays.mp4",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 85440,
-          "starred_at": null,
-          "width": 612
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "ae08d089a1a11d1b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.625,
+            "height": 478,
+            "media_type": "video",
+            "modified_at": "<timestamp>",
+            "name": "beach_rays.mp4",
+            "path": "<dataset>/beach_rays.mp4",
+            "placeholder_color": null,
+            "size": 85440,
+            "starred_at": null,
+            "width": 612
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": true,
+            "issue_fixes": [
+              "The caption says \"sun peaking just above the clouds\", but the sun is already set, casting rays across the sky."
+            ],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "5bdc8582efd2687b",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "duplicate_group": "dae0affbe827",
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": true,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 480,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "city_night.jpg",
-          "path": "<dataset>/city_night.jpg",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 43217,
-          "starred_at": null,
-          "width": 640
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "5bdc8582efd2687b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "city_night.jpg",
+            "path": "<dataset>/city_night.jpg",
+            "placeholder_color": null,
+            "size": 43217,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": "dae0affbe827",
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "5bdc8582efd2687b",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "duplicate_group": "dae0affbe827",
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": true,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 240,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "city_night_small.jpg",
-          "path": "<dataset>/city_night_small.jpg",
-          "placeholder_color": null,
-          "quality_findings": [
-            {
-              "check": "low_resolution",
-              "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
-              "severity": "error"
-            },
-            {
-              "check": "dark",
-              "message": "Very dark: half of it is below 10% brightness.",
-              "severity": "warning"
-            }
-          ],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 15219,
-          "starred_at": null,
-          "width": 320
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "5bdc8582efd2687b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 240,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "city_night_small.jpg",
+            "path": "<dataset>/city_night_small.jpg",
+            "placeholder_color": null,
+            "size": 15219,
+            "starred_at": null,
+            "width": 320
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": "dae0affbe827",
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [
+              {
+                "check": "low_resolution",
+                "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+                "severity": "error"
+              },
+              {
+                "check": "dark",
+                "message": "Very dark: half of it is below 10% brightness.",
+                "severity": "warning"
+              }
+            ],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "86396eaad5c83f39",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
-          "duplicate_group": null,
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": false,
-          "has_issue_file": true,
-          "has_watermarked_copy": false,
-          "height": 480,
-          "issue_fixes": [
-            "The caption says \"covered in snow\", but the path is covered in autumn leaves."
-          ],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "forest_path.jpg",
-          "path": "<dataset>/forest_path.jpg",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 103103,
-          "starred_at": null,
-          "width": 640
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "86396eaad5c83f39",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "forest_path.jpg",
+            "path": "<dataset>/forest_path.jpg",
+            "placeholder_color": null,
+            "size": 103103,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": true,
+            "issue_fixes": [
+              "The caption says \"covered in snow\", but the path is covered in autumn leaves."
+            ],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": null,
-          "caption_read_error": null,
-          "caption_revision": null,
-          "caption_status": "none",
-          "created_at": "<created_at>",
-          "description": null,
-          "duplicate_group": null,
-          "duration": 1.625,
-          "has_backup": true,
-          "has_candidate": false,
-          "has_caption_file": false,
-          "has_description": false,
-          "has_duplicate_file": false,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 478,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "video",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "mountains.mp4",
-          "path": "<dataset>/mountains.mp4",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 253975,
-          "starred_at": null,
-          "width": 612
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": null,
+            "extension": null,
+            "has_caption_file": false,
+            "has_description": false,
+            "read_error": null,
+            "revision": null,
+            "status": "none"
+          },
+          "edit": {
+            "has_backup": true,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.625,
+            "height": 478,
+            "media_type": "video",
+            "modified_at": "<timestamp>",
+            "name": "mountains.mp4",
+            "path": "<dataset>/mountains.mp4",
+            "placeholder_color": null,
+            "size": 253975,
+            "starred_at": null,
+            "width": 612
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": null,
-          "caption_read_error": null,
-          "caption_revision": null,
-          "caption_status": "none",
-          "created_at": "<created_at>",
-          "description": null,
-          "duplicate_group": null,
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": false,
-          "has_description": false,
-          "has_duplicate_file": false,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 480,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "no_caption.jpg",
-          "path": "<dataset>/no_caption.jpg",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 43458,
-          "starred_at": null,
-          "width": 640
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": null,
+            "extension": null,
+            "has_caption_file": false,
+            "has_description": false,
+            "read_error": null,
+            "revision": null,
+            "status": "none"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "no_caption.jpg",
+            "path": "<dataset>/no_caption.jpg",
+            "placeholder_color": null,
+            "size": 43458,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": "sunset.jpg",
-          "candidate_preset": "example_lanczos_2x",
-          "caption_extension": ".json",
-          "caption_read_error": null,
-          "caption_revision": "d1b5349411a6b64d",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
-          "duplicate_group": null,
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": true,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": false,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 480,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "sunset.jpg",
-          "path": "<dataset>/sunset.jpg",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 23917,
-          "starred_at": null,
-          "width": 640
+          "candidate": {
+            "has_candidate": true,
+            "name": "sunset.jpg",
+            "preset": "example_lanczos_2x"
+          },
+          "caption": {
+            "description": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+            "extension": ".json",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "d1b5349411a6b64d",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 480,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "sunset.jpg",
+            "path": "<dataset>/sunset.jpg",
+            "placeholder_color": null,
+            "size": 23917,
+            "starred_at": null,
+            "width": 640
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         },
         {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "ef5eb2fa264d76b0",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "A female voice saying \"This is a test\" with a Scandinavian accent.",
-          "duplicate_group": null,
-          "duration": 1.48,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": false,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": null,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "audio",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "test.wav",
-          "path": "<dataset>/test.wav",
-          "placeholder_color": null,
-          "quality_findings": [],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 71084,
-          "starred_at": null,
-          "width": null
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "A female voice saying \"This is a test\" with a Scandinavian accent.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "ef5eb2fa264d76b0",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": 1.48,
+            "height": null,
+            "media_type": "audio",
+            "modified_at": "<timestamp>",
+            "name": "test.wav",
+            "path": "<dataset>/test.wav",
+            "placeholder_color": null,
+            "size": 71084,
+            "starred_at": null,
+            "width": null
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": null,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         }
       ],
       "note": "",

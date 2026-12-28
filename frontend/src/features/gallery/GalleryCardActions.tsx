@@ -70,7 +70,7 @@ export function GalleryCardActions({
       <div
         className="card-actions__bar"
         role="toolbar"
-        aria-label={`Actions for ${item.name}`}
+        aria-label={`Actions for ${item.file.name}`}
         onKeyDown={toolbar.onKeyDown}
       >
         {actions.map(({ action, resolved, copied: isCopied, pressed }, index) => (

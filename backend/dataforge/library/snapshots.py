@@ -420,6 +420,53 @@ def _item_stamp(
     return stamp, resolved
 
 
+def _empty_groups(file_group: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "file": file_group,
+        "caption": {
+            "description": None,
+            "has_description": False,
+            "has_caption_file": False,
+            "status": "none",
+            "revision": None,
+            "read_error": None,
+            "extension": None,
+        },
+        "edit": {
+            "has_backup": False,
+            "has_watermarked_copy": False,
+        },
+        "review": {
+            "issue_fixes": [],
+            "rule_findings": [],
+            "has_issue_file": False,
+            "issue_fixes_revision": None,
+            "rule_findings_revision": None,
+            "duplicate_group": None,
+            "has_duplicate_file": False,
+            "quality_findings": [],
+        },
+        "candidate": {
+            "has_candidate": False,
+            "name": None,
+            "preset": None,
+        },
+        "model": {
+            "kind": None,
+        },
+    }
+
+
+def _apply_facets(item: dict[str, Any], facets: tuple[Facet, ...], ctx: FacetContext) -> None:
+    for facet in facets:
+        for group_name, group_fields in facet.read(ctx).items():
+            target = item.get(group_name)
+            if isinstance(target, dict) and isinstance(group_fields, dict):
+                target.update(group_fields)
+            else:
+                item[group_name] = group_fields
+
+
 def _build_entry(
     scan: FolderScan,
     media: ScannedEntry,
@@ -446,16 +493,22 @@ def _build_entry(
         resolved=resolved_map,
     )
     if media_type == "model":
-        item: dict[str, Any] = {
-            "name": media.name,
-            "path": str(media.path),
-            "media_type": "model",
-            "size": media.size,
-            "created_at": optional_iso_timestamp(media.birthtime),
-            "modified_at": format_iso_timestamp(media.mtime),
-        }
-        for facet in model_facets:
-            item.update(facet.read(ctx))
+        item = _empty_groups(
+            {
+                "name": media.name,
+                "path": str(media.path),
+                "media_type": "model",
+                "width": None,
+                "height": None,
+                "duration": None,
+                "size": media.size,
+                "created_at": optional_iso_timestamp(media.birthtime),
+                "modified_at": format_iso_timestamp(media.mtime),
+                "placeholder_color": None,
+                "starred_at": None,
+            }
+        )
+        _apply_facets(item, model_facets, ctx)
         return _ItemEntry(
             stamp=stamp,
             item=item,
@@ -466,24 +519,25 @@ def _build_entry(
         )
 
     info = media_info(media.path, media_type, media.mtime_ns, media.size)
-    item = {
-        "name": media.name,
-        "path": str(media.path),
-        "media_type": media_type,
-        "width": info.width,
-        "height": info.height,
-        "duration": info.duration,
-        "size": media.size,
-        "created_at": optional_iso_timestamp(media.birthtime),
-        "modified_at": format_iso_timestamp(media.mtime),
-        # Audio cards draw a waveform, never a picture for a colour to stand in for.
-        "placeholder_color": None
-        if media_type == "audio"
-        else _placeholder_color(color_row, media),
-        "starred_at": starred_at_text(starred_us),
-    }
-    for facet in media_facets:
-        item.update(facet.read(ctx))
+    item = _empty_groups(
+        {
+            "name": media.name,
+            "path": str(media.path),
+            "media_type": media_type,
+            "width": info.width,
+            "height": info.height,
+            "duration": info.duration,
+            "size": media.size,
+            "created_at": optional_iso_timestamp(media.birthtime),
+            "modified_at": format_iso_timestamp(media.mtime),
+            # Audio cards draw a waveform, never a picture for a colour to stand in for.
+            "placeholder_color": (
+                None if media_type == "audio" else _placeholder_color(color_row, media)
+            ),
+            "starred_at": starred_at_text(starred_us),
+        }
+    )
+    _apply_facets(item, media_facets, ctx)
 
     has_issue = issue_idx >= 0 and resolved_companions[issue_idx] is not None
     has_duplicate = duplicate_idx >= 0 and resolved_companions[duplicate_idx] is not None
@@ -491,7 +545,7 @@ def _build_entry(
         stamp=stamp,
         item=item,
         is_model=False,
-        has_caption=item.get("caption_status") == "text",
+        has_caption=item["caption"]["status"] == "text",
         has_issue=has_issue,
         has_duplicate=has_duplicate,
     )
@@ -535,14 +589,14 @@ def _merge_deltas(deltas: list[FolderDelta], latest_revision: int) -> FolderDelt
                 updated.pop(name, None)
                 removed.add(name)
         for item in delta.added:
-            name = item["name"]
+            name = item["file"]["name"]
             if name in removed:
                 removed.remove(name)
                 updated[name] = item
             else:
                 added[name] = item
         for item in delta.updated:
-            name = item["name"]
+            name = item["file"]["name"]
             if name in added:
                 added[name] = item
             else:
@@ -582,7 +636,7 @@ class SnapshotFolderView(ScanFolderView):
             if media_type is None:
                 continue
             cached = entries.get(media.name)
-            has_backup = bool(cached.item.get("has_backup")) if cached is not None else False
+            has_backup = bool(cached.item["edit"]["has_backup"]) if cached is not None else False
             items.append(
                 FolderFile(
                     name=media.name,
@@ -605,15 +659,15 @@ class SnapshotFolderView(ScanFolderView):
 
     def duration_of(self, item: FolderFile) -> float | None:
         cached = self._snapshot_item(item)
-        if cached is not None and cached.get("duration") is not None:
-            return float(cached["duration"])
+        if cached is not None and cached["file"]["duration"] is not None:
+            return float(cached["file"]["duration"])
         return super().duration_of(item)
 
     def dimensions_of(self, item: FolderFile) -> tuple[int, int] | None:
         cached = self._snapshot_item(item)
         if cached is not None:
-            width = cached.get("width")
-            height = cached.get("height")
+            width = cached["file"]["width"]
+            height = cached["file"]["height"]
             if width is not None and height is not None:
                 return (int(width), int(height))
         return super().dimensions_of(item)

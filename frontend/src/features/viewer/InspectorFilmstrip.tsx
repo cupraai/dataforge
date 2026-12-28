@@ -13,9 +13,10 @@ const WINDOW_RADIUS = 24;
 const FILM_THUMB_WIDTH = 144;
 
 function filmItemState(item: GalleryItem): "attn" | "cand" | "none" | "" {
-  if (item.has_issue_file || hasQualityFindings(item) || item.has_duplicate_file) return "attn";
-  if (item.has_candidate) return "cand";
-  if (!item.has_description) return "none";
+  if (item.review.has_issue_file || hasQualityFindings(item) || item.review.has_duplicate_file)
+    return "attn";
+  if (item.candidate.has_candidate) return "cand";
+  if (!item.caption.has_description) return "none";
   return "";
 }
 
@@ -55,11 +56,11 @@ export const InspectorFilmstrip = memo(function InspectorFilmstrip({
           const state = filmItemState(item);
           return (
             <button
-              key={item.path}
+              key={item.file.path}
               type="button"
               className={classNames("inspector-film__item", active && "inspector-film__item--on")}
               style={{ left: `${itemIndex * ITEM_STEP_PX}px` }}
-              aria-label={item.name}
+              aria-label={item.file.name}
               aria-current={active ? "true" : undefined}
               disabled={disabled}
               onClick={() => {
@@ -71,9 +72,9 @@ export const InspectorFilmstrip = memo(function InspectorFilmstrip({
               ) : (
                 <img
                   src={optionalThumbnailUrl(
-                    item.path,
+                    item.file.path,
                     FILM_THUMB_WIDTH,
-                    mediaCacheKey(item.modified_at, item.size),
+                    mediaCacheKey(item.file.modified_at, item.file.size),
                   )}
                   alt=""
                   loading="lazy"

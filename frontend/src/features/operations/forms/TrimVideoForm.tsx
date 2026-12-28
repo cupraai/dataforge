@@ -61,19 +61,21 @@ export function TrimVideoForm({ value, onChange, disabled }: OperationFormProps<
 
 export function TrimVideoSample({ activeItems, value, plan }: OperationSampleProps<"trim_video">) {
   if (value.reset_trim || plan.actionCount === 0) return null;
-  const videos = activeItems.filter((item) => (item.duration ?? 0) > value.max_seconds).slice(0, 6);
+  const videos = activeItems
+    .filter((item) => (item.file.duration ?? 0) > value.max_seconds)
+    .slice(0, 6);
   if (videos.length === 0) return null;
 
   return (
     <div className="job-cuts">
       {videos.map((item) => {
-        const dur = item.duration ?? value.max_seconds;
+        const dur = item.file.duration ?? value.max_seconds;
         const pct = Math.min(100, Math.max(4, (value.max_seconds / dur) * 100));
         const left =
           value.keep === "start" ? 0 : value.keep === "end" ? 100 - pct : (100 - pct) / 2;
         return (
-          <div key={item.path} className="job-cut">
-            <b className="job-cut__name">{item.name}</b>
+          <div key={item.file.path} className="job-cut">
+            <b className="job-cut__name">{item.file.name}</b>
             <span className="job-cut__dur">
               {dur.toFixed(2)} s &rarr; {value.max_seconds.toFixed(2)} s
             </span>

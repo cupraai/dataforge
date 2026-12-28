@@ -86,7 +86,7 @@ function fakeVideo() {
 function renderEdit(overrides: Partial<UseVideoEditOptions> = {}) {
   const setEditMode = vi.fn<(editMode: boolean) => void>();
   const initial: UseVideoEditOptions = {
-    item: makeItem("clip.mp4", { media_type: "video" }),
+    item: makeItem("clip.mp4", { file: { media_type: "video" } }),
     videoRef: { current: null },
     editMode: true,
     setEditMode,

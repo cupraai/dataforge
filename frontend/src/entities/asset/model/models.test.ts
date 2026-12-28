@@ -9,7 +9,7 @@ const NO_QUERY: ModelQuery = {
 };
 
 function model(name: string, modifiedAt: string) {
-  return mediaItem(name, HOME_PATH, { modified_at: modifiedAt });
+  return mediaItem(name, HOME_PATH, { file: { modified_at: modifiedAt } });
 }
 
 const MODELS = [
@@ -19,7 +19,7 @@ const MODELS = [
 ];
 
 function names(query: Partial<ModelQuery>): string[] {
-  return processModels(MODELS, { ...NO_QUERY, ...query }).map((item) => item.name);
+  return processModels(MODELS, { ...NO_QUERY, ...query }).map((item) => item.file.name);
 }
 
 describe("splitModels", () => {

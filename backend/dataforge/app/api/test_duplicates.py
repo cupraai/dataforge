@@ -38,7 +38,7 @@ class ListDuplicatesTests(unittest.TestCase):
             self.assertEqual(group["max_distance"], 0)
             self.assertEqual(group["threshold"], "exact")
             self.assertEqual(
-                [member["name"] for member in group["members"]], ["one.png", "two.png"]
+                [member["file"]["name"] for member in group["members"]], ["one.png", "two.png"]
             )
 
     def test_members_carry_the_metadata_the_resolver_compares_on(self) -> None:
@@ -51,11 +51,11 @@ class ListDuplicatesTests(unittest.TestCase):
 
             member = list_duplicates(root)["groups"][0]["members"][0]
 
-            self.assertEqual(member["description"], "A red car.")
-            self.assertTrue(member["has_duplicate_file"])
-            self.assertEqual(member["duplicate_group"], "abc123")
+            self.assertEqual(member["caption"]["description"], "A red car.")
+            self.assertTrue(member["review"]["has_duplicate_file"])
+            self.assertEqual(member["review"]["duplicate_group"], "abc123")
             for field in ("width", "height", "size", "modified_at"):
-                self.assertIn(field, member)
+                self.assertIn(field, member["file"])
 
     def test_an_empty_folder_reports_no_groups(self) -> None:
         with TempMediaFolder() as root:

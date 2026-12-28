@@ -13,7 +13,7 @@ function entry(candidate: { width: number | null; height: number | null }) {
   const [item] = buildCandidateReviewQueue(
     HOME_PATH,
     [],
-    [mediaItem("a.png", STAGING_PATH, candidate)],
+    [mediaItem("a.png", STAGING_PATH, { file: candidate })],
   );
   return item;
 }
@@ -41,8 +41,7 @@ describe("candidateStageAspect", () => {
 describe("buildCandidateReviewQueue", () => {
   it("pairs a PNG candidate with the JPEG it was made from", () => {
     const source = mediaItem("holiday.jpg", HOME_PATH, {
-      has_candidate: true,
-      candidate_name: "holiday.png",
+      candidate: { has_candidate: true, name: "holiday.png" },
     });
 
     const [item] = buildCandidateReviewQueue(
@@ -53,7 +52,7 @@ describe("buildCandidateReviewQueue", () => {
 
     expect(item.source).toBe(source);
     // Accept and reject are keyed by the dataset image, so a staging path here would 404.
-    expect(item.path).toBe(source.path);
+    expect(item.path).toBe(source.file.path);
     expect(item.name).toBe("holiday.jpg");
   });
 
@@ -93,14 +92,13 @@ describe("isVideoEntry", () => {
       HOME_PATH,
       [
         mediaItem(source, HOME_PATH, {
-          has_candidate: true,
-          candidate_name: candidate,
-          media_type: source.endsWith(".mp4") ? "video" : "image",
+          file: { media_type: source.endsWith(".mp4") ? "video" : "image" },
+          candidate: { has_candidate: true, name: candidate },
         }),
       ],
       [
         mediaItem(candidate, STAGING_PATH, {
-          media_type: candidate.endsWith(".mp4") ? "video" : "image",
+          file: { media_type: candidate.endsWith(".mp4") ? "video" : "image" },
         }),
       ],
     );

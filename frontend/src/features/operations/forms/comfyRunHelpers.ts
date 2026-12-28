@@ -11,7 +11,7 @@ export function comfyDraftFromSaved(
 ): ComfyRunSheetDraft {
   const preset = presetName ?? saved.preset ?? "";
   const entry = preset ? saved.by_preset?.[preset] : undefined;
-  const folderPaths = folderItems ? new Set(folderItems.map((item) => item.path)) : null;
+  const folderPaths = folderItems ? new Set(folderItems.map((item) => item.file.path)) : null;
   const startPath =
     entry?.start_path && (!folderPaths || folderPaths.has(entry.start_path))
       ? entry.start_path
@@ -39,8 +39,8 @@ export function comfyDraftFromSaved(
 
 /** Whether an editing preset can load the file; ComfyUI would only fail on any other. */
 export function comfyPresetLoads(preset: ComfyPresetSummary | null, item: GalleryItem): boolean {
-  if (item.media_type === "gif") return true;
-  return item.media_type === (preset?.source_kind ?? "image");
+  if (item.file.media_type === "gif") return true;
+  return item.file.media_type === (preset?.source_kind ?? "image");
 }
 
 export function parseComfyInputs(

@@ -12,7 +12,7 @@ describe("useQualityKeep", () => {
   it("hides kept findings, and shows the findings of a later check", async () => {
     vi.spyOn(api, "dismissQualityFindings").mockResolvedValue({ cleared: [], failed: [] });
     const flagged = makeItem("sunset.png", {
-      quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
+      review: { quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }] },
     });
     const { result, rerender } = renderHook(({ item }) => useQualityKeep(item, undefined), {
       initialProps: { item: flagged },
@@ -24,7 +24,9 @@ describe("useQualityKeep", () => {
 
     rerender({
       item: makeItem("sunset.png", {
-        quality_findings: [{ check: "dark", severity: "error", message: "Too dark to train." }],
+        review: {
+          quality_findings: [{ check: "dark", severity: "error", message: "Too dark to train." }],
+        },
       }),
     });
     expect(result.current.shown).toBe(true);

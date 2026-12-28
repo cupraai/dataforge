@@ -1,7 +1,7 @@
 import type { GalleryItem } from "@/shared/types";
 
 export function isDuplicateItem(item: GalleryItem): boolean {
-  return item.has_duplicate_file;
+  return item.review.has_duplicate_file;
 }
 
 export function countDuplicates(items: GalleryItem[]): number {
@@ -19,7 +19,7 @@ export function countDuplicateGroups(items: GalleryItem[]): number {
 
   for (const item of items) {
     if (!isDuplicateItem(item)) continue;
-    if (item.duplicate_group) groups.add(item.duplicate_group);
+    if (item.review.duplicate_group) groups.add(item.review.duplicate_group);
     else ungrouped += 1;
   }
 
@@ -34,7 +34,7 @@ export interface KeeperChoice {
 }
 
 function pixelCount(item: GalleryItem): number {
-  return (item.width ?? 0) * (item.height ?? 0);
+  return (item.file.width ?? 0) * (item.file.height ?? 0);
 }
 
 export function chooseKeeper(members: GalleryItem[]): KeeperChoice | null {
@@ -44,26 +44,26 @@ export function chooseKeeper(members: GalleryItem[]): KeeperChoice | null {
     const byPixels = pixelCount(right) - pixelCount(left);
     if (byPixels !== 0) return byPixels;
 
-    const bySize = (right.size ?? 0) - (left.size ?? 0);
+    const bySize = (right.file.size ?? 0) - (left.file.size ?? 0);
     if (bySize !== 0) return bySize;
 
-    const byCaption = Number(right.has_description) - Number(left.has_description);
+    const byCaption = Number(right.caption.has_description) - Number(left.caption.has_description);
     if (byCaption !== 0) return byCaption;
 
-    return left.name.localeCompare(right.name, "en");
+    return left.file.name.localeCompare(right.file.name, "en");
   });
 
   const [best, runnerUp] = ranked;
-  if (runnerUp === undefined) return { path: best.path, reason: "name" };
+  if (runnerUp === undefined) return { path: best.file.path, reason: "name" };
 
   if (pixelCount(best) !== pixelCount(runnerUp)) {
-    return { path: best.path, reason: "resolution" };
+    return { path: best.file.path, reason: "resolution" };
   }
-  if ((best.size ?? 0) !== (runnerUp.size ?? 0)) {
-    return { path: best.path, reason: "size" };
+  if ((best.file.size ?? 0) !== (runnerUp.file.size ?? 0)) {
+    return { path: best.file.path, reason: "size" };
   }
-  if (best.has_description !== runnerUp.has_description) {
-    return { path: best.path, reason: "caption" };
+  if (best.caption.has_description !== runnerUp.caption.has_description) {
+    return { path: best.file.path, reason: "caption" };
   }
-  return { path: best.path, reason: "name" };
+  return { path: best.file.path, reason: "name" };
 }

@@ -31,7 +31,7 @@ const wrapper = AppProviders;
 function renderConversion(overrides: Partial<UseAnimationToMp4Options> = {}) {
   const onConverted = vi.fn<() => void | Promise<void>>();
   const initial: UseAnimationToMp4Options = {
-    item: makeItem("loop.gif", { media_type: "gif" }),
+    item: makeItem("loop.gif", { file: { media_type: "gif" } }),
     onConverted,
     ...overrides,
   };
@@ -112,7 +112,7 @@ describe("useAnimationToMp4", () => {
     act(() => result.current.convert());
     await waitFor(() => expect(result.current.conflict).toBe("loop.mp4"));
 
-    rerender({ ...initial, item: makeItem("second.gif", { media_type: "gif" }) });
+    rerender({ ...initial, item: makeItem("second.gif", { file: { media_type: "gif" } }) });
 
     expect(result.current.conflict).toBeNull();
     // Confirming a prompt the user can no longer see must not write the file it named.
@@ -138,7 +138,7 @@ describe("useAnimationToMp4", () => {
     act(() => result.current.convert());
     await waitFor(() => expect(fetchStateMock).toHaveBeenCalledWith(GIF));
 
-    rerender({ ...initial, item: makeItem("second.gif", { media_type: "gif" }) });
+    rerender({ ...initial, item: makeItem("second.gif", { file: { media_type: "gif" } }) });
     await act(async () => {
       release({ path: GIF, target: MP4, target_exists: true });
     });
@@ -162,7 +162,7 @@ describe("useAnimationToMp4", () => {
     act(() => result.current.convert());
     await waitFor(() => expect(convertMock).toHaveBeenCalledWith(GIF, false));
 
-    rerender({ ...initial, item: makeItem("second.gif", { media_type: "gif" }) });
+    rerender({ ...initial, item: makeItem("second.gif", { file: { media_type: "gif" } }) });
     await act(async () => {
       release();
     });

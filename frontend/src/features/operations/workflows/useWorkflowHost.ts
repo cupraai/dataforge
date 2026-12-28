@@ -150,7 +150,7 @@ export function useWorkflowHost({
     const wanted = paths ? new Set(paths) : null;
     return {
       steps: runWorkflowNamed.steps,
-      items: wanted ? folderItems.filter((item) => wanted.has(item.path)) : folderItems,
+      items: wanted ? folderItems.filter((item) => wanted.has(item.file.path)) : folderItems,
       paths: paths ?? null,
     };
   }, [folderItems, pendingRun, runWorkflowNamed]);

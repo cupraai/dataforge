@@ -14,10 +14,10 @@ import {
 import { getGalleryScrollRoot } from "@/entities/asset/thumbnails/scrollRoot";
 import { useThumbnailEpoch } from "@/entities/asset/thumbnails/thumbnailEpoch";
 import type { GalleryMediaZones } from "@/entities/asset/thumbnails/scrollRoot";
-import type { GalleryItem } from "@/shared/types";
+import type { GalleryItemFile } from "@/shared/types";
 
 export function useGalleryCardMedia(
-  item: Pick<GalleryItem, "path" | "modified_at" | "size" | "media_type">,
+  item: Pick<GalleryItemFile, "path" | "modified_at" | "size" | "media_type">,
 ) {
   const { store, visibility } = useThumbnailRuntime();
   const containerRef = useRef<HTMLDivElement>(null);

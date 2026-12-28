@@ -488,7 +488,7 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
 
             self.assertNotEqual(target.stat().st_mtime_ns, stat.st_mtime_ns)
             changes = build_folder_changes(destination_dir, baseline)
-            self.assertEqual([item.name for item in changes.changed], ["sunset.png"])
+            self.assertEqual([item.file.name for item in changes.changed], ["sunset.png"])
 
     def test_rejects_copying_into_the_same_folder(self) -> None:
         with TempMediaFolder() as root:

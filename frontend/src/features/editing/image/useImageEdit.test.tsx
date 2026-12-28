@@ -131,7 +131,7 @@ describe("useImageEdit", () => {
     }
 
     it("tells when an edit of a flagged file did not solve its finding", async () => {
-      const flagged = makeItem("sunset.png", { quality_findings: [finding] });
+      const flagged = makeItem("sunset.png", { review: { quality_findings: [finding] } });
       checkMock.mockResolvedValue({ item: flagged });
 
       const { onEdited } = await applyTurn(flagged);
@@ -539,7 +539,7 @@ describe("useImageEdit", () => {
       const calls = fetchStateMock.mock.calls.length;
 
       // A folder refresh hands back a new object for the same file.
-      rerender({ ...initial, item: makeItem("sunset.png", { size: 999 }) });
+      rerender({ ...initial, item: makeItem("sunset.png", { file: { size: 999 } }) });
 
       expect(fetchStateMock.mock.calls.length).toBe(calls);
     });
@@ -598,7 +598,7 @@ describe("useImageEdit", () => {
       const { result, rerender, initial } = await renderReady();
 
       act(() => result.current.rotateClockwise());
-      rerender({ ...initial, item: makeItem("sunset.png", { has_backup: true }) });
+      rerender({ ...initial, item: makeItem("sunset.png", { edit: { has_backup: true } }) });
 
       expect(result.current.ready).toBe(true);
       expect(result.current.draft.rotate).toBe(90);

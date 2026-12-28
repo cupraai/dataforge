@@ -21,27 +21,16 @@ import type {
 const FOLDER = HOME_PATH;
 
 const LONG_CLIP = mediaItem("river.mp4", FOLDER, {
-  media_type: "video",
-  width: 1280,
-  height: 720,
-  duration: 12,
-  has_backup: true,
+  file: { media_type: "video", width: 1280, height: 720, duration: 12 },
+  edit: { has_backup: true },
 });
 const MID_CLIP = mediaItem("breeze.mov", FOLDER, {
-  media_type: "video",
-  width: 1280,
-  height: 720,
-  duration: 4,
+  file: { media_type: "video", width: 1280, height: 720, duration: 4 },
 });
 const PHOTO = mediaItem("still.png", FOLDER, {
-  media_type: "image",
-  width: 1920,
-  height: 1080,
+  file: { media_type: "image", width: 1920, height: 1080 },
 });
-const AUDIO = mediaItem("rain.wav", FOLDER, {
-  media_type: "audio",
-  duration: 10,
-});
+const AUDIO = mediaItem("rain.wav", FOLDER, { file: { media_type: "audio", duration: 10 } });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -55,10 +44,10 @@ function makeTrimPlan(maxSeconds: number, resetTrim = false): OperationPlan {
     return {
       problem: null,
       files: [
-        { name: LONG_CLIP.name, effect: "write", text: null },
-        { name: MID_CLIP.name, effect: "keep", text: null },
-        { name: PHOTO.name, effect: "skip", text: null },
-        { name: AUDIO.name, effect: "audio", text: null },
+        { name: LONG_CLIP.file.name, effect: "write", text: null },
+        { name: MID_CLIP.file.name, effect: "keep", text: null },
+        { name: PHOTO.file.name, effect: "skip", text: null },
+        { name: AUDIO.file.name, effect: "audio", text: null },
       ],
       legend: [
         { key: "write", tone: "run", label: "Clear trim", count: 1, active: true },
@@ -74,24 +63,24 @@ function makeTrimPlan(maxSeconds: number, resetTrim = false): OperationPlan {
     };
   }
   const activeCount = [LONG_CLIP, MID_CLIP].filter(
-    (clip) => (clip.duration ?? 0) > maxSeconds,
+    (clip) => (clip.file.duration ?? 0) > maxSeconds,
   ).length;
   const shortEnough = 2 - activeCount;
   return {
     problem: null,
     files: [
       {
-        name: LONG_CLIP.name,
-        effect: (LONG_CLIP.duration ?? 0) > maxSeconds ? "write" : "keep",
+        name: LONG_CLIP.file.name,
+        effect: (LONG_CLIP.file.duration ?? 0) > maxSeconds ? "write" : "keep",
         text: null,
       },
       {
-        name: MID_CLIP.name,
-        effect: (MID_CLIP.duration ?? 0) > maxSeconds ? "write" : "keep",
+        name: MID_CLIP.file.name,
+        effect: (MID_CLIP.file.duration ?? 0) > maxSeconds ? "write" : "keep",
         text: null,
       },
-      { name: PHOTO.name, effect: "skip", text: null },
-      { name: AUDIO.name, effect: "audio", text: null },
+      { name: PHOTO.file.name, effect: "skip", text: null },
+      { name: AUDIO.file.name, effect: "audio", text: null },
     ],
     legend: [
       { key: "write", tone: "run", label: "Shorten", count: activeCount, active: true },

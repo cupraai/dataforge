@@ -101,8 +101,8 @@ export function CandidateCompareStage({
     };
   }, [effectiveMode, suspended]);
 
-  const afterSrc = galleryItemMediaUrl(entry.candidate);
-  const beforeSrc = entry.source ? galleryItemMediaUrl(entry.source) : null;
+  const afterSrc = galleryItemMediaUrl(entry.candidate.file);
+  const beforeSrc = entry.source ? galleryItemMediaUrl(entry.source.file) : null;
   const aspect = candidateStageAspect(entry, loadedSize);
 
   const updateSplitFromClientX = (clientX: number) => {

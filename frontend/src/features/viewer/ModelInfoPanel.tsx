@@ -9,7 +9,10 @@ import { Button } from "@/shared/ui/Button";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
-type ModelItem = Pick<GalleryItem, "path" | "name" | "modified_at" | "size" | "model_kind">;
+type ModelItem = {
+  file: Pick<GalleryItem["file"], "path" | "name" | "modified_at" | "size">;
+  model: Pick<GalleryItem["model"], "kind">;
+};
 
 function TriggerWord({ word }: { word: string }) {
   const { copyState, copyText } = useCopyFeedback();
@@ -39,9 +42,9 @@ function TriggerWord({ word }: { word: string }) {
 
 /** What is done with a model: compare it in a showcase, and prompt it with its trigger words. */
 export function ModelSummary({ item, onShowcase }: { item: ModelItem; onShowcase?: () => void }) {
-  const state = useModelInfo(item);
+  const state = useModelInfo(item.file);
   const info = state.status === "ready" ? state.info : null;
-  const showcase = onShowcase && canShowcase(info ? info.kind : item.model_kind);
+  const showcase = onShowcase && canShowcase(info ? info.kind : item.model.kind);
 
   return (
     <>
@@ -71,7 +74,7 @@ export function ModelSummary({ item, onShowcase }: { item: ModelItem; onShowcase
 
 /** The header's facts, as rows of the inspector's Details list. */
 export function ModelFactRows({ item }: { item: ModelItem }) {
-  const state = useModelInfo(item);
+  const state = useModelInfo(item.file);
   if (state.status !== "ready") return null;
   return modelFacts(state.info).map((fact) => (
     <div key={fact.label} className="inspector__fact">
@@ -87,7 +90,7 @@ export function ModelFactRows({ item }: { item: ModelItem }) {
 export function ModelMetadata({ item }: { item: ModelItem }) {
   const [open, setOpen] = useState(true);
   const bodyId = useId();
-  const state = useModelInfo(item);
+  const state = useModelInfo(item.file);
   const { copyState, copyLabel, copyText } = useCopyFeedback();
   const metadata = state.status === "ready" ? state.info.metadata : null;
   const entries = metadata ? metadataEntries(metadata) : [];
@@ -99,7 +102,7 @@ export function ModelMetadata({ item }: { item: ModelItem }) {
         : "This file records no metadata.";
 
   return (
-    <section className="inspector__disc" aria-label={`Metadata of ${item.name}`}>
+    <section className="inspector__disc" aria-label={`Metadata of ${item.file.name}`}>
       <DisclosureButton
         className="inspector__disc-head"
         open={open}
@@ -138,7 +141,7 @@ export function ModelMetadata({ item }: { item: ModelItem }) {
                 size="sm"
                 icon={iconCopy}
                 feedback={copyState}
-                aria-label={`Copy the metadata of ${item.name} as JSON`}
+                aria-label={`Copy the metadata of ${item.file.name} as JSON`}
                 onClick={() => metadata && void copyText(metadataAsJson(metadata))}
               >
                 {copyState === "idle" ? "Copy as JSON" : copyLabel}

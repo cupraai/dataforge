@@ -18,7 +18,7 @@ import type {
   GalleryItem,
   JobType,
 } from "@/shared/types";
-import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
+import { HOME_PATH, homeFolder, mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
 
@@ -34,31 +34,27 @@ function deferred<T>() {
 
 function makeIssueItem(name: string, description: string, fixes: string[], rules: string[] = []) {
   return mediaItem(name, HOME_PATH, {
-    width: 1640,
-    height: 920,
-    size: 2_500_000,
-    description,
-    has_description: Boolean(description),
-    has_caption_file: true,
-    caption_status: "text",
-    caption_revision: `rev-${name}`,
-    has_issue_file: true,
-    issue_fixes: fixes,
-    rule_findings: rules,
+    file: { width: 1640, height: 920, size: 2_500_000 },
+    caption: {
+      description: description,
+      has_description: Boolean(description),
+      has_caption_file: true,
+      status: "text",
+      revision: `rev-${name}`,
+    },
+    review: { has_issue_file: true, issue_fixes: fixes, rule_findings: rules },
   });
 }
 
 function makeQualityItem(
   name: string,
-  findings: GalleryItem["quality_findings"],
-  extra: Partial<GalleryItem> = {},
+  findings: GalleryItem["review"]["quality_findings"],
+  extra: MediaItemOverrides = {},
 ) {
   return mediaItem(name, HOME_PATH, {
-    width: 1280,
-    height: 720,
-    size: 1_200_000,
-    quality_findings: findings,
     ...extra,
+    file: { width: 1280, height: 720, size: 1_200_000, ...extra.file },
+    review: { quality_findings: findings, ...extra.review },
   });
 }
 
@@ -85,26 +81,33 @@ function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = 
     }, []);
     const [activeQueue, setActiveQueue] = useState<ReviewQueueId | undefined>(props.queue);
     const counts: Record<ReviewQueueId, number> = {
-      issues: items.filter((item) => item.has_issue_file).length,
+      issues: items.filter((item) => item.review.has_issue_file).length,
       duplicates:
-        props.counts?.duplicates ?? items.filter((item) => item.has_duplicate_file).length,
-      quality: items.filter((item) => item.quality_findings.length > 0).length,
-      candidates: props.counts?.candidates ?? items.filter((item) => item.has_candidate).length,
+        props.counts?.duplicates ?? items.filter((item) => item.review.has_duplicate_file).length,
+      quality: items.filter((item) => item.review.quality_findings.length > 0).length,
+      candidates:
+        props.counts?.candidates ?? items.filter((item) => item.candidate.has_candidate).length,
     };
 
     const handleCaptionSaved = (path: string, update: CaptionSaveResponse) => {
       props.onCaptionSaved?.(path, update);
       setItems((current) =>
         current.map((item) =>
-          item.path === path
+          item.file.path === path
             ? {
                 ...item,
-                description: update.description,
-                has_description: update.has_description,
-                caption_revision: update.caption_revision,
-                has_issue_file: update.has_issue_file,
-                issue_fixes: update.issue_fixes,
-                rule_findings: update.rule_findings,
+                caption: {
+                  ...item.caption,
+                  description: update.description,
+                  has_description: update.has_description,
+                  revision: update.caption_revision,
+                },
+                review: {
+                  ...item.review,
+                  has_issue_file: update.has_issue_file,
+                  issue_fixes: update.issue_fixes,
+                  rule_findings: update.rule_findings,
+                },
               }
             : item,
         ),
@@ -224,7 +227,7 @@ describe("FolderReviewView", () => {
       await user.keyboard("{Control>}{Enter}{/Control}");
 
       await waitFor(() => {
-        expect(saveSpy).toHaveBeenCalledWith(first.path, "Snowy peaks under midday light.", {
+        expect(saveSpy).toHaveBeenCalledWith(first.file.path, "Snowy peaks under midday light.", {
           baseRevision: "rev-ridge_020.png",
           resolveIssue: true,
         });
@@ -279,7 +282,7 @@ describe("FolderReviewView", () => {
       fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
 
       expect(saveSpy).toHaveBeenCalledTimes(1);
-      expect(saveSpy).toHaveBeenCalledWith(first.path, "First", expect.any(Object));
+      expect(saveSpy).toHaveBeenCalledWith(first.file.path, "First", expect.any(Object));
 
       await act(async () => {
         pendingSave.resolve({
@@ -305,40 +308,24 @@ describe("FolderReviewView", () => {
   describe("Duplicates queue", () => {
     function makeDuplicateGroups(): DuplicateGroup[] {
       const large = mediaItem("inlet_007.png", HOME_PATH, {
-        width: 1920,
-        height: 1280,
-        size: 4_100_000,
-        description: "Sunset over the mountain ridge and bay",
-        has_description: true,
-        has_duplicate_file: true,
-        duplicate_group: "g1",
+        file: { width: 1920, height: 1280, size: 4_100_000 },
+        caption: { description: "Sunset over the mountain ridge and bay", has_description: true },
+        review: { has_duplicate_file: true, duplicate_group: "g1" },
       });
       const small = mediaItem("inlet_004_crop.jpg", HOME_PATH, {
-        width: 1536,
-        height: 1024,
-        size: 395_000,
-        description: "Sunset over the mountain ridge and bay",
-        has_description: true,
-        has_duplicate_file: true,
-        duplicate_group: "g1",
+        file: { width: 1536, height: 1024, size: 395_000 },
+        caption: { description: "Sunset over the mountain ridge and bay", has_description: true },
+        review: { has_duplicate_file: true, duplicate_group: "g1" },
       });
       const secondA = mediaItem("ridge_a.jpg", HOME_PATH, {
-        width: 1200,
-        height: 800,
-        size: 900_000,
-        description: "Morning mist across snowy peaks",
-        has_description: true,
-        has_duplicate_file: true,
-        duplicate_group: "g2",
+        file: { width: 1200, height: 800, size: 900_000 },
+        caption: { description: "Morning mist across snowy peaks", has_description: true },
+        review: { has_duplicate_file: true, duplicate_group: "g2" },
       });
       const secondB = mediaItem("ridge_b.jpg", HOME_PATH, {
-        width: 1000,
-        height: 600,
-        size: 500_000,
-        description: "Evening fog across rocky cliffs",
-        has_description: true,
-        has_duplicate_file: true,
-        duplicate_group: "g2",
+        file: { width: 1000, height: 600, size: 500_000 },
+        caption: { description: "Evening fog across rocky cliffs", has_description: true },
+        review: { has_duplicate_file: true, duplicate_group: "g2" },
       });
       return [
         { group: "g1", max_distance: 0, threshold: "exact", members: [small, large] },
@@ -366,8 +353,11 @@ describe("FolderReviewView", () => {
       act(() =>
         listing.replace(
           items.map((item) =>
-            item.duplicate_group === "g2"
-              ? { ...item, duplicate_group: null, has_duplicate_file: false }
+            item.review.duplicate_group === "g2"
+              ? {
+                  ...item,
+                  review: { ...item.review, duplicate_group: null, has_duplicate_file: false },
+                }
               : item,
           ),
         ),
@@ -501,10 +491,10 @@ describe("FolderReviewView", () => {
         .spyOn(qualityApi, "dismissQualityFindings")
         .mockReturnValue(pendingDismiss.promise);
       const deleteSpy = vi.spyOn(mediaApi, "deleteMedia").mockResolvedValue({
-        path: second.path,
+        path: second.file.path,
         deleted: ["broken.png"],
         retained: [],
-        recycled: [second.path],
+        recycled: [second.file.path],
       });
       const onEditItem = vi.fn<(item: GalleryItem) => void>();
 
@@ -525,10 +515,10 @@ describe("FolderReviewView", () => {
       fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
       fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
       expect(dismissSpy).toHaveBeenCalledTimes(1);
-      expect(dismissSpy).toHaveBeenCalledWith([first.path]);
+      expect(dismissSpy).toHaveBeenCalledWith([first.file.path]);
 
       await act(async () => {
-        pendingDismiss.resolve({ cleared: [first.path], failed: [] });
+        pendingDismiss.resolve({ cleared: [first.file.path], failed: [] });
       });
 
       expect(await screen.findByRole("heading", { name: "broken.png" })).toBeInTheDocument();
@@ -538,7 +528,7 @@ describe("FolderReviewView", () => {
       const confirm = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
       await user.click(within(confirm).getByRole("button", { name: "Delete" }));
 
-      await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(second.path));
+      await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(second.file.path));
       expect(await screen.findByText("Queue cleared")).toBeInTheDocument();
     });
   });
@@ -546,30 +536,20 @@ describe("FolderReviewView", () => {
   describe("Candidates queue", () => {
     function setupCandidates(firstEdited = false) {
       const sourceA = mediaItem("lake_009.png", HOME_PATH, {
-        width: 1024,
-        height: 576,
-        size: 1_200_000,
-        has_candidate: true,
-        candidate_name: "lake_009.png",
-        has_backup: firstEdited,
+        file: { width: 1024, height: 576, size: 1_200_000 },
+        edit: { has_backup: firstEdited },
+        candidate: { has_candidate: true, name: "lake_009.png" },
       });
       const sourceB = mediaItem("inlet_008.jpg", HOME_PATH, {
-        width: 1024,
-        height: 576,
-        size: 980_000,
-        has_candidate: true,
-        candidate_name: "inlet_008.jpg",
+        file: { width: 1024, height: 576, size: 980_000 },
+        candidate: { has_candidate: true, name: "inlet_008.jpg" },
       });
       const staging = `${HOME_PATH}\\staging`;
       const candA = mediaItem("lake_009.png", staging, {
-        width: 2048,
-        height: 1152,
-        size: 4_800_000,
+        file: { width: 2048, height: 1152, size: 4_800_000 },
       });
       const candB = mediaItem("inlet_008.jpg", staging, {
-        width: 2048,
-        height: 1152,
-        size: 4_200_000,
+        file: { width: 2048, height: 1152, size: 4_200_000 },
       });
 
       vi.spyOn(folderApi, "fetchFolder").mockResolvedValue({
@@ -623,7 +603,7 @@ describe("FolderReviewView", () => {
         .spyOn(candidatesApi, "acceptCandidate")
         .mockReturnValue(pendingAccept.promise);
       const rejectSpy = vi.spyOn(candidatesApi, "rejectCandidate").mockResolvedValue({
-        path: sourceB.path,
+        path: sourceB.file.path,
         accepted: false,
         size: 980_000,
         modified_at: new Date().toISOString(),
@@ -658,7 +638,7 @@ describe("FolderReviewView", () => {
 
       await act(async () => {
         pendingAccept.resolve({
-          path: sourceA.path,
+          path: sourceA.file.path,
           accepted: true,
           size: 4_800_000,
           modified_at: new Date().toISOString(),
@@ -669,7 +649,7 @@ describe("FolderReviewView", () => {
 
       // Ctrl+Backspace rejects the second candidate.
       await user.keyboard("{Control>}{Backspace}{/Control}");
-      await waitFor(() => expect(rejectSpy).toHaveBeenCalledWith(sourceB.path));
+      await waitFor(() => expect(rejectSpy).toHaveBeenCalledWith(sourceB.file.path));
     });
 
     it("moves on after a result in another format, and shows a later result for the same file", async () => {
@@ -679,11 +659,17 @@ describe("FolderReviewView", () => {
       const fetchSpy = vi.mocked(folderApi.fetchFolder);
       const staged = await folderApi.fetchFolder("staging");
       const [candA, candB] = staged.items;
-      const source = { ...sourceA, name: "lake_009.webp", path: `${HOME_PATH}\\lake_009.webp` };
+      const source: GalleryItem = {
+        ...sourceA,
+        file: { ...sourceA.file, name: "lake_009.webp", path: `${HOME_PATH}\\lake_009.webp` },
+      };
       // Accepting a PNG over a WebP renames the file, so its path is no longer in the listing.
-      const accepted = { ...sourceA, has_candidate: false, candidate_name: null };
+      const accepted: GalleryItem = {
+        ...sourceA,
+        candidate: { has_candidate: false, name: null },
+      };
       vi.spyOn(candidatesApi, "acceptCandidate").mockResolvedValue({
-        path: accepted.path,
+        path: accepted.file.path,
         accepted: true,
         size: 4_800_000,
         modified_at: new Date().toISOString(),
@@ -714,7 +700,7 @@ describe("FolderReviewView", () => {
       const user = userEvent.setup();
       const { sourceA, sourceB } = setupCandidates(true);
       const acceptSpy = vi.spyOn(candidatesApi, "acceptCandidate").mockResolvedValue({
-        path: sourceA.path,
+        path: sourceA.file.path,
         accepted: true,
         size: 4_800_000,
         modified_at: new Date().toISOString(),
@@ -735,7 +721,7 @@ describe("FolderReviewView", () => {
       });
       await user.click(within(confirm).getByRole("button", { name: "Discard edit and accept" }));
 
-      await waitFor(() => expect(acceptSpy).toHaveBeenCalledWith(sourceA.path, true, true));
+      await waitFor(() => expect(acceptSpy).toHaveBeenCalledWith(sourceA.file.path, true, true));
     });
   });
 

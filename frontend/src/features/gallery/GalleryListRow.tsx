@@ -51,34 +51,36 @@ export const GalleryListRow = memo(function GalleryListRow({
 }: GalleryListRowProps) {
   const markers = rowMarkers(item);
   const itemIsAudio = isAudio(item);
-  const preview = item.description ? captionPreviewText(item.description) : "";
-  const captionLen = item.description ? formatCount(captionLength(item)) : NO_VALUE;
+  const preview = item.caption.description ? captionPreviewText(item.caption.description) : "";
+  const captionLen = item.caption.description ? formatCount(captionLength(item)) : NO_VALUE;
   const dimensions =
-    item.width && item.height ? formatDimensions(item.width, item.height) : NO_VALUE;
-  const size = item.size ? formatFileSize(item.size) : "";
-  const modified = formatShortDate(item.modified_at);
+    item.file.width && item.file.height
+      ? formatDimensions(item.file.width, item.file.height)
+      : NO_VALUE;
+  const size = item.file.size ? formatFileSize(item.file.size) : "";
+  const modified = formatShortDate(item.file.modified_at);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const intent = selectionIntentFor(event, selectionMode);
 
     if (intent === "range" && onExtendSelect) {
-      onExtendSelect(item.path);
+      onExtendSelect(item.file.path);
       return;
     }
     if (intent !== "open" && onToggleSelect) {
-      onToggleSelect(item.path);
+      onToggleSelect(item.file.path);
       return;
     }
-    onSelect(item.path);
+    onSelect(item.file.path);
   };
 
   const handlePickClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     if (event.shiftKey && onExtendSelect) {
-      onExtendSelect(item.path);
+      onExtendSelect(item.file.path);
       return;
     }
-    onToggleSelect?.(item.path);
+    onToggleSelect?.(item.file.path);
   };
 
   return (
@@ -93,7 +95,7 @@ export const GalleryListRow = memo(function GalleryListRow({
         type="button"
         role="checkbox"
         className={classNames("gallery-list-row__pick", selected && "gallery-list-row__pick--on")}
-        aria-label={`Select ${item.name}`}
+        aria-label={`Select ${item.file.name}`}
         aria-checked={selected}
         disabled={!onToggleSelect}
         onClick={handlePickClick}
@@ -111,11 +113,13 @@ export const GalleryListRow = memo(function GalleryListRow({
         )}
         onClick={handleClick}
         onDoubleClick={() => {
-          if (!selectionMode) onOpenFocus?.(item.path);
+          if (!selectionMode) onOpenFocus?.(item.file.path);
         }}
         onDragStart={(event) => event.preventDefault()}
         aria-label={
-          selectionMode ? `${selected ? "Deselect" : "Select"} ${item.name}` : `View ${item.name}`
+          selectionMode
+            ? `${selected ? "Deselect" : "Select"} ${item.file.name}`
+            : `View ${item.file.name}`
         }
         aria-pressed={selectionMode ? selected : undefined}
       >
@@ -124,10 +128,10 @@ export const GalleryListRow = memo(function GalleryListRow({
           {itemIsAudio ? (
             <Icon icon={iconAudioLines} className="gallery-list-row__audio-icon" />
           ) : (
-            <GalleryCardMedia item={item} />
+            <GalleryCardMedia item={item.file} />
           )}
         </span>
-        <MiddleTruncate text={item.name} className="gallery-list-row__name" />
+        <MiddleTruncate text={item.file.name} className="gallery-list-row__name" />
         <span className="gallery-list-row__markers">
           {markers.map((marker) => (
             <Tooltip key={marker.key} content={marker.label}>
@@ -153,7 +157,7 @@ export const GalleryListRow = memo(function GalleryListRow({
         <span className="gallery-list-row__meta-item">{dimensions}</span>
         {timed && (
           <span className="gallery-list-row__meta-item">
-            {formatDurationSeconds(item.duration) || NO_VALUE}
+            {formatDurationSeconds(item.file.duration) || NO_VALUE}
           </span>
         )}
         <span className="gallery-list-row__meta-item">{size}</span>

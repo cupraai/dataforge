@@ -30,7 +30,7 @@ def _listing(folder: Path) -> dict:
 
 
 def _items_by_name(folder: Path) -> dict[str, dict]:
-    return {item["name"]: item for item in _listing(folder)["items"]}
+    return {item["file"]["name"]: item for item in _listing(folder)["items"]}
 
 
 class FolderContentsEndpointTests(unittest.TestCase):
@@ -45,11 +45,11 @@ class FolderContentsEndpointTests(unittest.TestCase):
         self.assertEqual(payload["path"], str(root.resolve()))
         self.assertEqual(payload["item_count"], 2)
         self.assertFalse(payload["has_sysprompt"])
-        by_name = {item["name"]: item for item in payload["items"]}
-        self.assertTrue(by_name["captioned.png"]["has_description"])
-        self.assertEqual(by_name["captioned.png"]["caption_status"], "text")
-        self.assertFalse(by_name["plain.png"]["has_description"])
-        self.assertEqual(by_name["plain.png"]["caption_status"], "none")
+        by_name = {item["file"]["name"]: item for item in payload["items"]}
+        self.assertTrue(by_name["captioned.png"]["caption"]["has_description"])
+        self.assertEqual(by_name["captioned.png"]["caption"]["status"], "text")
+        self.assertFalse(by_name["plain.png"]["caption"]["has_description"])
+        self.assertEqual(by_name["plain.png"]["caption"]["status"], "none")
 
     def test_includes_subfolders_breadcrumbs_and_navigation_fields(self) -> None:
         with TempMediaFolder() as root:
@@ -104,8 +104,8 @@ class FolderContentsEndpointTests(unittest.TestCase):
 
             item = _listing(root)["items"][0]
 
-        self.assertEqual(item["media_type"], "video")
-        self.assertNotIn("fps", item)
+        self.assertEqual(item["file"]["media_type"], "video")
+        self.assertNotIn("fps", item["file"])
 
     def test_reports_whether_an_edited_video_can_still_be_reverted(self) -> None:
         with TempMediaFolder() as root:
@@ -116,8 +116,8 @@ class FolderContentsEndpointTests(unittest.TestCase):
             by_name = _items_by_name(root)
 
         self.assertEqual(sorted(by_name), ["edited.mp4", "plain.mp4"])
-        self.assertTrue(by_name["edited.mp4"]["has_backup"])
-        self.assertFalse(by_name["plain.mp4"]["has_backup"])
+        self.assertTrue(by_name["edited.mp4"]["edit"]["has_backup"])
+        self.assertFalse(by_name["plain.mp4"]["edit"]["has_backup"])
 
     def test_lists_gif_without_decoding_its_frames(self) -> None:
         # Otherwise opening a folder decodes every GIF.
@@ -324,7 +324,9 @@ class FolderContentsEndpointTests(unittest.TestCase):
                 response = client.get("/api/folders/contents", params={"path": str(root)})
 
             self.assertEqual(response.status_code, 200)
-            self.assertEqual([item["name"] for item in response.json()["items"]], ["ancient.png"])
+            self.assertEqual(
+                [item["file"]["name"] for item in response.json()["items"]], ["ancient.png"]
+            )
 
 
 if __name__ == "__main__":

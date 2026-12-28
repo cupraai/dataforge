@@ -19,7 +19,7 @@ export function isVideoEntry(entry: CandidateReviewEntry): boolean {
 }
 
 export function isCandidateItem(item: GalleryItem): boolean {
-  return item.has_candidate;
+  return item.candidate.has_candidate;
 }
 
 export function countCandidates(items: GalleryItem[]): number {
@@ -36,16 +36,16 @@ export function buildCandidateReviewQueue(
   candidates: readonly GalleryItem[],
 ): CandidateReviewEntry[] {
   const byCandidateName = new Map(
-    items.flatMap((item) => (item.candidate_name ? [[item.candidate_name, item] as const] : [])),
+    items.flatMap((item) => (item.candidate.name ? [[item.candidate.name, item] as const] : [])),
   );
   const separator = folderPath.includes("/") && !folderPath.includes("\\") ? "/" : "\\";
 
   return candidates.map((candidate) => {
-    const source = byCandidateName.get(candidate.name) ?? null;
+    const source = byCandidateName.get(candidate.file.name) ?? null;
     return {
       // The settle endpoints are keyed by the dataset image, never by what sits in staging.
-      path: source?.path ?? `${folderPath}${separator}${candidate.name}`,
-      name: source?.name ?? candidate.name,
+      path: source?.file.path ?? `${folderPath}${separator}${candidate.file.name}`,
+      name: source?.file.name ?? candidate.file.name,
       source,
       candidate,
     };
@@ -57,8 +57,8 @@ export function candidateStageAspect(
   entry: CandidateReviewEntry,
   loaded: { width: number; height: number } | null,
 ): number {
-  const width = loaded?.width ?? entry.candidate.width ?? 0;
-  const height = loaded?.height ?? entry.candidate.height ?? 0;
+  const width = loaded?.width ?? entry.candidate.file.width ?? 0;
+  const height = loaded?.height ?? entry.candidate.file.height ?? 0;
   if (width <= 0 || height <= 0) return 1;
   return width / height;
 }
@@ -77,11 +77,11 @@ export function differenceLabel(percent: number): string {
 
 export function resolutionGain(entry: CandidateReviewEntry): number | null {
   const source = entry.source;
-  if (!source?.width || !source.height) return null;
-  if (!entry.candidate.width || !entry.candidate.height) return null;
+  if (!source?.file.width || !source.file.height) return null;
+  if (!entry.candidate.file.width || !entry.candidate.file.height) return null;
 
-  const before = source.width * source.height;
+  const before = source.file.width * source.file.height;
   if (before <= 0) return null;
 
-  return (entry.candidate.width * entry.candidate.height) / before;
+  return (entry.candidate.file.width * entry.candidate.file.height) / before;
 }

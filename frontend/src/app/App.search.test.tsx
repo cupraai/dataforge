@@ -56,7 +56,7 @@ describe("App: search and filters", () => {
     const pendingHome = {
       ...homeFolder,
       items: homeFolder.items.map((item) =>
-        item.name === "sunset.png" ? { ...item, has_candidate: true } : item,
+        item.file.name === "sunset.png" ? { ...item, candidate: { has_candidate: true } } : item,
       ),
     };
     installMockBackend({
@@ -201,11 +201,11 @@ describe("App: search and filters", () => {
     const clipsHome = {
       ...homeFolder,
       items: [
-        ...homeFolder.items.filter((item) => item.name !== "waves.mp4"),
-        mediaItem("short.mp4", HOME_PATH, { duration: 1.5 }),
-        mediaItem("edge.mp4", HOME_PATH, { duration: 2 }),
-        mediaItem("mid.mp4", HOME_PATH, { duration: 3.9 }),
-        mediaItem("long.mp4", HOME_PATH, { duration: 4 }),
+        ...homeFolder.items.filter((item) => item.file.name !== "waves.mp4"),
+        mediaItem("short.mp4", HOME_PATH, { file: { duration: 1.5 } }),
+        mediaItem("edge.mp4", HOME_PATH, { file: { duration: 2 } }),
+        mediaItem("mid.mp4", HOME_PATH, { file: { duration: 3.9 } }),
+        mediaItem("long.mp4", HOME_PATH, { file: { duration: 4 } }),
       ],
     };
     installMockBackend({ folderByPath: { undefined: clipsHome, [HOME_PATH]: clipsHome } });
@@ -241,9 +241,9 @@ describe("App: search and filters", () => {
     const sizes = {
       ...homeFolder,
       items: [
-        mediaItem("square.png", HOME_PATH, { width: 1024, height: 1024 }),
-        mediaItem("wide.png", HOME_PATH, { width: 1280, height: 832 }),
-        mediaItem("tall.png", HOME_PATH, { width: 832, height: 1280 }),
+        mediaItem("square.png", HOME_PATH, { file: { width: 1024, height: 1024 } }),
+        mediaItem("wide.png", HOME_PATH, { file: { width: 1280, height: 832 } }),
+        mediaItem("tall.png", HOME_PATH, { file: { width: 832, height: 1280 } }),
       ],
     };
     installMockBackend({ folderByPath: { undefined: sizes, [HOME_PATH]: sizes } });

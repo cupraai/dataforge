@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vite-plus/test";
 import * as api from "@/entities/caption/api/captions";
 import { ApiError } from "@/shared/api/http";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import { advanceFakeClock } from "@/test/timers";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { DEFAULT_DEBOUNCE_MS } from "@/shared/hooks/useDebouncedSave";
@@ -16,25 +16,17 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-function makeItem(name: string, overrides: Partial<GalleryItem> = {}): GalleryItem {
-  return {
-    name,
-    path: `${HOME_PATH}\\${name}`,
-    description: "Cached caption",
-    has_description: true,
-    has_caption_file: true,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "text",
-    media_type: "image",
+function makeItem(name: string, overrides: MediaItemOverrides = {}): GalleryItem {
+  return mediaItem(name, HOME_PATH, {
     ...overrides,
-  };
+    caption: {
+      description: "Cached caption",
+      has_description: true,
+      has_caption_file: true,
+      status: "text",
+      ...overrides.caption,
+    },
+  });
 }
 
 function captionResponse(
@@ -133,8 +125,11 @@ describe("useGalleryItemCaption", () => {
     rerender({
       item: {
         ...makeItem("sunset.png"),
-        description: "Background caption update",
-        has_description: true,
+        caption: {
+          ...makeItem("sunset.png").caption,
+          description: "Background caption update",
+          has_description: true,
+        },
       },
     });
 
@@ -172,8 +167,11 @@ describe("useGalleryItemCaption", () => {
     rerender({
       item: {
         ...makeItem("sunset.png"),
-        description: "Background caption update",
-        has_description: true,
+        caption: {
+          ...makeItem("sunset.png").caption,
+          description: "Background caption update",
+          has_description: true,
+        },
       },
     });
 
@@ -208,7 +206,9 @@ describe("useGalleryItemCaption", () => {
       },
     );
 
-    rerender({ item: makeItem("beach.jpg", { description: null, has_description: false }) });
+    rerender({
+      item: makeItem("beach.jpg", { caption: { description: null, has_description: false } }),
+    });
 
     await waitFor(() => {
       expect(result.current.caption).toBe("Beach caption");
@@ -275,8 +275,11 @@ describe("useGalleryItemCaption", () => {
     rerender({
       item: {
         ...makeItem("sunset.png"),
-        description: "Edited caption",
-        has_description: true,
+        caption: {
+          ...makeItem("sunset.png").caption,
+          description: "Edited caption",
+          has_description: true,
+        },
       },
     });
 
@@ -297,7 +300,7 @@ describe("useGalleryItemCaption", () => {
         }),
     );
     const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
-    const item = makeItem("sunset.png", { description: "Fresh caption" });
+    const item = makeItem("sunset.png", { caption: { description: "Fresh caption" } });
 
     const { result } = renderHook(() => useGalleryItemCaption({ item, onCaptionSaved }));
 
@@ -335,7 +338,7 @@ describe("useGalleryItemCaption", () => {
 
     const { result, rerender } = renderHook(
       ({ item }: { item: GalleryItem }) => useGalleryItemCaption({ item, onCaptionSaved }),
-      { initialProps: { item: makeItem("sunset.png", { description: "Hello" }) } },
+      { initialProps: { item: makeItem("sunset.png", { caption: { description: "Hello" } }) } },
     );
 
     await waitFor(() => {
@@ -348,7 +351,7 @@ describe("useGalleryItemCaption", () => {
     expect(result.current.saveState).toBe("saved");
 
     // The poller reloaded the folder from a response older than the save.
-    rerender({ item: makeItem("sunset.png", { description: "Hello" }) });
+    rerender({ item: makeItem("sunset.png", { caption: { description: "Hello" } }) });
 
     await act(async () => {
       await Promise.resolve();
@@ -362,15 +365,15 @@ describe("useGalleryItemCaption", () => {
     const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
     const { result, rerender } = renderHook(
       ({ item }: { item: GalleryItem }) => useGalleryItemCaption({ item, onCaptionSaved }),
-      { initialProps: { item: makeItem("sunset.png", { description: "A" }) } },
+      { initialProps: { item: makeItem("sunset.png", { caption: { description: "A" } }) } },
     );
     await waitFor(() => expect(result.current.caption).toBe("A"));
 
-    rerender({ item: makeItem("sunset.png", { description: "B" }) });
+    rerender({ item: makeItem("sunset.png", { caption: { description: "B" } }) });
     await waitFor(() => expect(result.current.caption).toBe("B"));
 
     // A backup restore puts the earlier text back; it is newer than B, not a stale echo.
-    rerender({ item: makeItem("sunset.png", { description: "A" }) });
+    rerender({ item: makeItem("sunset.png", { caption: { description: "A" } }) });
     await waitFor(() => expect(result.current.caption).toBe("A"));
   });
 
@@ -380,19 +383,19 @@ describe("useGalleryItemCaption", () => {
     const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
     const { result, rerender } = renderHook(
       ({ item }: { item: GalleryItem }) => useGalleryItemCaption({ item, onCaptionSaved }),
-      { initialProps: { item: makeItem("sunset.png", { description: "Hello" }) } },
+      { initialProps: { item: makeItem("sunset.png", { caption: { description: "Hello" } }) } },
     );
     await waitFor(() => expect(result.current.caption).toBe("Hello"));
 
     await advanceFakeClock(DEFAULT_DEBOUNCE_MS, () => {
       result.current.handleCaptionChange("Hello world");
     });
-    rerender({ item: makeItem("sunset.png", { description: "Hello world" }) });
+    rerender({ item: makeItem("sunset.png", { caption: { description: "Hello world" } }) });
     await act(async () => {
       await Promise.resolve();
     });
 
-    rerender({ item: makeItem("sunset.png", { description: "Hello" }) });
+    rerender({ item: makeItem("sunset.png", { caption: { description: "Hello" } }) });
     await waitFor(() => expect(result.current.caption).toBe("Hello"));
   });
 
@@ -474,7 +477,9 @@ describe("useGalleryItemCaption", () => {
 
     act(() => {
       result.current.handleCaptionChange("Edited caption");
-      rerender({ item: makeItem("beach.jpg", { description: null, has_description: false }) });
+      rerender({
+        item: makeItem("beach.jpg", { caption: { description: null, has_description: false } }),
+      });
     });
 
     await waitFor(() => {
@@ -491,7 +496,7 @@ describe("useGalleryItemCaption", () => {
     async function editedAfterLoad(fetchCaption: MockInstance<typeof api.fetchCaption>) {
       const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
       // One object, as a listing that has not changed: a new one per render would re-apply it.
-      const item = makeItem("sunset.png", { caption_revision: "listing" });
+      const item = makeItem("sunset.png", { caption: { revision: "listing" } });
       const rendered = renderHook(() => useGalleryItemCaption({ item, onCaptionSaved }));
       await waitFor(() => expect(fetchCaption).toHaveBeenCalled());
       await waitFor(() => expect(onCaptionSaved).toHaveBeenCalled());
@@ -591,11 +596,20 @@ describe("useGalleryItemCaption", () => {
       caption_read_error: "encoding" as const,
       caption_revision: "bytes",
     };
+    const unreadableItem = {
+      caption: {
+        description: null,
+        has_description: false,
+        status: "unreadable" as const,
+        read_error: "encoding" as const,
+        revision: "bytes",
+      },
+    };
 
     it("never offers an unreadable caption as an empty one to type over", async () => {
       vi.spyOn(api, "fetchCaption").mockResolvedValue(captionResponse("", unreadable));
       const saveCaption = vi.spyOn(api, "saveCaption");
-      const item = makeItem("sunset.png", unreadable);
+      const item = makeItem("sunset.png", unreadableItem);
       const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
       const { result } = renderHook(() => useGalleryItemCaption({ item, onCaptionSaved }));
 
@@ -613,7 +627,7 @@ describe("useGalleryItemCaption", () => {
       const saveCaption = vi
         .spyOn(api, "saveCaption")
         .mockResolvedValue(captionResponse("A new caption", { caption_revision: "new" }));
-      const item = makeItem("sunset.png", unreadable);
+      const item = makeItem("sunset.png", unreadableItem);
       const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
       const { result } = renderHook(() => useGalleryItemCaption({ item, onCaptionSaved }));
 
@@ -630,7 +644,7 @@ describe("useGalleryItemCaption", () => {
     it("locks again on every file, the one it was unlocked on included", () => {
       vi.spyOn(api, "fetchCaption").mockResolvedValue(captionResponse("", unreadable));
       const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
-      const sunset = makeItem("sunset.png", unreadable);
+      const sunset = makeItem("sunset.png", unreadableItem);
       const { result, rerender } = renderHook(
         ({ item }) => useGalleryItemCaption({ item, onCaptionSaved, autoSave: false }),
         { initialProps: { item: sunset } },
@@ -639,7 +653,7 @@ describe("useGalleryItemCaption", () => {
       act(() => result.current.replaceUnreadableCaption());
       expect(result.current.captionLocked).toBe(false);
 
-      rerender({ item: makeItem("beach.jpg", unreadable) });
+      rerender({ item: makeItem("beach.jpg", unreadableItem) });
       expect(result.current.captionLocked).toBe(true);
 
       rerender({ item: sunset });

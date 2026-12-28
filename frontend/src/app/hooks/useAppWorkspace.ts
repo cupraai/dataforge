@@ -205,7 +205,10 @@ export function useAppWorkspace() {
   });
 
   const selectedItems = useMemo(
-    () => gallery.query.filteredItems.filter((item) => gallery.visibleSelectedPaths.has(item.path)),
+    () =>
+      gallery.query.filteredItems.filter((item) =>
+        gallery.visibleSelectedPaths.has(item.file.path),
+      ),
     [gallery.query.filteredItems, gallery.visibleSelectedPaths],
   );
   const stars = useStarActions({ starredView, selectedItems });
@@ -222,7 +225,7 @@ export function useAppWorkspace() {
   const duplicateFileCount = useMemo(() => countDuplicates(items), [items]);
   const qualityFileCount = useMemo(() => countQualityFindings(items), [items]);
   const emptyCaptionCount = useMemo(
-    () => items.filter((item) => item.caption_status === "empty").length,
+    () => items.filter((item) => item.caption.status === "empty").length,
     [items],
   );
   const sidecarSweep = useSidecarSweep({
@@ -290,14 +293,15 @@ export function useAppWorkspace() {
     items.length,
   );
   const reviewPaths = useMemo(
-    () => selectedPaths ?? (narrowed ? new Set(filteredItems.map((item) => item.path)) : null),
+    () => selectedPaths ?? (narrowed ? new Set(filteredItems.map((item) => item.file.path)) : null),
     [filteredItems, narrowed, selectedPaths],
   );
   // One order everywhere: strips, queues and samples follow the gallery's sort.
   const { sort } = gallery.query;
   const orderedItems = useMemo(() => sortGalleryItems(items, sort), [items, sort]);
   const reviewItems = useMemo(
-    () => (reviewPaths ? orderedItems.filter((item) => reviewPaths.has(item.path)) : orderedItems),
+    () =>
+      reviewPaths ? orderedItems.filter((item) => reviewPaths.has(item.file.path)) : orderedItems,
     [orderedItems, reviewPaths],
   );
   const reviewIssueCount = useMemo(() => countResolvableIssues(reviewItems), [reviewItems]);
@@ -326,7 +330,7 @@ export function useAppWorkspace() {
     return all > totalReviewCount ? all : undefined;
   }, [items, reviewPaths, totalReviewCount]);
   const candidateSourcePaths = useMemo(
-    () => items.filter(isCandidateItem).map((item) => item.path),
+    () => items.filter(isCandidateItem).map((item) => item.file.path),
     [items],
   );
 
@@ -346,13 +350,13 @@ export function useAppWorkspace() {
   // Opens Review on the file's own folder (same folder here, or parent folder from Starred).
   const openItemReview = useCallback(
     (nextQueue: ReviewQueueId, item: GalleryItem) => {
-      setReviewFocusPath(item.path);
+      setReviewFocusPath(item.file.path);
       if (!starredView && folder?.path) {
         void selectTab("review", { queue: nextQueue });
         return;
       }
       closeGalleryItem();
-      void openFolderTab(parentFolderPath(item.path), { tab: "review", queue: nextQueue });
+      void openFolderTab(parentFolderPath(item.file.path), { tab: "review", queue: nextQueue });
     },
     [closeGalleryItem, folder?.path, openFolderTab, selectTab, starredView],
   );
@@ -418,7 +422,7 @@ export function useAppWorkspace() {
   }, []);
 
   const jobSelectedItems = useMemo(
-    () => (selectedPaths ? filteredItems.filter((item) => selectedPaths.has(item.path)) : []),
+    () => (selectedPaths ? filteredItems.filter((item) => selectedPaths.has(item.file.path)) : []),
     [filteredItems, selectedPaths],
   );
   const openInstructionsTab = useCallback(

@@ -17,11 +17,14 @@ export function ReviewMediaStage({ item, zoomKeys = true, onResolution }: Review
     return (
       <div className="review-media review-media--audio">
         <div className="review-media__audio-card">
-          <AudioWaveform src={galleryItemWaveformUrl(item)} className="review-media__waveform" />
+          <AudioWaveform
+            src={galleryItemWaveformUrl(item.file)}
+            className="review-media__waveform"
+          />
           <audio
-            key={item.path}
+            key={item.file.path}
             className="review-media__audio-player"
-            src={galleryItemMediaUrl(item)}
+            src={galleryItemMediaUrl(item.file)}
             controls
             preload="metadata"
           />
@@ -34,9 +37,9 @@ export function ReviewMediaStage({ item, zoomKeys = true, onResolution }: Review
     return (
       <div className="review-media">
         <PlaybackCheckedVideo
-          key={item.path}
+          key={item.file.path}
           className="review-media__video"
-          src={galleryItemMediaUrl(item)}
+          src={galleryItemMediaUrl(item.file)}
           controls
           autoPlay
           loop
@@ -44,7 +47,7 @@ export function ReviewMediaStage({ item, zoomKeys = true, onResolution }: Review
           playsInline
           onLoadedMetadata={(event) => {
             const video = event.currentTarget;
-            onResolution(video.videoWidth, video.videoHeight, item.path);
+            onResolution(video.videoWidth, video.videoHeight, item.file.path);
           }}
         />
       </div>
@@ -53,15 +56,15 @@ export function ReviewMediaStage({ item, zoomKeys = true, onResolution }: Review
 
   return (
     <ZoomableImage
-      key={item.path}
+      key={item.file.path}
       className="review-media__zoom"
       imgClassName="review-media__img"
       zoomKeys={zoomKeys}
-      src={galleryItemMediaUrl(item)}
-      alt={item.name}
+      src={galleryItemMediaUrl(item.file)}
+      alt={item.file.name}
       onLoad={(event) => {
         const img = event.currentTarget;
-        onResolution(img.naturalWidth, img.naturalHeight, item.path);
+        onResolution(img.naturalWidth, img.naturalHeight, item.file.path);
       }}
     />
   );

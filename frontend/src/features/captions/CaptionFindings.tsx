@@ -40,8 +40,8 @@ export function CaptionFindings({
   onReview,
 }: CaptionFindingsProps) {
   const { fixes, ruleHits, groups } = useMemo(() => {
-    const fixes = cleanFindings(item.issue_fixes);
-    const ruleHits = cleanFindings(item.rule_findings);
+    const fixes = cleanFindings(item.review.issue_fixes);
+    const ruleHits = cleanFindings(item.review.rule_findings);
     return { fixes, ruleHits, groups: issueGroups(item, fixes, ruleHits, false) };
   }, [item]);
 
@@ -52,7 +52,7 @@ export function CaptionFindings({
 
   return (
     <FindingsCard
-      label={`Caption findings for ${item.name}`}
+      label={`Caption findings for ${item.file.name}`}
       summary={summary}
       aside={stale && <span className="findings-card__stale">Caption changed</span>}
       actions={
@@ -64,7 +64,7 @@ export function CaptionFindings({
                 size="xs"
                 disabled={disabled}
                 onClick={onReview}
-                aria-label={`Review caption issue for ${item.name}`}
+                aria-label={`Review caption issue for ${item.file.name}`}
               >
                 Review
               </Button>

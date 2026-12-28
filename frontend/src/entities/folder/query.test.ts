@@ -18,31 +18,18 @@ import {
   type MediaTypeFilter,
   type SortOption,
 } from "./query";
+import { mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 
 function item(
   name: string,
-  mediaType: GalleryItem["media_type"],
-  overrides: Partial<GalleryItem> = {},
+  mediaType: GalleryItem["file"]["media_type"],
+  overrides: MediaItemOverrides = {},
 ): GalleryItem {
-  return {
-    name,
-    path: `C:\\Photos\\${name}`,
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "none",
-    media_type: mediaType,
+  return mediaItem(name, "C:\\Photos", {
     ...overrides,
-  };
+    file: { media_type: mediaType, width: undefined, height: undefined, ...overrides.file },
+  });
 }
 
 describe("applyMediaTypeFilter", () => {
@@ -62,7 +49,9 @@ describe("applyMediaTypeFilter", () => {
     ["video", ["b.mp4", "d.gif"]],
     ["audio", ["e.mp3"]],
   ])("filters to %s", (filter, expectedNames) => {
-    expect(applyMediaTypeFilter(items, filter).map((entry) => entry.name)).toEqual(expectedNames);
+    expect(applyMediaTypeFilter(items, filter).map((entry) => entry.file.name)).toEqual(
+      expectedNames,
+    );
   });
 });
 
@@ -92,7 +81,7 @@ describe("countMediaType", () => {
 describe("processGalleryItems", () => {
   const items = [
     item("a.png", "image"),
-    { ...item("b.mp4", "video"), has_description: true },
+    item("b.mp4", "video", { caption: { has_description: true } }),
     item("c.jpg", "image"),
   ];
 
@@ -106,16 +95,19 @@ describe("processGalleryItems", () => {
       sort: "name-asc",
     });
 
-    expect(result.map((entry) => entry.name)).toEqual(["b.mp4"]);
+    expect(result.map((entry) => entry.file.name)).toEqual(["b.mp4"]);
   });
 
   // The point of the separate axis: duplicates narrows the caption filter's result rather
   // than replacing it.
   it("narrows the caption filter by duplicates instead of replacing it", () => {
     const mixed = [
-      { ...item("kept.png", "image"), has_description: true, has_duplicate_file: true },
-      { ...item("captioned.png", "image"), has_description: true },
-      { ...item("dupe.png", "image"), has_duplicate_file: true },
+      item("kept.png", "image", {
+        caption: { has_description: true },
+        review: { has_duplicate_file: true },
+      }),
+      item("captioned.png", "image", { caption: { has_description: true } }),
+      item("dupe.png", "image", { review: { has_duplicate_file: true } }),
     ];
 
     const result = processGalleryItems(mixed, {
@@ -127,17 +119,17 @@ describe("processGalleryItems", () => {
       sort: "name-asc",
     });
 
-    expect(result.map((entry) => entry.name)).toEqual(["kept.png"]);
+    expect(result.map((entry) => entry.file.name)).toEqual(["kept.png"]);
   });
 });
 
 describe("applyFileFilter", () => {
   const items = [
     item("a.png", "image"),
-    { ...item("b.png", "image"), has_duplicate_file: true },
-    { ...item("c.png", "image"), has_duplicate_file: true },
-    { ...item("d.png", "image"), has_candidate: true },
-    { ...item("e.png", "image"), has_backup: true, has_watermarked_copy: true },
+    item("b.png", "image", { review: { has_duplicate_file: true } }),
+    item("c.png", "image", { review: { has_duplicate_file: true } }),
+    item("d.png", "image", { candidate: { has_candidate: true } }),
+    item("e.png", "image", { edit: { has_backup: true, has_watermarked_copy: true } }),
   ];
 
   it("passes everything through on all", () => {
@@ -145,18 +137,18 @@ describe("applyFileFilter", () => {
   });
 
   it("keeps only duplicates", () => {
-    expect(applyFileFilter(items, "duplicates").map((entry) => entry.name)).toEqual([
+    expect(applyFileFilter(items, "duplicates").map((entry) => entry.file.name)).toEqual([
       "b.png",
       "c.png",
     ]);
   });
 
   it("keeps only files an edit left a backup for", () => {
-    expect(applyFileFilter(items, "edited").map((entry) => entry.name)).toEqual(["e.png"]);
+    expect(applyFileFilter(items, "edited").map((entry) => entry.file.name)).toEqual(["e.png"]);
   });
 
   it("keeps only files without an edit backup", () => {
-    expect(applyFileFilter(items, "not-edited").map((entry) => entry.name)).toEqual([
+    expect(applyFileFilter(items, "not-edited").map((entry) => entry.file.name)).toEqual([
       "a.png",
       "b.png",
       "c.png",
@@ -165,11 +157,13 @@ describe("applyFileFilter", () => {
   });
 
   it("keeps only files with a candidate", () => {
-    expect(applyFileFilter(items, "candidates").map((entry) => entry.name)).toEqual(["d.png"]);
+    expect(applyFileFilter(items, "candidates").map((entry) => entry.file.name)).toEqual(["d.png"]);
   });
 
   it("keeps only files with a watermarked copy", () => {
-    expect(applyFileFilter(items, "watermarked").map((entry) => entry.name)).toEqual(["e.png"]);
+    expect(applyFileFilter(items, "watermarked").map((entry) => entry.file.name)).toEqual([
+      "e.png",
+    ]);
   });
 
   it("inverts every file filter to the files it leaves out", () => {
@@ -185,8 +179,15 @@ describe("applyFileFilter", () => {
 describe("countFileFilters", () => {
   it("counts each inverse as what its filter leaves", () => {
     const counts = countFileFilters([
-      { ...item("a.png", "image"), has_duplicate_file: true },
-      { ...item("b.png", "image"), has_watermarked_copy: true, has_duplicate_file: true },
+      {
+        ...item("a.png", "image"),
+        review: { ...item("a.png", "image").review, has_duplicate_file: true },
+      },
+      {
+        ...item("b.png", "image"),
+        edit: { ...item("b.png", "image").edit, has_watermarked_copy: true },
+        review: { ...item("b.png", "image").review, has_duplicate_file: true },
+      },
       item("c.png", "image"),
     ]);
 
@@ -201,9 +202,12 @@ describe("countFileFilters", () => {
 describe("processGalleryItems edited", () => {
   it("narrows the caption filter by edited files instead of replacing it", () => {
     const mixed = [
-      { ...item("kept.png", "image"), has_description: true, has_backup: true },
-      { ...item("captioned.png", "image"), has_description: true },
-      { ...item("edited.png", "image"), has_backup: true },
+      item("kept.png", "image", {
+        caption: { has_description: true },
+        edit: { has_backup: true },
+      }),
+      item("captioned.png", "image", { caption: { has_description: true } }),
+      item("edited.png", "image", { edit: { has_backup: true } }),
     ];
 
     const result = processGalleryItems(mixed, {
@@ -215,16 +219,19 @@ describe("processGalleryItems edited", () => {
       sort: "name-asc",
     });
 
-    expect(result.map((entry) => entry.name)).toEqual(["kept.png"]);
+    expect(result.map((entry) => entry.file.name)).toEqual(["kept.png"]);
   });
 });
 
 describe("processGalleryItems candidates", () => {
   it("narrows the caption filter by candidates instead of replacing it", () => {
     const mixed = [
-      { ...item("kept.png", "image"), has_description: true, has_candidate: true },
-      { ...item("captioned.png", "image"), has_description: true },
-      { ...item("pending.png", "image"), has_candidate: true },
+      item("kept.png", "image", {
+        caption: { has_description: true },
+        candidate: { has_candidate: true },
+      }),
+      item("captioned.png", "image", { caption: { has_description: true } }),
+      item("pending.png", "image", { candidate: { has_candidate: true } }),
     ];
 
     const result = processGalleryItems(mixed, {
@@ -236,38 +243,44 @@ describe("processGalleryItems candidates", () => {
       sort: "name-asc",
     });
 
-    expect(result.map((entry) => entry.name)).toEqual(["kept.png"]);
+    expect(result.map((entry) => entry.file.name)).toEqual(["kept.png"]);
   });
 });
 
 describe("sortGalleryItems", () => {
   const items = [
     item("bravo.png", "image", {
-      created_at: "2026-01-02T00:00:00Z",
-      modified_at: "2026-01-02T00:00:00Z",
-      size: 200,
-      width: 1280,
-      height: 720,
-      duration: 5,
-      description: "y".repeat(50),
+      file: {
+        created_at: "2026-01-02T00:00:00Z",
+        modified_at: "2026-01-02T00:00:00Z",
+        size: 200,
+        width: 1280,
+        height: 720,
+        duration: 5,
+      },
+      caption: { description: "y".repeat(50) },
     }),
     item("alpha.png", "image", {
-      created_at: "2026-01-01T00:00:00Z",
-      modified_at: "2026-01-03T00:00:00Z",
-      size: 100,
-      width: 1920,
-      height: 1080,
-      duration: 10,
-      description: "x".repeat(100),
+      file: {
+        created_at: "2026-01-01T00:00:00Z",
+        modified_at: "2026-01-03T00:00:00Z",
+        size: 100,
+        width: 1920,
+        height: 1080,
+        duration: 10,
+      },
+      caption: { description: "x".repeat(100) },
     }),
     item("charlie.png", "image", {
-      created_at: "2026-01-03T00:00:00Z",
-      modified_at: "2026-01-01T00:00:00Z",
-      size: 300,
-      width: 640,
-      height: 480,
-      duration: 1,
-      description: "z".repeat(10),
+      file: {
+        created_at: "2026-01-03T00:00:00Z",
+        modified_at: "2026-01-01T00:00:00Z",
+        size: 300,
+        width: 640,
+        height: 480,
+        duration: 1,
+      },
+      caption: { description: "z".repeat(10) },
     }),
   ];
 
@@ -287,31 +300,29 @@ describe("sortGalleryItems", () => {
     ["duration-asc", ["charlie.png", "bravo.png", "alpha.png"]],
     ["duration-desc", ["alpha.png", "bravo.png", "charlie.png"]],
   ])("sorts by %s", (sort, expectedNames) => {
-    expect(sortGalleryItems(items, sort).map((entry) => entry.name)).toEqual(expectedNames);
+    expect(sortGalleryItems(items, sort).map((entry) => entry.file.name)).toEqual(expectedNames);
   });
 
   it("places items without dimensions first when sorting megapixels ascending", () => {
     const withMissing = [
-      item("large.png", "image", { width: 2000, height: 2000 }),
+      item("large.png", "image", { file: { width: 2000, height: 2000 } }),
       item("missing.png", "image"),
-      item("small.png", "image", { width: 100, height: 100 }),
+      item("small.png", "image", { file: { width: 100, height: 100 } }),
     ];
 
-    expect(sortGalleryItems(withMissing, "megapixels-asc").map((entry) => entry.name)).toEqual([
-      "missing.png",
-      "small.png",
-      "large.png",
-    ]);
+    expect(sortGalleryItems(withMissing, "megapixels-asc").map((entry) => entry.file.name)).toEqual(
+      ["missing.png", "small.png", "large.png"],
+    );
   });
 
   it("sorts by the modified time when the filesystem reports no creation time", () => {
     const mixed = [
-      item("late.png", "image", { created_at: "2026-01-03T00:00:00Z" }),
-      item("unknown.png", "image", { modified_at: "2026-01-02T00:00:00Z" }),
-      item("early.png", "image", { created_at: "2026-01-01T00:00:00Z" }),
+      item("late.png", "image", { file: { created_at: "2026-01-03T00:00:00Z" } }),
+      item("unknown.png", "image", { file: { modified_at: "2026-01-02T00:00:00Z" } }),
+      item("early.png", "image", { file: { created_at: "2026-01-01T00:00:00Z" } }),
     ];
 
-    expect(sortGalleryItems(mixed, "created-asc").map((entry) => entry.name)).toEqual([
+    expect(sortGalleryItems(mixed, "created-asc").map((entry) => entry.file.name)).toEqual([
       "early.png",
       "unknown.png",
       "late.png",
@@ -320,12 +331,12 @@ describe("sortGalleryItems", () => {
 
   it("places items without a duration first when sorting duration ascending", () => {
     const withMissing = [
-      item("long.mp4", "video", { duration: 20 }),
+      item("long.mp4", "video", { file: { duration: 20 } }),
       item("still.png", "image"),
-      item("short.mp4", "video", { duration: 2 }),
+      item("short.mp4", "video", { file: { duration: 2 } }),
     ];
 
-    expect(sortGalleryItems(withMissing, "duration-asc").map((entry) => entry.name)).toEqual([
+    expect(sortGalleryItems(withMissing, "duration-asc").map((entry) => entry.file.name)).toEqual([
       "still.png",
       "short.mp4",
       "long.mp4",
@@ -335,21 +346,25 @@ describe("sortGalleryItems", () => {
 
 describe("filterBySearch", () => {
   const items = [
-    item("sunset.png", "image", { description: "Golden hour" }),
+    item("sunset.png", "image", { caption: { description: "Golden hour" } }),
     item("beach.jpg", "image"),
-    item("waves.mp4", "video", { description: "Ocean waves" }),
+    item("waves.mp4", "video", { caption: { description: "Ocean waves" } }),
   ];
 
   it("matches file names case-insensitively", () => {
-    expect(filterBySearch(items, "SUN", false).map((entry) => entry.name)).toEqual(["sunset.png"]);
+    expect(filterBySearch(items, "SUN", false).map((entry) => entry.file.name)).toEqual([
+      "sunset.png",
+    ]);
   });
 
   it("matches caption text", () => {
-    expect(filterBySearch(items, "ocean", false).map((entry) => entry.name)).toEqual(["waves.mp4"]);
+    expect(filterBySearch(items, "ocean", false).map((entry) => entry.file.name)).toEqual([
+      "waves.mp4",
+    ]);
   });
 
   it("returns all items for blank search", () => {
-    expect(filterBySearch(items, "   ", false).map((entry) => entry.name)).toEqual([
+    expect(filterBySearch(items, "   ", false).map((entry) => entry.file.name)).toEqual([
       "sunset.png",
       "beach.jpg",
       "waves.mp4",
@@ -357,7 +372,7 @@ describe("filterBySearch", () => {
   });
 
   it("matches with a valid regular expression", () => {
-    expect(filterBySearch(items, "sun|ocean", true).map((entry) => entry.name)).toEqual([
+    expect(filterBySearch(items, "sun|ocean", true).map((entry) => entry.file.name)).toEqual([
       "sunset.png",
       "waves.mp4",
     ]);
@@ -368,20 +383,20 @@ describe("filterBySearch", () => {
 
     expect(() => filterBySearch(bracketed, "[", true)).not.toThrow();
     expect(filterBySearch(bracketed, "[", true)).toEqual([]);
-    expect(filterBySearch(bracketed, "[", false).map((entry) => entry.name)).toEqual([
+    expect(filterBySearch(bracketed, "[", false).map((entry) => entry.file.name)).toEqual([
       "[draft].png",
     ]);
   });
 
   it("spans multi-line captions in regular expression search", () => {
     const multiline = [
-      item("a.png", "image", { description: "a woman standing\nin a field" }),
-      item("b.png", "image", { description: "a man standing\nin a field" }),
+      item("a.png", "image", { caption: { description: "a woman standing\nin a field" } }),
+      item("b.png", "image", { caption: { description: "a man standing\nin a field" } }),
     ];
 
-    expect(filterBySearch(multiline, "woman.*field", true).map((entry) => entry.name)).toEqual([
-      "a.png",
-    ]);
+    expect(filterBySearch(multiline, "woman.*field", true).map((entry) => entry.file.name)).toEqual(
+      ["a.png"],
+    );
   });
 });
 
@@ -399,15 +414,15 @@ describe("searchRegexError", () => {
 
 describe("applyItemFilter", () => {
   const items = [
-    item("captioned.png", "image", { has_description: true }),
+    item("captioned.png", "image", { caption: { has_description: true } }),
     item("missing.png", "image"),
   ];
 
   it("filters captioned and uncaptioned items", () => {
-    expect(applyItemFilter(items, "captioned").map((entry) => entry.name)).toEqual([
+    expect(applyItemFilter(items, "captioned").map((entry) => entry.file.name)).toEqual([
       "captioned.png",
     ]);
-    expect(applyItemFilter(items, "uncaptioned").map((entry) => entry.name)).toEqual([
+    expect(applyItemFilter(items, "uncaptioned").map((entry) => entry.file.name)).toEqual([
       "missing.png",
     ]);
   });
@@ -415,7 +430,10 @@ describe("applyItemFilter", () => {
 
 describe("countCaptioned", () => {
   it("counts items with descriptions", () => {
-    const items = [item("a.png", "image", { has_description: true }), item("b.png", "image")];
+    const items = [
+      item("a.png", "image", { caption: { has_description: true } }),
+      item("b.png", "image"),
+    ];
 
     expect(countCaptioned(items)).toBe(1);
   });
@@ -437,23 +455,24 @@ describe("parseSortOption", () => {
 });
 
 describe("applyRanges", () => {
-  const clip = (name: string, duration: number | null) => item(name, "video", { duration });
+  const clip = (name: string, duration: number | null) =>
+    item(name, "video", { file: { duration: duration } });
 
   it("keeps a value equal to min and drops one equal to max, as Statistics buckets do", () => {
     const items = [clip("a.mp4", 1.99), clip("b.mp4", 2), clip("c.mp4", 3.5), clip("d.mp4", 4)];
 
     const result = applyRanges(items, { duration: { min: 2, max: 4 } });
 
-    expect(result.map((entry) => entry.name)).toEqual(["b.mp4", "c.mp4"]);
+    expect(result.map((entry) => entry.file.name)).toEqual(["b.mp4", "c.mp4"]);
   });
 
   it("leaves a side open when its bound is missing", () => {
     const items = [clip("a.mp4", 1), clip("b.mp4", 20)];
 
-    expect(applyRanges(items, { duration: { min: 10 } }).map((entry) => entry.name)).toEqual([
+    expect(applyRanges(items, { duration: { min: 10 } }).map((entry) => entry.file.name)).toEqual([
       "b.mp4",
     ]);
-    expect(applyRanges(items, { duration: { max: 10 } }).map((entry) => entry.name)).toEqual([
+    expect(applyRanges(items, { duration: { max: 10 } }).map((entry) => entry.file.name)).toEqual([
       "a.mp4",
     ]);
   });
@@ -463,48 +482,50 @@ describe("applyRanges", () => {
       clip("clip.mp4", 3),
       clip("unknown.mp4", null),
       item("still.png", "image"),
-      item("loop.gif", "gif", { duration: 3 }),
-      item("song.mp3", "audio", { duration: 3 }),
+      item("loop.gif", "gif", { file: { duration: 3 } }),
+      item("song.mp3", "audio", { file: { duration: 3 } }),
     ];
 
-    expect(applyRanges(items, { duration: { min: 0 } }).map((entry) => entry.name)).toEqual([
+    expect(applyRanges(items, { duration: { min: 0 } }).map((entry) => entry.file.name)).toEqual([
       "clip.mp4",
     ]);
   });
 
   it("measures megapixels from known dimensions only", () => {
     const items = [
-      item("big.png", "image", { width: 2000, height: 1000 }),
-      item("small.png", "image", { width: 100, height: 100 }),
+      item("big.png", "image", { file: { width: 2000, height: 1000 } }),
+      item("small.png", "image", { file: { width: 100, height: 100 } }),
       item("unknown.png", "image"),
     ];
 
     expect(
-      applyRanges(items, { megapixels: { min: 1, max: 4 } }).map((entry) => entry.name),
+      applyRanges(items, { megapixels: { min: 1, max: 4 } }).map((entry) => entry.file.name),
     ).toEqual(["big.png"]);
   });
 
   it("measures caption length in characters of a text caption", () => {
     const items = [
-      item("long.png", "image", { caption_status: "text", description: "x".repeat(500) }),
-      item("short.png", "image", { caption_status: "text", description: "x".repeat(50) }),
+      item("long.png", "image", { caption: { status: "text", description: "x".repeat(500) } }),
+      item("short.png", "image", { caption: { status: "text", description: "x".repeat(50) } }),
       item("none.png", "image"),
     ];
 
     expect(
-      applyRanges(items, { caption_length: { min: 400, max: 600 } }).map((entry) => entry.name),
+      applyRanges(items, { caption_length: { min: 400, max: 600 } }).map(
+        (entry) => entry.file.name,
+      ),
     ).toEqual(["long.png"]);
   });
 
   it("ANDs the axes and passes everything through without ranges", () => {
     const items = [
-      item("a.mp4", "video", { duration: 3, width: 1920, height: 1080 }),
-      item("b.mp4", "video", { duration: 3, width: 640, height: 360 }),
+      item("a.mp4", "video", { file: { duration: 3, width: 1920, height: 1080 } }),
+      item("b.mp4", "video", { file: { duration: 3, width: 640, height: 360 } }),
     ];
 
     expect(
       applyRanges(items, { duration: { min: 2, max: 4 }, megapixels: { min: 1 } }).map(
-        (entry) => entry.name,
+        (entry) => entry.file.name,
       ),
     ).toEqual(["a.mp4"]);
     expect(applyRanges(items, {})).toBe(items);
@@ -522,12 +543,12 @@ describe("formatRange", () => {
 
 describe("starred files", () => {
   const items = [
-    item("charlie.png", "image", { starred_at: "2026-01-01T00:00:00Z" }),
+    item("charlie.png", "image", { file: { starred_at: "2026-01-01T00:00:00Z" } }),
     item("alpha.png", "image"),
-    item("bravo.png", "image", { starred_at: "2026-01-03T00:00:00Z" }),
-    item("delta.png", "image", { starred_at: null }),
+    item("bravo.png", "image", { file: { starred_at: "2026-01-03T00:00:00Z" } }),
+    item("delta.png", "image", { file: { starred_at: null } }),
   ];
-  const names = (sorted: GalleryItem[]) => sorted.map((entry) => entry.name);
+  const names = (sorted: GalleryItem[]) => sorted.map((entry) => entry.file.name);
 
   it("filters to the starred files, or to the rest", () => {
     expect(names(applyFileFilter(items, "starred"))).toEqual(["charlie.png", "bravo.png"]);

@@ -66,7 +66,7 @@ class FolderNoteEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             _save(root, "Hidden")
 
-            names = [item["name"] for item in _listing(root)["items"]]
+            names = [item["file"]["name"] for item in _listing(root)["items"]]
             self.assertNotIn(NOTE_FILENAME, names)
 
 

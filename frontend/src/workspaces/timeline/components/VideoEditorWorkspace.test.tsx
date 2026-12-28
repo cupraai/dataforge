@@ -575,7 +575,7 @@ describe("VideoEditorWorkspace", () => {
       frame_rate: null,
       has_audio: false,
     });
-    renderEditor({ items: [makeItem("sky.png", { path: "C:\\media\\sky.png" })] });
+    renderEditor({ items: [makeItem("sky.png", { file: { path: "C:\\media\\sky.png" } })] });
     await opened();
 
     await user.click(screen.getByRole("button", { name: "sky.png" }));
@@ -698,7 +698,9 @@ describe("VideoEditorWorkspace", () => {
       has_audio: true,
     });
     renderEditor({
-      items: [makeItem("take2.mp4", { path: "C:\\media\\take2.mp4", media_type: "video" })],
+      items: [
+        makeItem("take2.mp4", { file: { path: "C:\\media\\take2.mp4", media_type: "video" } }),
+      ],
     });
 
     await user.click(await screen.findByRole("button", { name: "1 file to settle" }));
@@ -757,7 +759,7 @@ describe("VideoEditorWorkspace", () => {
     const user = userEvent.setup();
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     renderEditor({
-      items: [makeItem("take.mp4", { path: "C:\\media\\take.mp4", media_type: "video" })],
+      items: [makeItem("take.mp4", { file: { path: "C:\\media\\take.mp4", media_type: "video" } })],
     });
     await opened();
 

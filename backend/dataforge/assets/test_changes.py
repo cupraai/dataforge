@@ -806,7 +806,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             # 3. Opening the folder in the new version sees the old version's edit intact.
             listing = build_folder_response(root, remember_last=False)
             self.assertEqual(len(listing.items), 1)
-            self.assertTrue(listing.items[0].has_backup)
+            self.assertTrue(listing.items[0].edit.has_backup)
             self.assertEqual(read_image_edit_spec(media), ImageEditSpec(mirror_h=True))
 
             # 4. Old version crashes right after writing .edit.json (disk mark only, no DB row).

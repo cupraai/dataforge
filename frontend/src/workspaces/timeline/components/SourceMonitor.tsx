@@ -68,12 +68,12 @@ export function SourceMonitor({
   transportRef,
 }: SourceMonitorProps) {
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const url = galleryItemMediaUrl(item);
-  const audio = isAudioName(item.name);
-  const timed = item.media_type === "video" || audio;
+  const url = galleryItemMediaUrl(item.file);
+  const audio = isAudioName(item.file.name);
+  const timed = item.file.media_type === "video" || audio;
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [mediaDuration, setMediaDuration] = useState<number | null>(item.duration ?? null);
+  const [mediaDuration, setMediaDuration] = useState<number | null>(item.file.duration ?? null);
   const duration = mediaDuration ?? 0;
 
   // Reads the clock every frame while playing, so the line moves smoothly, not at 4 Hz.
@@ -161,7 +161,7 @@ export function SourceMonitor({
     <>
       <div className="video-editor__stage">
         <div className="video-editor__viewport">
-          {item.media_type === "video" ? (
+          {item.file.media_type === "video" ? (
             <video
               ref={mediaRef}
               className="video-editor__source"
@@ -173,7 +173,7 @@ export function SourceMonitor({
           ) : audio ? (
             <div className="video-editor__source-audio">
               <AudioWaveform
-                src={galleryItemWaveformUrl(item)}
+                src={galleryItemWaveformUrl(item.file)}
                 className="video-editor__source-waveform"
               />
               <span
@@ -184,7 +184,7 @@ export function SourceMonitor({
               <audio ref={mediaRef} src={url} preload="auto" {...mediaEvents} />
             </div>
           ) : (
-            <img className="video-editor__source" src={url} alt={item.name} />
+            <img className="video-editor__source" src={url} alt={item.file.name} />
           )}
         </div>
       </div>

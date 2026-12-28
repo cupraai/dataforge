@@ -222,19 +222,20 @@ const AUDIO_STAGE_WAVEFORM_WIDTH = 1200;
 const AUDIO_STAGE_WAVEFORM_HEIGHT = 240;
 
 function relatedFilesFor(item: GalleryItem, hasBackupCaption: boolean): Array<[string, string]> {
-  const dot = item.name.lastIndexOf(".");
-  const stem = dot > 0 ? item.name.slice(0, dot) : item.name;
-  const ext = item.caption_extension || ".txt";
+  const dot = item.file.name.lastIndexOf(".");
+  const stem = dot > 0 ? item.file.name.slice(0, dot) : item.file.name;
+  const ext = item.caption.extension || ".txt";
   const rows: Array<[string, string]> = [];
-  if (item.has_caption_file) rows.push([`${stem}${ext}`, "Caption"]);
+  if (item.caption.has_caption_file) rows.push([`${stem}${ext}`, "Caption"]);
   if (hasBackupCaption) rows.push([`.backup/${stem}${ext}`, "Caption backup"]);
-  if (item.has_issue_file) rows.push([`${item.name}.issue.json`, "Caption findings"]);
-  if (item.quality_findings.length > 0)
-    rows.push([`${item.name}.quality.json`, "Quality findings"]);
-  if (item.has_duplicate_file) rows.push([`${item.name}.duplicate.json`, "Duplicate group"]);
-  if (item.has_backup) {
-    rows.push([`${item.name}.bak`, "Kept original"]);
-    rows.push([`${item.name}.edit.json`, "Edit settings"]);
+  if (item.review.has_issue_file) rows.push([`${item.file.name}.issue.json`, "Caption findings"]);
+  if (item.review.quality_findings.length > 0)
+    rows.push([`${item.file.name}.quality.json`, "Quality findings"]);
+  if (item.review.has_duplicate_file)
+    rows.push([`${item.file.name}.duplicate.json`, "Duplicate group"]);
+  if (item.edit.has_backup) {
+    rows.push([`${item.file.name}.bak`, "Kept original"]);
+    rows.push([`${item.file.name}.edit.json`, "Edit settings"]);
   }
   return rows;
 }
@@ -276,11 +277,11 @@ export function GalleryItemDialog({
 }: GalleryItemDialogProps) {
   const notify = useNotify();
   const item = items[index];
-  const itemPath = item?.path ?? "";
+  const itemPath = item?.file.path ?? "";
   const { recordResolution, getResolution } = useMediaResolution();
   const hasComfyWorkflow = useComfyWorkflowFlag(
-    item?.path,
-    item ? mediaCacheKey(item.modified_at, item.size) : undefined,
+    item?.file.path,
+    item ? mediaCacheKey(item.file.modified_at, item.file.size) : undefined,
   );
 
   const captionEditor = useGalleryItemCaption({ item, onCaptionSaved });
@@ -288,7 +289,7 @@ export function GalleryItemDialog({
   const boxesShown =
     Boolean(item) &&
     showIdeogramBoxes &&
-    isJsonCaption(captionEditor.caption, item.caption_extension);
+    isJsonCaption(captionEditor.caption, item.caption.extension);
   // `null` while the JSON does not parse, as when a key is half typed.
   const parsedBoxes = useMemo(
     () => (boxesShown ? ideogramBoxes(captionEditor.caption) : null),
@@ -337,8 +338,8 @@ export function GalleryItemDialog({
     discardCaptionChanges,
   });
   const { leaving, flushAndLeave: saveAndLeave } = saveLeave;
-  const itemIsModel = item ? isModel(item) : false;
-  const modelInfo = useModelInfo(item && itemIsModel ? item : null);
+  const itemIsModel = item ? isModel(item.file) : false;
+  const modelInfo = useModelInfo(item && itemIsModel ? item.file : null);
   const modelArchitecture = modelInfo.status === "ready" ? modelInfo.info.architecture : null;
   const starred = item ? isStarred(item) : false;
   const toggleStar = onToggleStar && item && !itemIsModel ? () => onToggleStar(item) : undefined;
@@ -346,7 +347,7 @@ export function GalleryItemDialog({
     backup: backupCaption,
     createdAt: backupCreatedAt,
     pending: backupPending,
-  } = useCaptionBackup(item?.path, hasCaptionBackup && !itemIsModel);
+  } = useCaptionBackup(item?.file.path, hasCaptionBackup && !itemIsModel);
   const captionCompletions = useMemo(() => buildCaptionVocabulary(items), [items]);
 
   // Survives paging, so a review can step through the files without reopening it each time.
@@ -366,7 +367,7 @@ export function GalleryItemDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const inspector = useInspectorWidth(dialogRef);
 
-  const transferPaths = useMemo(() => (item ? [item.path] : []), [item]);
+  const transferPaths = useMemo(() => (item ? [item.file.path] : []), [item]);
 
   const transfer = useMediaTransfer({
     paths: transferPaths,
@@ -381,15 +382,15 @@ export function GalleryItemDialog({
   const itemIsVideo = item ? isVideo(item) : false;
   const itemIsAudio = item ? isAudio(item) : false;
   const itemHasFrames = itemIsGif || itemIsWebp;
-  const animationFrameCount = useAnimationFrameCount(item, itemHasFrames);
+  const animationFrameCount = useAnimationFrameCount(item.file, itemHasFrames);
   const webpUncounted = itemIsWebp && animationFrameCount === undefined;
   const itemIsAnimated = itemIsGif || (itemIsWebp && (animationFrameCount ?? 0) > 1);
   const canEditImageItem = item ? isEditableImage(item) && !itemIsAnimated : false;
   const videoSrc =
     item && itemIsVideo
       ? editMode
-        ? videoOriginalUrl(item.path)
-        : galleryItemMediaUrl(item)
+        ? videoOriginalUrl(item.file.path)
+        : galleryItemMediaUrl(item.file)
       : undefined;
   const playback = useMediaPlaybackProblem(videoSrc);
 
@@ -531,8 +532,8 @@ export function GalleryItemDialog({
 
   const [focusCaptionOf, setFocusCaptionOf] = useState<string | null>(null);
 
-  if (useChanged(item?.path)) {
-    if (item?.path !== focusCaptionOf) setFocusCaptionOf(null);
+  if (useChanged(item?.file.path)) {
+    if (item?.file.path !== focusCaptionOf) setFocusCaptionOf(null);
     setComfyWorkflowOpen(false);
     setComparingOriginal(false);
   }
@@ -596,7 +597,9 @@ export function GalleryItemDialog({
 
   const handleResolveIssue = useCallback(() => {
     if (!item || busy || !onResolveIssue) return;
-    void leave(() => onResolveIssue({ ...item, description: caption }));
+    void leave(() =>
+      onResolveIssue({ ...item, caption: { ...item.caption, description: caption } }),
+    );
   }, [busy, caption, leave, item, onResolveIssue]);
 
   const hasIssue = item ? isResolvableIssueItem(item) : false;
@@ -660,7 +663,7 @@ export function GalleryItemDialog({
   const isFocusView = !inline && !editExpanded;
   const workspaceFocusView = Boolean(onFocusViewChange) && (isFocusView || editing);
   const stageRef = useRef<HTMLDivElement>(null);
-  useStagePaging(stageRef, item?.path, index, items.length, !editExpanded);
+  useStagePaging(stageRef, item?.file.path, index, items.length, !editExpanded);
 
   useEffect(() => {
     if (!editExpanded || !onEditExpandedChange) return;
@@ -723,11 +726,11 @@ export function GalleryItemDialog({
   const originalWaveform = (width: number, height: number) =>
     canEditAudioItem && audioEdit.ready
       ? audioOriginalWaveformUrl(
-          item.path,
+          item.file.path,
           audioEdit.duration,
           width,
           height,
-          `${mediaCacheKey(item.modified_at, item.size) ?? ""}-${audioEdit.hasBackup ? 1 : 0}`,
+          `${mediaCacheKey(item.file.modified_at, item.file.size) ?? ""}-${audioEdit.hasBackup ? 1 : 0}`,
         )
       : undefined;
   const audioStageWaveform = originalWaveform(
@@ -737,8 +740,8 @@ export function GalleryItemDialog({
   const imageSampleSrc =
     item && canEditImageItem && editing
       ? imageEdit.fill.previewIds.length > 0
-        ? fillPreviewUrl(item.path, imageEdit.fill.previewIds)
-        : imageOriginalUrl(item.path)
+        ? fillPreviewUrl(item.file.path, imageEdit.fill.previewIds)
+        : imageOriginalUrl(item.file.path)
       : undefined;
 
   const resolution = getResolution(item);
@@ -752,11 +755,11 @@ export function GalleryItemDialog({
         ? "image"
         : null;
 
-  const durationText = formatDurationPrecise(item.duration);
-  const sizeText = item.size ? formatFileSize(item.size) : null;
-  const modifiedText = item.modified_at ? formatModifiedAt(item.modified_at) : null;
+  const durationText = formatDurationPrecise(item.file.duration);
+  const sizeText = item.file.size ? formatFileSize(item.file.size) : null;
+  const modifiedText = item.file.modified_at ? formatModifiedAt(item.file.modified_at) : null;
   const subtitleParts = [
-    itemIsModel ? modelKindLabel(item.model_kind) : null,
+    itemIsModel ? modelKindLabel(item.model.kind) : null,
     modelArchitecture,
     resolution ? formatDimensions(resolution.width, resolution.height) : null,
     durationText || null,
@@ -797,7 +800,7 @@ export function GalleryItemDialog({
       {toggleStar && (
         <IconButton
           icon={iconStar}
-          label={`${starred ? "Unstar" : "Star"} ${item.name}`}
+          label={`${starred ? "Unstar" : "Star"} ${item.file.name}`}
           tooltip={starred ? "Unstar" : "Star"}
           shortcut={SHORTCUTS.starItem}
           variant="ghost"
@@ -809,8 +812,8 @@ export function GalleryItemDialog({
       {onShowInFolder && (
         <IconButton
           icon={iconFolderOpen}
-          label={`Show ${item.name} in its folder`}
-          tooltip={`Show in ${folderLeafName(parentFolderPath(item.path))}`}
+          label={`Show ${item.file.name} in its folder`}
+          tooltip={`Show in ${folderLeafName(parentFolderPath(item.file.path))}`}
           variant="ghost"
           onClick={() => void leave(() => onShowInFolder(item))}
           disabled={busy}
@@ -819,7 +822,9 @@ export function GalleryItemDialog({
       {editKind && (
         <IconButton
           icon={iconSliders}
-          label={editMode ? `Exit ${editKind} editing for ${item.name}` : `Edit ${item.name}`}
+          label={
+            editMode ? `Exit ${editKind} editing for ${item.file.name}` : `Edit ${item.file.name}`
+          }
           tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
           variant="ghost"
           pressed={editMode}
@@ -832,7 +837,7 @@ export function GalleryItemDialog({
         <>
           <IconButton
             icon={iconFolderInput}
-            label={`Move ${item.name} to another folder`}
+            label={`Move ${item.file.name} to another folder`}
             tooltip="Move file"
             shortcut={SHORTCUTS.moveItem}
             variant="ghost"
@@ -842,7 +847,7 @@ export function GalleryItemDialog({
           />
           <IconButton
             icon={iconFiles}
-            label={`Copy ${item.name} to another folder`}
+            label={`Copy ${item.file.name} to another folder`}
             tooltip="Copy file"
             variant="ghost"
             busy={transferring === "copy"}
@@ -853,7 +858,7 @@ export function GalleryItemDialog({
       )}
       <IconButton
         icon={iconTrash2}
-        label={`Delete ${item.name}`}
+        label={`Delete ${item.file.name}`}
         tooltip="Delete file"
         shortcut={SHORTCUTS.deleteItem}
         variant="ghost"
@@ -905,7 +910,7 @@ export function GalleryItemDialog({
             }
           >
             <video
-              key={`${editMode ? `${item.path}#original` : item.path}#${playback.retryKey}`}
+              key={`${editMode ? `${item.file.path}#original` : item.file.path}#${playback.retryKey}`}
               ref={videoRef}
               className="gallery-item-dialog__video"
               style={{
@@ -922,7 +927,7 @@ export function GalleryItemDialog({
               onLoadedMetadata={(event) => {
                 const video = event.currentTarget;
                 playback.noteMetadata(video);
-                recordResolution(video.videoWidth, video.videoHeight, item.path);
+                recordResolution(video.videoWidth, video.videoHeight, item.file.path);
                 videoCapture.handleLoadedMetadata(video);
                 if (!editMode) applyRememberedSound(video);
                 videoEdit.handleLoadedMetadata(video);
@@ -937,12 +942,12 @@ export function GalleryItemDialog({
             />
             {editMode && canEditVideoItem && (
               <video
-                key={`${item.path}#standby`}
+                key={`${item.file.path}#standby`}
                 ref={standbyVideoRef}
                 className="gallery-item-dialog__video gallery-item-dialog__video--standby"
                 style={{ opacity: videoEdit.activeMediaRef === standbyVideoRef ? 1 : 0 }}
                 aria-hidden={videoEdit.activeMediaRef !== standbyVideoRef}
-                src={videoOriginalUrl(item.path)}
+                src={videoOriginalUrl(item.file.path)}
                 preload="auto"
                 muted
                 playsInline
@@ -970,7 +975,7 @@ export function GalleryItemDialog({
           </div>
           {editMode && canEditVideoItem && (
             <AdjustCanvas
-              key={item.path}
+              key={item.file.path}
               mediaRef={videoEdit.activeMediaRef}
               sourceWidth={videoEdit.sourceWidth}
               sourceHeight={videoEdit.sourceHeight}
@@ -987,7 +992,7 @@ export function GalleryItemDialog({
             !videoEdit.adjust.zoomed && (
               <MaskOverlay
                 mediaRef={videoEdit.activeMediaRef}
-                src={videoOriginalUrl(item.path)}
+                src={videoOriginalUrl(item.file.path)}
                 masks={videoEdit.draft.masks}
                 selectedId={videoEdit.selectedMaskId}
                 sourceWidth={videoEdit.sourceWidth}
@@ -1016,7 +1021,7 @@ export function GalleryItemDialog({
         </>
       ) : itemIsAudio && editMode && canEditAudioItem ? (
         <audio
-          key={`${item.path}#edit`}
+          key={`${item.file.path}#edit`}
           ref={audioRef}
           preload="auto"
           onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
@@ -1024,13 +1029,13 @@ export function GalleryItemDialog({
       ) : itemIsAudio ? (
         <div className="gallery-item-dialog__audio">
           <AudioWaveform
-            src={galleryItemWaveformUrl(item)}
+            src={galleryItemWaveformUrl(item.file)}
             className="gallery-item-dialog__waveform"
           />
           <audio
-            key={item.path}
+            key={item.file.path}
             className="gallery-item-dialog__audio-player"
-            src={galleryItemMediaUrl(item)}
+            src={galleryItemMediaUrl(item.file)}
             controls
             preload="metadata"
           />
@@ -1038,22 +1043,22 @@ export function GalleryItemDialog({
       ) : editMode && canEditImageItem ? (
         <ImageEditStage
           edit={imageEdit}
-          path={item.path}
-          alt={item.name}
+          path={item.file.path}
+          alt={item.file.name}
           disabled={busy}
           comparing={comparingOriginal}
         />
       ) : (
         <ZoomableImage
-          key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
+          key={animationCapture.previewUrl ? `${item.file.path}#frame` : item.file.path}
           className="gallery-item-dialog__media-wrap"
           imgClassName="gallery-item-dialog__img"
           zoomKeys={!childOverlayOpen && !suspended && !busy}
-          src={animationCapture.previewUrl ?? galleryItemMediaUrl(item)}
-          alt={item.name}
+          src={animationCapture.previewUrl ?? galleryItemMediaUrl(item.file)}
+          alt={item.file.name}
           onLoad={(event) => {
             const img = event.currentTarget;
-            recordResolution(img.naturalWidth, img.naturalHeight, item.path);
+            recordResolution(img.naturalWidth, img.naturalHeight, item.file.path);
           }}
         >
           {captionBoxes.length > 0 && (
@@ -1077,11 +1082,11 @@ export function GalleryItemDialog({
     <div className="inspector__preview-wrap">
       {itemIsAudio ? (
         <div className="inspector__audio">
-          <AudioWaveform src={galleryItemWaveformUrl(item)} className="inspector__waveform" />
+          <AudioWaveform src={galleryItemWaveformUrl(item.file)} className="inspector__waveform" />
           <audio
-            key={item.path}
+            key={item.file.path}
             className="inspector__audio-player"
-            src={galleryItemMediaUrl(item)}
+            src={galleryItemMediaUrl(item.file)}
             controls
             preload="metadata"
           />
@@ -1089,7 +1094,7 @@ export function GalleryItemDialog({
       ) : itemIsVideo ? (
         <div className="inspector__preview inspector__preview--video">
           <video
-            key={`${item.path}#${playback.retryKey}`}
+            key={`${item.file.path}#${playback.retryKey}`}
             ref={videoRef}
             className="inspector__video"
             src={videoSrc}
@@ -1102,7 +1107,7 @@ export function GalleryItemDialog({
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               playback.noteMetadata(video);
-              recordResolution(video.videoWidth, video.videoHeight, item.path);
+              recordResolution(video.videoWidth, video.videoHeight, item.file.path);
               applyRememberedSound(video);
             }}
             onVolumeChange={(event) => rememberSound(event.currentTarget)}
@@ -1131,18 +1136,18 @@ export function GalleryItemDialog({
         <button
           type="button"
           className="inspector__preview"
-          aria-label={`Expand ${item.name}`}
+          aria-label={`Expand ${item.file.name}`}
           onClick={() => onFocusViewChange?.(true)}
         >
           <span className="inspector__pic">
             <img
               className="inspector__img"
-              src={galleryItemMediaUrl(item)}
-              alt={item.name}
+              src={galleryItemMediaUrl(item.file)}
+              alt={item.file.name}
               draggable={false}
               onLoad={(event) => {
                 const img = event.currentTarget;
-                recordResolution(img.naturalWidth, img.naturalHeight, item.path);
+                recordResolution(img.naturalWidth, img.naturalHeight, item.file.path);
               }}
             />
             {captionBoxes.length > 0 && (
@@ -1164,21 +1169,21 @@ export function GalleryItemDialog({
             <Icon icon={iconModel} />
           </span>
         )}
-        <h2 className="inspector__heading" aria-label={item.name}>
+        <h2 className="inspector__heading" aria-label={item.file.name}>
           {onRenamed ? (
             <Tooltip content="Rename" shortcut={SHORTCUTS.renameItem}>
               <button
                 type="button"
                 className="inspector__name"
-                aria-label={`Rename ${item.name}`}
+                aria-label={`Rename ${item.file.name}`}
                 disabled={busy}
                 onClick={fileActions.openRename}
               >
-                {item.name}
+                {item.file.name}
               </button>
             </Tooltip>
           ) : (
-            <span className="inspector__name inspector__name--static">{item.name}</span>
+            <span className="inspector__name inspector__name--static">{item.file.name}</span>
           )}
         </h2>
         {(subtitleParts.length > 0 || selected) && (
@@ -1216,13 +1221,13 @@ export function GalleryItemDialog({
                 )}
                 {canResolveDuplicate && (
                   <FindingsCard
-                    label={`Duplicate finding for ${item.name}`}
+                    label={`Duplicate finding for ${item.file.name}`}
                     summary="Looks like another file"
                     actions={
                       <Button
                         size="xs"
                         disabled={busy}
-                        aria-label={`Resolve duplicate for ${item.name}`}
+                        aria-label={`Resolve duplicate for ${item.file.name}`}
                         onClick={handleResolveDuplicate}
                       >
                         Compare
@@ -1232,13 +1237,13 @@ export function GalleryItemDialog({
                 )}
                 {canReviewCandidate && (
                   <FindingsCard
-                    label={`Candidate for ${item.name}`}
+                    label={`Candidate for ${item.file.name}`}
                     tone="accent"
                     summary="Candidate waiting"
                     aside={
-                      item.candidate_preset && (
-                        <Tooltip content={item.candidate_preset} whenTruncated>
-                          <span className="findings-card__aside">{item.candidate_preset}</span>
+                      item.candidate.preset && (
+                        <Tooltip content={item.candidate.preset} whenTruncated>
+                          <span className="findings-card__aside">{item.candidate.preset}</span>
                         </Tooltip>
                       )
                     }
@@ -1246,7 +1251,7 @@ export function GalleryItemDialog({
                       <Button
                         size="xs"
                         disabled={busy}
-                        aria-label={`Review candidate for ${item.name}`}
+                        aria-label={`Review candidate for ${item.file.name}`}
                         onClick={handleReviewCandidate}
                       >
                         Compare
@@ -1265,7 +1270,7 @@ export function GalleryItemDialog({
               searchRegex={searchRegex}
               busy={busy}
               leaving={leaving}
-              autoFocus={focusCaptionOf === item.path}
+              autoFocus={focusCaptionOf === item.file.path}
               backupCaption={backupCaption}
               backupCreatedAt={backupCreatedAt}
               showingBackupDiff={showingBackupDiff}
@@ -1371,9 +1376,9 @@ export function GalleryItemDialog({
                         size="xs"
                         variant="text"
                         icon={iconClapperboard}
-                        aria-label={`Open ${item.name} in the video editor`}
+                        aria-label={`Open ${item.file.name} in the video editor`}
                         disabled={busy || editing}
-                        onClick={() => void leave(() => videoEditor?.open(item.path))}
+                        onClick={() => void leave(() => videoEditor?.open(item.file.path))}
                       >
                         Open in video editor
                       </Button>
@@ -1386,8 +1391,8 @@ export function GalleryItemDialog({
                           icon={iconCamera}
                           aria-label={
                             frameCapture.frameMode
-                              ? `Exit frame capture for ${item.name}`
-                              : `Save a frame from ${item.name}`
+                              ? `Exit frame capture for ${item.file.name}`
+                              : `Save a frame from ${item.file.name}`
                           }
                           disabled={busy || (playback.problem !== null && !frameCapture.frameMode)}
                           onClick={toggleFrameMode}
@@ -1402,7 +1407,7 @@ export function GalleryItemDialog({
                           size="xs"
                           variant="text"
                           icon={iconVideo}
-                          aria-label={`Convert ${item.name} to MP4`}
+                          aria-label={`Convert ${item.file.name} to MP4`}
                           busy={animationToMp4.converting}
                           disabled={busy}
                           onClick={animationToMp4.convert}
@@ -1421,8 +1426,8 @@ export function GalleryItemDialog({
 
           {hasComfyWorkflow && (
             <InspectorComfySummary
-              mediaPath={item.path}
-              mediaName={item.name}
+              mediaPath={item.file.path}
+              mediaName={item.file.name}
               busy={busy}
               onShowWorkflow={() => setComfyWorkflowOpen(true)}
               onGenerate={onGenerateFromWorkflow}
@@ -1465,13 +1470,13 @@ export function GalleryItemDialog({
         <VideoEditPanel
           edit={videoEdit}
           busy={otherWorkBusy}
-          fileName={item.name}
+          fileName={item.file.name}
           stage={mediaStage}
           frames={
             videoEdit.sourceWidth > 0 && videoEdit.sourceHeight > 0
               ? {
-                  path: item.path,
-                  version: mediaCacheKey(item.modified_at, item.size) ?? "",
+                  path: item.file.path,
+                  version: mediaCacheKey(item.file.modified_at, item.file.size) ?? "",
                   aspect: videoEdit.sourceWidth / videoEdit.sourceHeight,
                 }
               : undefined
@@ -1488,12 +1493,12 @@ export function GalleryItemDialog({
       {editing && canEditAudioItem && (
         <AudioEditPanel
           edit={audioEdit}
-          waveformUrl={audioStageWaveform ?? galleryItemWaveformUrl(item)}
+          waveformUrl={audioStageWaveform ?? galleryItemWaveformUrl(item.file)}
           busy={otherWorkBusy}
-          fileName={item.name}
+          fileName={item.file.name}
           audioNode={
             <audio
-              key={`${item.path}#edit`}
+              key={`${item.file.path}#edit`}
               ref={audioRef}
               preload="auto"
               onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
@@ -1508,7 +1513,7 @@ export function GalleryItemDialog({
         <ImageEditPanel
           edit={imageEdit}
           busy={otherWorkBusy}
-          fileName={item.name}
+          fileName={item.file.name}
           sampleSrc={imageSampleSrc}
           stage={mediaStage}
           comparing={comparingOriginal}
@@ -1549,7 +1554,7 @@ export function GalleryItemDialog({
             editing && "gallery-item-dialog--editor",
           )}
           role="dialog"
-          aria-label={`Viewing ${item.name}`}
+          aria-label={`Viewing ${item.file.name}`}
           aria-hidden={childOverlayOpen || undefined}
           inert={childOverlayOpen}
           tabIndex={-1}
@@ -1566,7 +1571,7 @@ export function GalleryItemDialog({
                 ? "gallery-item-dialog__panel--focus"
                 : undefined
           }
-          label={`Viewing ${item.name}`}
+          label={`Viewing ${item.file.name}`}
           onClose={closeDialog}
           busy={busy}
           suspended={childOverlayOpen}
@@ -1590,8 +1595,8 @@ export function GalleryItemDialog({
             <>
               <header className="gallery-item-dialog__header">
                 <div className="gallery-item-dialog__header-text">
-                  <Tooltip content={item.name} whenTruncated>
-                    <h2 className="gallery-item-dialog__title">{item.name}</h2>
+                  <Tooltip content={item.file.name} whenTruncated>
+                    <h2 className="gallery-item-dialog__title">{item.file.name}</h2>
                   </Tooltip>
                   <span className="gallery-item-dialog__counter">
                     {index + 1} / {items.length}
@@ -1617,7 +1622,7 @@ export function GalleryItemDialog({
                   {onRenamed && (
                     <IconButton
                       icon={iconTextCursorInput}
-                      label={`Rename ${item.name}`}
+                      label={`Rename ${item.file.name}`}
                       tooltip="Rename"
                       shortcut={SHORTCUTS.renameItem}
                       onClick={fileActions.openRename}
@@ -1627,7 +1632,7 @@ export function GalleryItemDialog({
                   {itemIsAnimated && (
                     <IconButton
                       icon={iconVideo}
-                      label={`Convert ${item.name} to MP4`}
+                      label={`Convert ${item.file.name} to MP4`}
                       tooltip={`Convert to MP4 (${ANIMATION_MP4_FRAME_RATE} fps)`}
                       busy={animationToMp4.converting}
                       onClick={animationToMp4.convert}
@@ -1637,7 +1642,7 @@ export function GalleryItemDialog({
                   {editKind && (
                     <IconButton
                       icon={iconSliders}
-                      label={`Edit ${item.name}`}
+                      label={`Edit ${item.file.name}`}
                       tooltip={`Edit ${editKind}`}
                       onClick={toggleEditMode}
                       disabled={busy}
@@ -1648,8 +1653,8 @@ export function GalleryItemDialog({
                       icon={iconCamera}
                       label={
                         frameCapture.frameMode
-                          ? `Exit frame capture for ${item.name}`
-                          : `Save a frame from ${item.name}`
+                          ? `Exit frame capture for ${item.file.name}`
+                          : `Save a frame from ${item.file.name}`
                       }
                       tooltip={
                         frameCapture.frameMode ? "Exit frame capture" : "Save a frame as JPG"
@@ -1661,7 +1666,7 @@ export function GalleryItemDialog({
                   )}
                   <IconButton
                     icon={iconTrash2}
-                    label={`Delete ${item.name}`}
+                    label={`Delete ${item.file.name}`}
                     tooltip="Delete file"
                     shortcut={SHORTCUTS.deleteItem}
                     tone="danger"
@@ -1728,8 +1733,8 @@ export function GalleryItemDialog({
 
       {fileActions.deleteConfirmOpen && (
         <DeleteFilesDialog
-          paths={[item.path]}
-          fileName={item.name}
+          paths={[item.file.path]}
+          fileName={item.file.name}
           busy={fileActions.deleting}
           onConfirm={() => void fileActions.confirmDelete()}
           onCancel={fileActions.cancelDeleteConfirm}
@@ -1738,7 +1743,7 @@ export function GalleryItemDialog({
 
       {fileActions.renameOpen && (
         <FileRenameDialog
-          fileName={item.name}
+          fileName={item.file.name}
           busy={fileActions.renaming}
           suspended={renameDiscard.confirming}
           error={fileActions.renameError}
@@ -1754,8 +1759,8 @@ export function GalleryItemDialog({
           title="Restore the original?"
           description={
             <span>
-              This replaces <strong>{item.name}</strong> with the untouched original stored beside
-              it, and discards every edit applied so far.
+              This replaces <strong>{item.file.name}</strong> with the untouched original stored
+              beside it, and discards every edit applied so far.
             </span>
           }
           confirmLabel="Restore"
@@ -1787,8 +1792,8 @@ export function GalleryItemDialog({
 
       {comfyWorkflowOpen && (
         <ComfyWorkflowDialog
-          mediaPath={item.path}
-          mediaName={item.name}
+          mediaPath={item.file.path}
+          mediaName={item.file.name}
           onClose={() => setComfyWorkflowOpen(false)}
           onGenerate={onGenerateFromWorkflow}
         />
@@ -1799,7 +1804,7 @@ export function GalleryItemDialog({
           mode={transferPicker}
           currentFolder={currentFolder}
           count={1}
-          fileName={item.name}
+          fileName={item.file.name}
           busy={transferring !== null}
           onClose={transfer.closeTransferPicker}
           onSelectDestination={transfer.selectDestination}

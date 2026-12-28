@@ -46,7 +46,7 @@ def _star(*paths: Path) -> None:
 
 def _starred(folder: Path) -> dict[str, str | None]:
     listing = build_folder_response(folder, remember_last=False)
-    return {item.name: item.starred_at for item in listing.items}
+    return {item.file.name: item.file.starred_at for item in listing.items}
 
 
 class StarTestCase(unittest.TestCase):
@@ -92,8 +92,8 @@ class MediaStarTests(StarTestCase):
 
             self.assertFalse(changes.full)
             self.assertNotEqual(changes.revision, before)
-            self.assertEqual([item.name for item in changes.changed], ["b.png"])
-            self.assertIsNotNone(changes.changed[0].starred_at)
+            self.assertEqual([item.file.name for item in changes.changed], ["b.png"])
+            self.assertIsNotNone(changes.changed[0].file.starred_at)
 
 
 class StarFollowsItsFileTests(StarTestCase):
@@ -177,8 +177,10 @@ class StarredListingTests(StarTestCase):
 
             response = build_starred_response()
 
-            self.assertEqual(sorted(item.path for item in response.items), [str(one), str(two)])
-            self.assertTrue(all(item.starred_at for item in response.items))
+            self.assertEqual(
+                sorted(item.file.path for item in response.items), [str(one), str(two)]
+            )
+            self.assertTrue(all(item.file.starred_at for item in response.items))
             self.assertEqual(response.unavailable_count, 0)
 
     def test_forgets_stars_whose_file_or_folder_is_gone(self) -> None:
@@ -195,7 +197,7 @@ class StarredListingTests(StarTestCase):
 
             response = build_starred_response()
 
-            self.assertEqual([item.name for item in response.items], ["kept.png"])
+            self.assertEqual([item.file.name for item in response.items], ["kept.png"])
             self.assertEqual(set(folder_star_times(root)), {"kept.png"})
             self.assertEqual(folder_star_times(gone_folder), {})
 
@@ -242,7 +244,7 @@ class StarRouteTests(StarTestCase):
             publish.assert_called_once_with({"type": "stars"})
 
             listed = client.get("/api/stars/contents").json()
-            self.assertEqual([item["path"] for item in listed["items"]], [str(photo)])
+            self.assertEqual([item["file"]["path"] for item in listed["items"]], [str(photo)])
 
     def test_refuses_a_time_that_is_not_one(self) -> None:
         with TempMediaFolder() as root:

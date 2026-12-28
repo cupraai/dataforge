@@ -16,7 +16,7 @@ export function useIssueResolve(
 
   const resolve = useCallback(async () => {
     if (!item || busy || resolvingPath !== null) return;
-    const path = item.path;
+    const path = item.file.path;
     setResolvingPath(path);
     setFailure(null);
     const message = await resolveIssue();
@@ -24,7 +24,7 @@ export function useIssueResolve(
     if (message) setFailure({ path, message });
   }, [busy, item, resolveIssue, resolvingPath]);
 
-  const path = item?.path;
+  const path = item?.file.path;
   return {
     resolving: resolvingPath !== null && resolvingPath === path,
     error: failure && failure.path === path ? failure.message : null,

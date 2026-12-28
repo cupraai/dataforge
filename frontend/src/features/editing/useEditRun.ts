@@ -60,14 +60,14 @@ export function useEditRun(options: EditRunOptions): EditRun {
 
   // Separate from the editor's reset so a listing that learns about a backup keeps the draft.
   const { item } = options;
-  const pathChanged = useChanged(item?.path);
-  const listedBackupChanged = useChanged(item?.has_backup);
-  if (pathChanged || listedBackupChanged) setHasBackup(item?.has_backup ?? false);
+  const pathChanged = useChanged(item?.file.path);
+  const listedBackupChanged = useChanged(item?.edit.has_backup);
+  if (pathChanged || listedBackupChanged) setHasBackup(item?.edit.has_backup ?? false);
 
   useOptionalServerEvent((event) => {
     const { progressEvent, item: current } = optionsRef.current;
     if (!progressEvent || !current) return;
-    const nextProgress = editProgressFromEvent(event, progressEvent, current.path);
+    const nextProgress = editProgressFromEvent(event, progressEvent, current.file.path);
     if (nextProgress !== undefined) setProgress(nextProgress);
   });
 
@@ -78,7 +78,7 @@ export function useEditRun(options: EditRunOptions): EditRun {
       try {
         const { item: checked } = await checkMediaQuality(path);
         if (!hasQualityFindings(checked)) return;
-        const labels = checked.quality_findings.map(qualityCheckLabel).join(", ");
+        const labels = checked.review.quality_findings.map(qualityCheckLabel).join(", ");
         notify({ variant: "warning", message: `${name} still has a quality finding: ${labels}.` });
         await onEdited?.();
       } catch (error) {
@@ -97,8 +97,8 @@ export function useEditRun(options: EditRunOptions): EditRun {
       if (applyingRef.current || !ready || !currentItem) return;
 
       // Snapshotted so an item swap mid-render cannot retarget the write.
-      const mediaPath = currentItem.path;
-      const name = currentItem.name;
+      const mediaPath = currentItem.file.path;
+      const name = currentItem.file.name;
 
       beforeRun?.();
       applyingRef.current = true;

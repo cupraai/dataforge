@@ -87,7 +87,7 @@ describe("GalleryItemDialog", () => {
     });
 
     function videoItem(): GalleryItem {
-      return makeItem("clip.mp4", { media_type: "video" });
+      return makeItem("clip.mp4", { file: { media_type: "video" } });
     }
 
     function renderVideoDialog(overrides: Partial<Parameters<typeof GalleryItemDialog>[0]> = {}) {
@@ -224,7 +224,7 @@ describe("GalleryItemDialog", () => {
     it("navigates items with arrow keys while frame capture stays on", async () => {
       const user = userEvent.setup();
       const { onNext, onPrevious } = renderVideoDialog({
-        items: [videoItem(), makeItem("reel.mp4", { media_type: "video" })],
+        items: [videoItem(), makeItem("reel.mp4", { file: { media_type: "video" } })],
       });
 
       const dialog = await openFrameMode(user);
@@ -242,8 +242,8 @@ describe("GalleryItemDialog", () => {
     it("keeps frame capture on when moving to another video", async () => {
       const user = userEvent.setup();
       const items = [
-        makeItem("clip.mp4", { media_type: "video" }),
-        makeItem("reel.mp4", { media_type: "video" }),
+        makeItem("clip.mp4", { file: { media_type: "video" } }),
+        makeItem("reel.mp4", { file: { media_type: "video" } }),
       ];
 
       function StickyFrameDialog() {
@@ -284,7 +284,10 @@ describe("GalleryItemDialog", () => {
 
     it("drops frame capture when the next item cannot capture frames", async () => {
       const user = userEvent.setup();
-      const items = [makeItem("clip.mp4", { media_type: "video" }), makeItem("sunset.png")];
+      const items = [
+        makeItem("clip.mp4", { file: { media_type: "video" } }),
+        makeItem("sunset.png"),
+      ];
 
       function StickyFrameDialog() {
         const [index, setIndex] = useState(0);

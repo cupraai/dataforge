@@ -12,7 +12,7 @@ vi.mock("@/entities/asset/api/modelInfo", () => ({
 }));
 
 function model(name: string) {
-  return mediaItem(name, HOME_PATH, { width: null, height: null, size: 150 * 1024 ** 2 });
+  return mediaItem(name, HOME_PATH, { file: { width: null, height: null, size: 150 * 1024 ** 2 } });
 }
 
 const modelFolder: FolderResponse = {
@@ -61,8 +61,11 @@ describe("model files", () => {
     const folder: FolderResponse = {
       ...homeFolder,
       items: [
-        { ...model("subject.safetensors"), model_kind: "lokr" },
-        { ...model("ae.safetensors"), model_kind: "vae" },
+        {
+          ...model("subject.safetensors"),
+          model: { ...model("subject.safetensors").model, kind: "lokr" },
+        },
+        { ...model("ae.safetensors"), model: { ...model("ae.safetensors").model, kind: "vae" } },
         model("unknown.safetensors"),
       ],
     };
@@ -83,9 +86,27 @@ describe("model files", () => {
       ...homeFolder,
       items: [
         ...homeFolder.items,
-        { ...model("style_final.safetensors"), modified_at: "2026-03-01T10:00:00.000Z" },
-        { ...model("subject_early.safetensors"), modified_at: "2026-03-10T10:00:00.000Z" },
-        { ...model("subject_late.safetensors"), modified_at: "2026-03-20T10:00:00.000Z" },
+        {
+          ...model("style_final.safetensors"),
+          file: {
+            ...model("style_final.safetensors").file,
+            modified_at: "2026-03-01T10:00:00.000Z",
+          },
+        },
+        {
+          ...model("subject_early.safetensors"),
+          file: {
+            ...model("subject_early.safetensors").file,
+            modified_at: "2026-03-10T10:00:00.000Z",
+          },
+        },
+        {
+          ...model("subject_late.safetensors"),
+          file: {
+            ...model("subject_late.safetensors").file,
+            modified_at: "2026-03-20T10:00:00.000Z",
+          },
+        },
       ],
     };
     installMockBackend({ folderByPath: { undefined: folder, [HOME_PATH]: folder } });

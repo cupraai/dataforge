@@ -80,7 +80,12 @@ describe("App: workflows", () => {
     const path = `${HOME_PATH}\\sunset.png`;
     const edited = {
       ...homeFolder,
-      items: [mediaItem("sunset.png", HOME_PATH, { width: 960, height: 544, has_backup: true })],
+      items: [
+        mediaItem("sunset.png", HOME_PATH, {
+          file: { width: 960, height: 544 },
+          edit: { has_backup: true },
+        }),
+      ],
     };
     installMockBackend({
       workflows: [prep],

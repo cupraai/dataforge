@@ -81,7 +81,7 @@ export function MediaBrowser({
   const files = useMemo(
     () =>
       items.flatMap((item) => {
-        const kind = editorMediaKind(item.name);
+        const kind = editorMediaKind(item.file.name);
         return kind ? [{ item, kind }] : [];
       }),
     [items],
@@ -98,23 +98,23 @@ export function MediaBrowser({
   const shown = files.filter(
     ({ item, kind }) =>
       (filter === "all" || kind === filter) &&
-      item.name.toLowerCase().includes(needle) &&
-      !(unusedOnly && uses.has(item.path)),
+      item.file.name.toLowerCase().includes(needle) &&
+      !(unusedOnly && uses.has(item.file.path)),
   );
 
   const pick = (item: GalleryItem, event: MouseEvent) => {
-    const { path } = item;
+    const { path } = item.file;
     if (event.ctrlKey || event.metaKey) {
       onPicks(picks.includes(path) ? picks.filter((other) => other !== path) : [...picks, path]);
       return;
     }
     const last = picks.at(-1);
-    const from = last ? shown.findIndex((entry) => entry.item.path === last) : -1;
+    const from = last ? shown.findIndex((entry) => entry.item.file.path === last) : -1;
     if (event.shiftKey && from >= 0) {
-      const to = shown.findIndex((entry) => entry.item.path === path);
+      const to = shown.findIndex((entry) => entry.item.file.path === path);
       const between = shown
         .slice(Math.min(from, to), Math.max(from, to) + 1)
-        .map((entry) => entry.item.path);
+        .map((entry) => entry.item.file.path);
       if (to < from) between.reverse();
       onPicks([...picks, ...between.filter((other) => !picks.includes(other))]);
       return;
@@ -126,9 +126,9 @@ export function MediaBrowser({
   /** What a drag takes along: every picked file when it starts on one of them. */
   const dragOf = (path: string): DraggedSource[] =>
     (picks.includes(path) ? picks : [path]).flatMap((wanted) => {
-      const file = files.find(({ item }) => item.path === wanted);
+      const file = files.find(({ item }) => item.file.path === wanted);
       if (!file) return [];
-      return [{ path: wanted, kind: file.kind, duration: file.item.duration ?? null }];
+      return [{ path: wanted, kind: file.kind, duration: file.item.file.duration ?? null }];
     });
 
   return (
@@ -174,16 +174,16 @@ export function MediaBrowser({
         >
           {shown.map(({ item, kind }) => (
             <MediaFile
-              key={item.path}
+              key={item.file.path}
               item={item}
               kind={kind}
               list={view === "list"}
-              uses={uses.get(item.path) ?? 0}
-              picked={picks.includes(item.path)}
-              order={picks.length > 1 ? picks.indexOf(item.path) + 1 : 0}
+              uses={uses.get(item.file.path) ?? 0}
+              picked={picks.includes(item.file.path)}
+              order={picks.length > 1 ? picks.indexOf(item.file.path) + 1 : 0}
               onPick={(event) => pick(item, event)}
-              onAdd={() => onAdd([item.path], false)}
-              dragged={() => dragOf(item.path)}
+              onAdd={() => onAdd([item.file.path], false)}
+              dragged={() => dragOf(item.file.path)}
             />
           ))}
         </ul>
@@ -270,7 +270,7 @@ function MediaFile({
   dragged: () => DraggedSource[];
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const { duration } = item;
+  const { duration } = item.file;
   const length = duration ? formatClockDuration(duration) : "--:--";
   const startDrag = (event: DragEvent<HTMLLIElement>) => {
     const sources = dragged();
@@ -300,7 +300,7 @@ function MediaFile({
         type="button"
         className="video-editor__file-open"
         aria-pressed={picked}
-        aria-label={`${item.name}${place}`}
+        aria-label={`${item.file.name}${place}`}
         onClick={onPick}
         onDoubleClick={onAdd}
         onKeyDown={(event) => {
@@ -322,12 +322,12 @@ function MediaFile({
         >
           {kind === "audio" ? (
             <AudioWaveform
-              src={galleryItemThumbnailPreviewUrl(item)}
+              src={galleryItemThumbnailPreviewUrl(item.file)}
               className="video-editor__file-wave"
             />
           ) : (
             <img
-              src={galleryItemThumbnailPreviewUrl(item)}
+              src={galleryItemThumbnailPreviewUrl(item.file)}
               alt=""
               loading="lazy"
               draggable={false}
@@ -347,8 +347,8 @@ function MediaFile({
             </span>
           )}
         </span>
-        <Tooltip content={item.name} whenTruncated>
-          <span className="video-editor__file-name">{item.name}</span>
+        <Tooltip content={item.file.name} whenTruncated>
+          <span className="video-editor__file-name">{item.file.name}</span>
         </Tooltip>
         {list && (
           <span className="video-editor__file-meta">{kind === "image" ? "Still" : length}</span>
@@ -366,15 +366,15 @@ const TILE_SHAPE = 1.6;
 /** The video at the pointer's place, from one picture of twelve frames in a row. */
 function HoverFrame({ item, duration, at }: { item: GalleryItem; duration: number; at: number }) {
   const url = filmstripUrl(
-    item.path,
+    item.file.path,
     0,
     duration,
     HOVER_FRAMES,
     HOVER_FRAME_HEIGHT,
-    mediaCacheKey(item.modified_at, item.size) ?? "",
+    mediaCacheKey(item.file.modified_at, item.file.size) ?? "",
   );
   const frame = Math.min(HOVER_FRAMES - 1, Math.floor(at * HOVER_FRAMES));
-  const shape = item.width && item.height ? item.width / item.height : 16 / 9;
+  const shape = item.file.width && item.file.height ? item.file.width / item.file.height : 16 / 9;
   return (
     <>
       <span

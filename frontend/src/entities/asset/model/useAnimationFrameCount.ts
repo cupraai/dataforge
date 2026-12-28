@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchAnimationInfo } from "@/entities/asset/api/media";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { deferNonCriticalWork } from "@/shared/lib/defer";
-import type { GalleryItem } from "@/shared/types";
+import type { GalleryItemFile } from "@/shared/types";
 
-type AnimationSource = Pick<GalleryItem, "path" | "modified_at" | "size">;
+type AnimationSource = Pick<GalleryItemFile, "path" | "modified_at" | "size">;
 
 export function useAnimationFrameCount(
   item: AnimationSource | undefined,

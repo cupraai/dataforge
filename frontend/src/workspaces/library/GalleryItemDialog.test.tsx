@@ -64,7 +64,7 @@ describe("GalleryItemDialog", () => {
   it("leaves frame timing out of the meta strip", async () => {
     renderWithProviders(
       <GalleryItemDialog
-        items={[makeItem("clip.mp4", { media_type: "video" })]}
+        items={[makeItem("clip.mp4", { file: { media_type: "video" } })]}
         index={0}
         onClose={vi.fn<() => void>()}
         onPrevious={vi.fn<() => void>()}
@@ -138,7 +138,7 @@ describe("GalleryItemDialog", () => {
   it("shows modified date, file size, and aspect ratio in media details", async () => {
     renderWithProviders(
       <GalleryItemDialog
-        items={[makeItem("sunset.png", { size: 2.5 * 1024 * 1024 })]}
+        items={[makeItem("sunset.png", { file: { size: 2.5 * 1024 * 1024 } })]}
         index={0}
         onClose={vi.fn<() => void>()}
         onPrevious={vi.fn<() => void>()}
@@ -237,7 +237,7 @@ describe("GalleryItemDialog", () => {
     const onDeleted = vi.fn<(path: string) => void>();
     const items = [
       makeItem("sunset.png"),
-      makeItem("beach.jpg", { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` }),
+      makeItem("beach.jpg", { file: { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` } }),
     ];
 
     renderWithProviders(
@@ -320,11 +320,7 @@ describe("GalleryItemDialog", () => {
   it("does not offer image preview for videos", async () => {
     renderWithProviders(
       <GalleryItemDialog
-        items={[
-          makeItem("clip.mp4", {
-            media_type: "video",
-          }),
-        ]}
+        items={[makeItem("clip.mp4", { file: { media_type: "video" } })]}
         index={0}
         onClose={vi.fn<() => void>()}
         onPrevious={vi.fn<() => void>()}
@@ -342,7 +338,9 @@ describe("GalleryItemDialog", () => {
   it("plays audio in a player, with no image tools", async () => {
     renderWithProviders(
       <GalleryItemDialog
-        items={[makeItem("voice.wav", { media_type: "audio", width: null, height: null })]}
+        items={[
+          makeItem("voice.wav", { file: { media_type: "audio", width: null, height: null } }),
+        ]}
         index={0}
         onClose={vi.fn<() => void>()}
         onPrevious={vi.fn<() => void>()}
@@ -374,10 +372,12 @@ describe("GalleryItemDialog", () => {
     const items = [
       makeItem("sunset.png"),
       makeItem("beach.jpg", {
-        description: null,
-        has_description: false,
-        has_caption_file: false,
-        caption_status: "none",
+        caption: {
+          description: null,
+          has_description: false,
+          has_caption_file: false,
+          status: "none",
+        },
       }),
     ];
 
@@ -517,7 +517,7 @@ describe("GalleryItemDialog", () => {
     const onPrevious = vi.fn<() => void>();
     const items = [
       makeItem("sunset.png"),
-      makeItem("beach.jpg", { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` }),
+      makeItem("beach.jpg", { file: { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` } }),
     ];
 
     renderWithProviders(
@@ -545,7 +545,7 @@ describe("GalleryItemDialog", () => {
   describe("keyboard", () => {
     const twoItems = () => [
       makeItem("sunset.png"),
-      makeItem("beach.jpg", { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` }),
+      makeItem("beach.jpg", { file: { name: "beach.jpg", path: `${HOME_PATH}\\beach.jpg` } }),
     ];
 
     function renderKeyboardDialog(overrides: Record<string, unknown> = {}) {
@@ -865,9 +865,12 @@ describe("GalleryItemDialog", () => {
       // sunset and beach are captioned; dune and reef are not, and reef has an issue.
       const reviewItems = () => [
         makeItem("sunset.png"),
-        makeItem("dune.png", { description: null, has_description: false }),
+        makeItem("dune.png", { caption: { description: null, has_description: false } }),
         makeItem("beach.jpg"),
-        makeItem("reef.png", { description: null, has_description: false, has_issue_file: true }),
+        makeItem("reef.png", {
+          caption: { description: null, has_description: false },
+          review: { has_issue_file: true },
+        }),
       ];
 
       it("jumps to the next and previous uncaptioned item with U and Shift+U", async () => {
@@ -954,7 +957,10 @@ describe("GalleryItemDialog", () => {
   });
 
   it("drops a caption selection when moving to another item", async () => {
-    const items = [makeItem("sunset.png"), makeItem("beach.jpg", { description: "A quiet shore" })];
+    const items = [
+      makeItem("sunset.png"),
+      makeItem("beach.jpg", { caption: { description: "A quiet shore" } }),
+    ];
 
     // The caption is fetched, so the second item needs its text in the folder fixture too.
     installMockBackend({
@@ -962,13 +968,16 @@ describe("GalleryItemDialog", () => {
         [HOME_PATH]: {
           ...homeFolder,
           items: homeFolder.items.map((entry) =>
-            entry.name === "beach.jpg"
+            entry.file.name === "beach.jpg"
               ? {
                   ...entry,
-                  description: "A quiet shore",
-                  has_description: true,
-                  has_caption_file: true,
-                  caption_status: "text",
+                  caption: {
+                    ...entry.caption,
+                    description: "A quiet shore",
+                    has_description: true,
+                    has_caption_file: true,
+                    status: "text" as const,
+                  },
                 }
               : entry,
           ),
@@ -1077,9 +1086,11 @@ describe("GalleryItemDialog", () => {
       <GalleryItemDialog
         items={[
           makeItem("sunset.png", {
-            has_issue_file: true,
-            issue_fixes: ['Replace "lake" with "river".'],
-            rule_findings: ["Caption is under 8 words."],
+            review: {
+              has_issue_file: true,
+              issue_fixes: ['Replace "lake" with "river".'],
+              rule_findings: ["Caption is under 8 words."],
+            },
           }),
         ]}
         index={0}
@@ -1123,7 +1134,9 @@ describe("GalleryItemDialog", () => {
     );
     renderWithProviders(
       <GalleryItemDialog
-        items={[makeItem("sunset.png", { has_issue_file: true, issue_fixes: ["Shorter."] })]}
+        items={[
+          makeItem("sunset.png", { review: { has_issue_file: true, issue_fixes: ["Shorter."] } }),
+        ]}
         index={0}
         onClose={vi.fn<() => void>()}
         onPrevious={vi.fn<() => void>()}
@@ -1147,10 +1160,12 @@ describe("GalleryItemDialog", () => {
   describe("quality card", () => {
     const noisy = () =>
       makeItem("sunset.png", {
-        quality_findings: [
-          { check: "noise", severity: "warning", message: "Noisy." },
-          { check: "dark", severity: "error", message: "Too dark to train." },
-        ],
+        review: {
+          quality_findings: [
+            { check: "noise", severity: "warning", message: "Noisy." },
+            { check: "dark", severity: "error", message: "Too dark to train." },
+          ],
+        },
       });
 
     it("shows the file's quality findings above the caption, with only a problem's symbol in red", async () => {
@@ -1218,11 +1233,13 @@ describe("GalleryItemDialog", () => {
       <GalleryItemDialog
         items={[
           makeItem("sunset.png", {
-            has_candidate: true,
-            has_duplicate_file: true,
-            has_issue_file: true,
-            issue_fixes: ['The caption says "lake", but it is a river.'],
-            quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
+            candidate: { has_candidate: true },
+            review: {
+              has_duplicate_file: true,
+              has_issue_file: true,
+              issue_fixes: ['The caption says "lake", but it is a river.'],
+              quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
+            },
           }),
         ]}
         index={0}
@@ -1455,7 +1472,7 @@ describe("GalleryItemDialog video editor action", () => {
         value={{ open, openProject: vi.fn<(projectPath: string) => void>(), isOpen: false }}
       >
         <GalleryItemDialog
-          items={[makeItem(name, { media_type: mediaType })]}
+          items={[makeItem(name, { file: { media_type: mediaType } })]}
           index={0}
           onClose={vi.fn<() => void>()}
           onPrevious={vi.fn<() => void>()}
@@ -1475,7 +1492,7 @@ describe("GalleryItemDialog video editor action", () => {
       await screen.findByRole("button", { name: "Open clip.mov in the video editor" }),
     );
 
-    await waitFor(() => expect(open).toHaveBeenCalledWith(makeItem("clip.mov").path));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(makeItem("clip.mov").file.path));
   });
 
   it("offers nothing for formats the editor cannot play or for stills", async () => {

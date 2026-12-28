@@ -153,7 +153,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const beforeActionRef = useRef<() => void>(() => {});
   const seedDraftRef = useRef<(spec: VideoEditSpec | null) => void>(() => {});
 
-  const path = item?.path;
+  const path = item?.file.path;
   // The saved spec has been read for this path; editing before then would apply a draft missing it.
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const ready =
@@ -289,7 +289,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       try {
         const state = await fetchVideoEditState(forPath);
         if (!mountedRef.current) return;
-        if (optionsRef.current.item?.path !== forPath) return;
+        if (optionsRef.current.item?.file.path !== forPath) return;
         setHasBackup(state.has_backup);
         // Through the ref too: seedDraft runs before this state update is visible.
         frameSecondsRef.current = frameDurationFor(state.frame_rate);
@@ -299,7 +299,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       } catch {
         // Missing spec: open on an empty draft like an unedited file.
       }
-      if (mountedRef.current && optionsRef.current.item?.path === forPath) setLoadedPath(forPath);
+      if (mountedRef.current && optionsRef.current.item?.file.path === forPath)
+        setLoadedPath(forPath);
     })();
   }, [
     duration,
@@ -425,7 +426,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     draft,
     update: updateAdjust,
     path,
-    name: item?.name,
+    name: item?.file.name,
     requestSuggestion,
   });
   const { cancelAuto } = adjust;

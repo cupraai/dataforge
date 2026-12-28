@@ -39,11 +39,11 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
         return;
       }
       if (action === "edit" || action === "save_frame") {
-        optionsRef.current.openItem(item.path, action === "edit" ? "edit" : "frame");
+        optionsRef.current.openItem(item.file.path, action === "edit" ? "edit" : "frame");
         return;
       }
       if (action === "open_in_image_preview") {
-        void openMediaInViewer(item.path).catch((error: unknown) => {
+        void openMediaInViewer(item.file.path).catch((error: unknown) => {
           notify({ variant: "danger", message: formatApiError(error) });
         });
         return;
@@ -53,13 +53,13 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
         const handlers = optionsRef.current;
         switch (action) {
           case "open_in_video_editor":
-            handlers.openInVideoEditor(item.path);
+            handlers.openInVideoEditor(item.file.path);
             break;
           case "copy_file":
-            handlers.startTransferFor(item.path, "copy");
+            handlers.startTransferFor(item.file.path, "copy");
             break;
           case "move_file":
-            handlers.startTransferFor(item.path, "move");
+            handlers.startTransferFor(item.file.path, "move");
             break;
           case "rename_file":
             setRenameError(null);
@@ -78,7 +78,7 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
             handlers.onReviewQuality(item);
             break;
           case "delete":
-            handlers.openDeleteConfirmFor(item.path);
+            handlers.openDeleteConfirmFor(item.file.path);
             break;
         }
       });
@@ -93,9 +93,9 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
       setRenaming(true);
       setRenameError(null);
       try {
-        const result = await renameMedia(renameTarget.path, name);
+        const result = await renameMedia(renameTarget.file.path, name);
         setRenameTarget(null);
-        optionsRef.current.onRenamed(renameTarget.path, result.destination);
+        optionsRef.current.onRenamed(renameTarget.file.path, result.destination);
       } catch (error) {
         setRenameError(formatApiError(error));
       } finally {
@@ -112,7 +112,7 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
   return {
     run,
     renameFile: renameTarget && {
-      fileName: renameTarget.name,
+      fileName: renameTarget.file.name,
       busy: renaming,
       error: renameError,
       onConfirm: confirmRename,

@@ -9,10 +9,8 @@ import { FolderStatisticsView } from "./FolderStatisticsView";
 
 function captioned(name: string, description: string): GalleryItem {
   return mediaItem(name, HOME_PATH, {
-    description,
-    has_description: true,
-    caption_status: "text",
-    created_at: "2026-03-10T10:00:00.000Z",
+    file: { created_at: "2026-03-10T10:00:00.000Z" },
+    caption: { description: description, has_description: true, status: "text" },
   });
 }
 

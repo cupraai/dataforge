@@ -12,7 +12,7 @@ const LATER = "2026-01-03T03:04:05+00:00";
 
 const starredVacation: FolderResponse = {
   ...vacationFolder,
-  items: [mediaItem("lake.png", VACATION_PATH, { starred_at: EARLIER })],
+  items: [mediaItem("lake.png", VACATION_PATH, { file: { starred_at: EARLIER } })],
 };
 
 function installStarredBackend() {
@@ -94,17 +94,13 @@ describe("App: starred files", () => {
       ...vacationFolder,
       items: [
         mediaItem("other.png", VACATION_PATH, {
-          description: "Other photo",
-          has_caption_file: true,
-          has_issue_file: true,
-          issue_fixes: ["Minor wording issue"],
+          caption: { description: "Other photo", has_caption_file: true },
+          review: { has_issue_file: true, issue_fixes: ["Minor wording issue"] },
         }),
         mediaItem("lake.png", VACATION_PATH, {
-          starred_at: EARLIER,
-          description: "Blue lake at dawn",
-          has_caption_file: true,
-          has_issue_file: true,
-          issue_fixes: ["Missing camera angle"],
+          file: { starred_at: EARLIER },
+          caption: { description: "Blue lake at dawn", has_caption_file: true },
+          review: { has_issue_file: true, issue_fixes: ["Missing camera angle"] },
         }),
       ],
     };
@@ -150,7 +146,9 @@ describe("App: starred files", () => {
         [HOME_PATH]: {
           ...homeFolder,
           items: homeFolder.items.map((item) =>
-            item.name === "sunset.png" ? { ...item, starred_at: EARLIER } : item,
+            item.file.name === "sunset.png"
+              ? { ...item, file: { ...item.file, starred_at: EARLIER } }
+              : item,
           ),
         },
       },
@@ -170,12 +168,10 @@ describe("App: starred files", () => {
       ...homeFolder,
       items: [
         mediaItem("beach.jpg", HOME_PATH, {
-          starred_at: EARLIER,
-          modified_at: "2026-06-20T12:00:00+00:00",
+          file: { starred_at: EARLIER, modified_at: "2026-06-20T12:00:00+00:00" },
         }),
         mediaItem("sunset.png", HOME_PATH, {
-          starred_at: LATER,
-          modified_at: "2026-06-10T12:00:00+00:00",
+          file: { starred_at: LATER, modified_at: "2026-06-10T12:00:00+00:00" },
         }),
       ],
       item_count: 2,

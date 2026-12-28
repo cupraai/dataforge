@@ -33,7 +33,7 @@ export function AutoAdjustSample({
   plan,
 }: OperationSampleProps<"auto_adjust">) {
   if (plan.actionCount === 0) return null;
-  const pics = activeItems.filter((item) => item.media_type !== "audio").slice(0, 4);
+  const pics = activeItems.filter((item) => item.file.media_type !== "audio").slice(0, 4);
   if (pics.length === 0) return null;
   const reset = Boolean(value.reset_adjustments);
   return (
@@ -41,13 +41,13 @@ export function AutoAdjustSample({
       <div className="job-pics">
         {pics.map((item) => {
           const url = optionalThumbnailUrl(
-            item.path,
+            item.file.path,
             240,
-            mediaCacheKey(item.modified_at, item.size),
+            mediaCacheKey(item.file.modified_at, item.file.size),
           );
           return (
-            <figure key={item.path} className="job-pics__item">
-              <img src={url} alt={item.name} loading="lazy" />
+            <figure key={item.file.path} className="job-pics__item">
+              <img src={url} alt={item.file.name} loading="lazy" />
               {!reset && (
                 <img
                   className="job-pics__half"

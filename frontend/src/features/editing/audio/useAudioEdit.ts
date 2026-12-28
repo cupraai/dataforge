@@ -139,7 +139,7 @@ function proxyKey(draft: AudioEditDraft): string | null {
 export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   const { item, audioRef, editMode, setEditMode } = options;
   const optionsRef = useLatestRef(options);
-  const path = item?.path;
+  const path = item?.file.path;
 
   const [duration, setDuration] = useState(Number.NaN);
   // The saved spec has been read for this path; editing before then would apply a draft missing it.
@@ -242,7 +242,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   }, [durationRef, seedDraft]);
 
   // Spec and length from the server; the element fills an unread length.
-  const audioPath = item && isEditableAudio(item) ? item.path : undefined;
+  const audioPath = item && isEditableAudio(item) ? item.file.path : undefined;
   useEffect(() => {
     if (!editMode || !audioPath) {
       seededPathRef.current = null;
@@ -254,14 +254,15 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     void (async () => {
       try {
         const state = await fetchAudioEditState(forPath);
-        if (!mountedRef.current || optionsRef.current.item?.path !== forPath) return;
+        if (!mountedRef.current || optionsRef.current.item?.file.path !== forPath) return;
         setHasBackup(state.has_backup);
         setSavedSpec(state.spec ?? null);
         if (state.duration != null && state.duration > 0) setDuration(state.duration);
       } catch {
         // Unreadable state: open on an empty draft like an unedited file.
       }
-      if (mountedRef.current && optionsRef.current.item?.path === forPath) setLoadedPath(forPath);
+      if (mountedRef.current && optionsRef.current.item?.file.path === forPath)
+        setLoadedPath(forPath);
     })();
   }, [audioPath, editMode, mountedRef, optionsRef, setHasBackup, setSavedSpec]);
 

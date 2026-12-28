@@ -59,12 +59,12 @@ export function useAnimationFrameCapture(
   const ready = resolvedCount >= 1;
 
   // Scrubber only; a save in flight against the previous item must run its own finally.
-  if (useChanged(item?.path)) {
+  if (useChanged(item?.file.path)) {
     setFrameIndexState(0);
   }
 
   const previewUrl =
-    frameMode && item && ready ? galleryItemAnimationFrameUrl(item, frameIndex) : undefined;
+    frameMode && item && ready ? galleryItemAnimationFrameUrl(item.file, frameIndex) : undefined;
 
   // Warm neighbours after the scrub settles; per-index would race the visible frame.
   useEffect(() => {
@@ -76,7 +76,7 @@ export function useAnimationFrameCapture(
         const neighbour = frameIndex + offset;
         if (neighbour < 0 || neighbour >= resolvedCount) continue;
         const image = new Image();
-        image.src = galleryItemAnimationFrameUrl(item, neighbour);
+        image.src = galleryItemAnimationFrameUrl(item.file, neighbour);
         warmed.push(image);
       }
     }, NEIGHBOUR_WARM_DELAY_MS);
@@ -121,10 +121,10 @@ export function useAnimationFrameCapture(
     if (!currentItem || !destination || frameCountRef.current < 1) return;
 
     // Snapshotted so an item swap mid-upload cannot retarget the write.
-    const sourcePath = currentItem.path;
+    const sourcePath = currentItem.file.path;
     const targetIndex = clampFrameIndex(frameIndexRef.current, frameCountRef.current);
     const target = animationFrameTargetName(sourcePath, targetIndex);
-    const frameUrl = galleryItemAnimationFrameUrl(currentItem, targetIndex);
+    const frameUrl = galleryItemAnimationFrameUrl(currentItem.file, targetIndex);
 
     savingRef.current = true;
     setSaving(true);

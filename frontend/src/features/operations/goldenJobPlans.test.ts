@@ -2115,28 +2115,34 @@ function virtualFilePath(folderName: string, fileName: string): string {
 
 function toGalleryItem(spec: GoldenFileSpec, folderName: string): GalleryItem {
   return {
-    name: spec.name,
-    path: virtualFilePath(folderName, spec.name),
-    description: spec.description,
-    has_description: spec.has_description,
-    has_caption_file: spec.has_caption_file,
-    issue_fixes: [...spec.issue_fixes],
-    rule_findings: [...spec.rule_findings],
-    has_issue_file: spec.has_issue_file,
-    has_duplicate_file: spec.has_duplicate_file,
-    quality_findings: [...spec.quality_findings],
-    has_backup: spec.has_backup,
-    has_candidate: spec.has_candidate,
-    has_watermarked_copy: spec.has_watermarked_copy,
-    caption_status: spec.caption_status,
-    caption_extension: spec.caption_extension,
-    caption_read_error: spec.caption_read_error,
-    media_type: spec.media_type,
-    width: spec.width,
-    height: spec.height,
-    duration: spec.duration,
-    size: spec.size,
-    modified_at: spec.modified_at,
+    file: {
+      name: spec.name,
+      path: virtualFilePath(folderName, spec.name),
+      media_type: spec.media_type,
+      width: spec.width,
+      height: spec.height,
+      duration: spec.duration,
+      size: spec.size,
+      modified_at: spec.modified_at,
+    },
+    caption: {
+      description: spec.description,
+      has_description: spec.has_description,
+      has_caption_file: spec.has_caption_file,
+      status: spec.caption_status,
+      extension: spec.caption_extension,
+      read_error: spec.caption_read_error,
+    },
+    edit: { has_backup: spec.has_backup, has_watermarked_copy: spec.has_watermarked_copy },
+    review: {
+      issue_fixes: [...spec.issue_fixes],
+      rule_findings: [...spec.rule_findings],
+      has_issue_file: spec.has_issue_file,
+      has_duplicate_file: spec.has_duplicate_file,
+      quality_findings: [...spec.quality_findings],
+    },
+    candidate: { has_candidate: spec.has_candidate },
+    model: {},
   };
 }
 
@@ -2286,7 +2292,7 @@ function evaluateScenario(
   const ticks: GoldenTick[] = items.map((item, index) => {
     const tick = plan.tick(item, index);
     return {
-      name: tick.name ?? item.name,
+      name: tick.name ?? item.file.name,
       tone: tick.tone as LegendTone,
       active: tick.height === 0.95,
       height: tick.height,
@@ -2330,7 +2336,7 @@ function evaluateScenario(
     action_count: plan.actionCount,
     makes: plan.makes,
     generates: Boolean(plan.generates),
-    active_files: plan.activeItems.map((item) => item.name),
+    active_files: plan.activeItems.map((item) => item.file.name),
     verb: plan.verb ?? null,
     note: plan.note ?? null,
     loading: Boolean(plan.loading),
@@ -2348,8 +2354,8 @@ function evaluateScenario(
     const ordered = renamePreviewOrder(items);
     const { stem, start_number } = drafts.batch_rename;
     expected.rename_preview = ordered.map((item, index) => ({
-      source: item.name,
-      target: formatRenameTarget(stem, start_number, index, ordered.length, item.name),
+      source: item.file.name,
+      target: formatRenameTarget(stem, start_number, index, ordered.length, item.file.name),
     }));
   }
 

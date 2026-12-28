@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { mediaItem } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 import {
   isAudio,
@@ -17,24 +18,10 @@ import {
 } from "./itemKind";
 
 /** media_type is required on the wire; undefined reproduces a partial item for the fallback. */
-function item(name: string, mediaType: GalleryItem["media_type"] | undefined): GalleryItem {
-  return {
-    name,
-    path: `C:\\Photos\\${name}`,
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "none",
-    media_type: mediaType,
-  } as GalleryItem;
+function item(name: string, mediaType: GalleryItem["file"]["media_type"] | undefined): GalleryItem {
+  return mediaItem(name, "C:\\Photos", {
+    file: { media_type: mediaType as GalleryItem["file"]["media_type"] },
+  });
 }
 
 describe("isVideoName", () => {
@@ -173,7 +160,10 @@ describe("job eligibility", () => {
   it("leaves audio out of the items a job would count", () => {
     const items = [item("photo.png", "image"), item("voice.wav", "audio"), item("loop.gif", "gif")];
 
-    expect(jobEligibleItems(items).map((entry) => entry.name)).toEqual(["photo.png", "loop.gif"]);
+    expect(jobEligibleItems(items).map((entry) => entry.file.name)).toEqual([
+      "photo.png",
+      "loop.gif",
+    ]);
   });
 
   it("leaves audio out of selected paths", () => {

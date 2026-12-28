@@ -7,7 +7,7 @@ import { useReviewEditReturn, type ReviewEditReturnOptions } from "./useReviewEd
 const FOLDER = "C:\\Photos";
 const flagged = (name: string) =>
   mediaItem(name, FOLDER, {
-    quality_findings: [{ check: "dark", severity: "warning", message: "Dark." }],
+    review: { quality_findings: [{ check: "dark", severity: "warning", message: "Dark." }] },
   });
 const FIRST = flagged("first.png");
 const SECOND = flagged("second.png");
@@ -42,19 +42,22 @@ describe("useReviewEditReturn", () => {
   it("returns to the finding while it stands, and to the next one once it is fixed", async () => {
     const open = setup();
     await open.edit(FIRST, SECOND);
-    expect(open.openGalleryItem).toHaveBeenCalledWith(FIRST.path, "edit");
+    expect(open.openGalleryItem).toHaveBeenCalledWith(FIRST.file.path, "edit");
     expect(open.goBack).not.toHaveBeenCalled();
     open.show({ tab: "files", editing: true });
     open.show({ tab: "files" });
-    expect(open.focusReviewOn).toHaveBeenCalledExactlyOnceWith(FIRST.path);
+    expect(open.focusReviewOn).toHaveBeenCalledExactlyOnceWith(FIRST.file.path);
     expect(open.closeGalleryItem).toHaveBeenCalledOnce();
     expect(open.goBack).toHaveBeenCalledOnce();
 
     const fixed = setup();
     await fixed.edit(FIRST, SECOND);
     fixed.show({ tab: "files", editing: true });
-    fixed.show({ tab: "files", items: [{ ...FIRST, quality_findings: [] }, SECOND] });
-    expect(fixed.focusReviewOn).toHaveBeenCalledExactlyOnceWith(SECOND.path);
+    fixed.show({
+      tab: "files",
+      items: [{ ...FIRST, review: { ...FIRST.review, quality_findings: [] } }, SECOND],
+    });
+    expect(fixed.focusReviewOn).toHaveBeenCalledExactlyOnceWith(SECOND.file.path);
   });
 
   it("does not step back again when browser Back already left the editor", async () => {
@@ -64,7 +67,7 @@ describe("useReviewEditReturn", () => {
     view.show({ tab: "review", editing: true });
     view.show({ tab: "review" });
 
-    expect(view.focusReviewOn).toHaveBeenCalledExactlyOnceWith(FIRST.path);
+    expect(view.focusReviewOn).toHaveBeenCalledExactlyOnceWith(FIRST.file.path);
     expect(view.closeGalleryItem).toHaveBeenCalledOnce();
     expect(view.goBack).not.toHaveBeenCalled();
   });

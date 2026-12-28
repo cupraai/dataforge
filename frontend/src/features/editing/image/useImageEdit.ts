@@ -108,7 +108,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const canApplyRef = useRef<() => boolean>(() => true);
   const seedDraftRef = useRef<(spec: ImageEditSpec | null) => void>(() => {});
 
-  const path = item?.path;
+  const path = item?.file.path;
   const sized = sourceWidth > 0 && sourceHeight > 0;
   const ready = sized && stateLoaded;
 
@@ -267,7 +267,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     draft,
     update: updateAdjust,
     path,
-    name: item?.name,
+    name: item?.file.name,
     requestSuggestion,
   });
   const { cancelAuto } = adjust;

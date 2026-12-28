@@ -38,9 +38,11 @@ def read_review_facet(ctx: FacetContext) -> dict[str, Any]:
     )
 
     return {
-        "duplicate_group": None if duplicate_finding is None else duplicate_finding.group,
-        "has_duplicate_file": duplicate_finding is not None,
-        "quality_findings": quality_findings,
+        "review": {
+            "duplicate_group": None if duplicate_finding is None else duplicate_finding.group,
+            "has_duplicate_file": duplicate_finding is not None,
+            "quality_findings": quality_findings,
+        }
     }
 
 

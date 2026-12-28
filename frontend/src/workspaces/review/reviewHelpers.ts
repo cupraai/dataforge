@@ -43,12 +43,12 @@ export function formatFileSubtitle(
   item: GalleryItem,
   resolution?: { width: number; height: number } | null,
 ): string {
-  const width = resolution?.width ?? item.width;
-  const height = resolution?.height ?? item.height;
+  const width = resolution?.width ?? item.file.width;
+  const height = resolution?.height ?? item.file.height;
   const parts = [
     width && height ? formatDimensions(width, height) : null,
-    formatDurationPrecise(item.duration) || null,
-    item.size != null ? formatFileSize(item.size) : null,
+    formatDurationPrecise(item.file.duration) || null,
+    item.file.size != null ? formatFileSize(item.file.size) : null,
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -57,8 +57,8 @@ export function buildFileFacts(
   item: GalleryItem,
   resolution?: { width: number; height: number } | null,
 ): Array<[string, string]> {
-  const width = resolution?.width ?? item.width;
-  const height = resolution?.height ?? item.height;
+  const width = resolution?.width ?? item.file.width;
+  const height = resolution?.height ?? item.file.height;
   const rows: Array<[string, string]> = [];
   if (width && height) {
     rows.push(["Dimensions", formatDimensions(width, height)]);
@@ -66,10 +66,10 @@ export function buildFileFacts(
     if (aspect) rows.push(["Aspect ratio", aspect]);
     rows.push(["Megapixels", formatMegapixelsPrecise(width, height)]);
   }
-  const duration = formatDurationPrecise(item.duration);
+  const duration = formatDurationPrecise(item.file.duration);
   if (duration) rows.push(["Duration", duration]);
-  if (item.size != null) rows.push(["File size", formatFileSize(item.size)]);
-  const modified = item.modified_at ? formatModifiedAt(item.modified_at) : null;
+  if (item.file.size != null) rows.push(["File size", formatFileSize(item.file.size)]);
+  const modified = item.file.modified_at ? formatModifiedAt(item.file.modified_at) : null;
   if (modified) rows.push(["Modified", modified]);
   return rows;
 }
@@ -86,12 +86,14 @@ const LEADING_QUOTED_PREFIX = /^["“”„‟]([^"“”„‟]+)["“”„‟
 
 /** Extracts rule and verify findings with optional quoted phrase headings for the Review panel. */
 export function buildReviewIssueFindings(item: GalleryItem): ReviewIssueFinding[] {
-  const fixes = cleanFindings(item.issue_fixes);
-  const ruleHits = cleanFindings(item.rule_findings);
+  const fixes = cleanFindings(item.review.issue_fixes);
+  const ruleHits = cleanFindings(item.review.rule_findings);
   const verifyStale =
-    item.issue_fixes_revision != null && item.issue_fixes_revision !== item.caption_revision;
+    item.review.issue_fixes_revision != null &&
+    item.review.issue_fixes_revision !== item.caption.revision;
   const ruleStale =
-    item.rule_findings_revision != null && item.rule_findings_revision !== item.caption_revision;
+    item.review.rule_findings_revision != null &&
+    item.review.rule_findings_revision !== item.caption.revision;
 
   const toFinding = (
     text: string,
@@ -121,12 +123,13 @@ export function buildReviewIssueFindings(item: GalleryItem): ReviewIssueFinding[
 }
 
 export function issueSubtitle(item: GalleryItem): string {
-  const total = cleanFindings(item.issue_fixes).length + cleanFindings(item.rule_findings).length;
+  const total =
+    cleanFindings(item.review.issue_fixes).length + cleanFindings(item.review.rule_findings).length;
   return total > 0 ? pluralize(total, "issue") : "Caption issue";
 }
 
 function pixelCount(item: GalleryItem): number {
-  return (item.width ?? 0) * (item.height ?? 0);
+  return (item.file.width ?? 0) * (item.file.height ?? 0);
 }
 
 /** Sorts duplicate members largest-first, matching chooseKeeper's ranking so #1 is the default. */
@@ -137,18 +140,18 @@ export function sortDuplicateMembers(members: readonly GalleryItem[]): {
   const sorted = [...members].sort((left, right) => {
     const byPixels = pixelCount(right) - pixelCount(left);
     if (byPixels !== 0) return byPixels;
-    const bySize = (right.size ?? 0) - (left.size ?? 0);
+    const bySize = (right.file.size ?? 0) - (left.file.size ?? 0);
     if (bySize !== 0) return bySize;
-    const byCaption = Number(right.has_description) - Number(left.has_description);
+    const byCaption = Number(right.caption.has_description) - Number(left.caption.has_description);
     if (byCaption !== 0) return byCaption;
-    return left.name.localeCompare(right.name, "en");
+    return left.file.name.localeCompare(right.file.name, "en");
   });
   return { sorted, suggestion: chooseKeeper(sorted) };
 }
 
 export function isEditableQualityItem(item: GalleryItem): boolean {
   const animatedWebp =
-    isWebp(item) && item.quality_findings.some((finding) => finding.check === "animated");
+    isWebp(item) && item.review.quality_findings.some((finding) => finding.check === "animated");
   return isEditableVideo(item) || isEditableAudio(item) || (isEditableImage(item) && !animatedWebp);
 }
 

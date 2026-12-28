@@ -68,36 +68,9 @@ class FolderCountsResponse(BaseModel):
     folders: list[FolderCounts]
 
 
-class GalleryItem(_FiniteModel):
+class GalleryItemFile(_FiniteModel):
     name: str
     path: str
-    description: str | None
-    has_description: bool
-    has_caption_file: bool
-    issue_fixes: list[str] = Field(default_factory=list)
-    rule_findings: list[str] = Field(default_factory=list)
-    has_issue_file: bool = False
-    #: The ``caption_revision`` each source's findings describe; ``None`` when unknown.
-    issue_fixes_revision: str | None = None
-    rule_findings_revision: str | None = None
-    #: Group membership comes from ``/api/duplicates``, never from the item.
-    duplicate_group: str | None = None
-    has_duplicate_file: bool = False
-    #: Check quality's findings for the file as it is now; a changed file has none until rerun.
-    quality_findings: list[QualityFinding] = Field(default_factory=list)
-    #: Staging is a child directory, so this is not answered from ``scan.files``.
-    has_candidate: bool = False
-    #: The staged filename, which differs from this item's whenever the source is not a PNG.
-    candidate_name: str | None = None
-    #: The ComfyUI preset that made it; ``None`` without a readable record.
-    candidate_preset: str | None = None
-    #: The Watermark job wrote a same-named copy into the ``watermarked`` child directory.
-    has_watermarked_copy: bool = False
-    caption_status: CaptionStatus
-    #: What a caption save must name as its base; ``None`` when there is no file to replace.
-    caption_revision: str | None = None
-    caption_read_error: CaptionReadError | None = None
-    caption_extension: CaptionSidecarExtension | None = None
     media_type: MediaType
     width: int | None = None
     height: int | None = None
@@ -107,13 +80,64 @@ class GalleryItem(_FiniteModel):
     #: Filesystem creation time; unknown when the filesystem does not expose birthtime.
     created_at: str | None = None
     modified_at: str | None = None
-    has_backup: bool = False
-    #: Models only, read from the header; ``None`` for an unreadable header or unknown layout.
-    model_kind: ModelKind | None = None
     #: ``#rrggbb`` average of the thumbnail last served for this exact file; ``None`` until then.
     placeholder_color: str | None = None
     #: When the file was starred; ``None`` when it is not.
     starred_at: str | None = None
+
+
+class GalleryItemCaption(BaseModel):
+    description: str | None = None
+    has_description: bool = False
+    has_caption_file: bool = False
+    status: CaptionStatus = "none"
+    #: What a caption save must name as its base; ``None`` when there is no file to replace.
+    revision: str | None = None
+    read_error: CaptionReadError | None = None
+    extension: CaptionSidecarExtension | None = None
+
+
+class GalleryItemEdit(BaseModel):
+    has_backup: bool = False
+    #: The Watermark job wrote a same-named copy into the ``watermarked`` child directory.
+    has_watermarked_copy: bool = False
+
+
+class GalleryItemReview(BaseModel):
+    issue_fixes: list[str] = Field(default_factory=list)
+    rule_findings: list[str] = Field(default_factory=list)
+    has_issue_file: bool = False
+    #: The ``caption.revision`` each source's findings describe; ``None`` when unknown.
+    issue_fixes_revision: str | None = None
+    rule_findings_revision: str | None = None
+    #: Group membership comes from ``/api/duplicates``, never from the item.
+    duplicate_group: str | None = None
+    has_duplicate_file: bool = False
+    #: Check quality's findings for the file as it is now; a changed file has none until rerun.
+    quality_findings: list[QualityFinding] = Field(default_factory=list)
+
+
+class GalleryItemCandidate(BaseModel):
+    #: Staging is a child directory, so this is not answered from ``scan.files``.
+    has_candidate: bool = False
+    #: The staged filename, which differs from this item's whenever the source is not a PNG.
+    name: str | None = None
+    #: The ComfyUI preset that made it; ``None`` without a readable record.
+    preset: str | None = None
+
+
+class GalleryItemModel(BaseModel):
+    #: Models only, read from the header; ``None`` for an unreadable header or unknown layout.
+    kind: ModelKind | None = None
+
+
+class GalleryItem(_FiniteModel):
+    file: GalleryItemFile
+    caption: GalleryItemCaption = Field(default_factory=GalleryItemCaption)
+    edit: GalleryItemEdit = Field(default_factory=GalleryItemEdit)
+    review: GalleryItemReview = Field(default_factory=GalleryItemReview)
+    candidate: GalleryItemCandidate = Field(default_factory=GalleryItemCandidate)
+    model: GalleryItemModel = Field(default_factory=GalleryItemModel)
 
 
 class DuplicateGroup(BaseModel):

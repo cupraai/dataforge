@@ -32,7 +32,10 @@ def write_textured(root: Path, name: str, width: int = 1024, height: int = 1024)
 def listed(root: Path) -> dict[str, list[dict]]:
     scan = scan_folder(root)
     assert scan is not None
-    return {item["name"]: item["quality_findings"] for item in list_media_from_scan(scan)}
+    return {
+        item["file"]["name"]: item["review"]["quality_findings"]
+        for item in list_media_from_scan(scan)
+    }
 
 
 class CheckQualityJobTests(unittest.TestCase):
@@ -116,7 +119,7 @@ class CheckQualityJobTests(unittest.TestCase):
             scan = scan_folder(root)
             assert scan is not None
             [item] = list_media_from_scan(scan)
-            self.assertFalse(item["has_caption_file"])
+            self.assertFalse(item["caption"]["has_caption_file"])
 
 
 if __name__ == "__main__":

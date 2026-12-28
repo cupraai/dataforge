@@ -41,7 +41,7 @@ export function useGalleryItemFileActions({
   const [converting, setConverting] = useState(false);
   const busy = busyElsewhere || deleting || renaming || converting;
 
-  if (useChanged(item?.path)) {
+  if (useChanged(item?.file.path)) {
     setDeleteConfirmOpen(false);
     setDeleting(false);
     setRenameOpen(false);
@@ -72,9 +72,9 @@ export function useGalleryItemFileActions({
     }
 
     try {
-      const result = await deleteMedia(item.path);
+      const result = await deleteMedia(item.file.path);
       setDeleteConfirmOpen(false);
-      onDeleted?.(item.path);
+      onDeleted?.(item.file.path);
       notifyDeleteLeftovers([result]);
       // onCopied refreshes the folder, which is all a restored file needs to show up again.
       notifyDeleteUndo([result], () => onCopied?.());
@@ -82,7 +82,7 @@ export function useGalleryItemFileActions({
       setDeleteConfirmOpen(false);
       notify({
         variant: "danger",
-        message: `Could not delete ${item.name}: ${formatApiError(error)}`,
+        message: `Could not delete ${item.file.name}: ${formatApiError(error)}`,
       });
     } finally {
       setDeleting(false);
@@ -125,9 +125,9 @@ export function useGalleryItemFileActions({
       }
 
       try {
-        const result = await renameMedia(item.path, name);
+        const result = await renameMedia(item.file.path, name);
         setRenameOpen(false);
-        onRenamed?.(item.path, result.destination);
+        onRenamed?.(item.file.path, result.destination);
       } catch (error) {
         setRenameError(formatApiError(error));
       } finally {
@@ -144,7 +144,7 @@ export function useGalleryItemFileActions({
     setOpeningInViewer(true);
 
     try {
-      await openMediaInViewer(item.path);
+      await openMediaInViewer(item.file.path);
     } catch (error) {
       setViewerError(formatApiError(error));
     } finally {
@@ -157,16 +157,16 @@ export function useGalleryItemFileActions({
     if (!item || busy) return;
     setConverting(true);
     try {
-      await transcodeVideo(item.path);
+      await transcodeVideo(item.file.path);
       notify({
         variant: "success",
-        message: `Converted ${item.name} to H.264. Revert original restores it as it was.`,
+        message: `Converted ${item.file.name} to H.264. Revert original restores it as it was.`,
       });
       await onCopied?.();
     } catch (error) {
       notify({
         variant: "danger",
-        message: `Could not convert ${item.name}: ${formatApiError(error)}`,
+        message: `Could not convert ${item.file.name}: ${formatApiError(error)}`,
       });
     } finally {
       setConverting(false);

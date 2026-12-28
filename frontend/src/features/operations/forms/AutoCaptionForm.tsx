@@ -72,32 +72,34 @@ export function AutoCaptionForm({
 
 export function AutoCaptionSample({ activeItems, plan }: OperationSampleProps<"auto_caption">) {
   if (plan.actionCount === 0) return null;
-  const pics = activeItems.filter((item) => item.media_type !== "audio").slice(0, 4);
-  const draftItem = activeItems.find((item) => item.has_description && item.description?.trim());
+  const pics = activeItems.filter((item) => item.file.media_type !== "audio").slice(0, 4);
+  const draftItem = activeItems.find(
+    (item) => item.caption.has_description && item.caption.description?.trim(),
+  );
   if (pics.length === 0 && !draftItem) return null;
   return (
     <>
       {pics.length > 0 && (
         <div className="job-pics">
           {pics.map((item) => (
-            <figure key={item.path} className="job-pics__item">
+            <figure key={item.file.path} className="job-pics__item">
               <img
                 src={optionalThumbnailUrl(
-                  item.path,
+                  item.file.path,
                   240,
-                  mediaCacheKey(item.modified_at, item.size),
+                  mediaCacheKey(item.file.modified_at, item.file.size),
                 )}
-                alt={item.name}
+                alt={item.file.name}
                 loading="lazy"
               />
             </figure>
           ))}
         </div>
       )}
-      {draftItem?.description && (
+      {draftItem?.caption.description && (
         <p className="job-sample-note">
           Drafts are used as a starting point: &ldquo;
-          {captionPreviewText(draftItem.description).trim()}&rdquo;
+          {captionPreviewText(draftItem.caption.description).trim()}&rdquo;
         </p>
       )}
     </>

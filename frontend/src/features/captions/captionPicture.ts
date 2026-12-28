@@ -10,6 +10,9 @@ export interface CaptionPicture {
 
 /** The still picture whose boxes a JSON caption holds; `null` for video, sound and unread sizes. */
 export function captionPictureOf(item: GalleryItem): CaptionPicture | null {
-  if (item.media_type !== "image" || !item.width || !item.height) return null;
-  return { url: galleryItemThumbnailPreviewUrl(item), aspect: item.width / item.height };
+  if (item.file.media_type !== "image" || !item.file.width || !item.file.height) return null;
+  return {
+    url: galleryItemThumbnailPreviewUrl(item.file),
+    aspect: item.file.width / item.file.height,
+  };
 }

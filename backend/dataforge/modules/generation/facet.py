@@ -12,17 +12,19 @@ def read_generation_facet(ctx: FacetContext) -> dict[str, Any]:
     candidate_entry = ctx.companion("comfy_candidate")
     candidate_record = ctx.companion("comfy_candidate_record")
     return {
-        "has_candidate": candidate_entry is not None,
-        "candidate_name": None if candidate_entry is None else candidate_entry.name,
-        "candidate_preset": (
-            None
-            if candidate_record is None
-            else candidate_preset_from_sidecar(
-                candidate_record.path,
-                candidate_record.mtime_ns,
-                candidate_record.size,
-            )
-        ),
+        "candidate": {
+            "has_candidate": candidate_entry is not None,
+            "name": None if candidate_entry is None else candidate_entry.name,
+            "preset": (
+                None
+                if candidate_record is None
+                else candidate_preset_from_sidecar(
+                    candidate_record.path,
+                    candidate_record.mtime_ns,
+                    candidate_record.size,
+                )
+            ),
+        }
     }
 
 

@@ -69,7 +69,7 @@ describe("useGalleryCardActions", () => {
 
     expect(result.current.run).toBe(run);
     act(() => result.current.run("delete", ITEM));
-    expect(next.openDeleteConfirmFor).toHaveBeenCalledWith(ITEM.path);
+    expect(next.openDeleteConfirmFor).toHaveBeenCalledWith(ITEM.file.path);
   });
 
   it("stars at once, without waiting on a caption save", () => {
@@ -83,10 +83,10 @@ describe("useGalleryCardActions", () => {
   });
 
   it.each([
-    ["open_in_video_editor", "openInVideoEditor", [ITEM.path]],
-    ["copy_file", "startTransferFor", [ITEM.path, "copy"]],
-    ["move_file", "startTransferFor", [ITEM.path, "move"]],
-    ["delete", "openDeleteConfirmFor", [ITEM.path]],
+    ["open_in_video_editor", "openInVideoEditor", [ITEM.file.path]],
+    ["copy_file", "startTransferFor", [ITEM.file.path, "copy"]],
+    ["move_file", "startTransferFor", [ITEM.file.path, "move"]],
+    ["delete", "openDeleteConfirmFor", [ITEM.file.path]],
     ["resolve_issue", "onResolveIssue", [ITEM]],
     ["review_candidate", "onReviewCandidate", [ITEM]],
     ["resolve_duplicate", "onResolveDuplicate", [ITEM]],
@@ -113,8 +113,8 @@ describe("useGalleryCardActions", () => {
     act(() => result.current.run("edit", ITEM));
     act(() => result.current.run("save_frame", ITEM));
 
-    expect(options.openItem).toHaveBeenNthCalledWith(1, ITEM.path, "edit");
-    expect(options.openItem).toHaveBeenNthCalledWith(2, ITEM.path, "frame");
+    expect(options.openItem).toHaveBeenNthCalledWith(1, ITEM.file.path, "edit");
+    expect(options.openItem).toHaveBeenNthCalledWith(2, ITEM.file.path, "frame");
   });
 
   it("says when the image preview would not open", async () => {
@@ -151,8 +151,8 @@ describe("useGalleryCardActions", () => {
     await waitFor(() => expect(result.current.renameFile).not.toBeNull());
     await act(() => result.current.renameFile!.onConfirm("lake"));
 
-    expect(renameMock).toHaveBeenCalledWith(ITEM.path, "lake");
-    expect(options.onRenamed).toHaveBeenCalledWith(ITEM.path, renamed);
+    expect(renameMock).toHaveBeenCalledWith(ITEM.file.path, "lake");
+    expect(options.onRenamed).toHaveBeenCalledWith(ITEM.file.path, renamed);
     expect(result.current.renameFile).toBeNull();
   });
 

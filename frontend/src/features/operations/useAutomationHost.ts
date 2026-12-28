@@ -286,7 +286,7 @@ export function useAutomationHost({
     if (selectedItems) return selectedItems;
     if (scopeKind !== "selected" || !jobPaths) return [];
     const set = new Set(jobPaths);
-    return items.filter((item) => set.has(item.path));
+    return items.filter((item) => set.has(item.file.path));
   }, [items, jobPaths, scopeKind, selectedItems]);
 
   const jobSheet = useMemo<JobSheetProps | null>(() => {

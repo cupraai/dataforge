@@ -57,9 +57,9 @@ class FolderChangesTests(unittest.TestCase):
             changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertEqual([item["name"] for item in changes["changed"]], ["edited.png"])
+            self.assertEqual([item["file"]["name"] for item in changes["changed"]], ["edited.png"])
             self.assertEqual(
-                changes["changed"][0]["description"],
+                changes["changed"][0]["caption"]["description"],
                 "A newly written caption for this one file.",
             )
             self.assertEqual(changes["removed"], [])
@@ -74,7 +74,7 @@ class FolderChangesTests(unittest.TestCase):
             changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertEqual([item["name"] for item in changes["changed"]], ["second.png"])
+            self.assertEqual([item["file"]["name"] for item in changes["changed"]], ["second.png"])
 
     def test_a_deleted_file_is_reported_by_path(self) -> None:
         with TempMediaFolder() as root:
@@ -134,7 +134,7 @@ class FolderChangesTests(unittest.TestCase):
             merged = self._changes(root, listed["revision"])
             self.assertFalse(merged["full"])
             self.assertEqual(merged["revision"], step2["revision"])
-            self.assertEqual([item["name"] for item in merged["changed"]], [alpha.name])
+            self.assertEqual([item["file"]["name"] for item in merged["changed"]], [alpha.name])
             self.assertEqual(merged["removed"], [str(root.resolve() / "beta.png")])
             self.assertEqual(merged["stale_subfolders"], [str(root / STAGING_DIR_NAME)])
 
@@ -159,8 +159,10 @@ class FolderChangesTests(unittest.TestCase):
             changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertEqual([item["name"] for item in changes["changed"]], ["upscaled.png"])
-            self.assertTrue(changes["changed"][0]["has_candidate"])
+            self.assertEqual(
+                [item["file"]["name"] for item in changes["changed"]], ["upscaled.png"]
+            )
+            self.assertTrue(changes["changed"][0]["candidate"]["has_candidate"])
             self.assertEqual(changes["removed"], [])
 
     def test_a_png_candidate_for_a_jpeg_source_arrives_in_changes(self) -> None:
@@ -175,9 +177,9 @@ class FolderChangesTests(unittest.TestCase):
             changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertEqual([item["name"] for item in changes["changed"]], ["photo.jpg"])
-            self.assertTrue(changes["changed"][0]["has_candidate"])
-            self.assertEqual(changes["changed"][0]["candidate_name"], "photo.png")
+            self.assertEqual([item["file"]["name"] for item in changes["changed"]], ["photo.jpg"])
+            self.assertTrue(changes["changed"][0]["candidate"]["has_candidate"])
+            self.assertEqual(changes["changed"][0]["candidate"]["name"], "photo.png")
             self.assertNotEqual(changes["revision"], listed["revision"])
 
     def test_a_new_candidate_marks_the_staging_counts_stale(self) -> None:
@@ -226,8 +228,8 @@ class FolderChangesTests(unittest.TestCase):
             changes = self._changes(root, listed["revision"])
 
             self.assertFalse(changes["full"])
-            self.assertEqual([item["name"] for item in changes["changed"]], ["marked.png"])
-            self.assertTrue(changes["changed"][0]["has_watermarked_copy"])
+            self.assertEqual([item["file"]["name"] for item in changes["changed"]], ["marked.png"])
+            self.assertTrue(changes["changed"][0]["edit"]["has_watermarked_copy"])
             self.assertEqual(changes["stale_subfolders"], [str(root / WATERMARK_DIR_NAME)])
 
     def test_a_new_subfolder_asks_for_a_full_reload(self) -> None:

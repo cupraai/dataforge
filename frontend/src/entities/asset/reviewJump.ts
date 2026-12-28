@@ -4,7 +4,7 @@ import type { GalleryItem } from "@/shared/types";
 
 /** A model file takes no caption, so the jump never stops on one. */
 export function isUncaptionedItem(item: GalleryItem): boolean {
-  return !item.has_description && isCaptionable(item);
+  return !item.caption.has_description && isCaptionable(item.file);
 }
 
 /** What a review pass has left in view, such as "4 uncaptioned · 2 with issues"; null when done. */

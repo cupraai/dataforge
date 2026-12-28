@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
+import { mediaItem } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 import { collectAdjacentDialogMediaTargets } from "./dialogMediaPrefetch";
 
-function item(name: string, mediaType: GalleryItem["media_type"] = "image"): GalleryItem {
-  return {
-    path: `C:\\Photos\\${name}`,
-    name,
-    media_type: mediaType,
-    has_description: false,
-  } as GalleryItem;
+function item(name: string, mediaType: GalleryItem["file"]["media_type"] = "image"): GalleryItem {
+  return mediaItem(name, "C:\\Photos", { file: { media_type: mediaType } });
 }
 
 describe("collectAdjacentDialogMediaTargets", () => {

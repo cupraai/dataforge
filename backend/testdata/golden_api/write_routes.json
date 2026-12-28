@@ -14,106 +14,142 @@
       "body": {
         "changed": [
           {
-            "candidate_name": null,
-            "candidate_preset": null,
-            "caption_extension": ".txt",
-            "caption_read_error": null,
-            "caption_revision": "<caption-revision-1>",
-            "caption_status": "text",
-            "created_at": "<created_at>",
-            "description": "Golden updated city skyline reflected over calm water.",
-            "duplicate_group": "dae0affbe827",
-            "duration": null,
-            "has_backup": false,
-            "has_candidate": false,
-            "has_caption_file": true,
-            "has_description": true,
-            "has_duplicate_file": true,
-            "has_issue_file": false,
-            "has_watermarked_copy": false,
-            "height": 480,
-            "issue_fixes": [],
-            "issue_fixes_revision": null,
-            "media_type": "image",
-            "model_kind": null,
-            "modified_at": "<timestamp>",
-            "name": "city_night.jpg",
-            "path": "<dataset>/city_night.jpg",
-            "placeholder_color": null,
-            "quality_findings": [],
-            "rule_findings": [],
-            "rule_findings_revision": null,
-            "size": 43217,
-            "starred_at": null,
-            "width": 640
+            "candidate": {
+              "has_candidate": false,
+              "name": null,
+              "preset": null
+            },
+            "caption": {
+              "description": "Golden updated city skyline reflected over calm water.",
+              "extension": ".txt",
+              "has_caption_file": true,
+              "has_description": true,
+              "read_error": null,
+              "revision": "<caption-revision-1>",
+              "status": "text"
+            },
+            "edit": {
+              "has_backup": false,
+              "has_watermarked_copy": false
+            },
+            "file": {
+              "created_at": "<created_at>",
+              "duration": null,
+              "height": 480,
+              "media_type": "image",
+              "modified_at": "<timestamp>",
+              "name": "city_night.jpg",
+              "path": "<dataset>/city_night.jpg",
+              "placeholder_color": null,
+              "size": 43217,
+              "starred_at": null,
+              "width": 640
+            },
+            "model": {
+              "kind": null
+            },
+            "review": {
+              "duplicate_group": "dae0affbe827",
+              "has_duplicate_file": true,
+              "has_issue_file": false,
+              "issue_fixes": [],
+              "issue_fixes_revision": null,
+              "quality_findings": [],
+              "rule_findings": [],
+              "rule_findings_revision": null
+            }
           },
           {
-            "candidate_name": null,
-            "candidate_preset": null,
-            "caption_extension": ".txt",
-            "caption_read_error": null,
-            "caption_revision": "<caption-revision-3>",
-            "caption_status": "text",
-            "created_at": "<created_at>",
-            "description": "A quiet sunlit path winding through tall forest trees.",
-            "duplicate_group": null,
-            "duration": null,
-            "has_backup": false,
-            "has_candidate": false,
-            "has_caption_file": true,
-            "has_description": true,
-            "has_duplicate_file": false,
-            "has_issue_file": false,
-            "has_watermarked_copy": false,
-            "height": 480,
-            "issue_fixes": [],
-            "issue_fixes_revision": null,
-            "media_type": "image",
-            "model_kind": null,
-            "modified_at": "<timestamp>",
-            "name": "forest_path.jpg",
-            "path": "<dataset>/forest_path.jpg",
-            "placeholder_color": null,
-            "quality_findings": [],
-            "rule_findings": [],
-            "rule_findings_revision": null,
-            "size": 103103,
-            "starred_at": null,
-            "width": 640
+            "candidate": {
+              "has_candidate": false,
+              "name": null,
+              "preset": null
+            },
+            "caption": {
+              "description": "A quiet sunlit path winding through tall forest trees.",
+              "extension": ".txt",
+              "has_caption_file": true,
+              "has_description": true,
+              "read_error": null,
+              "revision": "<caption-revision-3>",
+              "status": "text"
+            },
+            "edit": {
+              "has_backup": false,
+              "has_watermarked_copy": false
+            },
+            "file": {
+              "created_at": "<created_at>",
+              "duration": null,
+              "height": 480,
+              "media_type": "image",
+              "modified_at": "<timestamp>",
+              "name": "forest_path.jpg",
+              "path": "<dataset>/forest_path.jpg",
+              "placeholder_color": null,
+              "size": 103103,
+              "starred_at": null,
+              "width": 640
+            },
+            "model": {
+              "kind": null
+            },
+            "review": {
+              "duplicate_group": null,
+              "has_duplicate_file": false,
+              "has_issue_file": false,
+              "issue_fixes": [],
+              "issue_fixes_revision": null,
+              "quality_findings": [],
+              "rule_findings": [],
+              "rule_findings_revision": null
+            }
           },
           {
-            "candidate_name": null,
-            "candidate_preset": null,
-            "caption_extension": ".txt",
-            "caption_read_error": null,
-            "caption_revision": "<caption-revision-2>",
-            "caption_status": "text",
-            "created_at": "<created_at>",
-            "description": "Golden caption written for previously uncaptioned photo.",
-            "duplicate_group": null,
-            "duration": null,
-            "has_backup": false,
-            "has_candidate": false,
-            "has_caption_file": true,
-            "has_description": true,
-            "has_duplicate_file": false,
-            "has_issue_file": false,
-            "has_watermarked_copy": false,
-            "height": 480,
-            "issue_fixes": [],
-            "issue_fixes_revision": null,
-            "media_type": "image",
-            "model_kind": null,
-            "modified_at": "<timestamp>",
-            "name": "no_caption.jpg",
-            "path": "<dataset>/no_caption.jpg",
-            "placeholder_color": null,
-            "quality_findings": [],
-            "rule_findings": [],
-            "rule_findings_revision": null,
-            "size": 43458,
-            "starred_at": null,
-            "width": 640
+            "candidate": {
+              "has_candidate": false,
+              "name": null,
+              "preset": null
+            },
+            "caption": {
+              "description": "Golden caption written for previously uncaptioned photo.",
+              "extension": ".txt",
+              "has_caption_file": true,
+              "has_description": true,
+              "read_error": null,
+              "revision": "<caption-revision-2>",
+              "status": "text"
+            },
+            "edit": {
+              "has_backup": false,
+              "has_watermarked_copy": false
+            },
+            "file": {
+              "created_at": "<created_at>",
+              "duration": null,
+              "height": 480,
+              "media_type": "image",
+              "modified_at": "<timestamp>",
+              "name": "no_caption.jpg",
+              "path": "<dataset>/no_caption.jpg",
+              "placeholder_color": null,
+              "size": 43458,
+              "starred_at": null,
+              "width": 640
+            },
+            "model": {
+              "kind": null
+            },
+            "review": {
+              "duplicate_group": null,
+              "has_duplicate_file": false,
+              "has_issue_file": false,
+              "issue_fixes": [],
+              "issue_fixes_revision": null,
+              "quality_findings": [],
+              "rule_findings": [],
+              "rule_findings_revision": null
+            }
           }
         ],
         "full": false,
@@ -1026,49 +1062,61 @@
     "POST /api/quality/check": {
       "body": {
         "item": {
-          "candidate_name": null,
-          "candidate_preset": null,
-          "caption_extension": ".txt",
-          "caption_read_error": null,
-          "caption_revision": "5bdc8582efd2687b",
-          "caption_status": "text",
-          "created_at": "<created_at>",
-          "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "duplicate_group": "dae0affbe827",
-          "duration": null,
-          "has_backup": false,
-          "has_candidate": false,
-          "has_caption_file": true,
-          "has_description": true,
-          "has_duplicate_file": true,
-          "has_issue_file": false,
-          "has_watermarked_copy": false,
-          "height": 240,
-          "issue_fixes": [],
-          "issue_fixes_revision": null,
-          "media_type": "image",
-          "model_kind": null,
-          "modified_at": "<timestamp>",
-          "name": "city_night_small.jpg",
-          "path": "<dataset>/city_night_small.jpg",
-          "placeholder_color": null,
-          "quality_findings": [
-            {
-              "check": "low_resolution",
-              "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
-              "severity": "error"
-            },
-            {
-              "check": "dark",
-              "message": "Very dark: half of it is below 10% brightness.",
-              "severity": "warning"
-            }
-          ],
-          "rule_findings": [],
-          "rule_findings_revision": null,
-          "size": 15219,
-          "starred_at": null,
-          "width": 320
+          "candidate": {
+            "has_candidate": false,
+            "name": null,
+            "preset": null
+          },
+          "caption": {
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "extension": ".txt",
+            "has_caption_file": true,
+            "has_description": true,
+            "read_error": null,
+            "revision": "5bdc8582efd2687b",
+            "status": "text"
+          },
+          "edit": {
+            "has_backup": false,
+            "has_watermarked_copy": false
+          },
+          "file": {
+            "created_at": "<created_at>",
+            "duration": null,
+            "height": 240,
+            "media_type": "image",
+            "modified_at": "<timestamp>",
+            "name": "city_night_small.jpg",
+            "path": "<dataset>/city_night_small.jpg",
+            "placeholder_color": null,
+            "size": 15219,
+            "starred_at": null,
+            "width": 320
+          },
+          "model": {
+            "kind": null
+          },
+          "review": {
+            "duplicate_group": "dae0affbe827",
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "quality_findings": [
+              {
+                "check": "low_resolution",
+                "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+                "severity": "error"
+              },
+              {
+                "check": "dark",
+                "message": "Very dark: half of it is below 10% brightness.",
+                "severity": "warning"
+              }
+            ],
+            "rule_findings": [],
+            "rule_findings_revision": null
+          }
         }
       },
       "status": 200
@@ -1246,38 +1294,50 @@
       "body": {
         "items": [
           {
-            "candidate_name": null,
-            "candidate_preset": null,
-            "caption_extension": ".txt",
-            "caption_read_error": null,
-            "caption_revision": "5bdc8582efd2687b",
-            "caption_status": "text",
-            "created_at": "<created_at>",
-            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-            "duplicate_group": "dae0affbe827",
-            "duration": null,
-            "has_backup": false,
-            "has_candidate": false,
-            "has_caption_file": true,
-            "has_description": true,
-            "has_duplicate_file": true,
-            "has_issue_file": false,
-            "has_watermarked_copy": false,
-            "height": 480,
-            "issue_fixes": [],
-            "issue_fixes_revision": null,
-            "media_type": "image",
-            "model_kind": null,
-            "modified_at": "<timestamp>",
-            "name": "city_night.jpg",
-            "path": "<dataset>/city_night.jpg",
-            "placeholder_color": null,
-            "quality_findings": [],
-            "rule_findings": [],
-            "rule_findings_revision": null,
-            "size": 43217,
-            "starred_at": "<timestamp>",
-            "width": 640
+            "candidate": {
+              "has_candidate": false,
+              "name": null,
+              "preset": null
+            },
+            "caption": {
+              "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+              "extension": ".txt",
+              "has_caption_file": true,
+              "has_description": true,
+              "read_error": null,
+              "revision": "5bdc8582efd2687b",
+              "status": "text"
+            },
+            "edit": {
+              "has_backup": false,
+              "has_watermarked_copy": false
+            },
+            "file": {
+              "created_at": "<created_at>",
+              "duration": null,
+              "height": 480,
+              "media_type": "image",
+              "modified_at": "<timestamp>",
+              "name": "city_night.jpg",
+              "path": "<dataset>/city_night.jpg",
+              "placeholder_color": null,
+              "size": 43217,
+              "starred_at": "<timestamp>",
+              "width": 640
+            },
+            "model": {
+              "kind": null
+            },
+            "review": {
+              "duplicate_group": "dae0affbe827",
+              "has_duplicate_file": true,
+              "has_issue_file": false,
+              "issue_fixes": [],
+              "issue_fixes_revision": null,
+              "quality_findings": [],
+              "rule_findings": [],
+              "rule_findings_revision": null
+            }
           }
         ],
         "unavailable_count": 0

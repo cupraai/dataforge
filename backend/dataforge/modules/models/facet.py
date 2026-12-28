@@ -11,7 +11,9 @@ from dataforge.modules.models.header import model_info
 def read_models_facet(ctx: FacetContext) -> dict[str, Any]:
     info = model_info(ctx.media.path, ctx.media.mtime_ns, ctx.media.size)
     return {
-        "model_kind": None if info is None else info.kind,
+        "model": {
+            "kind": None if info is None else info.kind,
+        }
     }
 
 

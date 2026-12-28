@@ -303,21 +303,24 @@ describe("useFolderChangeDetection", () => {
     const newer: FolderResponse = {
       ...held,
       revision: 20,
-      items: [{ ...held.items[0], width: 999 }, ...held.items.slice(1)],
+      items: [
+        { ...held.items[0], file: { ...held.items[0].file, width: 999 } },
+        ...held.items.slice(1),
+      ],
     };
     client.setQueryData(folderKeys.folder(PATH), newer);
 
     await act(async () => {
       resolveOlder({
         ...delta(11),
-        changed: [{ ...held.items[0], width: 111 }],
+        changed: [{ ...held.items[0], file: { ...held.items[0].file, width: 111 } }],
       });
       await readPromise;
     });
 
     const settled = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
     expect(settled?.revision).toBe(20);
-    expect(settled?.items[0].width).toBe(999);
+    expect(settled?.items[0].file.width).toBe(999);
   });
 
   it("preserves a local optimistic patch made while a delta request is in flight", async () => {
@@ -336,7 +339,10 @@ describe("useFolderChangeDetection", () => {
     // Optimistic caption patch lands on the held revision 10 while /changes is in flight.
     const patched: FolderResponse = {
       ...held,
-      items: [{ ...held.items[0], description: "Local draft" }, ...held.items.slice(1)],
+      items: [
+        { ...held.items[0], caption: { ...held.items[0].caption, description: "Local draft" } },
+        ...held.items.slice(1),
+      ],
     };
     client.setQueryData(folderKeys.folder(PATH), patched);
 
@@ -347,7 +353,7 @@ describe("useFolderChangeDetection", () => {
 
     const settled = client.getQueryData<FolderResponse>(folderKeys.folder(PATH));
     expect(settled?.revision).toBe(11);
-    expect(settled?.items[0].description).toBe("Local draft");
+    expect(settled?.items[0].caption.description).toBe("Local draft");
   });
 
   it("keeps a post-restart full reload even when held is patched in place mid-flight", async () => {

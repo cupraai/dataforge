@@ -42,7 +42,7 @@ def list_duplicates(
     listed = (
         [GalleryItem(**item) for item in media_items_named(scan, all_names)] if all_names else []
     )
-    items_by_name = {item.name: (order, item) for order, item in enumerate(listed)}
+    items_by_name = {item.file.name: (order, item) for order, item in enumerate(listed)}
 
     groups: list[DuplicateGroup] = []
     for group_id, members in grouped.items():
@@ -67,7 +67,7 @@ def list_duplicates(
         )
 
     # Largest groups first: deleting there saves the most.
-    groups.sort(key=lambda group: (-len(group.members), group.members[0].name.lower()))
+    groups.sort(key=lambda group: (-len(group.members), group.members[0].file.name.lower()))
 
     return DuplicateGroupsResponse(
         folder=str(folder_path),
