@@ -721,7 +721,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     })),
   });
 
-  const folderDeltas: Record<string, { since: string; report: FolderChangesResponse }[]> = {};
+  const folderDeltas: Record<string, { since: number; report: FolderChangesResponse }[]> = {};
 
   const isDriveRoot = (path: string) => /^[A-Za-z]:\\$/i.test(path);
 
@@ -841,7 +841,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         items: [],
         item_count: 0,
         subfolder_count: 0,
-        fingerprint: `${createdPath}-empty`,
+        revision: nextMockRevision(),
       };
 
       return jsonResponse(createdSubfolder);
@@ -912,7 +912,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         ...target,
         path: renamedPath,
         breadcrumbs: [...target.breadcrumbs.slice(0, -1), { name: folderName, path: renamedPath }],
-        fingerprint: `${renamedPath}-empty`,
+        revision: nextMockRevision(),
       };
 
       return jsonResponse({ source: folderPath, destination: renamedPath });
@@ -957,15 +957,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         return jsonResponse(FOLDER_NOT_FOUND_BODY, 404);
       }
 
-      const since = url.searchParams.get("since") ?? "";
-      const delta = folderDeltas[pathKey]?.find((entry) => entry.since === since);
+      const rawSince = url.searchParams.get("since");
+      const since = rawSince !== null ? Number(rawSince) : null;
+      const delta =
+        since !== null ? folderDeltas[pathKey]?.find((entry) => entry.since === since) : undefined;
       if (delta) {
         return jsonResponse(delta.report);
       }
 
       return jsonResponse({
-        full: since !== data.fingerprint,
-        fingerprint: data.fingerprint,
+        full: since !== data.revision,
+        revision: data.revision,
         changed: [],
         removed: [],
         stale_subfolders: [],
@@ -1674,7 +1676,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         entry.item.starred_at = starredAt ?? null;
         entry.folderData.items.splice(entry.index, 0, entry.item);
         entry.folderData.item_count = entry.folderData.items.length;
-        entry.folderData.fingerprint = `fp-${nextMockRevision()}`;
+        entry.folderData.revision = nextMockRevision();
       }
       return jsonResponse({ restored: [path], missing: [], failed: [] });
     }
@@ -1704,7 +1706,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           item.starred_at = null;
           folderData.items.splice(index, 1);
           folderData.item_count = folderData.items.length;
-          folderData.fingerprint = `fp-${nextMockRevision()}`;
+          folderData.revision = nextMockRevision();
           recycledEntries.push({ folderData, item, index });
         }
         if (options.recycleOnDelete && recycledEntries.length > 0) {
@@ -2707,15 +2709,15 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     }
 
     const removedPath = item.path;
-    const since = data.fingerprint;
+    const since = data.revision;
 
     item.name = toName;
     item.path = `${pathKey.replace(/[/\\]+$/, "")}\\${toName}`;
-    data.fingerprint = `${since}-${toName}`;
+    data.revision = nextMockRevision();
 
     const report: FolderChangesResponse = {
       full: false,
-      fingerprint: data.fingerprint,
+      revision: data.revision,
       changed: [structuredClone(item)],
       removed: [removedPath],
       stale_subfolders: [],

@@ -28,27 +28,27 @@ describe("useFolderInstructions", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads again when a full re-read of the folder brings a new fingerprint", async () => {
-    // A parent's prompt changing moves the fingerprint, and only ever as a full listing.
+  it("reads again when a full re-read of the folder brings a new revision", async () => {
+    // A parent's prompt changing moves the revision, and only ever as a full listing.
     const fetchInstructions = vi
       .spyOn(instructionsApi, "fetchFolderInstructions")
       .mockResolvedValueOnce(instructions("Describe the scene."))
       .mockResolvedValueOnce(instructions("Describe the morning light."));
     vi.spyOn(folderApi, "fetchFolderChanges").mockResolvedValue({
       full: true,
-      fingerprint: "fp-v2",
+      revision: 2,
       changed: [],
       removed: [],
       stale_subfolders: [],
     });
     vi.spyOn(preferences, "loadFolderContents").mockResolvedValue({
       ...homeFolder,
-      fingerprint: "fp-v2",
+      revision: 2,
     });
     const { client, wrapper } = queryWrapper();
     client.setQueryData(folderKeys.folder(homeFolder.path), {
       ...homeFolder,
-      fingerprint: "fp-v1",
+      revision: 1,
     });
 
     const { result } = renderHook(() => useFolderInstructions(homeFolder.path), { wrapper });

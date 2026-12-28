@@ -188,7 +188,7 @@ function ShelfModelItem({
 
 interface GalleryShelfProps {
   folderPath?: string;
-  fingerprint?: string;
+  revision?: number;
   subfolders: Subfolder[];
   models: GalleryItem[];
   filteredModels: GalleryItem[];
@@ -201,7 +201,7 @@ interface GalleryShelfProps {
 /** One horizontal row holding subfolders, video projects, and model files above the gallery. */
 export function GalleryShelf({
   folderPath,
-  fingerprint,
+  revision,
   subfolders,
   models,
   filteredModels,
@@ -214,7 +214,7 @@ export function GalleryShelf({
   const { data: projects = [] } = useVideoProjectList(
     folderPath,
     Boolean(folderPath && onOpenVideoProject),
-    fingerprint,
+    revision,
   );
   const needle = searchQuery.trim().toLowerCase();
   const filteredProjects = needle

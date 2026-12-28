@@ -38,14 +38,14 @@ function folder(items: GalleryItem[]): FolderResponse {
     note: "",
     item_count: items.length,
     subfolder_count: 0,
-    fingerprint: "before",
+    revision: 1,
   };
 }
 
 function delta(overrides: Partial<FolderChangesResponse> = {}): FolderChangesResponse {
   return {
     full: false,
-    fingerprint: "after",
+    revision: 2,
     changed: [],
     removed: [],
     stale_subfolders: [],
@@ -67,7 +67,7 @@ describe("applyFolderDelta", () => {
 
     expect(next.items.map((entry) => entry.name)).toEqual(["a.png", "b.png", "c.png"]);
     expect(next.items[1].description).toBe("A caption.");
-    expect(next.fingerprint).toBe("after");
+    expect(next.revision).toBe(2);
   });
 
   it("drops removed items and keeps the count honest", () => {
@@ -103,20 +103,20 @@ describe("applyFolderDelta", () => {
   it("keeps the same object when nothing moved, so React can skip the render", () => {
     const current = folder([item("a.png")]);
 
-    expect(applyFolderDelta(current, delta({ fingerprint: "before" }))).toBe(current);
+    expect(applyFolderDelta(current, delta({ revision: 1 }))).toBe(current);
   });
 
-  it("still advances the fingerprint when only unlisted entries changed", () => {
+  it("still advances the revision when only unlisted entries changed", () => {
     const current = folder([item("a.png")]);
 
     const next = applyFolderDelta(current, delta());
 
     expect(next).not.toBe(current);
-    expect(next.fingerprint).toBe("after");
+    expect(next.revision).toBe(2);
     expect(next.items).toEqual(current.items);
   });
 
-  // The folder read records the owed recount; the delta itself never blanks what is on screen.
+  // The folder read invalidates subfolder stats; the delta itself never blanks what is on screen.
   it("keeps stale subfolder counts on screen", () => {
     const counted = (name: string): Subfolder => ({
       name,
@@ -139,6 +139,6 @@ describe("applyFolderDelta", () => {
     );
 
     expect(next.subfolders).toBe(current.subfolders);
-    expect(next.fingerprint).toBe("after");
+    expect(next.revision).toBe(2);
   });
 });

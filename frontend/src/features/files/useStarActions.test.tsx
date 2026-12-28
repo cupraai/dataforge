@@ -103,15 +103,16 @@ describe("useStarActions", () => {
   it("recounts the parent of a starred file only when folder cards show starred files", async () => {
     updateMock.mockImplementation(async (stars) => ({ stars, failed: [] }));
     const { result, client } = setup();
-    const owed = () => client.getQueryData(folderKeys.recount(HOME_PATH)) ?? null;
+    const statsKey = folderKeys.stats(HOME_PATH, "starred");
+    client.setQueryData(statsKey, []);
 
     client.setQueryData(folderKeys.coverOrder(HOME_PATH), "oldest");
     await act(async () => result.current.toggleStar({ ...lake, starred_at: null }));
-    expect(owed()).toBeNull();
+    expect(client.getQueryState(statsKey)?.isInvalidated).toBe(false);
 
     client.setQueryData(folderKeys.coverOrder(HOME_PATH), "starred");
     await act(async () => result.current.toggleStar(lake));
-    expect(owed()).toBe(homeFolder.fingerprint);
+    expect(client.getQueryState(statsKey)?.isInvalidated).toBe(true);
   });
 
   it("stars only the files not starred yet", async () => {

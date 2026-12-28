@@ -29,7 +29,7 @@ import {
   folderKeys,
   folderQueryOptions,
   openFolderQuery,
-  oweSubfolderRecount,
+  invalidateSubfolderStats,
 } from "@/entities/folder/folderQuery";
 import {
   forgetFolderScroll,
@@ -79,7 +79,7 @@ function createFailedFolderShell(
     note: "",
     item_count: 0,
     subfolder_count: 0,
-    fingerprint: "",
+    revision: 0,
   };
 }
 
@@ -338,7 +338,7 @@ export function useFolderNavigation(
   /** The user's own Refresh also recounts subfolders, which a re-read alone may not. */
   const refreshFolderAndCounts = useCallback(async () => {
     await reloadFolder();
-    if (requestedPath) oweSubfolderRecount(queryClient, requestedPath);
+    if (requestedPath) invalidateSubfolderStats(queryClient, requestedPath);
   }, [queryClient, reloadFolder, requestedPath]);
 
   const setFolder = useCallback<Dispatch<SetStateAction<FolderResponse | null>>>(

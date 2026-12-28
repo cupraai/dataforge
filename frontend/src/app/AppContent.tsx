@@ -176,7 +176,7 @@ export function AppContent() {
   } = gallery;
 
   const queryClient = useQueryClient();
-  // Drafts are not part of the folder's fingerprint, so leaving the editor re-reads them.
+  // Leaving the editor re-reads drafts so freshly saved or renamed projects appear promptly.
   const editor = useVideoEditorRoute(
     useCallback(() => {
       void queryClient.invalidateQueries({ queryKey: VIDEO_PROJECTS_QUERY_KEY });

@@ -15,7 +15,7 @@ describe("applyFolderItemRename", () => {
       description: "Golden hour over the lake",
     });
     expect(renamed.items.slice(1)).toEqual(homeFolder.items.slice(1));
-    expect(renamed.fingerprint).toBe(homeFolder.fingerprint);
+    expect(renamed.revision).toBe(homeFolder.revision);
   });
 
   it("does not change the folder it was given", () => {

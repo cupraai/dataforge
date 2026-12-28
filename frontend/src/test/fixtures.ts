@@ -164,7 +164,7 @@ export const homeFolder: FolderResponse = {
   note: "",
   item_count: 3,
   subfolder_count: 2,
-  fingerprint: "fp-home",
+  revision: 1,
 };
 
 export const vacationFolder: FolderResponse = {
@@ -192,7 +192,7 @@ export const vacationFolder: FolderResponse = {
   note: "",
   item_count: 1,
   subfolder_count: 0,
-  fingerprint: "fp-vacation",
+  revision: 2,
 };
 
 export const emptyFolder: FolderResponse = {
@@ -213,7 +213,7 @@ export const emptyFolder: FolderResponse = {
   note: "",
   item_count: 0,
   subfolder_count: 0,
-  fingerprint: "fp-empty",
+  revision: 3,
 };
 
 export function appSettings(overrides: Partial<AppSettingsResponse> = {}): AppSettingsResponse {

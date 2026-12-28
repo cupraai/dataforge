@@ -13,25 +13,21 @@ export function useAllVideoProjects() {
   });
 }
 
-/** Drafts in ``folder``; they count toward the fingerprint, so outside changes re-read the list. */
-export function useVideoProjectList(
-  folder: string | undefined,
-  enabled = true,
-  fingerprint?: string,
-) {
+/** Drafts in ``folder``; they count toward the revision, so outside changes re-read the list. */
+export function useVideoProjectList(folder: string | undefined, enabled = true, revision?: number) {
   const queryClient = useQueryClient();
   const queryKey = [...VIDEO_PROJECTS_QUERY_KEY, folder];
-  const seen = useRef({ folder, fingerprint });
+  const seen = useRef({ folder, revision });
 
   useEffect(() => {
     const previous = seen.current;
-    seen.current = { folder, fingerprint };
-    if (previous.folder !== folder || previous.fingerprint === fingerprint) return;
+    seen.current = { folder, revision };
+    if (previous.folder !== folder || previous.revision === revision) return;
     void queryClient.invalidateQueries({
       queryKey: [...VIDEO_PROJECTS_QUERY_KEY, folder],
       exact: true,
     });
-  }, [queryClient, folder, fingerprint]);
+  }, [queryClient, folder, revision]);
 
   return useQuery({
     queryKey,
