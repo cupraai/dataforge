@@ -1,18 +1,14 @@
 import { useMemo } from "react";
-import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { queryOptions, useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { planOperation } from "@/entities/operation/api/operations";
-import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { operationPlanQueryKey } from "@/entities/operation/operationCatalog";
-import { stepDialogSettings } from "@/entities/operation/workflowSteps";
-import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import { resizePreviewOptions } from "@/features/operations/jobPreviews";
-import {
-  createInitialJobDrafts,
-  planJob,
-  type LegacyOperationId,
-} from "@/features/operations/jobSheetRegistry";
-import { OPERATIONS } from "@/features/operations/registry";
-import type { GalleryItem, OperationId, OperationPlan, WorkflowStep } from "@/shared/types";
+import type {
+  GalleryItem,
+  OperationId,
+  OperationPlan,
+  OperationSettings,
+  WorkflowStep,
+} from "@/shared/types";
 
 const NO_STEPS: readonly WorkflowStep[] = [];
 
@@ -28,27 +24,32 @@ export interface StepCountScope {
   paths: string[] | null;
 }
 
-type ServerPlannedStep = Exclude<WorkflowStep, { job_type: LegacyOperationId }>;
-
-function isServerPlannedStep(step: WorkflowStep): step is ServerPlannedStep {
-  return Boolean(OPERATIONS[step.job_type].usesServerPlan);
+function stepPlanSettings(step: WorkflowStep): OperationSettings[typeof step.job_type] {
+  if (step.job_type === "comfy_run") {
+    return {
+      ...step.settings,
+      mode: "edit",
+      start_path: null,
+      count: 1,
+      name_prefix: "",
+      caption_from_prompt: false,
+    };
+  }
+  return step.settings;
 }
 
-function stepPlanQueryOptions(
-  step: ServerPlannedStep,
-  folder: string,
-  paths: string[] | undefined,
-) {
+function stepPlanQueryOptions(step: WorkflowStep, folder: string, paths: string[] | undefined) {
   const id: OperationId = step.job_type;
+  const settings = stepPlanSettings(step);
   return queryOptions<OperationPlan>({
-    queryKey: operationPlanQueryKey(id, folder, step.settings, paths) as readonly unknown[],
-    queryFn: ({ signal }) => planOperation(id, folder, step.settings, paths, signal),
+    queryKey: operationPlanQueryKey(id, folder, settings, paths) as readonly unknown[],
+    queryFn: ({ signal }) => planOperation(id, folder, settings, paths, signal),
     staleTime: 0,
   });
 }
 
 /**
- * How many files each step would take from the folder as it is now, by the job sheet's own rules.
+ * How many files each step would take from the folder as it is now, from server `/plan`.
  * A step is undefined until its count is known.
  */
 export function useStepCounts(
@@ -58,49 +59,13 @@ export function useStepCounts(
   const steps = scope?.steps ?? NO_STEPS;
   const paths = scope?.paths ?? undefined;
 
-  const presets = useQuery({
-    ...comfyPresetsQueryOptions(),
-    enabled: steps.some((step) => step.job_type === "comfy_run"),
-  }).data?.presets;
-
   const serverPlanData = useQueries({
     combine: dataOf<OperationPlan>,
-    queries: steps
-      .filter(isServerPlannedStep)
-      .map((step) => stepPlanQueryOptions(step, folder, paths)),
+    queries: steps.map((step) => stepPlanQueryOptions(step, folder, paths)),
   });
-
-  const hasEditedFiles = Boolean(scope?.items.some((item) => item.has_backup));
-  const resize = useQuery({
-    ...resizePreviewOptions(folder, paths),
-    enabled: hasEditedFiles && steps.some((step) => step.job_type === "resize"),
-  });
-
-  const resizeData = resize.data;
 
   return useMemo(() => {
     if (!scope) return [];
-    let serverIndex = 0;
-    return steps.map((step) => {
-      if (isServerPlannedStep(step)) {
-        return serverPlanData[serverIndex++]?.action_count;
-      }
-      const waiting =
-        (step.job_type === "resize" && hasEditedFiles && !resizeData) ||
-        (step.job_type === "comfy_run" && !presets);
-      if (waiting) return undefined;
-      const drafts = createInitialJobDrafts(emptyAutomationSettings(folder), undefined, {
-        jobType: step.job_type,
-        initialSettings: stepDialogSettings(step),
-      });
-      const preset =
-        step.job_type === "comfy_run"
-          ? (presets?.find((entry) => entry.name === step.settings.preset) ?? null)
-          : null;
-      return planJob(step.job_type, scope.items, drafts, {
-        resize: resizeData,
-        comfyPreset: preset,
-      }).actionCount;
-    });
-  }, [folder, hasEditedFiles, presets, resizeData, scope, serverPlanData, steps]);
+    return serverPlanData.map((plan) => plan?.action_count);
+  }, [scope, serverPlanData]);
 }

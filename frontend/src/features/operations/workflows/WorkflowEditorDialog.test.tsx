@@ -102,7 +102,7 @@ describe("WorkflowEditorDialog", () => {
     expect(body.workflow.steps[0].settings).toMatchObject({ megapixels: 1, multiple: 32 });
     // Never starts a job: the editor only configures steps.
     expect(
-      requestsTo(`/api/automation/resize?path=${encodeURIComponent(HOME_PATH)}`, "POST"),
+      requestsTo(`/api/operations/resize/start?path=${encodeURIComponent(HOME_PATH)}`, "POST"),
     ).toEqual([]);
   });
 

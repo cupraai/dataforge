@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/entities/operation/api/startJob";
+import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/entities/service/comfyPresets";
 import { fetchSystemSpecs } from "@/entities/service/system";
 import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/entities/service/visionLlm";
 import type { ComfyWorkflowMapRequest } from "@/shared/types";

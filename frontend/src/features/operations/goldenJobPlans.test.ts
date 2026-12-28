@@ -6,26 +6,25 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { OperationDrafts } from "@/features/operations/defineOperation";
+import type { DraftContext, OperationDrafts } from "@/features/operations/defineOperation";
 import {
   formatRenameTarget,
   renamePreviewOrder,
 } from "@/features/operations/forms/batchRenamePreview";
+import { createBlankShowcaseItem } from "@/features/operations/forms/comfyShowcaseHelpers";
 import { operationPlanToOutcomePlan, type LegendTone } from "@/features/operations/operationPlan";
-import { OPERATIONS, blocksServerPlan, operationProblem } from "@/features/operations/registry";
-import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import {
-  JOB_SHEET_META,
-  createBlankShowcaseItem,
+  OPERATIONS,
+  blocksServerPlan,
   createInitialJobDrafts,
-  planJob,
+  operationProblem,
+  operationSummary,
+  operationToSettings,
+  operationToStep,
+  operationUndoKind,
   undoKindNote,
-  validateJobDraft,
-  type JobPlanSources,
-  type JobUndoKind,
-  type JobValidationContext,
-  type LegacyOperationId,
-} from "@/features/operations/jobSheetRegistry";
+} from "@/features/operations/registry";
+import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { formatCount } from "@/shared/lib/format";
@@ -40,7 +39,9 @@ import type {
   QualityFinding,
   ResizeSource,
   SizeFit,
+  UndoKind,
   VideoFrameRate,
+  WorkflowStep,
 } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
@@ -197,7 +198,7 @@ interface GoldenScenarioExpected {
   verb: string | null;
   note: string | null;
   loading: boolean;
-  undo_kind: JobUndoKind;
+  undo_kind: UndoKind;
   undo_note: string;
   primary_button: GoldenPrimaryButton;
   footer_summary: string | null;
@@ -2150,55 +2151,56 @@ function buildDrafts(
   };
 }
 
-function buildValidationContext(ctx: GoldenContextInput): JobValidationContext {
+function buildDraftContext(
+  ctx: GoldenContextInput,
+  folderPath: string,
+  items: readonly GalleryItem[],
+): DraftContext {
+  const preset = ctx.comfy_preset ? (COMFY_PRESETS[ctx.comfy_preset] ?? null) : null;
   return {
-    folderName: ctx.folder_name,
-    comfyReady: ctx.comfy_ready,
-    comfyPreset: ctx.comfy_preset ? (COMFY_PRESETS[ctx.comfy_preset] ?? null) : null,
-    comfyEmbedded: ctx.comfy_embedded,
+    saved: emptyAutomationSettings(folderPath),
+    folderItems: items,
+    comfyPreset: preset,
+    comfyEmbedded: ctx.comfy_embedded
+      ? {
+          mediaPath: virtualFilePath(ctx.folder_name, "source.png"),
+          mediaName: "source.png",
+          nodeId: "1",
+          branch: {
+            node_id: "1",
+            class_type: "SaveImage",
+            label: "Output",
+            is_preview: false,
+            matches_filename: true,
+            mismatches: [],
+            prompts: [],
+            parameters: [],
+            loras: [],
+            stages: [],
+            shared: [],
+            map: [],
+            generation: {
+              accepts_prompt: true,
+              accepts_seed: true,
+              inputs: [],
+              prompt_text: null,
+              source_kind: null,
+            },
+          },
+          generation: {
+            accepts_prompt: true,
+            accepts_seed: true,
+            inputs: [],
+            prompt_text: null,
+            source_kind: null,
+          },
+        }
+      : undefined,
     comfyGenerating: ctx.comfy_generating,
-    comfyPresetMissing: ctx.comfy_preset_missing,
-    watermarkImageReady: ctx.watermark_image_ready,
+    comfyPresetMissing: false,
+    showcasePreset: preset,
     editingStep: ctx.editing_step,
   };
-}
-
-function buildPlanSources(
-  folderName: string,
-  ctx: GoldenContextInput,
-  preview: GoldenPreviewInput | null,
-): JobPlanSources {
-  const resize = preview?.resize
-    ? {
-        sources: Object.fromEntries(
-          Object.entries(preview.resize.sources).map(([fileName, source]) => [
-            virtualFilePath(folderName, fileName),
-            source,
-          ]),
-        ),
-      }
-    : undefined;
-
-  return {
-    resize,
-    comfyPreset: ctx.comfy_preset ? (COMFY_PRESETS[ctx.comfy_preset] ?? null) : null,
-    comfyGenerates: ctx.comfy_generating,
-  };
-}
-
-function validateScenarioDraft(
-  jobType: JobType,
-  drafts: OperationDrafts,
-  ctx: JobValidationContext,
-  storedScenario?: GoldenScenario,
-): string | null {
-  if (OPERATIONS[jobType].usesServerPlan) {
-    const localError = operationProblem(jobType, drafts, { editingStep: ctx.editingStep });
-    if (localError !== null) return localError;
-    if (ctx.editingStep) return null;
-    return storedScenario ? (goldenServerPlan(storedScenario.expected).problem ?? null) : null;
-  }
-  return validateJobDraft(jobType as LegacyOperationId, drafts, ctx);
 }
 
 /** Rebuilds a server `OperationPlan` wire payload (legend sent once) from a golden scenario. */
@@ -2229,30 +2231,6 @@ function goldenServerPlan(expected: GoldenScenarioExpected): OperationPlan {
   };
 }
 
-/**
- * Classifies a validation message as "local" (form-only) or "server" (folder/files/service).
- * A healthy server context strips every server check; any remaining error is local.
- */
-function classifyProblemSource(
-  jobType: JobType,
-  drafts: OperationDrafts,
-  ctx: JobValidationContext,
-  message: string,
-  storedScenario?: GoldenScenario,
-): ProblemSource {
-  const healthyServerCtx: JobValidationContext = {
-    ...ctx,
-    folderName: "dataset",
-    comfyReady: true,
-    comfyPresetMissing: false,
-    watermarkImageReady: true,
-    editingStep: true,
-  };
-  return validateScenarioDraft(jobType, drafts, healthyServerCtx, storedScenario) === message
-    ? "local"
-    : "server";
-}
-
 function pluralFiles(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "file" : "files"}`;
 }
@@ -2276,43 +2254,29 @@ function evaluateScenario(
   const drafts = buildDrafts(spec.job_type, folderPath, items, spec.settings);
   const preview = spec.preview ?? null;
   const storedScenario = storedById.get(spec.id);
-  const validationCtx = buildValidationContext(ctx);
-  const validationError = validateScenarioDraft(
-    spec.job_type,
-    drafts,
-    validationCtx,
-    storedScenario,
-  );
-  const problems: GoldenProblem[] = validationError
-    ? [
-        {
-          source: classifyProblemSource(
-            spec.job_type,
-            drafts,
-            validationCtx,
-            validationError,
-            storedScenario,
-          ),
-          message: validationError,
-        },
-      ]
-    : [];
+  if (!storedScenario) {
+    throw new Error(`Missing stored golden scenario "${spec.id}"`);
+  }
+  const draftCtx = buildDraftContext(ctx, folderPath, items);
+  const serverProblem = ctx.editing_step
+    ? null
+    : (goldenServerPlan(storedScenario.expected).problem ?? null);
+  const localProblem = operationProblem(spec.job_type, drafts, draftCtx);
 
-  // Server-planned operations are verified against this JSON in Python; the frontend verifies
-  // local validation and adaptation of the server's `OperationPlan` wire payload.
-  const plan =
-    OPERATIONS[spec.job_type].usesServerPlan && storedScenario
-      ? operationPlanToOutcomePlan(
-          goldenServerPlan(storedScenario.expected),
-          items,
-          storedScenario.expected.loading,
-        )
-      : planJob(
-          spec.job_type as LegacyOperationId,
-          items,
-          drafts,
-          buildPlanSources(ctx.folder_name, ctx, preview),
-        );
+  const problems: GoldenProblem[] = serverProblem
+    ? [{ source: "server", message: serverProblem }]
+    : localProblem
+      ? [{ source: "local", message: localProblem }]
+      : [];
+  const validationError = problems[0]?.message ?? null;
+
+  // All 19 operations are planned on the server (verified against this JSON in Python);
+  // the frontend verifies local validation and adaptation of the server's `OperationPlan`.
+  const plan = operationPlanToOutcomePlan(
+    goldenServerPlan(storedScenario.expected),
+    items,
+    storedScenario.expected.loading,
+  );
   const ticks: GoldenTick[] = items.map((item, index) => {
     const tick = plan.tick(item, index);
     return {
@@ -2324,7 +2288,7 @@ function evaluateScenario(
     };
   });
 
-  const meta = JOB_SHEET_META[spec.job_type];
+  const undoKind = operationUndoKind(spec.job_type);
   const allowRestoreOnError =
     spec.job_type === "restore_captions" &&
     ctx.has_caption_backup &&
@@ -2364,12 +2328,12 @@ function evaluateScenario(
     verb: plan.verb ?? null,
     note: plan.note ?? null,
     loading: Boolean(plan.loading),
-    undo_kind: meta.undoKind,
-    undo_note: undoKindNote(meta.undoKind),
+    undo_kind: undoKind,
+    undo_note: undoKindNote(undoKind),
     primary_button: {
       label: primaryLabel,
       enabled: canSubmit,
-      destructive: meta.undoKind === "irreversible",
+      destructive: undoKind === "irreversible",
     },
     footer_summary: footerSummary,
   };
@@ -2453,27 +2417,51 @@ describe("golden job plans", () => {
     expect(localProblems.length).toBeGreaterThan(25);
     expect(serverProblems.length).toBeGreaterThan(15);
 
-    // Every local problem fires under a healthy server context; every server problem clears.
+    // Every local problem matches `operationProblem` directly; every clean scenario builds wire
+    // settings and step summaries cleanly through `OPERATIONS`.
+    const mismatches: string[] = [];
     for (const spec of SCENARIO_SPECS) {
       const ctx: GoldenContextInput = { ...BASE_CONTEXT, ...spec.context };
       const folderPath = virtualFolderPath(ctx.folder_name);
       const items = FILE_SETS[spec.file_set].map((id) => toGalleryItem(FILES[id], ctx.folder_name));
       const drafts = buildDrafts(spec.job_type, folderPath, items, spec.settings);
-      const validationCtx = buildValidationContext(ctx);
+      const draftCtx = buildDraftContext(ctx, folderPath, items);
       const storedScenario = storedGolden.doc.scenarios.find((entry) => entry.id === spec.id);
-      const actualError = validateScenarioDraft(
-        spec.job_type,
-        drafts,
-        validationCtx,
-        storedScenario,
-      );
-      const scenario = computed.scenarios.find((entry) => entry.id === spec.id);
-      expect(scenario).toBeDefined();
-      const recorded = scenario?.expected.problems ?? [];
-      expect(recorded.map((entry) => entry.message)).toEqual(
-        actualError === null ? [] : [actualError],
-      );
+      if (!storedScenario) {
+        mismatches.push(`${spec.id}: missing stored scenario`);
+        continue;
+      }
+      const recorded = storedScenario.expected.problems;
+      const localActual = operationProblem(spec.job_type, drafts, draftCtx);
+      if (recorded.length === 0) {
+        if (localActual !== null) {
+          mismatches.push(`${spec.id}: expected no local problem, got ${localActual}`);
+        }
+        if (operationToSettings(spec.job_type, drafts, draftCtx) === undefined) {
+          mismatches.push(`${spec.id}: operationToSettings returned undefined`);
+        }
+        if (spec.job_type !== "comfy_showcase") {
+          const stepSettings = operationToStep(spec.job_type, drafts, draftCtx);
+          if (stepSettings === undefined) {
+            mismatches.push(`${spec.id}: operationToStep returned undefined`);
+          } else {
+            const step = {
+              job_type: spec.job_type,
+              settings: stepSettings,
+              on_failed_files: "stop",
+            } as WorkflowStep;
+            if (operationSummary(step, { thinkingChoices: [] }).length === 0) {
+              mismatches.push(`${spec.id}: operationSummary returned empty string`);
+            }
+          }
+        }
+      } else if (recorded[0].source === "local" && localActual !== recorded[0].message) {
+        mismatches.push(
+          `${spec.id}: expected local problem "${recorded[0].message}", got "${localActual}"`,
+        );
+      }
     }
+    expect(mismatches).toEqual([]);
   });
 
   it("matches backend/testdata/golden_job_plans.json exactly", () => {

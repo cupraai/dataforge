@@ -1,13 +1,36 @@
 import { vi } from "vite-plus/test";
+import { fitScale, fittedSize } from "@/entities/edit/sizeFit";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { clearFolderScrollMemory } from "@/entities/folder/folderScrollMemory";
-import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY, WEBP_EXTENSION } from "@/shared/constants";
+import {
+  CLIPS_DIR_NAME,
+  COMFY_CAPTION_TOKEN,
+  DEFAULT_STARRED_SORT,
+  GIF_EXTENSION,
+  IMAGE_EDIT_EXTENSIONS,
+  MAX_COMFY_GENERATE_COUNT,
+  MAX_COMFY_GENERATE_PREFIX_LENGTH,
+  MAX_QUALITY_CLIP_SECONDS,
+  MAX_QUALITY_RESOLUTION,
+  MAX_RESIZE_MEGAPIXELS,
+  MAX_RESIZE_MULTIPLE,
+  MAX_SPLIT_CLIP_SECONDS,
+  MIN_QUALITY_RESOLUTION,
+  MIN_SPLIT_CLIP_SECONDS,
+  STAGING_DIR_NAME,
+  STARRED_VIEW_KEY,
+  VIDEO_EDIT_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+  WEBP_EXTENSION,
+} from "@/shared/constants";
 import type {
   AppSettingKey,
   AppSettingsResponse,
   CaptionFormat,
   CaptionReplaceMode,
   CaptionSaveResponse,
+  ComfyPresetSummary,
+  ComfyShowcaseItem,
   EditCaptionsPreviewResponse,
   FolderChangesResponse,
   GalleryItem,
@@ -24,8 +47,10 @@ import type {
   OperationRequest,
   PlanLegendEntry,
   PlanTone,
+  ResizeMode,
   ResizeSource,
   RestoreCaptionsPreviewResponse,
+  SizeFit,
   StarFailure,
   StarState,
   StarUpdateRequest,
@@ -94,6 +119,12 @@ export interface MockBackendOptions {
   visionUnreachable?: boolean;
   /** Dry-run samples returned by `POST /api/operations/edit_captions/sample`. */
   editSamples?: EditCaptionsPreviewResponse["samples"];
+  /** When true, ComfyUI preset checks and plans report ComfyUI offline. */
+  comfyUnreachable?: boolean;
+  /** ComfyUI presets returned by `/api/automation/comfy-process/presets` and used by `/plan`. */
+  comfyPresets?: ComfyPresetSummary[];
+  /** Whether a watermark PNG is already uploaded on the server. */
+  watermarkImageAvailable?: boolean;
 }
 
 const NATIVE_OPERATION_IDS: ReadonlySet<OperationId> = new Set<OperationId>([
@@ -103,11 +134,50 @@ const NATIVE_OPERATION_IDS: ReadonlySet<OperationId> = new Set<OperationId>([
   "edit_captions",
   "verify_captions",
   "check_caption_rules",
+  "find_duplicates",
+  "check_quality",
+  "auto_adjust",
+  "resize",
+  "trim_video",
+  "split_video",
+  "watermark",
+  "batch_rename",
+  "strip_metadata",
   "backup_captions",
   "restore_captions",
-  "batch_rename",
-  "trim_video",
+  "comfy_run",
+  "comfy_showcase",
 ]);
+
+const MOCK_EDITABLE_EXTS = [...IMAGE_EDIT_EXTENSIONS, ...VIDEO_EDIT_EXTENSIONS];
+const MOCK_WATERMARK_EXTS = [...MOCK_EDITABLE_EXTS, GIF_EXTENSION];
+const MOCK_TRAINER_IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp"] as const;
+
+function mockHasExt(name: string, extensions: readonly string[]): boolean {
+  const lower = name.toLowerCase();
+  return extensions.some((ext) => lower.endsWith(ext));
+}
+
+function mockSameFit(a: SizeFit, b: SizeFit): boolean {
+  return a.megapixels === b.megapixels && a.multiple === b.multiple && a.mode === b.mode;
+}
+
+function mockValidatePrefix(prefix: string): string | null {
+  const trimmed = prefix.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_COMFY_GENERATE_PREFIX_LENGTH) {
+    return `The prefix can be at most ${MAX_COMFY_GENERATE_PREFIX_LENGTH} characters.`;
+  }
+  if (
+    /[<>:"/\\|?*]/.test(trimmed) ||
+    mockHasControlChars(trimmed) ||
+    trimmed.startsWith(".") ||
+    trimmed.endsWith(".")
+  ) {
+    return 'The prefix cannot contain < > : " / \\ | ? * or start/end with a dot.';
+  }
+  return null;
+}
 
 const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
   {
@@ -217,8 +287,8 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    has_sample: false,
-    sample_mode: "none",
+    has_sample: true,
+    sample_mode: "preview",
   },
   {
     id: "trim_video",
@@ -233,12 +303,12 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
   },
   {
     id: "split_video",
-    label: "Split video",
+    label: "Split into clips",
     undo_kind: "none",
     undo_note: "Captions and media stay as they are",
     needs: null,
     step_eligible: true,
-    step_last: true,
+    step_last: false,
     has_sample: false,
     sample_mode: "none",
   },
@@ -299,7 +369,7 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
   },
   {
     id: "comfy_run",
-    label: "ComfyUI",
+    label: "Run ComfyUI workflow",
     undo_kind: "none",
     undo_note: "Captions and media stay as they are",
     needs: "comfy",
@@ -582,6 +652,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const savedSnippets = new Map<string, { name: string; text: string }[]>();
   let showcaseSets: { name: string }[] = [];
   let workflows: Workflow[] = options.workflows ?? [];
+  let watermarkImageAvailable = Boolean(options.watermarkImageAvailable);
   let thumbnailCache = {
     directory: "C:/DataForge/thumbnails",
     file_count: 1200,
@@ -1778,6 +1849,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           return jsonResponse({ samples: options.editSamples ?? [] });
         }
 
+        if (opId === "resize") {
+          return jsonResponse({ sources: options.resizeSources ?? {} });
+        }
+
         if (opId === "restore_captions") {
           const backups = options.captionBackups ?? {};
           const scopedSet = Array.isArray(body.paths) ? new Set(body.paths) : null;
@@ -2083,43 +2158,442 @@ export function installMockBackend(options: MockBackendOptions = {}) {
             ),
           );
         }
+
+        if (opId === "find_duplicates") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [{ key: "write", tone: "run", label: "Compare", active: true }],
+              () => "write",
+            ),
+          );
+        }
+
+        if (opId === "check_quality") {
+          const resolution = Number(settings.resolution ?? 1024);
+          const videoResolution = Number(settings.video_resolution ?? 512);
+          const minSeconds = Number(settings.min_seconds ?? 0);
+          const maxSeconds = Number(settings.max_seconds ?? 10);
+          let problem: string | null = null;
+          if (
+            !Number.isInteger(resolution) ||
+            resolution < MIN_QUALITY_RESOLUTION ||
+            resolution > MAX_QUALITY_RESOLUTION
+          ) {
+            problem = `Image resolution must be ${MIN_QUALITY_RESOLUTION} to ${MAX_QUALITY_RESOLUTION} px.`;
+          } else if (
+            !Number.isInteger(videoResolution) ||
+            videoResolution < MIN_QUALITY_RESOLUTION ||
+            videoResolution > MAX_QUALITY_RESOLUTION
+          ) {
+            problem = `Video resolution must be ${MIN_QUALITY_RESOLUTION} to ${MAX_QUALITY_RESOLUTION} px.`;
+          } else if (
+            !Number.isFinite(minSeconds) ||
+            minSeconds < 0 ||
+            minSeconds > MAX_QUALITY_CLIP_SECONDS
+          ) {
+            problem = `Shortest clip must be 0 to ${MAX_QUALITY_CLIP_SECONDS} s.`;
+          } else if (
+            !Number.isFinite(maxSeconds) ||
+            maxSeconds <= 0 ||
+            maxSeconds > MAX_QUALITY_CLIP_SECONDS
+          ) {
+            problem = `Longest clip must be above 0 and at most ${MAX_QUALITY_CLIP_SECONDS} s.`;
+          } else if (minSeconds > maxSeconds) {
+            problem = "The shortest clip is longer than the longest.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Large enough", active: true },
+                { key: "small", tone: "attn", label: "Below the training size", active: true },
+                { key: "length", tone: "attn", label: "Clip too short or too long", active: true },
+              ],
+              (item) => {
+                const isVideo = item.media_type === "video";
+                if (!isVideo && !mockHasExt(item.name, MOCK_TRAINER_IMAGE_EXTS)) return "small";
+                if (item.width && item.height) {
+                  const target = isVideo ? videoResolution : resolution;
+                  if (item.width * item.height < target * target * 0.92) return "small";
+                }
+                if (
+                  isVideo &&
+                  item.duration !== null &&
+                  item.duration !== undefined &&
+                  (item.duration < minSeconds || item.duration > maxSeconds)
+                ) {
+                  return "length";
+                }
+                return "write";
+              },
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "auto_adjust") {
+          const reset = Boolean(settings.reset_adjustments);
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: reset ? "Reset" : "Adjust", active: true },
+                { key: "keep", tone: "dim", label: "Nothing to reset", rare: true },
+                {
+                  key: "unsupported",
+                  tone: "dim",
+                  label: "Skip, format not supported",
+                  rare: true,
+                },
+              ],
+              (item) => {
+                if (!mockHasExt(item.name, MOCK_EDITABLE_EXTS)) return "unsupported";
+                if (reset && !item.has_backup) return "keep";
+                return "write";
+              },
+            ),
+          );
+        }
+
+        if (opId === "resize") {
+          const resetSize = Boolean(settings.reset_size);
+          const megapixels = Number(settings.megapixels ?? 1);
+          const multiple = Number(settings.multiple ?? 16);
+          const mode = (settings.mode as ResizeMode | undefined) ?? "larger";
+          const frameRate =
+            settings.frame_rate === null || settings.frame_rate === undefined
+              ? null
+              : Number(settings.frame_rate);
+          const fit: SizeFit = { megapixels, multiple, mode };
+          const sources = options.resizeSources;
+          let problem: string | null = null;
+          if (!resetSize) {
+            if (
+              !Number.isFinite(megapixels) ||
+              megapixels <= 0 ||
+              megapixels > MAX_RESIZE_MEGAPIXELS
+            ) {
+              problem = `Megapixels must be above 0 and at most ${MAX_RESIZE_MEGAPIXELS}.`;
+            } else if (
+              !Number.isInteger(multiple) ||
+              multiple < 1 ||
+              multiple > MAX_RESIZE_MULTIPLE
+            ) {
+              problem = `The pixel multiple must be a whole number from 1 to ${MAX_RESIZE_MULTIPLE}.`;
+            }
+          }
+          let unknownCount = 0;
+          const plan = buildMockOperationPlan(
+            scopedItems,
+            resetSize
+              ? [
+                  { key: "shrink", tone: "run", label: "Reset to original", active: true },
+                  { key: "keep", tone: "dim", label: "Not resized" },
+                  {
+                    key: "unsupported",
+                    tone: "dim",
+                    label: "Skip, format not supported",
+                    rare: true,
+                  },
+                ]
+              : [
+                  { key: "shrink", tone: "run", label: "Shrink", active: true },
+                  { key: "grow", tone: "attn", label: "Enlarge", active: true },
+                  { key: "grid", tone: "dim", label: "Only trim to the grid", active: true },
+                  { key: "fits", tone: "dim", label: "Already fits" },
+                  {
+                    key: "unsupported",
+                    tone: "dim",
+                    label: "Skip, format not supported",
+                    rare: true,
+                  },
+                ],
+            (item) => {
+              const isVideo = mockHasExt(item.name, VIDEO_EDIT_EXTENSIONS);
+              if (!isVideo && !mockHasExt(item.name, IMAGE_EDIT_EXTENSIONS)) return "unsupported";
+              const source = sources?.[item.path];
+              const unknown = item.has_backup && !sources;
+              if (resetSize) {
+                const resized = Boolean(source && (source.scale !== 1 || Boolean(source.fit)));
+                return resized || unknown ? "shrink" : "keep";
+              }
+              const width = source?.width ?? item.width;
+              const height = source?.height ?? item.height;
+              if (!width || !height || problem !== null) return "unsupported";
+              if (unknown) unknownCount += 1;
+              const frame = { width, height };
+              const stored = source?.fit;
+              if (stored && mockSameFit(stored, fit)) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              const scale = fitScale(frame, fit);
+              const scaled = Boolean(source && source.scale !== 1);
+              if (scale === 1 && (scaled || (stored && fitScale(frame, stored) !== 1))) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              const target = fittedSize(frame, fit, isVideo);
+              if (!target) return "fits";
+              if (
+                target.width === frame.width &&
+                target.height === frame.height &&
+                !stored &&
+                !scaled
+              ) {
+                const retimed =
+                  isVideo && frameRate !== null && frameRate !== (source?.frame_rate ?? null);
+                return retimed ? "grid" : "fits";
+              }
+              if (scale === 1) return "grid";
+              return scale > 1 ? "grow" : "shrink";
+            },
+            { problem },
+          );
+          if (unknownCount > 0) plan.note = "Edited files may differ.";
+          return jsonResponse(plan);
+        }
+
+        if (opId === "split_video") {
+          const mode = String(settings.mode ?? "scenes");
+          const longest = Number(settings.longest_seconds ?? 5);
+          const interval = Number(settings.interval_seconds ?? 5);
+          const shortest = Number(settings.shortest_seconds ?? 1);
+          const active = mode === "scenes" ? longest : interval;
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === CLIPS_DIR_NAME) {
+            problem = `Cannot split videos inside a ${CLIPS_DIR_NAME} folder.`;
+          } else if (
+            !Number.isFinite(active) ||
+            active < MIN_SPLIT_CLIP_SECONDS ||
+            active > MAX_SPLIT_CLIP_SECONDS
+          ) {
+            problem = `Clip length must be ${MIN_SPLIT_CLIP_SECONDS} to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+          } else if (
+            !Number.isFinite(shortest) ||
+            shortest < 0 ||
+            shortest > MAX_SPLIT_CLIP_SECONDS
+          ) {
+            problem = `Shortest clip must be 0 to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+          } else if (shortest > active) {
+            problem = "The shortest clip is longer than the clip length.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Split", active: true },
+                { key: "skip", tone: "dim", label: "Not a video" },
+              ],
+              (item) => (mockHasExt(item.name, VIDEO_EXTENSIONS) ? "write" : "skip"),
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "watermark") {
+          const textEnabled = Boolean(settings.text_enabled);
+          const imageEnabled = Boolean(settings.image_enabled);
+          const text = String(settings.text ?? "");
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === "watermarked") {
+            problem = "Cannot watermark inside a watermarked folder.";
+          } else if (!textEnabled && !imageEnabled) {
+            problem = "Turn on the text or the image.";
+          } else if (textEnabled && !text.trim()) {
+            problem = "Enter the watermark text.";
+          } else if (textEnabled && mockHasControlChars(text)) {
+            problem = "Watermark text cannot contain control characters.";
+          } else if (imageEnabled && !watermarkImageAvailable) {
+            problem = "Choose a PNG for the watermark.";
+          }
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Mark a copy", active: true },
+                {
+                  key: "unsupported",
+                  tone: "dim",
+                  label: "Skip, format not supported",
+                  rare: true,
+                },
+              ],
+              (item) => (mockHasExt(item.name, MOCK_WATERMARK_EXTS) ? "write" : "unsupported"),
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "strip_metadata") {
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                { key: "write", tone: "run", label: "Strip", active: true },
+                { key: "skip", tone: "dim", label: "Nothing to strip" },
+              ],
+              (item) => (mockHasExt(item.name, MOCK_EDITABLE_EXTS) ? "write" : "skip"),
+            ),
+          );
+        }
+
+        if (opId === "comfy_run") {
+          const embedded = settings.source !== null && settings.source !== undefined;
+          const presetName = String(settings.preset ?? "").trim();
+          const presetInfo =
+            !embedded && presetName && options.comfyPresets
+              ? (options.comfyPresets.find((entry) => entry.name === presetName) ?? null)
+              : null;
+          const presetMissing =
+            !embedded && Boolean(presetName) && options.comfyPresets !== undefined && !presetInfo;
+          const generating =
+            embedded ||
+            settings.mode === "generate" ||
+            (settings.mode == null && presetInfo?.generates === true);
+          const count = Number(settings.count ?? 1);
+          const promptText = String(settings.prompt_text ?? "");
+          const namePrefix = String(settings.name_prefix ?? "");
+
+          let problem: string | null = null;
+          if (folderLeafName(folderPath).toLowerCase() === STAGING_DIR_NAME) {
+            problem = `Cannot run ComfyUI inside a ${STAGING_DIR_NAME} folder.`;
+          } else if (options.comfyUnreachable) {
+            problem = "ComfyUI is not reachable.";
+          } else if (presetMissing) {
+            problem = "Choose an available preset.";
+          } else if (!embedded && !presetName) {
+            problem = "Choose a preset.";
+          } else if (generating) {
+            if (promptText.includes(COMFY_CAPTION_TOKEN) && presetInfo?.accepts_prompt !== false) {
+              problem = `${COMFY_CAPTION_TOKEN} works only when editing files. Remove it from the prompt.`;
+            } else if (!Number.isInteger(count) || count < 1 || count > MAX_COMFY_GENERATE_COUNT) {
+              problem = `Generations must be 1 to ${MAX_COMFY_GENERATE_COUNT}.`;
+            } else {
+              problem = mockValidatePrefix(namePrefix);
+            }
+          }
+
+          if (generating) {
+            const makes = Number.isInteger(count) && count > 0 ? count : 0;
+            return jsonResponse({
+              problem,
+              files: scopedItems.map((item) => ({
+                name: item.name,
+                effect: "unused",
+                text: "Not used by this run",
+              })),
+              legend: [],
+              action_count: makes,
+              makes,
+              generates: true,
+              verb: null,
+              note: null,
+            } satisfies OperationPlan);
+          }
+
+          const expectedKind = presetInfo?.source_kind ?? "image";
+          const overwriteCandidates = Boolean(settings.overwrite_candidates);
+          return jsonResponse(
+            buildMockOperationPlan(
+              scopedItems,
+              [
+                {
+                  key: "write",
+                  tone: "run",
+                  label: `Process into ${STAGING_DIR_NAME}/`,
+                  active: true,
+                },
+                { key: "keep", tone: "dim", label: "Candidate already waiting" },
+                { key: "skip", tone: "dim", label: "Skip, the preset cannot load it" },
+              ],
+              (item) => {
+                if (item.media_type !== "gif" && item.media_type !== expectedKind) return "skip";
+                if (item.has_candidate && !overwriteCandidates) return "keep";
+                return "write";
+              },
+              { problem },
+            ),
+          );
+        }
+
+        if (opId === "comfy_showcase") {
+          const presetName = String(settings.preset ?? "").trim();
+          const subjectLoras = Array.isArray(settings.subject_loras)
+            ? (settings.subject_loras as string[])
+            : [];
+          const showcaseItems = Array.isArray(settings.items)
+            ? (settings.items as ComfyShowcaseItem[])
+            : [];
+          const enabledCount = showcaseItems.filter((item) => item.enabled).length;
+          const total = enabledCount * subjectLoras.length;
+          const presetMissing =
+            Boolean(presetName) &&
+            options.comfyPresets !== undefined &&
+            !options.comfyPresets.some((entry) => entry.name === presetName);
+
+          let problem: string | null;
+          if (folderLeafName(folderPath).toLowerCase() === STAGING_DIR_NAME) {
+            problem = `Cannot run LoRA showcase inside a ${STAGING_DIR_NAME} folder.`;
+          } else if (options.comfyUnreachable) {
+            problem = "ComfyUI is not reachable.";
+          } else if (presetMissing) {
+            problem = "Choose an available preset.";
+          } else if (!presetName) {
+            problem = "Choose a preset.";
+          } else if (subjectLoras.length === 0) {
+            problem = "Choose at least one LoRA.";
+          } else if (enabledCount === 0) {
+            problem = "Turn on at least one item.";
+          } else if (total > 200) {
+            problem = "At most 200 generations per showcase run.";
+          } else if (Boolean(settings.make_sheet) && total > 64) {
+            problem = "A showcase sheet can hold at most 64 cells.";
+          } else {
+            problem = mockValidatePrefix(String(settings.name_prefix ?? ""));
+          }
+
+          return jsonResponse({
+            problem,
+            files: scopedItems.map((item) => ({
+              name: item.name,
+              effect: "unused",
+              text: "Not used by this job",
+            })),
+            legend: [],
+            action_count: total,
+            makes: total,
+            generates: true,
+            verb: null,
+            note: null,
+          } satisfies OperationPlan);
+        }
       }
     }
 
     if (url.pathname === "/api/automation/comfy-process/presets" && method === "GET") {
-      return jsonResponse({ presets: [], available: true, error: null });
-    }
-
-    if (url.pathname === "/api/automation/strip-metadata" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "strip_metadata"));
-    }
-
-    if (url.pathname === "/api/automation/auto-adjust" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "auto_adjust"));
-    }
-
-    if (url.pathname === "/api/automation/resize" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "resize"));
-    }
-
-    if (url.pathname === "/api/automation/watermark" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "watermark"));
+      return jsonResponse({
+        presets: options.comfyPresets ?? [],
+        available: !options.comfyUnreachable,
+        error: null,
+      });
     }
 
     if (url.pathname === "/api/automation/watermark/image/info" && method === "GET") {
-      return jsonResponse({ available: false, width: 0, height: 0, revision: 0 });
+      return jsonResponse({
+        available: watermarkImageAvailable,
+        width: watermarkImageAvailable ? 40 : 0,
+        height: watermarkImageAvailable ? 20 : 0,
+        revision: watermarkImageAvailable ? 1 : 0,
+      });
     }
 
     if (url.pathname === "/api/automation/watermark/image" && method === "PUT") {
+      watermarkImageAvailable = true;
       return jsonResponse({ available: true, width: 40, height: 20, revision: 1 });
-    }
-
-    if (url.pathname === "/api/automation/resize/preview" && method === "POST") {
-      return jsonResponse({ sources: options.resizeSources ?? {} });
     }
 
     if (url.pathname === "/api/external/jobs") {

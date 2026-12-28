@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
+import type { OperationStartSettings } from "@/entities/operation/api/operations";
 import type { ExternalJob, Job, JobType } from "@/shared/types";
 
 export type ActivityTab = "jobs" | "training" | "notifications";
@@ -18,7 +18,7 @@ export interface JobsActionsContextValue {
   startJob: (
     jobType: JobType,
     folderPath: string,
-    body?: JobStartBody,
+    body?: OperationStartSettings,
     paths?: string[],
   ) => Promise<Job | null>;
   /** Queues a saved workflow's steps on `paths`, or the whole folder; null once reported. */

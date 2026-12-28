@@ -19,7 +19,7 @@ import { estimateSeconds, type JobEstimator } from "@/entities/operation/jobEsti
 import { quickActionRunJobId } from "@/shared/commands/commandIds";
 import { touchRecentAction } from "@/entities/preferences/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
-import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
+import type { OperationStartSettings } from "@/entities/operation/api/operations";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotify } from "@/shared/notifications/notifications";
@@ -265,7 +265,11 @@ export function useAutomationHost({
   );
 
   const startJobFromSheet = useCallback(
-    async (jobType: JobType, body: JobStartBody, paths: string[] | undefined): Promise<boolean> => {
+    async (
+      jobType: JobType,
+      body: OperationStartSettings,
+      paths: string[] | undefined,
+    ): Promise<boolean> => {
       if (!folder) return false;
       try {
         const job = await startJob(jobType, folder, body, paths);

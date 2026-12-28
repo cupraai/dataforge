@@ -19,7 +19,6 @@ import {
   planOperation,
   sampleOperation,
   startOperation,
-  usesGenericOperationStart,
 } from "./operations";
 import { operationCatalogById, useOperationCatalog } from "../operationCatalog";
 
@@ -148,34 +147,33 @@ describe("generic operations API client", () => {
     );
   });
 
-  it("enables generic start only for ported operations", () => {
-    for (const id of [
-      "auto_caption",
-      "set_captions",
-      "replace_captions",
-      "edit_captions",
-      "verify_captions",
-      "check_caption_rules",
-      "backup_captions",
-      "restore_captions",
-      "batch_rename",
-      "trim_video",
-    ] as const) {
-      expect(usesGenericOperationStart(id)).toBe(true);
-    }
-    for (const id of [
-      "find_duplicates",
-      "check_quality",
-      "auto_adjust",
+  it("samples resize originals through /api/operations/resize/sample", async () => {
+    postJsonMock.mockResolvedValueOnce({
+      sources: { "C:\\Photos\\a.jpg": { width: 3840, height: 2160, fit: null, scale: 0.5 } },
+    });
+
+    const sampled = await sampleOperation(
       "resize",
-      "split_video",
-      "watermark",
-      "strip_metadata",
-      "comfy_run",
-      "comfy_showcase",
-    ] as const) {
-      expect(usesGenericOperationStart(id)).toBe(false);
-    }
+      "C:\\Photos",
+      { megapixels: 1, multiple: 16, mode: "larger", frame_rate: null, reset_size: false },
+      ["C:\\Photos\\a.jpg"],
+    );
+
+    expect(sampled.sources["C:\\Photos\\a.jpg"]?.width).toBe(3840);
+    expect(postJsonMock).toHaveBeenCalledWith(
+      "/api/operations/resize/sample?path=C%3A%5CPhotos",
+      {
+        settings: {
+          megapixels: 1,
+          multiple: 16,
+          mode: "larger",
+          frame_rate: null,
+          reset_size: false,
+        },
+        paths: ["C:\\Photos\\a.jpg"],
+      },
+      { signal: undefined },
+    );
   });
 
   it("loads and indexes operation catalog entries through useOperationCatalog", async () => {

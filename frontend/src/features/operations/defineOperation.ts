@@ -84,6 +84,8 @@ export interface DraftContext {
 export interface OperationFormContext {
   folderPath: string;
   folderItems: readonly GalleryItem[];
+  /** Items currently in the active sheet scope (selected, in view, or whole folder). */
+  scopedItems?: readonly GalleryItem[];
   /** Explicit scoped media paths, or `undefined` when operating on the whole folder. */
   paths: string[] | undefined;
   scopeItemCount: number;

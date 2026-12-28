@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useQuery } from "@tanstack/react-query";
 import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import { fetchComfyPresets } from "@/entities/operation/api/startJob";
+import { fetchComfyPresets } from "@/entities/service/comfyPresets";
 import {
   useComfyPresetsAvailable,
   useLiveComfyPresets,
@@ -14,7 +14,7 @@ import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource"
 import { installMockBackend } from "@/test/mockBackend";
 import { queryWrapper } from "@/test/queryClient";
 
-vi.mock("@/entities/operation/api/startJob", () => ({
+vi.mock("@/entities/service/comfyPresets", () => ({
   fetchComfyPresets: vi.fn<typeof fetchComfyPresets>(),
 }));
 

@@ -13,18 +13,8 @@ export type SampleOperationId = {
   [Id in OperationId]: [OperationSampleResponse[Id]] extends [never] ? never : Id;
 }[OperationId];
 
-const GENERIC_START_OPERATIONS: ReadonlySet<OperationId> = new Set<OperationId>([
-  "auto_caption",
-  "set_captions",
-  "replace_captions",
-  "edit_captions",
-  "verify_captions",
-  "check_caption_rules",
-  "backup_captions",
-  "restore_captions",
-  "batch_rename",
-  "trim_video",
-]);
+/** Any operation's settings payload, for callers whose operation id is only known at runtime. */
+export type OperationStartSettings = OperationSettings[OperationId];
 
 function operationUrl(
   operationId: OperationId,
@@ -43,11 +33,6 @@ function operationRequestBody(settings: object, paths?: readonly string[]): Oper
     body.paths = [...paths];
   }
   return body;
-}
-
-/** Whether `operationId` starts through the generic `/api/operations/{id}/start` route. */
-export function usesGenericOperationStart(operationId: OperationId): boolean {
-  return GENERIC_START_OPERATIONS.has(operationId);
 }
 
 /** Fetches server-owned metadata for all registered operations. */
