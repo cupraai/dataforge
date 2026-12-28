@@ -2,7 +2,9 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as automationQueries from "@/entities/service/automationQueries";
-import { AutoCaptionSample } from "@/features/operations/sheet/JobFormsGroupA";
+import { AutoCaptionSample } from "@/features/operations/forms/AutoCaptionForm";
+import type { OperationFormContext } from "@/features/operations/defineOperation";
+import { emptyOutcomePlan } from "@/features/operations/operationPlan";
 import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -111,7 +113,7 @@ describe("JobSheet", () => {
     expect(screen.getByRole("button", { name: /^Run on/ })).toBeDisabled();
 
     await user.click(screen.getByRole("checkbox", { name: /Overwrite existing captions/ }));
-    expect(screen.getByRole("button", { name: "Clear 1 caption" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Clear 1 caption" })).toBeEnabled();
   });
 
   it("counts audio, shows it as skipped and never sends it", async () => {
@@ -127,9 +129,11 @@ describe("JobSheet", () => {
 
     expect(screen.getByRole("radio", { name: /Whole folder/ })).toHaveAccessibleName(/4/);
     await user.click(screen.getByRole("radio", { name: /In view/ }));
-    expect(screen.getByText("Skip, audio")).toBeInTheDocument();
+    expect(await screen.findByText("Skip, audio")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Name stem"), "ridge");
-    await user.click(screen.getByRole("button", { name: /^Run on|^Rename/ }));
+    const runButton = await screen.findByRole("button", { name: /^Run on|^Rename/ });
+    await waitFor(() => expect(runButton).toBeEnabled());
+    await user.click(runButton);
     await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
     expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path]);
   });
@@ -178,8 +182,33 @@ describe("JobSheet", () => {
 
   it("quotes the description of a JSON draft, not its JSON", () => {
     const description = JSON.stringify({ high_level_description: "A lake at dawn." });
+    const draftItem = { ...SUNSET, has_description: true, description };
+    const sampleContext = {
+      folderPath: FOLDER,
+      folderItems: [draftItem],
+      paths: undefined,
+      scopeItemCount: 1,
+      visionInfo: null,
+      visionReady: true,
+      visionUnreachable: false,
+      syspromptReady: true,
+      rulesReady: true,
+      hasCaptionBackup: false,
+      pickedPng: null,
+      onPickPng: () => {},
+      onClearPickedPng: () => {},
+      comfyPresets: [],
+      selectedComfyPreset: null,
+      comfyPresetMissing: false,
+      showcaseLoras: { options: [], loading: false, note: null, refresh: () => {} },
+    } satisfies OperationFormContext;
     renderWithQueryClient(
-      <AutoCaptionSample activeItems={[{ ...SUNSET, has_description: true, description }]} />,
+      <AutoCaptionSample
+        value={emptyAutomationSettings(FOLDER).auto_caption}
+        activeItems={[draftItem]}
+        context={sampleContext}
+        plan={{ ...emptyOutcomePlan(false), actionCount: 1, activeItems: [draftItem] }}
+      />,
     );
 
     expect(screen.getByText(/^Drafts are used/)).toHaveTextContent("“A lake at dawn.”");
@@ -216,14 +245,14 @@ describe("JobSheet", () => {
 
     // Missing stem shows validation warning in footer and disables Run.
     expect(within(dialog).getByText("Enter a name stem.")).toBeInTheDocument();
-    const runBtn = within(dialog).getByRole("button", { name: "Run on 2 files" });
+    const runBtn = await within(dialog).findByRole("button", { name: "Run on 2 files" });
     expect(runBtn).toBeDisabled();
     expect(runBtn).toHaveClass("button--danger-solid");
 
     await user.type(within(dialog).getByLabelText("Name stem"), "alpine");
     expect(within(dialog).getAllByText("alpine_001.png")).toHaveLength(2);
+    await waitFor(() => expect(runBtn).toBeEnabled());
     expect(within(dialog).getByText("Cannot be undone")).toBeInTheDocument();
-    expect(runBtn).toBeEnabled();
 
     // Clicking All jobs reveals the picker column.
     await user.click(within(dialog).getByRole("button", { name: "All jobs" }));

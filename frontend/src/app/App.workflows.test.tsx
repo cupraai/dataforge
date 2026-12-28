@@ -242,7 +242,7 @@ describe("App: workflows", () => {
     expect(await within(dialog).findByText("0 files")).toBeInTheDocument();
     expect(
       requestsTo(
-        `/api/automation/replace-captions/preview?path=${encodeURIComponent(HOME_PATH)}`,
+        `/api/operations/replace_captions/plan?path=${encodeURIComponent(HOME_PATH)}`,
         "POST",
       ),
     ).toHaveLength(1);

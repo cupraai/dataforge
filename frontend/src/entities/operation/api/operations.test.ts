@@ -149,9 +149,33 @@ describe("generic operations API client", () => {
   });
 
   it("enables generic start only for ported operations", () => {
-    expect(usesGenericOperationStart("trim_video")).toBe(true);
-    expect(usesGenericOperationStart("resize")).toBe(false);
-    expect(usesGenericOperationStart("auto_caption")).toBe(false);
+    for (const id of [
+      "auto_caption",
+      "set_captions",
+      "replace_captions",
+      "edit_captions",
+      "verify_captions",
+      "check_caption_rules",
+      "backup_captions",
+      "restore_captions",
+      "batch_rename",
+      "trim_video",
+    ] as const) {
+      expect(usesGenericOperationStart(id)).toBe(true);
+    }
+    for (const id of [
+      "find_duplicates",
+      "check_quality",
+      "auto_adjust",
+      "resize",
+      "split_video",
+      "watermark",
+      "strip_metadata",
+      "comfy_run",
+      "comfy_showcase",
+    ] as const) {
+      expect(usesGenericOperationStart(id)).toBe(false);
+    }
   });
 
   it("loads and indexes operation catalog entries through useOperationCatalog", async () => {

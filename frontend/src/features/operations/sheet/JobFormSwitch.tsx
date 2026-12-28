@@ -1,17 +1,7 @@
-import type { VisionLlmInfo } from "@/entities/service/visionLlm";
 import {
-  AutoCaptionForm,
-  BackupCaptionsForm,
-  BatchRenameForm,
-  CheckCaptionRulesForm,
-  EditCaptionsForm,
-  FindDuplicatesForm,
   CheckQualityForm,
-  ReplaceCaptionsForm,
-  RestoreCaptionsForm,
-  SetCaptionsForm,
+  FindDuplicatesForm,
   StripMetadataForm,
-  VerifyCaptionsForm,
 } from "@/features/operations/sheet/JobFormsGroupA";
 import {
   AutoAdjustForm,
@@ -25,13 +15,7 @@ import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
 import type { OperationDrafts, PickedWatermarkPng } from "@/features/operations/defineOperation";
 import type { LegacyOperationId } from "@/features/operations/jobSheetRegistry";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
-import type { InstructionKind } from "@/entities/caption/folderInstructions";
-import type {
-  ComfyPresetSummary,
-  GalleryItem,
-  RestoreCaptionsPreviewResponse,
-  WatermarkImageInfo,
-} from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, WatermarkImageInfo } from "@/shared/types";
 
 export interface JobFormSwitchProps {
   jobType: LegacyOperationId;
@@ -40,19 +24,7 @@ export interface JobFormSwitchProps {
     jobType: K,
     patch: Partial<OperationDrafts[K]>,
   ) => void;
-  folderPath: string;
   folderItems: readonly GalleryItem[];
-  scopeItemCount: number;
-  visionInfo: VisionLlmInfo | null;
-  visionReady: boolean;
-  syspromptReady: boolean;
-  syspromptPath?: string | null;
-  rulesReady: boolean;
-  rulesText?: string | null;
-  rulesPath?: string | null;
-  hasCaptionBackup: boolean;
-  backupPreview: RestoreCaptionsPreviewResponse | undefined;
-  replacePreviewError?: string | null;
   watermarkStoredImage: WatermarkImageInfo | undefined;
   pickedPng: PickedWatermarkPng | null;
   onPickPng: (file: File) => void;
@@ -64,27 +36,14 @@ export interface JobFormSwitchProps {
   showcaseLoras: ShowcaseLoras;
   editingStep?: boolean;
   disabled?: boolean;
-  onOpenInstructions?: (kind: InstructionKind) => void;
 }
 
-/** Renders the active job's form; shared identically by `JobSheet` and `WorkflowEditorDialog`. */
+/** Renders the remaining legacy job forms until Part 2 ports them to `forms/`. */
 export function JobFormSwitch({
   jobType,
   drafts,
   onPatchDraft,
-  folderPath,
   folderItems,
-  scopeItemCount,
-  visionInfo,
-  visionReady,
-  syspromptReady,
-  syspromptPath,
-  rulesReady,
-  rulesText,
-  rulesPath,
-  hasCaptionBackup,
-  backupPreview,
-  replacePreviewError,
   watermarkStoredImage,
   pickedPng,
   onPickPng,
@@ -96,74 +55,8 @@ export function JobFormSwitch({
   showcaseLoras,
   editingStep = false,
   disabled = false,
-  onOpenInstructions,
 }: JobFormSwitchProps) {
   switch (jobType) {
-    case "auto_caption":
-      return (
-        <AutoCaptionForm
-          value={drafts.auto_caption}
-          onChange={(patch) => onPatchDraft("auto_caption", patch)}
-          visionInfo={visionInfo}
-          visionReady={visionReady}
-          syspromptReady={syspromptReady}
-          syspromptPath={syspromptPath}
-          editingStep={editingStep}
-          disabled={disabled}
-          onOpenInstructions={onOpenInstructions}
-        />
-      );
-    case "set_captions":
-      return (
-        <SetCaptionsForm
-          value={drafts.set_captions}
-          onChange={(patch) => onPatchDraft("set_captions", patch)}
-          disabled={disabled}
-        />
-      );
-    case "replace_captions":
-      return (
-        <ReplaceCaptionsForm
-          value={drafts.replace_captions}
-          onChange={(patch) => onPatchDraft("replace_captions", patch)}
-          previewError={replacePreviewError}
-          disabled={disabled}
-        />
-      );
-    case "edit_captions":
-      return (
-        <EditCaptionsForm
-          value={drafts.edit_captions}
-          onChange={(patch) => onPatchDraft("edit_captions", patch)}
-          folderPath={folderPath}
-          visionInfo={visionInfo}
-          visionReady={visionReady}
-          editingStep={editingStep}
-          disabled={disabled}
-        />
-      );
-    case "check_caption_rules":
-      return (
-        <CheckCaptionRulesForm
-          rulesReady={rulesReady}
-          rulesText={rulesText}
-          rulesPath={rulesPath}
-          editingStep={editingStep}
-          onOpenInstructions={onOpenInstructions}
-        />
-      );
-    case "verify_captions":
-      return (
-        <VerifyCaptionsForm
-          value={drafts.verify_captions}
-          onChange={(patch) => onPatchDraft("verify_captions", patch)}
-          folderPath={folderPath}
-          visionInfo={visionInfo}
-          visionReady={visionReady}
-          editingStep={editingStep}
-          disabled={disabled}
-        />
-      );
     case "find_duplicates":
       return (
         <FindDuplicatesForm
@@ -216,33 +109,8 @@ export function JobFormSwitch({
           disabled={disabled}
         />
       );
-    case "batch_rename":
-      return (
-        <BatchRenameForm
-          value={drafts.batch_rename}
-          onChange={(patch) => onPatchDraft("batch_rename", patch)}
-          itemCount={scopeItemCount}
-          disabled={disabled}
-        />
-      );
     case "strip_metadata":
       return <StripMetadataForm />;
-    case "backup_captions":
-      return (
-        <BackupCaptionsForm
-          hasCaptionBackup={hasCaptionBackup}
-          backupPreview={backupPreview}
-          editingStep={editingStep}
-        />
-      );
-    case "restore_captions":
-      return (
-        <RestoreCaptionsForm
-          hasCaptionBackup={hasCaptionBackup}
-          preview={backupPreview}
-          editingStep={editingStep}
-        />
-      );
     case "comfy_run":
       return (
         <ComfyRunForm

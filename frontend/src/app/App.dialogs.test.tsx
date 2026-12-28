@@ -92,7 +92,7 @@ describe("App: dialogs", () => {
         return `${(init?.method ?? "GET").toUpperCase()} ${new URL(requestUrl, "http://localhost").pathname}`;
       });
       const saved = calls.indexOf("PUT /api/caption-rules");
-      const started = calls.indexOf("POST /api/automation/check-caption-rules");
+      const started = calls.indexOf("POST /api/operations/check_caption_rules/start");
       expect(saved).toBeGreaterThanOrEqual(0);
       expect(started).toBeGreaterThan(saved);
     });
@@ -150,8 +150,8 @@ describe("App: dialogs", () => {
         const requestUrl =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         return (
-          new URL(requestUrl, "http://localhost").pathname === "/api/automation/auto-caption" &&
-          (init?.method ?? "GET").toUpperCase() === "POST"
+          new URL(requestUrl, "http://localhost").pathname ===
+            "/api/operations/auto_caption/start" && (init?.method ?? "GET").toUpperCase() === "POST"
         );
       }),
     ).toBe(false);
@@ -174,7 +174,7 @@ describe("App: dialogs", () => {
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const url = new URL(requestUrl, "http://localhost");
         return (
-          url.pathname === "/api/automation/auto-caption" &&
+          url.pathname === "/api/operations/auto_caption/start" &&
           (init?.method ?? "GET").toUpperCase() === "POST"
         );
       });
@@ -182,8 +182,8 @@ describe("App: dialogs", () => {
       const last = autoCalls[autoCalls.length - 1];
       const init = last[1];
       const body = init?.body ? JSON.parse(init.body as string) : {};
-      expect(body.thinking).toBe("off");
-      expect(body.caption_audio).toBe(true);
+      expect(body.settings?.thinking).toBe("off");
+      expect(body.settings?.caption_audio).toBe(true);
     });
   });
 });

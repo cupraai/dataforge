@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { startOperation } from "@/entities/operation/api/operations";
+import type * as OperationsApi from "@/entities/operation/api/operations";
 import { startAutomationJob } from "@/entities/operation/api/startJob";
 import { FOLDER_INSTRUCTIONS_KEY } from "@/entities/caption/useFolderInstructions";
 import { cancelJob, deleteAllJobs, deleteJob, fetchJobs } from "@/entities/operation/api/jobs";
@@ -31,6 +33,14 @@ vi.mock("@/entities/operation/api/jobs", () => ({
   deleteAllJobs: vi.fn<typeof deleteAllJobs>(),
 }));
 
+vi.mock("@/entities/operation/api/operations", async (importOriginal) => {
+  const actual = await importOriginal<typeof OperationsApi>();
+  return {
+    ...actual,
+    startOperation: vi.fn<typeof startOperation>(),
+  };
+});
+
 vi.mock("@/entities/operation/api/startJob", () => ({
   startAutomationJob: vi.fn<typeof startAutomationJob>(),
 }));
@@ -44,6 +54,7 @@ const listJobs = vi.mocked(fetchJobs);
 const deleteJobMock = vi.mocked(deleteJob);
 const deleteAllJobsMock = vi.mocked(deleteAllJobs);
 const listExternalJobs = vi.mocked(fetchExternalJobs);
+const startOperationMock = vi.mocked(startOperation);
 const startJobMock = vi.mocked(startAutomationJob);
 const cancelJobMock = vi.mocked(cancelJob);
 const stopExternalMock = vi.mocked(stopExternalJob);
@@ -389,9 +400,14 @@ describe("JobsProvider", () => {
 
   it.each([
     [
-      "start",
-      () => startJobMock,
+      "start (generic)",
+      () => startOperationMock,
       (jobs: ReturnType<typeof useJobs>) => jobs.startJob("auto_caption", "C:/data"),
+    ],
+    [
+      "start (legacy)",
+      () => startJobMock,
+      (jobs: ReturnType<typeof useJobs>) => jobs.startJob("resize", "C:/data"),
     ],
     ["cancel", () => cancelJobMock, (jobs: ReturnType<typeof useJobs>) => jobs.cancelJob("job-1")],
     [

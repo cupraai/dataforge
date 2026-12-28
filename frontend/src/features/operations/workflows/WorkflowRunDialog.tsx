@@ -1,6 +1,6 @@
 import { jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { operationSummary } from "@/features/operations/registry";
 import { useThinkingChoices } from "@/features/operations/workflows/useThinkingChoices";
-import { stepSummary } from "@/entities/operation/stepSummary";
 import { formatCount } from "@/shared/lib/format";
 import type { Workflow } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
@@ -82,7 +82,7 @@ export function WorkflowRunDialog({
               <span className="wf-plan__copy">
                 <b>{jobTypeLabelFor(step.job_type)}</b>
                 <small>
-                  {stepSummary(step, thinkingChoices)}
+                  {operationSummary(step, { thinkingChoices: thinkingChoices ?? [] })}
                   {step.on_failed_files === "continue" &&
                     index < workflow.steps.length - 1 &&
                     " · continues past failed files"}

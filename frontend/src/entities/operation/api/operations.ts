@@ -5,10 +5,26 @@ import type {
   OperationId,
   OperationPlan,
   OperationRequest,
+  OperationSampleResponse,
   OperationSettings,
 } from "@/shared/types";
 
-const GENERIC_START_OPERATIONS: ReadonlySet<OperationId> = new Set<OperationId>(["trim_video"]);
+export type SampleOperationId = {
+  [Id in OperationId]: [OperationSampleResponse[Id]] extends [never] ? never : Id;
+}[OperationId];
+
+const GENERIC_START_OPERATIONS: ReadonlySet<OperationId> = new Set<OperationId>([
+  "auto_caption",
+  "set_captions",
+  "replace_captions",
+  "edit_captions",
+  "verify_captions",
+  "check_caption_rules",
+  "backup_captions",
+  "restore_captions",
+  "batch_rename",
+  "trim_video",
+]);
 
 function operationUrl(
   operationId: OperationId,
@@ -70,14 +86,14 @@ export async function startOperation<Id extends OperationId>(
 }
 
 /** Requests a live sample preview through `/api/operations/{id}/sample`. */
-export async function sampleOperation<Id extends OperationId, R = unknown>(
+export async function sampleOperation<Id extends SampleOperationId>(
   operationId: Id,
   folderPath: string,
   settings: OperationSettings[Id],
   paths?: readonly string[],
   signal?: AbortSignal,
-): Promise<R> {
-  return postJson<R>(
+): Promise<OperationSampleResponse[Id]> {
+  return postJson<OperationSampleResponse[Id]>(
     operationUrl(operationId, "sample", folderPath),
     operationRequestBody(settings, paths),
     { signal },
