@@ -40,6 +40,8 @@ _JOB_SCHEMA: tuple[tuple[str, str], ...] = (
     # A workflow step's file paths, so a stopped run can resume on its scope.
     ("paths_json", "TEXT"),
     ("thinking", "TEXT"),
+    ("warning", "TEXT"),
+    ("lets_next_start", "INTEGER NOT NULL DEFAULT 1"),
 )
 
 _JOB_COLUMN_NAMES = tuple(name for name, _ in _JOB_SCHEMA)
@@ -104,6 +106,8 @@ def recover_stale_jobs() -> list[str]:
             UPDATE jobs
             SET status = 'interrupted',
                 error = COALESCE(error, 'Job interrupted when the server restarted.'),
+                warning = NULL,
+                lets_next_start = 0,
                 finished_at = COALESCE(finished_at, datetime('now')),
                 revision = ?
             WHERE status IN ('queued', 'running')
@@ -152,6 +156,7 @@ def _row_to_dict(row: tuple, columns: tuple[str, ...] = _JOB_COLUMN_NAMES) -> di
         "processed": int(values["processed"] or 0),
         "revision": int(values["revision"] or 0),
         "generates": bool(values["generates"]),
+        "lets_next_start": bool(values["lets_next_start"]),
         "undoable": bool(undoable),
         "stats": {key: int(value) for key, value in stats.items()},
         "workflow_run": workflow_run or None,
@@ -185,6 +190,14 @@ def _job_column_value(job: dict[str, object], column: str) -> object:
         return value if isinstance(value, int) and not isinstance(value, bool) else 0
     if column == "generates":
         return 1 if job.get(column) is True else 0
+    if column == "lets_next_start":
+        explicit = job.get("lets_next_start")
+        if isinstance(explicit, bool):
+            return 1 if explicit else 0
+        clean = job.get("finished_cleanly")
+        if isinstance(clean, bool):
+            return 1 if clean else 0
+        return 1 if job.get("status") == "completed" else 0
     if column == "stats_json":
         return json.dumps(job.get("stats") or {})
     if column == "results_json":

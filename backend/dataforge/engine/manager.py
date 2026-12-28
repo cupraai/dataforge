@@ -617,6 +617,8 @@ class JobManager:
             # A queued job has no worker to notice the flag.
             if self._queue.dequeue(job_id):
                 job.status = "cancelled"
+                job.warning = None
+                job.lets_next_start = False
                 job.finished_at = utc_now()
                 self._save_snapshot(job_id, job.to_dict(catalog=self._catalog()), force=True)
                 self._cancel_following_workflow_steps_unlocked(job)
@@ -641,6 +643,8 @@ class JobManager:
             run.cancel_event.set()
             other.status = "cancelled"
             other.error = reason
+            other.warning = None
+            other.lets_next_start = False
             other.finished_at = utc_now()
             try:
                 self._save_snapshot(
@@ -1025,6 +1029,8 @@ class JobManager:
             run.cancel_event.set()
             skipped.status = "cancelled"
             skipped.error = reason
+            skipped.warning = None
+            skipped.lets_next_start = False
             skipped.finished_at = utc_now()
             # One notification for the whole queue; a DB error must not skip remaining jobs.
             try:
@@ -1054,6 +1060,8 @@ class JobManager:
                 return False
             if cancel_event.is_set():
                 job.status = "cancelled"
+                job.warning = None
+                job.lets_next_start = False
                 job.finished_at = utc_now()
             else:
                 job.status = "running"
@@ -1103,6 +1111,8 @@ class JobManager:
                 return
             job.status = "failed"
             job.error = error
+            job.warning = None
+            job.lets_next_start = False
             job.finished_at = utc_now()
             self._save_snapshot(job_id, job.to_dict(catalog=catalog))
 

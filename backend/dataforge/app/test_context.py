@@ -117,6 +117,22 @@ class AppContextIsolationTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["draft_caption_threshold"]["value"], 612)
 
+    def test_each_context_owns_an_isolated_service_status_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx_a = create_context(db_path=Path(tmp) / "a.db")
+            ctx_b = create_context(db_path=Path(tmp) / "b.db")
+            self.addCleanup(ctx_a.db.close_all_connections)
+            self.addCleanup(ctx_b.db.close_all_connections)
+
+            eff = ctx_a.settings.effective().model_copy(
+                update={"vision_base_url": "http://127.0.0.1:1234/v1", "vision_model": "qwen"}
+            )
+            ctx_a.service_status.record("vision", eff, reachable=True)
+            ctx_b.service_status.record("vision", eff, reachable=False)
+
+            self.assertEqual(ctx_a.service_status.status("vision", eff), "ready")
+            self.assertEqual(ctx_b.service_status.status("vision", eff), "offline")
+
 
 class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_startup_and_shutdown_run_storage_engine_and_feeds(self) -> None:

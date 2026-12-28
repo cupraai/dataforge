@@ -4,7 +4,13 @@ Per Decision #8 in `plan.md`, production code leaves no legacy code, backwards-c
 
 ## Database (`backend/data/app.db`)
 
-- *(None required through Gate 2 — `file_changes` is a new table created automatically on startup.)*
+- **T3.9-prep (`jobs` verdict columns)**: `jobs` now persists `Verdict.warning` and `Verdict.lets_next_start` directly instead of recomputing them only in memory. Run once against an existing `backend/data/app.db` before first launch:
+
+  ```sql
+  ALTER TABLE jobs ADD COLUMN warning TEXT;
+  ALTER TABLE jobs ADD COLUMN lets_next_start INTEGER NOT NULL DEFAULT 1;
+  UPDATE jobs SET lets_next_start = 0 WHERE status != 'completed';
+  ```
 
 ## Dataset sidecars and files
 

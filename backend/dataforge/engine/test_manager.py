@@ -13,7 +13,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from dataforge.app.catalog import OperationCatalog, get_default_catalog
+from dataforge.app.catalog import OperationCatalog, create_catalog, get_default_catalog
 from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.app.wire import ComfyRunRunSettings
 from dataforge.assets.changes import Changes
@@ -120,6 +120,31 @@ class JobManagerQueueTests(unittest.TestCase):
 
 def _with_runner(job_type: str, run):
     return patch.dict(JOB_SPECS, {job_type: replace(JOB_SPECS[job_type], run=run)})
+
+
+def _op_run_adapter(legacy_fn):
+    def _run(ctx: RunContext, scope: Scope, _settings, _prepared) -> RunResult:
+        params = dict(ctx.legacy_params or {})
+        raw = legacy_fn(
+            scope.folder,
+            should_cancel=ctx.should_cancel,
+            on_progress=ctx.on_progress,
+            **params,
+        )
+        return RunResult(
+            total=int(raw.get("total", 0)),
+            processed=int(raw.get("processed", 0)),
+            stats=dict(raw.get("stats", {})),
+            results=list(raw.get("results", [])),
+        )
+
+    return _run
+
+
+def _patch_catalog_ops(overrides: dict[str, Operation]):
+    catalog = get_default_catalog()
+    assert isinstance(catalog, OperationCatalog)
+    return patch.dict(catalog._operations, overrides)
 
 
 class JobManagerExecutionTests(unittest.TestCase):
@@ -285,12 +310,18 @@ class FolderQueueTests(unittest.TestCase):
         clear_notifications_for_tests()
 
     def _queue(self, root, first: _Gate, second_run, third_run=None):
+        from contextlib import ExitStack
+
+        catalog = get_default_catalog()
+        set_op = replace(catalog.get("set_captions"), run=_op_run_adapter(second_run))
         runners = {
             "strip_metadata": replace(JOB_SPECS["strip_metadata"], run=first),
-            "set_captions": replace(JOB_SPECS["set_captions"], run=second_run),
             "find_duplicates": replace(JOB_SPECS["find_duplicates"], run=third_run or second_run),
         }
-        return patch.dict(JOB_SPECS, runners)
+        stack = ExitStack()
+        stack.enter_context(patch.dict(JOB_SPECS, runners))
+        stack.enter_context(_patch_catalog_ops({"set_captions": set_op}))
+        return stack
 
     def test_a_job_started_while_another_runs_waits_and_then_runs(self) -> None:
         first = _Gate()
@@ -497,6 +528,14 @@ class ComputeSlotTests(unittest.TestCase):
         reset_job_manager()
 
     def _specs(self, first, later):
+        from contextlib import ExitStack
+
+        catalog = get_default_catalog()
+        set_op = replace(
+            catalog.get("set_captions"),
+            prepare=None,
+            run=_op_run_adapter(later),
+        )
         specs = {
             "find_duplicates": replace(
                 JOB_SPECS["find_duplicates"], run=first, validate=_no_validation
@@ -504,9 +543,11 @@ class ComputeSlotTests(unittest.TestCase):
             "check_quality": replace(
                 JOB_SPECS["check_quality"], run=later, validate=_no_validation
             ),
-            "set_captions": replace(JOB_SPECS["set_captions"], run=later, validate=_no_validation),
         }
-        return patch.dict(JOB_SPECS, specs)
+        stack = ExitStack()
+        stack.enter_context(patch.dict(JOB_SPECS, specs))
+        stack.enter_context(_patch_catalog_ops({"set_captions": set_op}))
+        return stack
 
     def _later(self, ran: list[str]):
         def later(_folder, **_params):
@@ -829,9 +870,9 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         )
         jobs_store.save_job(started.to_dict())
         jobs_store.save_job(never_started.to_dict())
-        spec = replace(JOB_SPECS["batch_rename"], recover=repaired.append)
+        rename_op = replace(get_default_catalog().get("batch_rename"), recover=repaired.append)
 
-        with patch.dict(JOB_SPECS, {"batch_rename": spec}):
+        with _patch_catalog_ops({"batch_rename": rename_op}):
             job_manager.initialize()
 
         # The store normalizes folders; on POSIX this Windows path resolves under the cwd.
@@ -850,9 +891,9 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         def fail(_folder: Path) -> None:
             raise OSError("The drive is gone")
 
-        spec = replace(JOB_SPECS["batch_rename"], recover=fail)
+        rename_op = replace(get_default_catalog().get("batch_rename"), recover=fail)
         with (
-            patch.dict(JOB_SPECS, {"batch_rename": spec}),
+            _patch_catalog_ops({"batch_rename": rename_op}),
             self.assertLogs("dataforge.engine.manager", "ERROR"),
         ):
             job_manager.initialize()
@@ -944,13 +985,13 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 with lock:
                     active_now -= 1
 
-        spec = JobSpec(
-            thread_prefix="test-cap",
-            validate=lambda _folder, **_params: None,
-            run=run_stub,
+        op = replace(
+            get_default_catalog().get("set_captions"),
+            prepare=None,
+            run=_op_run_adapter(run_stub),
         )
 
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"set_captions": spec}):
+        with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
             first = manager.queue_job("set_captions", root, tag="first")
             self.assertTrue(started_first.wait(timeout=3.0))
 
@@ -998,13 +1039,13 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 with lock:
                     active_now -= 1
 
-        spec = JobSpec(
-            thread_prefix="test-cap",
-            validate=lambda _folder, **_params: None,
-            run=run_stub,
+        op = replace(
+            get_default_catalog().get("set_captions"),
+            prepare=None,
+            run=_op_run_adapter(run_stub),
         )
 
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"set_captions": spec}):
+        with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
             manager.queue_job("set_captions", root, tag="first")
             self.assertTrue(started_first.wait(timeout=3.0))
 
@@ -1277,17 +1318,15 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             comfy_spec = replace(
                 JOB_SPECS["comfy_run"], run=run_comfy, validate=lambda *_a, **_k: None
             )
-            rename_spec = replace(
-                JOB_SPECS["batch_rename"],
-                run=lambda *_a, **_k: {
-                    "total": 1,
-                    "processed": 1,
-                    "stats": {"success": 1},
-                    "results": [],
-                },
-                validate=lambda *_a, **_k: None,
+            rename_op = replace(
+                get_default_catalog().get("batch_rename"),
+                prepare=None,
+                run=lambda *_a: RunResult(total=1, processed=1, stats={"success": 1}),
             )
-            with patch.dict(JOB_SPECS, {"comfy_run": comfy_spec, "batch_rename": rename_spec}):
+            with (
+                patch.dict(JOB_SPECS, {"comfy_run": comfy_spec}),
+                _patch_catalog_ops({"batch_rename": rename_op}),
+            ):
                 runs = manager.start_chain(
                     root,
                     [
@@ -1300,6 +1339,42 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                     self.assertEqual(self._wait_for_terminal(manager, run_handle.id), "completed")
 
             self.assertIs(received["edits_only"], True)
+
+    def test_persists_verdict_warning_and_lets_next_start_in_sqlite(self) -> None:
+        catalog = create_catalog()
+        custom_op = replace(
+            catalog.get("strip_metadata"),
+            prepare=None,
+            run=lambda _ctx, _scope, _s, _p: RunResult(
+                total=2, processed=2, stats={"total": 2, "success": 1, "busy": 1}
+            ),
+            verdict=lambda _stats, _gen: Verdict(
+                status="completed",
+                warning="1 file was busy and skipped.",
+                lets_next_start=False,
+            ),
+        )
+        manager = JobManager(catalog=catalog)
+        with (
+            TempMediaFolder() as root,
+            patch.object(catalog, "get", return_value=custom_op),
+            patch.object(catalog, "maybe_get", return_value=custom_op),
+        ):
+            write_media(root, "photo.png")
+            run_handle = manager.start("strip_metadata", Scope(folder=root), EmptyJobSettings())
+            self.assertEqual(self._wait_for_terminal(manager, run_handle.id), "completed")
+
+            # Simulate a restart by dropping in-memory jobs and reloading directly from SQLite.
+            with manager._lock:
+                manager._jobs.clear()
+
+            reloaded = manager.get_job(run_handle.id)
+            assert reloaded is not None
+            self.assertEqual(reloaded.warning, "1 file was busy and skipped.")
+            self.assertIs(reloaded.lets_next_start, False)
+            summary = reloaded.to_summary_dict()
+            self.assertEqual(summary["warning"], "1 file was busy and skipped.")
+            self.assertIs(summary["finished_cleanly"], False)
 
 
 if __name__ == "__main__":

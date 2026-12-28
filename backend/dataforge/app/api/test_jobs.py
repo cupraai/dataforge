@@ -8,7 +8,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.app.catalog import OperationCatalog, get_default_catalog
 from dataforge.engine.manager import Job, job_manager
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.store import save_job
@@ -400,12 +400,16 @@ class JobUndoTests(unittest.TestCase):
             media = write_media(root, "lake.png")
             write_txt_caption(media, "A lake.")
 
-            def write_then_fail(folder, **params):
-                run_set_captions_job(folder, **params)
+            catalog = get_default_catalog()
+            assert isinstance(catalog, OperationCatalog)
+            base_op = catalog.get("set_captions")
+
+            def write_then_fail(ctx, scope, settings, prepared):
+                base_op.run(ctx, scope, settings, prepared)
                 raise RuntimeError("The model server stopped answering")
 
-            spec = replace(JOB_SPECS["set_captions"], run=write_then_fail)
-            with patch.dict(JOB_SPECS, {"set_captions": spec}):
+            failing_op = replace(base_op, run=write_then_fail)
+            with patch.dict(catalog._operations, {"set_captions": failing_op}):
                 job_id = self._set_captions(root, "Replaced.")
 
             job = client.get(f"/api/jobs/{job_id}").json()

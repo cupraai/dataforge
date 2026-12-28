@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, Request
 
+from dataforge.app.service_status import ServiceStatusCache
 from dataforge.assets.changes import Changes, set_default_changes
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.companions import (
@@ -191,6 +192,7 @@ class AppContext:
         engine: JobManager,
         feeds: AppFeeds,
         compute: ComputeExecutor,
+        service_status: ServiceStatusCache,
     ) -> None:
         self.db = db
         self.events = events
@@ -202,6 +204,7 @@ class AppContext:
         self.engine = engine
         self.feeds = feeds
         self.compute = compute
+        self.service_status = service_status
 
     def init_storage(self) -> None:
         """Create database tables and load persisted settings into memory."""
@@ -236,6 +239,7 @@ def create_context(
     engine: JobManager | None = None,
     feeds: AppFeeds | None = None,
     compute: ComputeExecutor | None = None,
+    service_status: ServiceStatusCache | None = None,
 ) -> AppContext:
     """Build an isolated ``AppContext`` with all package tables registered."""
     database = db if db is not None else Database(path=db_path)
@@ -279,6 +283,7 @@ def create_context(
     else:
         job_engine = engine
     app_feeds = feeds if feeds is not None else AppFeeds()
+    status_cache = service_status if service_status is not None else ServiceStatusCache()
     return AppContext(
         db=database,
         events=event_hub,
@@ -290,6 +295,7 @@ def create_context(
         engine=job_engine,
         feeds=app_feeds,
         compute=compute_pool,
+        service_status=status_cache,
     )
 
 

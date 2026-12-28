@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from dataforge.app.api.resolve import job_response, resolve_folder
 from dataforge.app.catalog import catalog_response
 from dataforge.app.context import AppContext, get_context
+from dataforge.app.service_status import ServiceStatusCache
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import (
     Operation,
@@ -29,11 +30,8 @@ from dataforge.engine.wire import (
     OperationRequest,
 )
 from dataforge.modules.editing.operations.watermark import read_watermark_image_info
-from dataforge.platform.comfy.client import probe_available
 from dataforge.platform.comfy.workflows import list_comfy_presets
 from dataforge.platform.files.paths import preference_folder_key
-from dataforge.platform.model_server.client import model_client
-from dataforge.platform.model_server.served_model import read_served_model
 from dataforge.platform.settings import EffectiveSettings
 
 router = APIRouter()
@@ -48,19 +46,20 @@ def _validated_settings(operation, raw_settings: dict[str, object]):
         raise RequestValidationError(exc.errors()) from exc
 
 
-def _plan_services_for(op: Operation[Any], effective: EffectiveSettings) -> PlanServices:
-    """Probe only the external services and server prerequisites required by ``op``."""
-    vision: ServiceState = "unconfigured"
-    if op.needs == "vision" and effective.vision_base_url.strip():
-        with model_client() as client:
-            served = read_served_model(client, effective.vision_model)
-        vision = "ready" if served.reachable else "offline"
+def _plan_services_for(
+    op: Operation[Any],
+    effective: EffectiveSettings,
+    service_status: ServiceStatusCache,
+) -> PlanServices:
+    """Read cached external service status and server prerequisites without blocking ``/plan``."""
+    vision: ServiceState = (
+        service_status.status("vision", effective) if op.needs == "vision" else "unconfigured"
+    )
 
     comfy: ServiceState = "unconfigured"
     comfy_presets: dict[str, PlanPresetInfo] = {}
     if op.needs == "comfy":
-        if effective.comfy_base_url.strip():
-            comfy = "ready" if probe_available() else "offline"
+        comfy = service_status.status("comfy", effective)
         comfy_presets = {
             preset.name: PlanPresetInfo(
                 name=preset.name,
@@ -113,7 +112,7 @@ def plan_operation(
     plan_ctx = PlanContext(
         folder_view=folder_view,
         settings=effective,
-        services=_plan_services_for(op, effective),
+        services=_plan_services_for(op, effective, context.service_status),
     )
     plan = op.plan(plan_ctx, scope, validated)
     # Serialize directly via pydantic_core instead of FastAPI's dict round-trip on large plans.

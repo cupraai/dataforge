@@ -1,8 +1,9 @@
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from dataforge.app.about import describe_installation
+from dataforge.app.context import AppContext, get_context
 from dataforge.app.wire import AboutResponse
 from dataforge.modules.system.performance import get_system_performance
 from dataforge.modules.system.specs import get_system_specs
@@ -29,10 +30,15 @@ def read_system_performance() -> SystemPerformanceResponse:
 
 
 @router.get("/system/vision-llm", response_model=VisionLlmInfoResponse)
-def read_vision_llm_info() -> VisionLlmInfoResponse:
+def read_vision_llm_info(
+    context: AppContext = Depends(get_context),
+) -> VisionLlmInfoResponse:
     configured = get_openai_model()
     with model_client() as client:
         served = read_served_model(client, configured)
+    context.service_status.record(
+        "vision", context.settings.effective(), reachable=served.reachable
+    )
     return VisionLlmInfoResponse(
         model=configured,
         base_url=get_openai_base_url(),

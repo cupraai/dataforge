@@ -55,6 +55,11 @@ def stored_int(data: dict[str, object], key: str) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
+def stored_optional_bool(data: dict[str, object], key: str) -> bool | None:
+    value = data.get(key)
+    return value if isinstance(value, bool) else None
+
+
 def stored_workflow_run(data: dict[str, object]) -> dict[str, object] | None:
     value = data.get("workflow_run")
     return dict(value) if isinstance(value, dict) else None
@@ -151,6 +156,8 @@ class Job:
             settings=stored_settings(data),
             paths=stored_paths(data),
             thinking=stored_text(data, "thinking"),
+            warning=stored_text(data, "warning"),
+            lets_next_start=stored_optional_bool(data, "lets_next_start"),
         )
 
     def derived_error(self, catalog: Catalog | None = None) -> str | None:
@@ -179,10 +186,10 @@ class Job:
         return verdict.warning if verdict.status == "completed" else None
 
     def derived_lets_next_start(self, catalog: Catalog | None = None) -> bool | None:
-        if self.lets_next_start is not None:
-            return self.lets_next_start
         if self.status != "completed":
             return False
+        if self.lets_next_start is not None:
+            return self.lets_next_start
         resolved = catalog if catalog is not None else maybe_default_catalog()
         if resolved is None:
             return None
@@ -219,6 +226,7 @@ class Job:
         }
         lets_next = self.derived_lets_next_start(catalog)
         if lets_next is not None:
+            summary["lets_next_start"] = lets_next
             summary["finished_cleanly"] = lets_next
         return summary
 

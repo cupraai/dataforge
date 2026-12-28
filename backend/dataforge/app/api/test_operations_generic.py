@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+import time
 import unittest
 from dataclasses import replace
 from unittest.mock import patch
@@ -7,6 +9,8 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.app.catalog import get_default_catalog
+from dataforge.app.context import get_default_context
+from dataforge.app.wire import ServiceProbeResponse
 from dataforge.assets.changes import Changes
 from dataforge.engine.operation import PlanContext, PlanServices, RunContext
 from dataforge.engine.wire import OperationPlan
@@ -33,6 +37,12 @@ def setUpModule() -> None:
 class GenericOperationRoutesTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()
+        get_default_context().service_status.invalidate()
+
+    def tearDown(self) -> None:
+        ctx = get_default_context()
+        ctx.service_status.invalidate()
+        ctx.service_status.wait(timeout=2.0)
 
     def test_catalog_lists_all_19_operations_with_metadata(self) -> None:
         response = client.get("/api/operations/catalog")
@@ -127,13 +137,14 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "Hello."
             )
 
-    def test_plan_populates_plan_services_for_vision_comfy_and_watermark(self) -> None:
+    def test_plan_populates_plan_services_without_blocking_and_tracks_cache_updates(self) -> None:
+        ctx = get_default_context()
         catalog = get_default_catalog()
         captured: dict[str, PlanServices] = {}
 
         def capture_plan(op_id: str):
-            def plan(ctx: PlanContext, _scope, _settings) -> OperationPlan:
-                captured[op_id] = ctx.services
+            def plan(ctx_plan: PlanContext, _scope, _settings) -> OperationPlan:
+                captured[op_id] = ctx_plan.services
                 return OperationPlan()
 
             return plan
@@ -141,46 +152,128 @@ class GenericOperationRoutesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
 
-            # Vision op: probes vision only; reports ready, offline, and unconfigured states.
+            # Vision op: cold offline server returns "checking" without blocking, then caches.
             auto_op = replace(catalog.get("auto_caption"), plan=capture_plan("auto_caption"))
+            probe_started = threading.Event()
+            release_probe = threading.Event()
+
+            def slow_offline_vision(_client, _model):
+                probe_started.set()
+                release_probe.wait(timeout=5.0)
+                return ServedModel(reachable=False, problem="The server did not answer")
+
             with (
                 patch.object(catalog, "maybe_get", return_value=auto_op),
                 patch(
-                    "dataforge.app.api.operations.read_served_model",
-                    return_value=ServedModel(model="qwen", reachable=True),
+                    "dataforge.app.service_status.read_served_model",
+                    side_effect=slow_offline_vision,
                 ),
-                patch("dataforge.app.api.operations.probe_available") as comfy_probe,
+                patch("dataforge.app.service_status.probe_available") as comfy_probe,
                 patch("dataforge.app.api.operations.read_watermark_image_info") as wm_info,
             ):
+                t0 = time.perf_counter()
                 resp = client.post(
                     f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
                 )
-            self.assertEqual(resp.status_code, 200, resp.text)
-            self.assertEqual(captured["auto_caption"].vision, "ready")
-            self.assertEqual(captured["auto_caption"].comfy, "unconfigured")
-            comfy_probe.assert_not_called()
-            wm_info.assert_not_called()
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                self.assertEqual(resp.status_code, 200, resp.text)
+                self.assertEqual(captured["auto_caption"].vision, "checking")
+                self.assertEqual(captured["auto_caption"].comfy, "unconfigured")
+                self.assertLess(elapsed_ms, 100.0)
+                self.assertTrue(probe_started.wait(timeout=2.0))
+                comfy_probe.assert_not_called()
+                wm_info.assert_not_called()
 
+                release_probe.set()
+                self.assertTrue(ctx.service_status.wait("vision", timeout=2.0))
+
+                # Second /plan serves the cached "offline" result immediately.
+                resp = client.post(
+                    f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(captured["auto_caption"].vision, "offline")
+
+            # GET /api/system/vision-llm updates the vision status cache immediately.
+            with (
+                patch(
+                    "dataforge.app.api.system.read_served_model",
+                    return_value=ServedModel(model="qwen", reachable=True),
+                ),
+                patch.object(catalog, "maybe_get", return_value=auto_op),
+                patch("dataforge.app.service_status.read_served_model") as bg_vision,
+            ):
+                info_resp = client.get("/api/system/vision-llm")
+                self.assertEqual(info_resp.status_code, 200, info_resp.text)
+                resp = client.post(
+                    f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(captured["auto_caption"].vision, "ready")
+                bg_vision.assert_not_called()
+
+            # POST /api/settings/probe updates cache for the configured URL, not an unsaved URL.
+            effective = ctx.settings.effective()
+            with (
+                patch(
+                    "dataforge.app.api.settings.probe_service",
+                    return_value=ServiceProbeResponse(reachable=False, detail="Connection refused"),
+                ),
+                patch.object(catalog, "maybe_get", return_value=auto_op),
+                patch("dataforge.app.service_status.read_served_model") as bg_vision,
+            ):
+                # Different URL leaves the configured service's cached "ready" untouched.
+                other = client.post(
+                    "/api/settings/probe",
+                    json={"service": "vision", "base_url": "http://127.0.0.1:9999/v1"},
+                )
+                self.assertEqual(other.status_code, 200)
+                client.post(f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={})
+                self.assertEqual(captured["auto_caption"].vision, "ready")
+
+                # Configured URL updates cache to "offline" immediately.
+                same = client.post(
+                    "/api/settings/probe",
+                    json={"service": "vision", "base_url": effective.vision_base_url},
+                )
+                self.assertEqual(same.status_code, 200)
+                client.post(f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={})
+                self.assertEqual(captured["auto_caption"].vision, "offline")
+                bg_vision.assert_not_called()
+
+            # PUT /api/settings invalidates cached vision status when vision settings change.
             with (
                 patch.object(catalog, "maybe_get", return_value=auto_op),
                 patch(
-                    "dataforge.app.api.operations.read_served_model",
-                    return_value=ServedModel(reachable=False, problem="The server did not answer"),
+                    "dataforge.app.service_status.read_served_model",
+                    return_value=ServedModel(model="new-model", reachable=True),
                 ),
             ):
-                resp = client.post(
-                    f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
-                )
-            self.assertEqual(resp.status_code, 200)
-            self.assertEqual(captured["auto_caption"].vision, "offline")
+                prev_model = effective.vision_model
+                try:
+                    upd = client.put("/api/settings", json={"vision_model": "new-model"})
+                    self.assertEqual(upd.status_code, 200, upd.text)
+                    client.post(
+                        f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
+                    )
+                    self.assertEqual(captured["auto_caption"].vision, "checking")
+                    self.assertTrue(ctx.service_status.wait("vision", timeout=2.0))
+                    client.post(
+                        f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
+                    )
+                    self.assertEqual(captured["auto_caption"].vision, "ready")
+                finally:
+                    client.put("/api/settings", json={"vision_model": prev_model})
+                    ctx.service_status.invalidate("vision")
 
+            # Unconfigured vision base URL returns "unconfigured" without probing.
             with (
                 patch.object(catalog, "maybe_get", return_value=auto_op),
                 patch(
                     "dataforge.platform.settings.SettingsStore.effective",
                     return_value=EffectiveSettings().model_copy(update={"vision_base_url": ""}),
                 ),
-                patch("dataforge.app.api.operations.read_served_model") as vision_probe,
+                patch("dataforge.app.service_status.read_served_model") as vision_probe,
             ):
                 resp = client.post(
                     f"/api/operations/auto_caption/plan?path={quote(str(root))}", json={}
@@ -189,7 +282,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
             self.assertEqual(captured["auto_caption"].vision, "unconfigured")
             vision_probe.assert_not_called()
 
-            # Comfy op: populates comfy state and preset metadata without probing vision.
+            # Comfy op: presets check populates cache, presets metadata loads without vision probe.
             comfy_op = replace(catalog.get("comfy_run"), plan=capture_plan("comfy_run"))
             preset = ComfyPreset(
                 name="upscale-2x",
@@ -206,28 +299,35 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 source_kind="image",
             )
             with (
+                patch("dataforge.app.api.comfy_presets.probe_available", return_value=True),
+                patch("dataforge.app.api.comfy_presets.list_comfy_presets", return_value=[preset]),
                 patch.object(catalog, "maybe_get", return_value=comfy_op),
-                patch("dataforge.app.api.operations.probe_available", return_value=True),
                 patch("dataforge.app.api.operations.list_comfy_presets", return_value=[preset]),
-                patch("dataforge.app.api.operations.read_served_model") as vision_probe,
+                patch("dataforge.app.service_status.probe_available") as bg_comfy,
+                patch("dataforge.app.service_status.read_served_model") as vision_probe,
             ):
+                presets_resp = client.get("/api/automation/comfy-process/presets")
+                self.assertEqual(presets_resp.status_code, 200, presets_resp.text)
                 resp = client.post(
                     f"/api/operations/comfy_run/plan?path={quote(str(root))}", json={}
                 )
-            self.assertEqual(resp.status_code, 200, resp.text)
-            self.assertEqual(captured["comfy_run"].comfy, "ready")
-            self.assertIn("upscale-2x", captured["comfy_run"].comfy_presets)
-            info = captured["comfy_run"].comfy_presets["upscale-2x"]
-            self.assertEqual(info.generates, False)
-            self.assertEqual(info.source_kind, "image")
-            self.assertEqual(info.custom_input_kinds, {"steps": "integer"})
-            vision_probe.assert_not_called()
+                self.assertEqual(resp.status_code, 200, resp.text)
+                self.assertEqual(captured["comfy_run"].comfy, "ready")
+                self.assertIn("upscale-2x", captured["comfy_run"].comfy_presets)
+                info = captured["comfy_run"].comfy_presets["upscale-2x"]
+                self.assertEqual(info.generates, False)
+                self.assertEqual(info.source_kind, "image")
+                self.assertEqual(info.custom_input_kinds, {"steps": "integer"})
+                bg_comfy.assert_not_called()
+                vision_probe.assert_not_called()
 
             with (
+                patch("dataforge.app.api.comfy_presets.probe_available", return_value=False),
+                patch("dataforge.app.api.comfy_presets.list_comfy_presets", return_value=[]),
                 patch.object(catalog, "maybe_get", return_value=comfy_op),
-                patch("dataforge.app.api.operations.probe_available", return_value=False),
                 patch("dataforge.app.api.operations.list_comfy_presets", return_value=[]),
             ):
+                client.get("/api/automation/comfy-process/presets")
                 resp = client.post(
                     f"/api/operations/comfy_run/plan?path={quote(str(root))}", json={}
                 )
@@ -240,7 +340,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
                     "dataforge.platform.settings.SettingsStore.effective",
                     return_value=EffectiveSettings().model_copy(update={"comfy_base_url": ""}),
                 ),
-                patch("dataforge.app.api.operations.probe_available") as comfy_probe,
+                patch("dataforge.app.service_status.probe_available") as comfy_probe,
                 patch("dataforge.app.api.operations.list_comfy_presets", return_value=[]),
             ):
                 resp = client.post(
@@ -258,8 +358,8 @@ class GenericOperationRoutesTests(unittest.TestCase):
                     "dataforge.app.api.operations.read_watermark_image_info",
                     return_value=WatermarkImageInfo(available=True, width=64, height=64),
                 ),
-                patch("dataforge.app.api.operations.read_served_model") as vision_probe,
-                patch("dataforge.app.api.operations.probe_available") as comfy_probe,
+                patch("dataforge.app.service_status.read_served_model") as vision_probe,
+                patch("dataforge.app.service_status.probe_available") as comfy_probe,
             ):
                 resp = client.post(
                     f"/api/operations/watermark/plan?path={quote(str(root))}", json={}

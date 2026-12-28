@@ -1,8 +1,9 @@
 from copy import deepcopy
 from dataclasses import asdict, replace
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from dataforge.app.context import AppContext, get_context
 from dataforge.modules.generation import showcase_sets
 from dataforge.modules.generation.loras import list_comfy_loras
 from dataforge.modules.generation.operations.generate import load_generation
@@ -65,8 +66,12 @@ def delete_comfy_showcase_set(
 
 
 @router.get("/automation/comfy-process/presets", response_model=ComfyPresetsResponse)
-def list_comfy_process_presets() -> ComfyPresetsResponse:
+def list_comfy_process_presets(
+    context: AppContext = Depends(get_context),
+) -> ComfyPresetsResponse:
     """And whether ComfyUI is answering."""
+    available = probe_available()
+    context.service_status.record("comfy", context.settings.effective(), reachable=available)
     return ComfyPresetsResponse(
         presets=[
             ComfyPresetSummary(
@@ -86,7 +91,7 @@ def list_comfy_process_presets() -> ComfyPresetsResponse:
             )
             for preset in list_comfy_presets()
         ],
-        available=probe_available(),
+        available=available,
         base_url=get_comfy_base_url(),
     )
 
