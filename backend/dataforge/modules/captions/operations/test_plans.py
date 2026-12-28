@@ -716,6 +716,7 @@ class CaptionOperationContractTests(unittest.TestCase):
                 thinking: str,
                 preserve_thinking: bool,
                 on_thinking=None,
+                app_settings=None,
             ):
                 if on_thinking is not None:
                     on_thinking("high")
@@ -755,6 +756,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             thinking: str,
             preserve_thinking: bool,
             on_thinking=None,
+            app_settings=None,
         ):
             if on_thinking is not None:
                 on_thinking("medium")

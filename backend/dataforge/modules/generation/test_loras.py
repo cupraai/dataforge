@@ -19,7 +19,7 @@ def _serving(names: list[str] | None, *, status: int = 200):
 
     return patch(
         "dataforge.modules.generation.loras.open_comfy_client",
-        lambda _timeout: mock_comfy_client(handler),
+        lambda _timeout, **_kwargs: mock_comfy_client(handler),
     )
 
 
@@ -63,7 +63,7 @@ class ListComfyLorasTests(unittest.TestCase):
 
         with patch(
             "dataforge.modules.generation.loras.open_comfy_client",
-            lambda _timeout: mock_comfy_client(refuse),
+            lambda _timeout, **_kwargs: mock_comfy_client(refuse),
         ):
             response = client.get("/api/automation/comfy-showcase/loras")
 

@@ -156,7 +156,9 @@ class FillJobCase(ResultsFolder):
         self.comfy_handler: Callable[[httpx.Request], httpx.Response] = refused
         comfy = patch(
             "dataforge.modules.editing.fill.operations.open_comfy_client",
-            lambda _timeout: mock_comfy_client(lambda request: self.comfy_handler(request)),
+            lambda _timeout, **_kwargs: mock_comfy_client(
+                lambda request: self.comfy_handler(request)
+            ),
         )
         comfy.start()
         self.addCleanup(comfy.stop)
