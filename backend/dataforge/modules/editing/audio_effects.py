@@ -28,7 +28,7 @@ from dataforge.modules.editing.constants import (
     AUDIO_NOISE_REDUCTION_MAX_DB,
 )
 from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
-from dataforge.modules.editing.wire import AudioEffects
+from dataforge.modules.editing.wire import AudioEffects, VideoProjectFadeCurve
 from dataforge.platform.ffmpeg.run import ShouldCancel, run_ffmpeg, stream_ffmpeg
 
 #: afftdn takes no less.
@@ -381,3 +381,27 @@ def audio_proxy(
 
 #: ``qsin`` is a quarter sine; faded out it is a quarter cosine, so the two sides keep power.
 FADE_CURVES = {"linear": "tri", "equal_power": "qsin"}
+
+
+def volume_filter(gain: float) -> str | None:
+    """Return a ``volume`` filter when ``gain`` differs from unity."""
+    if abs(gain - 1.0) > IDENTITY_EPSILON:
+        return f"volume={gain:.6f}"
+    return None
+
+
+def audio_fade_filters(
+    duration: float,
+    fade_in: float,
+    fade_out: float,
+    fade_curve: VideoProjectFadeCurve,
+) -> list[str]:
+    """Non-overlapping audio fade-in / fade-out stage shared by editing and timeline."""
+    curve = FADE_CURVES[fade_curve]
+    filters: list[str] = []
+    if fade_in > IDENTITY_EPSILON:
+        filters.append(f"afade=t=in:st=0:d={fade_in:.6f}:curve={curve}")
+    if fade_out > IDENTITY_EPSILON:
+        start = max(0.0, duration - fade_out)
+        filters.append(f"afade=t=out:st={start:.6f}:d={fade_out:.6f}:curve={curve}")
+    return filters

@@ -34,6 +34,7 @@ from dataforge.modules.generation.operations.comfy_run import COMFY_RUN_OPERATIO
 from dataforge.modules.generation.operations.comfy_showcase import COMFY_SHOWCASE_OPERATION
 from dataforge.modules.review.operations.check_quality import CHECK_QUALITY_OPERATION
 from dataforge.modules.review.operations.find_duplicates import FIND_DUPLICATES_OPERATION
+from dataforge.modules.timeline.compatible_copy import COMPATIBLE_COPY_OPERATION
 from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
 #: Canonical display and generation order for the 19 queued operations.
@@ -123,6 +124,7 @@ def create_catalog() -> OperationCatalog:
     ordered.extend(
         (
             TIMELINE_EXPORT_OPERATION,
+            COMPATIBLE_COPY_OPERATION,
             IMAGE_FILL_OPERATION,
             IMAGE_EDIT_DIRECT_OPERATION,
             VIDEO_EDIT_DIRECT_OPERATION,

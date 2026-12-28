@@ -18,7 +18,12 @@ from dataforge.modules.editing.color.auto import (
     suggest_video_adjust,
 )
 from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS, AutoAdjustResponse
-from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+from dataforge.modules.timeline.compatible_copy import (
+    COMPATIBLE_COPY_FFMPEG_MISSING_MESSAGE,
+    COMPATIBLE_COPY_OPERATION_ID,
+    CompatibleCopyDetails,
+    CompatibleCopySettings,
+)
 from dataforge.modules.timeline.export import (
     FFMPEG_MISSING_MESSAGE,
     cancel_export,
@@ -270,17 +275,30 @@ def probe_video_project_source(
 @router.post("/video-projects/compatible-copy", response_model=VideoProjectSourceInfo)
 def make_video_project_compatible_copy(
     body: VideoProjectCompatibleCopyRequest,
+    context: ContextDep,
 ) -> VideoProjectSourceInfo:
     """Beside it; the original stays."""
     media = _editor_source(body.path)
     if source_kind_for(media) != "video":
         raise HTTPException(status_code=400, detail="Only a video can be copied this way")
-    executable = ffmpeg_path()
-    if not executable:
-        raise HTTPException(status_code=503, detail="ffmpeg is required to convert a video")
     try:
-        return probe_source_file(make_compatible_copy(executable, media))
-    except (ValueError, RuntimeError, OSError) as exc:
+        result = context.engine.run_and_wait(
+            COMPATIBLE_COPY_OPERATION_ID,
+            media,
+            CompatibleCopySettings(),
+        )
+        if not isinstance(result.details, CompatibleCopyDetails):
+            raise HTTPException(status_code=409, detail="The copy was cancelled")
+        return probe_source_file(Path(result.details.output_path))
+    except HTTPException:
+        raise
+    except RuntimeError as exc:
+        if str(exc) == COMPATIBLE_COPY_FFMPEG_MISSING_MESSAGE:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422, detail=f"{media.name} could not be converted: {exc}"
+        ) from exc
+    except (ValueError, OSError) as exc:
         raise HTTPException(
             status_code=422, detail=f"{media.name} could not be converted: {exc}"
         ) from exc
