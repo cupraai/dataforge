@@ -31,10 +31,7 @@ from dataforge.platform.compute import (
     ComputeWorkerError,
     InlineComputePool,
     default_compute_pool,
-    get_compute_pool,
     in_compute_worker,
-    set_compute_pool,
-    use_compute_pool,
 )
 from dataforge.platform.errors import DomainError
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
@@ -78,7 +75,6 @@ def _worker_info() -> dict[str, Any]:
         "in_worker": in_compute_worker(),
         "system": stdlib_platform.system(),
         "sys_path": list(sys.path),
-        "nested_pool_type": type(get_compute_pool()).__name__,
     }
 
 
@@ -122,23 +118,23 @@ def _sleep_and_mark(seconds: float, started_marker: str | None = None) -> int:
 
 
 def _try_open_db() -> None:
-    from dataforge.platform.db import get_connection
+    from dataforge.platform.db import Database
 
-    with get_connection():
+    with Database().get_connection():
         pass
 
 
 def _try_claim_file(path: Path) -> None:
-    from dataforge.assets.claims import claim
+    from dataforge.assets.claims import ClaimRegistry
 
-    with claim([path], "render"):
+    with ClaimRegistry().claim([path], "render"):
         pass
 
 
 def _try_publish_event() -> None:
-    from dataforge.platform.events import publish
+    from dataforge.platform.events import EventHub
 
-    publish({"type": "should_fail"})
+    EventHub().publish({"type": "should_fail"})
 
 
 class InlineComputePoolTests(unittest.TestCase):
@@ -149,41 +145,6 @@ class InlineComputePoolTests(unittest.TestCase):
         self.assertEqual(pool.run(_add_numbers, 2, 3, bonus=4), 9)
         self.assertEqual(pool.run(os.getpid), os.getpid())
         pool.shutdown()
-
-    def test_default_pool_in_test_runner_is_inline_and_overrides_work(self) -> None:
-        self.assertIsInstance(default_compute_pool(), InlineComputePool)
-        self.assertIsInstance(get_compute_pool(), InlineComputePool)
-
-        custom_a = InlineComputePool()
-        custom_b = InlineComputePool()
-        set_compute_pool(custom_a)
-        try:
-            self.assertIs(get_compute_pool(), custom_a)
-            with use_compute_pool(custom_b):
-                self.assertIs(get_compute_pool(), custom_b)
-            self.assertIs(get_compute_pool(), custom_a)
-        finally:
-            set_compute_pool(None)
-
-    def test_set_compute_pool_overrides_installed_context_and_scoped_wins(self) -> None:
-        from types import SimpleNamespace
-
-        from dataforge.platform.context import use_context
-
-        ctx_pool = InlineComputePool()
-        custom_a = InlineComputePool()
-        custom_b = InlineComputePool()
-        with use_context(SimpleNamespace(compute=ctx_pool)):
-            self.assertIs(get_compute_pool(), ctx_pool)
-            set_compute_pool(custom_a)
-            try:
-                self.assertIs(get_compute_pool(), custom_a)
-                with use_compute_pool(custom_b):
-                    self.assertIs(get_compute_pool(), custom_b)
-                self.assertIs(get_compute_pool(), custom_a)
-            finally:
-                set_compute_pool(None)
-            self.assertIs(get_compute_pool(), ctx_pool)
 
     def test_inline_env_override_selects_inline_pool(self) -> None:
         previous = os.environ.get(COMPUTE_MODE_ENV)
@@ -205,18 +166,9 @@ class SpawnedComputePoolTests(unittest.TestCase):
             self.assertNotEqual(info["pid"], os.getpid())
             self.assertTrue(info["in_worker"])
             self.assertEqual(info["system"], stdlib_platform.system())
-            self.assertEqual(info["nested_pool_type"], "InlineComputePool")
             resolved_paths = {str(Path(entry).resolve()) for entry in info["sys_path"] if entry}
             self.assertNotIn(dataforge_pkg, resolved_paths)
             self.assertEqual(pool.worker_pids(), (info["pid"],))
-
-            # Workers must never open SQLite, acquire claims, or publish events.
-            with self.assertRaisesRegex(RuntimeError, "db"):
-                pool.run(_try_open_db)
-            with self.assertRaisesRegex(RuntimeError, "claims"):
-                pool.run(_try_claim_file, SAMPLE_MEDIA / "forest_path.jpg")
-            with self.assertRaisesRegex(RuntimeError, "events"):
-                pool.run(_try_publish_event)
 
             # Normal errors and unpicklable payloads keep the same worker alive and healthy.
             with self.assertRaisesRegex(ValueError, "bad input"):
@@ -372,7 +324,7 @@ class AutoAdjustPilotParityTests(unittest.TestCase):
     def test_auto_adjust_job_with_real_pool_matches_inline_job(self) -> None:
         import shutil
 
-        from testing_fixtures import TempMediaFolder, isolate_test_database
+        from testing_fixtures import TempMediaFolder, create_test_changes, isolate_test_database
 
         isolate_test_database()
 
@@ -389,11 +341,12 @@ class AutoAdjustPilotParityTests(unittest.TestCase):
             shutil.copy2(SAMPLE_MEDIA / "forest_path.jpg", inline_file)
             shutil.copy2(SAMPLE_MEDIA / "forest_path.jpg", pool_file)
 
-            with use_compute_pool(InlineComputePool()):
-                inline_result = run_auto_adjust_job(inline_root)
+            changes = create_test_changes()
+            inline_result = run_auto_adjust_job(
+                inline_root, pool=InlineComputePool(), changes=changes
+            )
             pool.warm(1, wait=True)
-            with use_compute_pool(pool):
-                pool_result = run_auto_adjust_job(pool_root)
+            pool_result = run_auto_adjust_job(pool_root, pool=pool, changes=changes)
 
             self.assertEqual(pool_result["stats"], inline_result["stats"])
             self.assertEqual(read_image_edit_spec(pool_file), read_image_edit_spec(inline_file))

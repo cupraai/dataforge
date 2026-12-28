@@ -26,6 +26,7 @@ from dataforge.modules.editing.wire import (
 from dataforge.platform.compute import ComputeWorkerError
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_changes,
     write_animated_webp,
     write_edit_spec,
     write_image,
@@ -43,6 +44,9 @@ def results_by_name(result: dict[str, object]) -> dict[str, dict[str, object]]:
 
 
 class ImageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_reset_clears_manual_and_auto_color_but_keeps_other_edits(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=80, height=40, color=DARK)
@@ -57,12 +61,14 @@ class ImageTests(unittest.TestCase):
                 adjust=ColorAdjust(tint=0.2, hue=30, definition=0.4),
                 auto_adjust=AutoAdjust(suggestion=ColorAdjust(exposure=0.3)),
             )
-            apply_image_edit(media, earlier)
+            apply_image_edit(media, earlier, changes=self.changes)
 
             with patch(
                 "dataforge.modules.editing.operations.auto_adjust.suggest_image_adjust"
             ) as analyse:
-                result = run_auto_adjust_job(root, reset_adjustments=True, replace_adjustments=True)
+                result = run_auto_adjust_job(
+                    root, reset_adjustments=True, replace_adjustments=True, changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["image_success"], 1)
             self.assertEqual(
@@ -80,7 +86,7 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "photo.png", color=DARK)
             original = media.read_bytes()
 
-            result = run_auto_adjust_job(root, reset_adjustments=True)
+            result = run_auto_adjust_job(root, reset_adjustments=True, changes=self.changes)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -92,10 +98,12 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "photo.png", color=DARK)
             original = media.read_bytes()
             apply_image_edit(
-                media, ImageEditSpec(auto_adjust=AutoAdjust(amount=0, suggestion=ColorAdjust()))
+                media,
+                ImageEditSpec(auto_adjust=AutoAdjust(amount=0, suggestion=ColorAdjust())),
+                changes=self.changes,
             )
 
-            result = run_auto_adjust_job(root, reset_adjustments=True)
+            result = run_auto_adjust_job(root, reset_adjustments=True, changes=self.changes)
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -105,10 +113,10 @@ class ImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "dusk.png", color=DARK)
             original = media.read_bytes()
-            run_auto_adjust_job(root)
+            run_auto_adjust_job(root, changes=self.changes)
             self.assertTrue(backup_path_for(media).exists())
 
-            result = run_auto_adjust_job(root, reset_adjustments=True)
+            result = run_auto_adjust_job(root, reset_adjustments=True, changes=self.changes)
 
             self.assertEqual(result["stats"]["image_success"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -120,7 +128,7 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "dusk.png", color=DARK)
             original = media.read_bytes()
 
-            result = run_auto_adjust_job(root)
+            result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(result["stats"]["image_success"], 1)
             self.assertEqual(backup_path_for(media).read_bytes(), original)
@@ -134,10 +142,10 @@ class ImageTests(unittest.TestCase):
     def test_a_second_run_leaves_an_adjusted_file_alone(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "dusk.png", color=DARK)
-            run_auto_adjust_job(root)
+            run_auto_adjust_job(root, changes=self.changes)
             adjusted = media.read_bytes()
 
-            result = run_auto_adjust_job(root)
+            result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), adjusted)
@@ -146,9 +154,11 @@ class ImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "dusk.png", width=80, height=40, color=DARK)
             crop = EditCropRect(x=0.0, y=0.0, width=0.5, height=1.0)
-            apply_image_edit(media, ImageEditSpec(crop=crop, adjust=ColorAdjust(tint=0.2)))
+            apply_image_edit(
+                media, ImageEditSpec(crop=crop, adjust=ColorAdjust(tint=0.2)), changes=self.changes
+            )
 
-            run_auto_adjust_job(root)
+            run_auto_adjust_job(root, changes=self.changes)
 
             spec = read_image_edit_spec(media)
             assert spec is not None and spec.auto_adjust is not None
@@ -162,9 +172,9 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "dusk.png", width=80, height=40, color=DARK)
             crop = EditCropRect(x=0.0, y=0.0, width=0.5, height=1.0)
             manual = ColorAdjust(tint=0.2, hue=30.0, definition=0.4)
-            apply_image_edit(media, ImageEditSpec(crop=crop, adjust=manual))
+            apply_image_edit(media, ImageEditSpec(crop=crop, adjust=manual), changes=self.changes)
 
-            run_auto_adjust_job(root, replace_adjustments=True)
+            run_auto_adjust_job(root, replace_adjustments=True, changes=self.changes)
 
             spec = read_image_edit_spec(media)
             assert spec is not None and spec.auto_adjust is not None
@@ -175,10 +185,10 @@ class ImageTests(unittest.TestCase):
     def test_replacing_a_clean_auto_adjust_leaves_it_alone(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "dusk.png", color=DARK)
-            run_auto_adjust_job(root)
+            run_auto_adjust_job(root, changes=self.changes)
             adjusted = media.read_bytes()
 
-            result = run_auto_adjust_job(root, replace_adjustments=True)
+            result = run_auto_adjust_job(root, replace_adjustments=True, changes=self.changes)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), adjusted)
@@ -188,7 +198,7 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "dusk.png", color=DARK)
             write_edit_spec(media, ImageEditSpec(masks=[MaskRegion(x=0, y=0, width=1, height=1)]))
 
-            result = run_auto_adjust_job(root)
+            result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertFalse(backup_path_for(media).exists())
@@ -198,7 +208,7 @@ class ImageTests(unittest.TestCase):
             media = write_animated_webp(root, colours=((*DARK, 255), (60, 48, 40, 255)))
             original = media.read_bytes()
 
-            result = run_auto_adjust_job(root)
+            result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertIn("Convert it to MP4", results_by_name(result)["loop.webp"]["message"])
@@ -210,7 +220,7 @@ class ImageTests(unittest.TestCase):
             (root / "broken.png").write_bytes(b"not an image")
             write_image(root, "dusk.png", color=DARK)
 
-            result = run_auto_adjust_job(root)
+            result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(results_by_name(result)["broken.png"]["status"], "read_error")
             self.assertEqual(result["stats"]["success"], 1)
@@ -232,7 +242,7 @@ class ImageTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.auto_adjust.suggest_image_adjust",
                 side_effect=fail_first,
             ):
-                result = run_auto_adjust_job(root)
+                result = run_auto_adjust_job(root, changes=self.changes)
 
             self.assertEqual(results_by_name(result)["a_first.png"]["status"], "ffmpeg_error")
             self.assertEqual(results_by_name(result)["b_second.png"]["status"], "success")
@@ -250,6 +260,9 @@ class ImageTests(unittest.TestCase):
     return_value=suggest_adjust(DARK_PIXELS, np.ones(64)),
 )
 class VideoTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_reset_keeps_all_other_video_edits_and_skips_analysis(self, analyse, probe) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root)
@@ -267,7 +280,9 @@ class VideoTests(unittest.TestCase):
             write_edit_spec(media, earlier)
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_auto_adjust_job(root, reset_adjustments=True, ffmpeg="ffmpeg")
+                result = run_auto_adjust_job(
+                    root, reset_adjustments=True, ffmpeg="ffmpeg", changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["video_success"], 1)
             self.assertEqual(
@@ -284,7 +299,7 @@ class VideoTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(trim_start=2.0, trim_end=6.0))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_auto_adjust_job(root, ffmpeg="ffmpeg")
+                result = run_auto_adjust_job(root, ffmpeg="ffmpeg", changes=self.changes)
 
             self.assertEqual(result["stats"]["video_success"], 1)
             self.assertEqual(analyse.call_args.kwargs, {"start": 2.0, "end": 6.0, "duration": 10.0})

@@ -161,7 +161,9 @@ def run_with(handler, folder: Path, **params: object) -> dict:
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
     with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
-        return run_comfy_showcase_job(folder, **params)
+        from testing_fixtures import get_test_context
+
+        return run_comfy_showcase_job(folder, changes=get_test_context().changes, **params)
 
 
 def item(prompt: str = "", **fields: object) -> dict[str, object]:

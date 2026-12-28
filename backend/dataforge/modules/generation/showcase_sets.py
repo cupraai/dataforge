@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataforge.modules.generation.constants import MAX_SHOWCASE_SETS
 from dataforge.modules.generation.wire import ComfyShowcaseSet, ComfyShowcaseSetsResponse
+from dataforge.platform.db import Database
 from dataforge.platform.preferences import JsonPreference
 
 SHOWCASE_SETS_KEY = "comfy_showcase_sets"
@@ -26,11 +27,11 @@ def _sorted(sets: list[ComfyShowcaseSet]) -> ComfyShowcaseSetsResponse:
     return ComfyShowcaseSetsResponse(sets=ordered)
 
 
-def list_showcase_sets() -> ComfyShowcaseSetsResponse:
-    return _store.get()
+def list_showcase_sets(db: Database) -> ComfyShowcaseSetsResponse:
+    return _store.get(db)
 
 
-def save_showcase_set(showcase: ComfyShowcaseSet) -> ComfyShowcaseSetsResponse:
+def save_showcase_set(db: Database, showcase: ComfyShowcaseSet) -> ComfyShowcaseSetsResponse:
     """Replaces a match ignoring case."""
     key = _name_key(showcase)
 
@@ -42,12 +43,12 @@ def save_showcase_set(showcase: ComfyShowcaseSet) -> ComfyShowcaseSetsResponse:
             )
         return _sorted([*others, showcase])
 
-    return _store.modify(apply)
+    return _store.modify(db, apply)
 
 
-def delete_showcase_set(name: str) -> ComfyShowcaseSetsResponse:
+def delete_showcase_set(db: Database, name: str) -> ComfyShowcaseSetsResponse:
     """Removing an unsaved name changes nothing."""
     key = name.strip().casefold()
     return _store.modify(
-        lambda current: _sorted([kept for kept in current.sets if _name_key(kept) != key])
+        db, lambda current: _sorted([kept for kept in current.sets if _name_key(kept) != key])
     )

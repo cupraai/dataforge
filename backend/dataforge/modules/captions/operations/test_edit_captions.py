@@ -54,8 +54,10 @@ def _caption_text(media: Path) -> str:
 
 
 def _run(root: Path, **kwargs: object) -> dict:
+    from testing_fixtures import get_test_context
+
     kwargs.setdefault("instruction", INSTRUCTION)
-    return run_edit_captions_job(root, **kwargs)
+    return run_edit_captions_job(root, changes=get_test_context().changes, **kwargs)
 
 
 def setUpModule() -> None:

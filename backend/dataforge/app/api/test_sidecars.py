@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.modules.captions.files import issue_file_path
 from dataforge.modules.review.duplicates import (
     DuplicateFinding,
     duplicate_file_path,
-    save_duplicate_finding,
 )
-from dataforge.modules.review.quality_findings import quality_file_path, save_quality_findings
+from dataforge.modules.review.duplicates import (
+    save_duplicate_finding as _save_duplicate_finding,
+)
+from dataforge.modules.review.quality_findings import quality_file_path
+from dataforge.modules.review.quality_findings import (
+    save_quality_findings as _save_quality_findings,
+)
 from dataforge.modules.review.wire import QualityFinding
 from dataforge.platform.files.trash import delete_path
 from testing_fixtures import (
@@ -20,6 +26,9 @@ from testing_fixtures import (
     write_media,
     write_txt_caption,
 )
+
+save_duplicate_finding = partial(_save_duplicate_finding, changes=context.changes)
+save_quality_findings = partial(_save_quality_findings, changes=context.changes)
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
 

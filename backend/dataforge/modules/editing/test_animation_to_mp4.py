@@ -16,7 +16,12 @@ from dataforge.assets.constants import EDIT_TEMP_SUFFIX
 from dataforge.modules.editing import animation_to_mp4
 from dataforge.modules.editing.constants import ANIMATION_MP4_FRAME_RATE
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
-from testing_fixtures import TempMediaFolder, write_animated_webp, write_gif
+from testing_fixtures import (
+    TempMediaFolder,
+    create_test_changes,
+    write_animated_webp,
+    write_gif,
+)
 
 SOURCE = Path("loop.gif")
 DESTINATION = Path("loop.mp4.edit-tmp")
@@ -133,7 +138,9 @@ class ConvertTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=encode_into
             ):
-                response = animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
+                response = animation_to_mp4.convert_animation_to_mp4(
+                    media, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
             target = root / "loop.mp4"
             self.assertEqual(response.path, str(target))
@@ -155,7 +162,9 @@ class ConvertTests(unittest.TestCase):
                 ),
                 self.assertRaises(RuntimeError),
             ):
-                animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
+                animation_to_mp4.convert_animation_to_mp4(
+                    media, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
             self.assertEqual(target.read_bytes(), b"previous")
 
@@ -173,7 +182,9 @@ class ConvertTests(unittest.TestCase):
                 ),
                 self.assertRaises(RuntimeError),
             ):
-                animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
+                animation_to_mp4.convert_animation_to_mp4(
+                    media, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
             leftovers = [entry.name for entry in root.iterdir() if EDIT_TEMP_SUFFIX in entry.name]
             self.assertEqual(leftovers, [])
@@ -184,7 +195,7 @@ class ConvertTests(unittest.TestCase):
 
             with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaises(RuntimeError) as raised:
-                    animation_to_mp4.convert_animation_to_mp4(media)
+                    animation_to_mp4.convert_animation_to_mp4(media, changes=create_test_changes())
 
             self.assertEqual(str(raised.exception), animation_to_mp4.FFMPEG_MISSING_MESSAGE)
 
@@ -202,7 +213,9 @@ class AnimatedWebpEncodeTests(unittest.TestCase):
             # Red 0-0.1 s, green 0.1-0.4 s, blue 0.4-0.5 s, yellow 0.5-1.0 s.
             media = write_animated_webp(root, durations=(100, 300, 100, 500), lossless=True)
 
-            response = animation_to_mp4.convert_animation_to_mp4(media)
+            response = animation_to_mp4.convert_animation_to_mp4(
+                media, changes=create_test_changes()
+            )
 
             self.assertEqual(Path(response.path), root / "loop.mp4")
             frames = decoded_frames(root / "loop.mp4")

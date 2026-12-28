@@ -15,11 +15,16 @@ from dataforge.modules.captions.operations.set_captions import (
 )
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_media,
     write_mp4_video,
     write_txt_caption,
     write_wav,
 )
+
+
+def _changes():
+    return get_test_context().changes
 
 
 class SetCaptionsMediaListingTests(unittest.TestCase):
@@ -47,7 +52,7 @@ class SetCaptionsJobTests(unittest.TestCase):
             first = write_media(root, "one.png")
             second = write_media(root, "two.png")
 
-            result = run_set_captions_job(root, caption="Shared caption.")
+            result = run_set_captions_job(root, caption="Shared caption.", changes=_changes())
 
             self.assertEqual(result["total"], 2)
             self.assertEqual(result["stats"]["success"], 2)
@@ -65,7 +70,9 @@ class SetCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Keep me.")
 
-            result = run_set_captions_job(root, caption="Replace me.", overwrite=False)
+            result = run_set_captions_job(
+                root, caption="Replace me.", overwrite=False, changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertEqual(result["stats"]["success"], 0)
@@ -78,7 +85,9 @@ class SetCaptionsJobTests(unittest.TestCase):
             caption.write_bytes("Keep me.".encode("utf-16"))
             original = caption.read_bytes()
 
-            result = run_set_captions_job(root, caption="Replace me.", overwrite=False)
+            result = run_set_captions_job(
+                root, caption="Replace me.", overwrite=False, changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["read_error"], 1)
             self.assertEqual(caption.read_bytes(), original)
@@ -88,7 +97,9 @@ class SetCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Old caption.")
 
-            result = run_set_captions_job(root, caption="New caption.", overwrite=True)
+            result = run_set_captions_job(
+                root, caption="New caption.", overwrite=True, changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -101,7 +112,7 @@ class SetCaptionsJobTests(unittest.TestCase):
             captioned = write_txt_caption(write_media(root, "one.png"), "Old caption.")
             bare = write_media(root, "two.png").with_suffix(".txt")
 
-            result = run_set_captions_job(root, caption=" ", overwrite=True)
+            result = run_set_captions_job(root, caption=" ", overwrite=True, changes=_changes())
 
             self.assertEqual(captioned.read_text(encoding="utf-8").strip(), "")
             self.assertFalse(bare.exists())
@@ -113,12 +124,16 @@ class SetCaptionsJobTests(unittest.TestCase):
             caption = media.with_suffix(".json")
             caption.write_text('{"high_level_description": "Existing JSON."}\n', encoding="utf-8")
 
-            kept = run_set_captions_job(root, caption="Shared caption.", overwrite=False)
+            kept = run_set_captions_job(
+                root, caption="Shared caption.", overwrite=False, changes=_changes()
+            )
 
             self.assertEqual(kept["stats"]["skipped"], 1)
             self.assertIn("Existing JSON.", caption.read_text(encoding="utf-8"))
 
-            replaced = run_set_captions_job(root, caption='{"a": 1}', overwrite=True)
+            replaced = run_set_captions_job(
+                root, caption='{"a": 1}', overwrite=True, changes=_changes()
+            )
 
             self.assertEqual(replaced["stats"]["success"], 1)
             self.assertEqual(caption.read_text(encoding="utf-8"), '{"a": 1}\n')
@@ -136,7 +151,7 @@ class SetCaptionsJobTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            run_set_captions_job(root, caption="New.", overwrite=True)
+            run_set_captions_job(root, caption="New.", overwrite=True, changes=_changes())
 
             data = json.loads(caption.read_text(encoding="utf-8"))
 
@@ -151,7 +166,9 @@ class SetCaptionsJobTests(unittest.TestCase):
                 "dataforge.assets.changes.write_bytes_atomic",
                 side_effect=OSError("disk full"),
             ):
-                result = run_set_captions_job(root, caption="Caption text.", overwrite=True)
+                result = run_set_captions_job(
+                    root, caption="Caption text.", overwrite=True, changes=_changes()
+                )
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(result["results"][0]["status"], "write_error")
@@ -163,7 +180,9 @@ class SetCaptionsIdeogramTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
 
-            result = run_set_captions_job(root, caption="A dog.", caption_format="ideogram")
+            result = run_set_captions_job(
+                root, caption="A dog.", caption_format="ideogram", changes=_changes()
+            )
 
             caption = json.loads(media.with_suffix(".json").read_text(encoding="utf-8"))
 
@@ -187,10 +206,18 @@ class SetCaptionsIdeogramTests(unittest.TestCase):
                 json.dumps({"high_level_description": "A cat."}), encoding="utf-8"
             )
 
-            first = run_set_captions_job(root, caption="A dog.", caption_format="ideogram")
+            first = run_set_captions_job(
+                root, caption="A dog.", caption_format="ideogram", changes=_changes()
+            )
             filled = json.loads(empty.with_suffix(".json").read_text(encoding="utf-8"))
             kept = json.loads(written.with_suffix(".json").read_text(encoding="utf-8"))
-            run_set_captions_job(root, caption="A dog.", caption_format="ideogram", overwrite=True)
+            run_set_captions_job(
+                root,
+                caption="A dog.",
+                caption_format="ideogram",
+                overwrite=True,
+                changes=_changes(),
+            )
             replaced = json.loads(written.with_suffix(".json").read_text(encoding="utf-8"))
 
         self.assertEqual(first["stats"], {**first["stats"], "success": 1, "skipped": 1})
@@ -205,7 +232,11 @@ class SetCaptionsIdeogramTests(unittest.TestCase):
             media.with_suffix(".json").write_text("{oops", encoding="utf-8")
 
             result = run_set_captions_job(
-                root, caption="A dog.", caption_format="ideogram", overwrite=True
+                root,
+                caption="A dog.",
+                caption_format="ideogram",
+                overwrite=True,
+                changes=_changes(),
             )
 
             self.assertEqual(media.with_suffix(".json").read_text(encoding="utf-8"), "{oops")

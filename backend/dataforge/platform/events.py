@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Generator, Iterable
-from contextlib import AbstractContextManager, contextmanager, suppress
-
-from dataforge.platform.context import current_service
+from contextlib import contextmanager, suppress
 
 MAX_QUEUED_EVENTS = 100
 
@@ -127,38 +125,3 @@ class EventHub:
         with self._lock:
             self._subscribers.clear()
             self._closing = False
-
-
-def current_event_hub() -> EventHub:
-    return current_service("events", EventHub)
-
-
-def publish(event: Event) -> None:
-    """Safe from any thread."""
-    current_event_hub().publish(event)
-
-
-def publish_to_tabs(tab_ids: Iterable[str], event: Event) -> None:
-    """Send ``event`` only to ``tab_ids``' streams. Safe from any thread."""
-    current_event_hub().publish_to_tabs(tab_ids, event)
-
-
-def subscriber_count() -> int:
-    return current_event_hub().subscriber_count()
-
-
-def connected_tab_ids() -> set[str]:
-    return current_event_hub().connected_tab_ids()
-
-
-def close_streams() -> None:
-    """End every stream, and any opened from now on, so a server shutdown need not wait for them."""
-    current_event_hub().close_streams()
-
-
-def subscribe(tab_id: str = "") -> AbstractContextManager[Subscriber]:
-    return current_event_hub().subscribe(tab_id)
-
-
-def clear_subscribers_for_tests() -> None:
-    current_event_hub().clear_subscribers_for_tests()

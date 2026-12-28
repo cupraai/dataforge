@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dataforge.assets.media_cache import (
-    cache_path,
-    cached_render,
-)
+from dataforge.assets.media_cache import MediaCache, cache_path
 from dataforge.platform.ffmpeg.run import run_ffmpeg
 
 FILMSTRIP_MAX_FRAMES = 16
@@ -65,13 +62,20 @@ def filmstrip_command(
 
 
 def filmstrip(
-    executable: str, source: Path, start: float, end: float, count: int, height: int
+    executable: str,
+    source: Path,
+    start: float,
+    end: float,
+    count: int,
+    height: int,
+    *,
+    media_cache: MediaCache,
 ) -> Path:
     count = max(1, min(FILMSTRIP_MAX_FRAMES, count))
     height = max(FILMSTRIP_MIN_HEIGHT, min(FILMSTRIP_MAX_HEIGHT, height)) // 2 * 2
     times = filmstrip_times(start, end, count)
     destination = cache_path(source, "filmstrip", f"{start:.2f}", f"{end:.2f}", count, height)
-    return cached_render(
+    return media_cache.cached_render(
         destination,
         lambda partial: run_ffmpeg(
             filmstrip_command(executable, source, partial, times, height),
@@ -138,13 +142,14 @@ def waveform(
     height: int = WAVEFORM_HEIGHT,
     *,
     combined: bool = False,
+    media_cache: MediaCache,
 ) -> Path:
     width = max(WAVEFORM_MIN_WIDTH, min(WAVEFORM_MAX_WIDTH, width))
     height = max(WAVEFORM_MIN_HEIGHT, min(WAVEFORM_MAX_HEIGHT, height))
     duration = max(WAVEFORM_MIN_SECONDS, duration)
     kind = "waveform-combined" if combined else "waveform"
     destination = cache_path(source, kind, f"{start:.6f}", f"{duration:.6f}", width, height)
-    return cached_render(
+    return media_cache.cached_render(
         destination,
         lambda partial: run_ffmpeg(
             waveform_command(

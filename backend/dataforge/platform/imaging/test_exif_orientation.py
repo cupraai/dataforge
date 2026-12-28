@@ -14,13 +14,16 @@ from unittest.mock import patch
 
 from PIL import Image, PngImagePlugin
 
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.stills import load_image_rgb
 from dataforge.assets.probe.video_frames import media_first_frame
-from dataforge.assets.thumbnails import get_or_create_thumbnail
+from dataforge.assets.thumbnails import ThumbnailService
 from dataforge.platform.imaging.io import ImageReadError
 from dataforge.platform.imaging.metadata import _upright_exif, read_image_metadata
 from testing_fixtures import TempMediaFolder, write_jpeg
+
+get_or_create_thumbnail = ThumbnailService(media_cache=MediaCache()).get_or_create_thumbnail
 
 # Stored 32 x 16; Orientation 6 means "rotate 90 degrees clockwise to display", so 16 x 32.
 STORED = (32, 16)

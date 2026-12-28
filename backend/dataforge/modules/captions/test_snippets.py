@@ -14,18 +14,22 @@ from dataforge.modules.captions.snippets import (
     save_snippet,
 )
 from dataforge.modules.captions.wire import SavedSnippet, SnippetBook
-from dataforge.platform.db import get_connection
+from testing_fixtures import get_test_context
 
 BOOKS: tuple[SnippetBook, ...] = get_args(SnippetBook.__value__)
 URL = "/api/preferences/snippets/instructions"
 
 
+def _db():
+    return get_test_context().db
+
+
 def _names(book: SnippetBook = "instructions") -> list[str]:
-    return [snippet.name for snippet in list_snippets(book).snippets]
+    return [snippet.name for snippet in list_snippets(_db(), book).snippets]
 
 
 def _clear_books() -> None:
-    with get_connection() as conn:
+    with _db().get_connection() as conn:
         for book in BOOKS:
             conn.execute("DELETE FROM preferences WHERE key = ?", (preference_key(book),))
         conn.commit()
@@ -40,46 +44,48 @@ class SavedSnippetTests(unittest.TestCase):
             self.assertEqual(_names(book), [])
 
     def test_saved_snippets_are_sorted_ignoring_case(self) -> None:
-        save_snippet("instructions", SavedSnippet(name="tense", text="Use present tense."))
-        save_snippet("instructions", SavedSnippet(name="Colors", text="Name clothing colors."))
+        save_snippet(_db(), "instructions", SavedSnippet(name="tense", text="Use present tense."))
+        save_snippet(
+            _db(), "instructions", SavedSnippet(name="Colors", text="Name clothing colors.")
+        )
 
         self.assertEqual(_names(), ["Colors", "tense"])
 
     def test_same_name_ignoring_case_replaces(self) -> None:
-        save_snippet("instructions", SavedSnippet(name="Tense", text="old"))
-        save_snippet("instructions", SavedSnippet(name="tense", text="new"))
+        save_snippet(_db(), "instructions", SavedSnippet(name="Tense", text="old"))
+        save_snippet(_db(), "instructions", SavedSnippet(name="tense", text="new"))
 
-        snippets = list_snippets("instructions").snippets
+        snippets = list_snippets(_db(), "instructions").snippets
         self.assertEqual([(s.name, s.text) for s in snippets], [("tense", "new")])
 
     def test_delete_matches_ignoring_case_and_tolerates_missing(self) -> None:
-        save_snippet("instructions", SavedSnippet(name="Tense", text="x"))
+        save_snippet(_db(), "instructions", SavedSnippet(name="Tense", text="x"))
 
-        delete_snippet("instructions", " tense ")
-        delete_snippet("instructions", "missing")
+        delete_snippet(_db(), "instructions", " tense ")
+        delete_snippet(_db(), "instructions", "missing")
 
         self.assertEqual(_names(), [])
 
     def test_books_are_kept_apart(self) -> None:
-        save_snippet("instructions", SavedSnippet(name="Shared", text="instruction"))
-        save_snippet("verify_instructions", SavedSnippet(name="Shared", text="studio shots"))
-        save_snippet("comfy_prompts", SavedSnippet(name="Shared", text="a lighthouse"))
-        delete_snippet("instructions", "Shared")
+        save_snippet(_db(), "instructions", SavedSnippet(name="Shared", text="instruction"))
+        save_snippet(_db(), "verify_instructions", SavedSnippet(name="Shared", text="studio shots"))
+        save_snippet(_db(), "comfy_prompts", SavedSnippet(name="Shared", text="a lighthouse"))
+        delete_snippet(_db(), "instructions", "Shared")
 
         self.assertEqual(_names("instructions"), [])
         for book, text in (
             ("verify_instructions", "studio shots"),
             ("comfy_prompts", "a lighthouse"),
         ):
-            kept = list_snippets(book).snippets
+            kept = list_snippets(_db(), book).snippets
             self.assertEqual([(s.name, s.text) for s in kept], [("Shared", text)])
 
     def test_limit_refuses_a_new_name_but_allows_replacing(self) -> None:
         with patch.object(saved_snippets, "MAX_SAVED_SNIPPETS", 1):
-            save_snippet("instructions", SavedSnippet(name="one", text="x"))
-            save_snippet("instructions", SavedSnippet(name="ONE", text="y"))
+            save_snippet(_db(), "instructions", SavedSnippet(name="one", text="x"))
+            save_snippet(_db(), "instructions", SavedSnippet(name="ONE", text="y"))
             with self.assertRaises(TooManySnippetsError):
-                save_snippet("instructions", SavedSnippet(name="two", text="z"))
+                save_snippet(_db(), "instructions", SavedSnippet(name="two", text="z"))
 
         self.assertEqual(_names(), ["ONE"])
 

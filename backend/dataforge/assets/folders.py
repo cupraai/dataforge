@@ -8,7 +8,7 @@ from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.errors import folder_not_found
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderRoot
-from dataforge.platform.db import get_preference
+from dataforge.platform.db import Database
 from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import (
     folder_display_name,
@@ -184,11 +184,11 @@ def open_file_in_default_viewer(file_path: Path) -> None:
     )
 
 
-def resolve_initial_folder(path: str | None) -> Path:
+def resolve_initial_folder(path: str | None, *, db: Database) -> Path:
     if path:
         return resolve_folder(path)
 
-    saved = get_preference(LAST_FOLDER_KEY)
+    saved = db.get_preference(LAST_FOLDER_KEY)
     if saved:
         try:
             saved_path = normalize_user_path(saved)

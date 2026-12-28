@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from dataforge.assets.probe.video_frames import read_video_frames
@@ -120,6 +121,7 @@ def run_check_quality_job(
     should_cancel: ShouldCancel | None = None,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes,
     **settings: object,
 ) -> dict[str, object]:
     validate_check_quality_folder(folder)
@@ -139,7 +141,11 @@ def run_check_quality_job(
             return FileOutcome.cancelled()
         try:
             save_quality_findings(
-                media_path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns
+                media_path,
+                findings,
+                size=stat.st_size,
+                mtime_ns=stat.st_mtime_ns,
+                changes=changes,
             )
         except (OSError, MediaBusyError) as exc:
             return FileOutcome.counted("write_error", exc)
@@ -278,11 +284,13 @@ def _run_check_quality(
     settings: CheckQualityJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_check_quality_job(
         scope.folder,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
+        changes=ctx.changes,
         **settings.model_dump(),
     )
     raw_total = raw.get("total")
@@ -309,10 +317,12 @@ def verdict_check_quality(stats: RunStats, _generates: bool) -> Verdict:
 
 CHECK_QUALITY_MEMORY: SettingsMemory[CheckQualityJobSettings] = SettingsMemory(
     response=CheckQualityJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["check_quality"].get(folder_key),
-    save=lambda folder_key, settings: SETTINGS_STORES["check_quality"].save(folder_key, settings),
-    folder_keys=lambda: SETTINGS_STORES["check_quality"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["check_quality"].forget_folders(),
+    load=lambda db, folder_key: SETTINGS_STORES["check_quality"].get(db, folder_key),
+    save=lambda db, folder_key, settings: SETTINGS_STORES["check_quality"].save(
+        db, folder_key, settings
+    ),
+    folder_keys=lambda db: SETTINGS_STORES["check_quality"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["check_quality"].forget_folders(db),
 )
 
 

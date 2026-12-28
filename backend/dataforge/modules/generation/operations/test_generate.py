@@ -179,7 +179,11 @@ def run_with(handler, folder: Path, *, preset: str = "txt2img", **kwargs: object
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
     with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
-        return run_comfy_generate_job(folder, preset=preset, **kwargs)
+        from testing_fixtures import get_test_context
+
+        return run_comfy_generate_job(
+            folder, preset=preset, changes=get_test_context().changes, **kwargs
+        )
 
 
 class ValidateTests(unittest.TestCase):
@@ -308,8 +312,16 @@ class RunJobTests(unittest.TestCase):
 
             # Another writer takes the name between the check and the publish.
             with patch.object(numbered_files, "name_is_free", return_value=True):
+                from testing_fixtures import get_test_context
+
                 published = numbered_files.publish_numbered(
-                    temp, workspace.folder, "txt2img", ".png", 1, "generate"
+                    temp,
+                    workspace.folder,
+                    "txt2img",
+                    ".png",
+                    1,
+                    "generate",
+                    claims=get_test_context().claims,
                 )
 
             self.assertEqual(published.name, "txt2img_0002.png")
@@ -620,9 +632,10 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
         initial: dict[str, dict[str, object]],
         steps: list[dict[str, object]],
     ) -> None:
-        from dataforge.assets.changes import current_changes, os_volume_id
+        from dataforge.assets.changes import os_volume_id
+        from testing_fixtures import get_test_context
 
-        changes = current_changes()
+        changes = get_test_context().changes
         resolved = folder.resolve()
         vol = os_volume_id(resolved) or "unknown"
         changes._ensure_table()
@@ -643,7 +656,8 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
         )
 
     def test_posix_hardlink_cut_with_caption_rolls_back_image_and_temp(self) -> None:
-        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+        from dataforge.assets.changes import FileStamp, stamp_file
+        from testing_fixtures import get_test_context
 
         with Workspace() as workspace:
             folder = workspace.folder.resolve()
@@ -674,13 +688,14 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
                 ],
             )
 
-            current_changes().recover(wait=True)
+            get_test_context().changes.recover(wait=True)
 
             self.assertEqual(workspace.names(), [])
-            self.assertEqual(current_changes().list_rows(folder=folder), [])
+            self.assertEqual(get_test_context().changes.list_rows(folder=folder), [])
 
     def test_posix_unlink_cut_before_caption_rolls_back_image(self) -> None:
-        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+        from dataforge.assets.changes import FileStamp, stamp_file
+        from testing_fixtures import get_test_context
 
         with Workspace() as workspace:
             folder = workspace.folder.resolve()
@@ -708,13 +723,14 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
                 ],
             )
 
-            current_changes().recover(wait=True)
+            get_test_context().changes.recover(wait=True)
 
             self.assertEqual(workspace.names(), [])
-            self.assertEqual(current_changes().list_rows(folder=folder), [])
+            self.assertEqual(get_test_context().changes.list_rows(folder=folder), [])
 
     def test_posix_hardlink_cut_without_caption_keeps_image_and_removes_temp(self) -> None:
-        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+        from dataforge.assets.changes import FileStamp, stamp_file
+        from testing_fixtures import get_test_context
 
         with Workspace() as workspace:
             folder = workspace.folder.resolve()
@@ -744,17 +760,18 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
                 ],
             )
 
-            current_changes().recover(wait=True)
+            get_test_context().changes.recover(wait=True)
 
             self.assertEqual(workspace.names(), ["gen_0001.png"])
             self.assertEqual(image.read_bytes(), payload)
-            self.assertEqual(current_changes().list_rows(folder=folder), [])
+            self.assertEqual(get_test_context().changes.list_rows(folder=folder), [])
 
     def test_crash_after_caption_lands_keeps_both_image_and_caption(self) -> None:
         import base64
         import hashlib
 
-        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+        from dataforge.assets.changes import FileStamp, stamp_file
+        from testing_fixtures import get_test_context
 
         with Workspace() as workspace:
             folder = workspace.folder.resolve()
@@ -804,11 +821,11 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
                 ],
             )
 
-            current_changes().recover(wait=True)
+            get_test_context().changes.recover(wait=True)
 
             self.assertEqual(workspace.names(), ["gen_0001.png", "gen_0001.txt"])
             self.assertEqual(caption.read_bytes(), caption_raw)
-            self.assertEqual(current_changes().list_rows(folder=folder), [])
+            self.assertEqual(get_test_context().changes.list_rows(folder=folder), [])
 
 
 if __name__ == "__main__":

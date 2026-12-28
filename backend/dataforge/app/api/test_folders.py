@@ -30,18 +30,18 @@ class FolderChildrenEndpointTests(unittest.TestCase):
                 self.assertEqual(set(entry.keys()), {"name", "path", "hidden"})
 
     def test_does_not_update_last_opened_folder(self) -> None:
+        from dataforge.app.api._test_client import context
         from dataforge.assets.constants import LAST_FOLDER_KEY
-        from dataforge.platform.db import get_preference, set_preference
 
         with TempMediaFolder() as root:
             child = root / "Album"
             child.mkdir()
-            set_preference(LAST_FOLDER_KEY, str(root.resolve()))
+            context.db.set_preference(LAST_FOLDER_KEY, str(root.resolve()))
 
             response = client.get(f"/api/folders/children?path={quote(str(child))}")
 
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(get_preference(LAST_FOLDER_KEY), str(root.resolve()))
+            self.assertEqual(context.db.get_preference(LAST_FOLDER_KEY), str(root.resolve()))
 
 
 class FolderOpenEndpointTests(unittest.TestCase):
@@ -73,10 +73,10 @@ class FolderOpenEndpointTests(unittest.TestCase):
 
 class FolderFavoritesEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
+        from dataforge.app.api._test_client import context
         from dataforge.library.favorites import FOLDER_FAVORITES_KEY
-        from dataforge.platform.db import get_connection
 
-        with get_connection() as conn:
+        with context.db.get_connection() as conn:
             conn.execute("DELETE FROM preferences WHERE key = ?", (FOLDER_FAVORITES_KEY,))
             conn.commit()
 

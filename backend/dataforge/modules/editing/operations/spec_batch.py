@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import sweep_edit_temp_files
 from dataforge.assets.probe.video import SourceProbe
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
@@ -38,12 +40,12 @@ def edit_job_files(
     return media_files
 
 
-def save_image_spec(media: Path, spec: ImageEditSpec) -> None:
+def save_image_spec(media: Path, spec: ImageEditSpec, *, changes: Changes) -> None:
     """An identity spec restores the original, so the file no longer reads as edited."""
     if is_identity_image_spec(spec):
-        revert_image_edit(media)
+        revert_image_edit(media, changes=changes)
     else:
-        apply_image_edit(media, spec)
+        apply_image_edit(media, spec, changes=changes)
 
 
 def save_video_spec(
@@ -53,12 +55,15 @@ def save_video_spec(
     ffmpeg: str | None,
     should_cancel: ShouldCancel | None,
     probe: SourceProbe | None,
+    changes: Changes,
 ) -> None:
     """An identity spec restores the original, so the file no longer reads as edited."""
     if is_identity_spec(spec):
-        revert_video_edit(media)
+        revert_video_edit(media, changes=changes)
     else:
-        apply_video_edit(media, spec, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
+        apply_video_edit(
+            media, spec, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe, changes=changes
+        )
 
 
 def run_edit_spec_job(
@@ -71,10 +76,12 @@ def run_edit_spec_job(
     by_kind: bool = False,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
+    claims: ClaimRegistry | None = None,
 ) -> dict[str, object]:
     """``by_kind`` counts successes per kind; ``edit`` then returns ``image`` or ``video``."""
     # A file whose last publish a crash cut off would otherwise read as already done.
-    sweep_edit_temp_files(folder)
+    if claims is not None:
+        sweep_edit_temp_files(folder, claims=claims)
 
     def process(media_path: Path) -> FileOutcome:
         try:

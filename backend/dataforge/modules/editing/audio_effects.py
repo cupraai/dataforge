@@ -16,8 +16,8 @@ import numpy as np
 from dataforge.assets.media_cache import (
     ADTS_PLAYBACK_SUFFIX,
     AUDIO_PROXY_SUFFIX,
+    MediaCache,
     cache_path,
-    cached_render,
 )
 from dataforge.assets.probe.audio_info import adts_duration, is_adts
 from dataforge.modules.editing.constants import (
@@ -311,7 +311,7 @@ def audio_proxy_command(
     ]
 
 
-def adts_playback_copy(executable: str, source: Path) -> Path:
+def adts_playback_copy(executable: str, source: Path, *, media_cache: MediaCache) -> Path:
     """The same AAC frames in MP4, cached by stat.
 
     Chromium seeks raw ADTS by a bitrate guess and reads a variable-bitrate file's length wrong
@@ -331,7 +331,7 @@ def adts_playback_copy(executable: str, source: Path) -> Path:
             timeout=ADTS_PLAYBACK_TIMEOUT_SECONDS,
         )
 
-    return cached_render(destination, build)
+    return media_cache.cached_render(destination, build)
 
 
 def audio_proxy(
@@ -341,6 +341,7 @@ def audio_proxy(
     noise_reduction: float,
     pitch: int = 0,
     should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache,
 ) -> Path:
     """The file with noise reduced and pitch moved, cached by stat; the preview plays it."""
     if not needs_proxy(noise_reduction, pitch):
@@ -376,7 +377,7 @@ def audio_proxy(
             timeout=AUDIO_PROXY_TIMEOUT_SECONDS,
         )
 
-    return cached_render(destination, build)
+    return media_cache.cached_render(destination, build)
 
 
 #: ``qsin`` is a quarter sine; faded out it is a quarter cosine, so the two sides keep power.

@@ -29,8 +29,16 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.runner import FileOutcome
 from dataforge.engine.wire import OperationPlan
-from dataforge.platform.settings import effective_settings
-from testing_fixtures import TempMediaFolder, write_media, write_mp4_video, write_wav
+from testing_fixtures import (
+    TempMediaFolder,
+    get_test_context,
+    isolate_test_database,
+    write_media,
+    write_mp4_video,
+    write_wav,
+)
+
+isolate_test_database()
 
 
 class _EmptySettings(BaseModel):
@@ -293,7 +301,7 @@ class PerFileHelperTests(unittest.TestCase):
                 run_id="run-1",
                 changes=None,
                 compute=None,
-                settings=effective_settings(),
+                settings=get_test_context().settings.effective(),
                 should_cancel=cancel.is_set,
                 on_progress=None,
                 slot=lambda _r: nullcontext(),

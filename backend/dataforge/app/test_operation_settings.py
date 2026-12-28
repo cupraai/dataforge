@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import unittest
+from functools import partial
 from unittest.mock import patch
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import create_test_db, isolate_test_database
 
 isolate_test_database()
 
@@ -11,8 +12,12 @@ from dataforge.app.operation_settings import (
     COMFY_RUN_JOB_TYPE,
     JOB_SETTINGS_MODELS,
     automation_settings_key,
-    get_automation_settings,
-    remember_job_settings,
+)
+from dataforge.app.operation_settings import (
+    get_automation_settings as _get_automation_settings,
+)
+from dataforge.app.operation_settings import (
+    remember_job_settings as _remember_job_settings,
 )
 from dataforge.app.wire import AutomationSettingsResponse
 from dataforge.library.wire import BatchRenameJobSettings
@@ -36,7 +41,10 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseJobSettings,
 )
 from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
-from dataforge.platform.db import get_connection
+
+_DB = create_test_db()
+get_automation_settings = partial(_get_automation_settings, _DB)
+remember_job_settings = partial(_remember_job_settings, _DB)
 
 #: Every job whose dialog has per-folder settings, paired with its settings model.
 SETTINGS_MODELS = {
@@ -58,7 +66,7 @@ SETTINGS_MODELS = {
 
 
 def _clear() -> None:
-    with get_connection() as conn:
+    with _DB.get_connection() as conn:
         conn.execute("DELETE FROM preferences WHERE key LIKE ?", ("automation_settings.%",))
         conn.commit()
 

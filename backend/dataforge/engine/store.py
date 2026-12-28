@@ -4,9 +4,9 @@ import json
 from collections.abc import Sequence
 
 from dataforge.engine.wire import JobHistoryStatus
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import normalize_user_path, path_leaf_name
-from dataforge.platform.revisions import next_revision
+from dataforge.platform.revisions import RevisionCounter
 
 #: The stored statuses each history filter covers.
 _HISTORY_STATUSES: dict[JobHistoryStatus, tuple[str, ...]] = {
@@ -62,9 +62,9 @@ _SELECT_JOB_SUMMARY = f"{_JOB_SUMMARY_COLUMNS}, {_UNDOABLE}"
 _DELETE_ORPHAN_UNDO = "DELETE FROM job_undo_records WHERE job_id NOT IN (SELECT id FROM jobs)"
 
 
-def init_jobs_table() -> None:
+def init_jobs_table(db: Database) -> None:
     columns = ", ".join(f"{name} {definition}" for name, definition in _JOB_SCHEMA)
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.execute(f"CREATE TABLE IF NOT EXISTS jobs ({columns})")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS job_undo_records"
@@ -95,12 +95,12 @@ def init_jobs_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("jobs", init_jobs_table)
+    db.register_table("jobs", lambda: init_jobs_table(db))
 
 
-def recover_stale_jobs() -> list[str]:
+def recover_stale_jobs(db: Database, revisions: RevisionCounter) -> list[str]:
     # A fresh revision, or a tab holding the pre-restart frame would keep it.
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         cursor = conn.execute(
             """
             UPDATE jobs
@@ -113,7 +113,7 @@ def recover_stale_jobs() -> list[str]:
             WHERE status IN ('queued', 'running')
             RETURNING id
             """,
-            (next_revision(),),
+            (revisions.next(),),
         )
         recovered = [str(row[0]) for row in cursor.fetchall()]
         conn.commit()
@@ -214,16 +214,16 @@ def _job_column_value(job: dict[str, object], column: str) -> object:
     return job.get(column)
 
 
-def save_job(job: dict[str, object]) -> None:
+def save_job(db: Database, job: dict[str, object]) -> None:
     values = tuple(_job_column_value(job, column) for column in _JOB_COLUMN_NAMES)
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.execute(_SAVE_JOB_SQL, values)
         conn.commit()
 
 
-def get_job(job_id: str) -> dict[str, object] | None:
-    with get_connection() as conn:
+def get_job(db: Database, job_id: str) -> dict[str, object] | None:
+    with db.get_connection() as conn:
         row = conn.execute(
             f"SELECT {_SELECT_JOB} FROM jobs WHERE id = ?",
             (job_id,),
@@ -232,9 +232,9 @@ def get_job(job_id: str) -> dict[str, object] | None:
     return _row_to_dict(row) if row else None
 
 
-def list_workflow_run_jobs(run_id: str) -> list[dict[str, object]]:
+def list_workflow_run_jobs(db: Database, run_id: str) -> list[dict[str, object]]:
     """Every stored job of one workflow run, paths included, oldest first."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         rows = conn.execute(
             f"SELECT {_SELECT_JOB} FROM jobs"
             " WHERE json_extract(workflow_run_json, '$.id') = ? ORDER BY created_at",
@@ -265,6 +265,7 @@ def _history_where(
 
 
 def list_jobs(
+    db: Database,
     *,
     limit: int = 100,
     offset: int = 0,
@@ -276,7 +277,7 @@ def list_jobs(
     safe_limit = max(1, min(limit, 100))
     where, params = _history_where(job_types=job_types, status=status, folder=folder)
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         rows = conn.execute(
             f"""
             SELECT {_SELECT_JOB_SUMMARY} FROM jobs
@@ -298,6 +299,7 @@ def list_jobs(
 
 
 def count_jobs(
+    db: Database,
     *,
     job_types: Sequence[str] | None = None,
     status: JobHistoryStatus | None = None,
@@ -305,13 +307,14 @@ def count_jobs(
 ) -> int:
     where, params = _history_where(job_types=job_types, status=status, folder=folder)
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         row = conn.execute(f"SELECT COUNT(*) FROM jobs {where}", params).fetchone()
 
     return int(row[0]) if row else 0
 
 
 def get_latest_job_for_folder(
+    db: Database,
     folder: str,
     *,
     job_type: str | None = None,
@@ -329,13 +332,14 @@ def get_latest_job_for_folder(
 
     query += " ORDER BY created_at DESC LIMIT 1"
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         row = conn.execute(query, params).fetchone()
 
     return _row_to_dict(row, _JOB_SUMMARY_COLUMN_NAMES) if row else None
 
 
 def get_active_job_for_folder(
+    db: Database,
     folder: str,
     *,
     job_type: str | None = None,
@@ -353,14 +357,14 @@ def get_active_job_for_folder(
 
     query += " ORDER BY created_at DESC LIMIT 1"
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         row = conn.execute(query, params).fetchone()
 
     return _row_to_dict(row, _JOB_SUMMARY_COLUMN_NAMES) if row else None
 
 
-def delete_job(job_id: str) -> bool:
-    with get_connection() as conn:
+def delete_job(db: Database, job_id: str) -> bool:
+    with db.get_connection() as conn:
         cursor = conn.execute(
             "DELETE FROM jobs WHERE id = ?",
             (job_id,),
@@ -370,9 +374,9 @@ def delete_job(job_id: str) -> bool:
         return cursor.rowcount > 0
 
 
-def prune_finished_jobs(days: int) -> list[str]:
+def prune_finished_jobs(db: Database, days: int) -> list[str]:
     """Queued and running jobs are never removed."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         # julianday reads both stored spellings.
         rows = conn.execute(
             "DELETE FROM jobs WHERE status NOT IN ('queued', 'running')"
@@ -385,18 +389,18 @@ def prune_finished_jobs(days: int) -> list[str]:
     return [row[0] for row in rows]
 
 
-def delete_all_jobs() -> list[str]:
+def delete_all_jobs(db: Database) -> list[str]:
     """Returns the ids removed."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         rows = conn.execute("DELETE FROM jobs RETURNING id").fetchall()
         conn.execute(_DELETE_ORPHAN_UNDO)
         conn.commit()
     return [row[0] for row in rows]
 
 
-def save_job_undo(job_id: str, records: list[dict[str, object]]) -> None:
+def save_job_undo(db: Database, job_id: str, records: list[dict[str, object]]) -> None:
     """Committed before returning: a job journals each write this way before making it."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.executemany(
             "INSERT INTO job_undo_records (job_id, record_json) VALUES (?, ?)",
             [(job_id, json.dumps(record)) for record in records],
@@ -404,9 +408,9 @@ def save_job_undo(job_id: str, records: list[dict[str, object]]) -> None:
         conn.commit()
 
 
-def take_job_undo(job_id: str) -> list[dict[str, object]] | None:
+def take_job_undo(db: Database, job_id: str) -> list[dict[str, object]] | None:
     """Removed as read: an undo runs at most once."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         rows = conn.execute(
             "DELETE FROM job_undo_records WHERE job_id = ? RETURNING id, record_json", (job_id,)
         ).fetchall()

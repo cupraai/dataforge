@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataforge.modules.captions.constants import MAX_SAVED_SNIPPETS
 from dataforge.modules.captions.wire import SavedSnippet, SavedSnippetsResponse, SnippetBook
+from dataforge.platform.db import Database
 from dataforge.platform.preferences import JsonPreference
 
 _STORES: dict[SnippetBook, JsonPreference[SavedSnippetsResponse]] = {
@@ -42,11 +43,11 @@ def _sorted(snippets: list[SavedSnippet]) -> SavedSnippetsResponse:
     return SavedSnippetsResponse(snippets=ordered)
 
 
-def list_snippets(book: SnippetBook) -> SavedSnippetsResponse:
-    return _STORES[book].get()
+def list_snippets(db: Database, book: SnippetBook) -> SavedSnippetsResponse:
+    return _STORES[book].get(db)
 
 
-def save_snippet(book: SnippetBook, snippet: SavedSnippet) -> SavedSnippetsResponse:
+def save_snippet(db: Database, book: SnippetBook, snippet: SavedSnippet) -> SavedSnippetsResponse:
     """Replaces a match ignoring case."""
     store = _STORES[book]
     key = snippet.name.casefold()
@@ -59,15 +60,16 @@ def save_snippet(book: SnippetBook, snippet: SavedSnippet) -> SavedSnippetsRespo
             )
         return _sorted([*others, snippet])
 
-    return store.modify(apply)
+    return store.modify(db, apply)
 
 
-def delete_snippet(book: SnippetBook, name: str) -> SavedSnippetsResponse:
+def delete_snippet(db: Database, book: SnippetBook, name: str) -> SavedSnippetsResponse:
     """Removing an unsaved name changes nothing."""
     store = _STORES[book]
     key = name.strip().casefold()
     return store.modify(
+        db,
         lambda current: _sorted(
             [snippet for snippet in current.snippets if snippet.name.casefold() != key]
-        )
+        ),
     )

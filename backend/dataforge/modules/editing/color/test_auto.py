@@ -29,7 +29,7 @@ from dataforge.modules.editing.color.auto import (
     without_auto,
 )
 from dataforge.modules.editing.wire import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
-from dataforge.platform.compute import InlineComputePool, use_compute_pool
+from dataforge.platform.compute import InlineComputePool
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
 
@@ -420,8 +420,7 @@ class ImageAnalysisTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = self.write(Path(folder), frame)
             expected = suggest_adjust(*image_analysis_pixels(path, [], None))
-            with use_compute_pool(RecordingPool()):
-                actual = suggest_image_adjust(path, [], None)
+            actual = suggest_image_adjust(path, [], None, pool=RecordingPool())
 
         self.assertEqual(actual, expected)
         self.assertEqual(calls, ["_suggest_image_adjust_sync"])
@@ -508,8 +507,9 @@ class VideoAnalysisTests(unittest.TestCase):
             expected = suggest_adjust(
                 *video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
             )
-            with use_compute_pool(RecordingPool()):
-                actual = suggest_video_adjust(clip, [], None, start=0.0, end=None, duration=2.0)
+            actual = suggest_video_adjust(
+                clip, [], None, start=0.0, end=None, duration=2.0, pool=RecordingPool()
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(calls, ["_suggest_video_adjust_sync"])

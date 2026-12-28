@@ -14,8 +14,8 @@ from typing import BinaryIO, Literal, get_args
 
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.constants import (
     GIF_EXTENSION,
     VIDEO_EXTENSIONS,
@@ -53,7 +53,8 @@ from dataforge.modules.editing.operations.strip_metadata import (
     strip_file_metadata,
 )
 from dataforge.modules.editing.wire import WatermarkImageInfo, WatermarkJobSettings
-from dataforge.platform.db import get_db_path
+from dataforge.platform.data_dir import data_path
+from dataforge.platform.db import DB_PATH_ENV
 from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
@@ -185,7 +186,7 @@ def list_watermark_files(folder: Path) -> list[Path]:
 
 def watermark_image_path() -> Path:
     """Kept beside the database so it survives restarts."""
-    return get_db_path().parent / WATERMARK_IMAGE_FILE_NAME
+    return data_path("app.db", DB_PATH_ENV).parent / WATERMARK_IMAGE_FILE_NAME
 
 
 def read_watermark_image_info() -> WatermarkImageInfo:
@@ -199,7 +200,7 @@ def read_watermark_image_info() -> WatermarkImageInfo:
     return WatermarkImageInfo(available=True, width=width, height=height, revision=revision)
 
 
-def save_watermark_image(stream: BinaryIO) -> WatermarkImageInfo:
+def save_watermark_image(stream: BinaryIO, *, claims: ClaimRegistry) -> WatermarkImageInfo:
     """Raises ``ValueError`` for anything but a decodable PNG within limits."""
     data = stream.read(MAX_WATERMARK_IMAGE_BYTES + 1)
     if len(data) > MAX_WATERMARK_IMAGE_BYTES:
@@ -222,7 +223,7 @@ def save_watermark_image(stream: BinaryIO) -> WatermarkImageInfo:
         raise ValueError(f"The PNG watermark cannot be larger than {limit_mp} megapixels")
 
     target = watermark_image_path()
-    with claim([target], "export", wait_s=5.0):
+    with claims.claim([target], "export", wait_s=5.0):
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temp_name = tempfile.mkstemp(
             dir=target.parent, prefix="watermark-", suffix=f"{WATERMARK_TEMP_MARKER}.png"
@@ -908,9 +909,9 @@ def _stale_path(final_path: Path) -> Path:
     return final_path.with_name(f"{final_path.stem}{WATERMARK_STALE_MARKER}{final_path.suffix}")
 
 
-def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> None:
+def _sweep_temp_files(output_dir: Path, *, changes: Changes) -> None:
     # Registered leftover rules are anchored at the dataset root (`folder/watermarked`).
-    (changes if changes is not None else current_changes()).sweep(output_dir.parent)
+    changes.sweep(output_dir.parent)
 
 
 def _watermark_file(
@@ -923,7 +924,7 @@ def _watermark_file(
     ffmpeg: str | None,
     should_cancel: ShouldCancel | None,
     strip_metadata: bool,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> str:
     """Returns ``image`` or ``video``; ``scratch`` takes the frames and layers ffmpeg needs."""
@@ -932,10 +933,9 @@ def _watermark_file(
     stale_path = _stale_path(final_path)
     suffix = media_path.suffix.lower()
     is_gif = suffix == GIF_EXTENSION
-    active_changes = changes if changes is not None else current_changes()
 
     # Include media_path so the journal covers the dataset root where leftover rules are anchored.
-    with active_changes.begin(
+    with changes.begin(
         [media_path, final_path], "export", run_id=run_id, direction="replace"
     ) as change:
         try:
@@ -984,7 +984,7 @@ def _watermark_file(
                     temp_path,
                     ffmpeg=ffmpeg,
                     should_cancel=should_cancel,
-                    changes=active_changes,
+                    changes=changes,
                     run_id=run_id,
                 )
 
@@ -1013,7 +1013,7 @@ def run_watermark_job(
     strip_metadata: bool = False,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> dict[str, object]:
     validate_watermark_folder(
@@ -1195,6 +1195,7 @@ def _run_watermark(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    assert ctx.changes is not None
     raw = run_watermark_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -1238,10 +1239,12 @@ def verdict_watermark(stats: RunStats, _generates: bool) -> Verdict:
 
 WATERMARK_MEMORY: SettingsMemory[WatermarkJobSettings] = SettingsMemory(
     response=WatermarkJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["watermark"].get(folder_key),
-    save=lambda folder_key, settings: SETTINGS_STORES["watermark"].save(folder_key, settings),
-    folder_keys=lambda: SETTINGS_STORES["watermark"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["watermark"].forget_folders(),
+    load=lambda db, folder_key: SETTINGS_STORES["watermark"].get(db, folder_key),
+    save=lambda db, folder_key, settings: SETTINGS_STORES["watermark"].save(
+        db, folder_key, settings
+    ),
+    folder_keys=lambda db: SETTINGS_STORES["watermark"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["watermark"].forget_folders(db),
 )
 
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from dataforge.platform.env_file import env_str
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 DEFAULT_TIMEOUT_SECONDS = 600.0
 CONNECT_TIMEOUT_SECONDS = 10.0
@@ -46,24 +46,24 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
-def get_openai_base_url() -> str:
-    return effective_settings().vision_base_url
+def get_openai_base_url(settings: EffectiveSettings | None = None) -> str:
+    return (settings if settings is not None else resolve_env_settings()).vision_base_url
 
 
-def get_openai_api_key() -> str:
-    return effective_settings().vision_api_key
+def get_openai_api_key(settings: EffectiveSettings | None = None) -> str:
+    return (settings if settings is not None else resolve_env_settings()).vision_api_key
 
 
-def get_openai_model() -> str:
-    return effective_settings().vision_model
+def get_openai_model(settings: EffectiveSettings | None = None) -> str:
+    return (settings if settings is not None else resolve_env_settings()).vision_model
 
 
-def get_max_tokens() -> int:
-    return effective_settings().vision_max_tokens
+def get_max_tokens(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).vision_max_tokens
 
 
-def get_top_k() -> int:
-    return effective_settings().vision_top_k
+def get_top_k(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).vision_top_k
 
 
 def get_openai_timeout() -> float:
@@ -71,9 +71,12 @@ def get_openai_timeout() -> float:
     return timeout if math.isfinite(timeout) and timeout > 0 else DEFAULT_TIMEOUT_SECONDS
 
 
-def get_sampling_profile(thinking: str) -> SamplingProfile:
+def get_sampling_profile(
+    thinking: str, *, settings: EffectiveSettings | None = None
+) -> SamplingProfile:
     """Thinking off samples with the instruct profile, any thinking with the thinking one."""
-    return _profile(effective_settings(), "instruct" if thinking == "off" else "thinking")
+    active = settings if settings is not None else resolve_env_settings()
+    return _profile(active, "instruct" if thinking == "off" else "thinking")
 
 
 def build_sampling_extra_body(

@@ -11,16 +11,13 @@ from testing_fixtures import CacheFolderTestCase, TempMediaFolder, isolate_test_
 
 isolate_test_database()
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.assets.scan import scan_folder
 from dataforge.library.colors import (
     average_color,
-    folder_color_rows,
     folder_key,
-    remember_thumbnail_color,
 )
 from dataforge.library.listing import list_media_from_scan
-from dataforge.platform.db import get_connection
 
 
 def _solid(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (40, 30)) -> Path:
@@ -31,7 +28,7 @@ def _solid(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (40,
 def _placeholders(folder: Path) -> dict[str, str | None]:
     return {
         item["file"]["name"]: item["file"]["placeholder_color"]
-        for item in list_media_from_scan(scan_folder(folder))
+        for item in list_media_from_scan(scan_folder(folder), snapshots=context.snapshots)
     }
 
 
@@ -63,26 +60,26 @@ class MediaColorTests(CacheFolderTestCase):
     def test_a_changed_file_lists_no_colour_until_served_again(self) -> None:
         with TempMediaFolder() as root:
             media = _solid(root / "photo.png", (10, 200, 10))
-            remember_thumbnail_color(media, media)
+            context.colors.remember_thumbnail_color(media, media)
 
             _solid(media, (10, 10, 200), size=(41, 30))
             stat = media.stat()
             os.utime(media, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
 
             self.assertEqual(_placeholders(root), {"photo.png": None})
-            remember_thumbnail_color(media, media)
+            context.colors.remember_thumbnail_color(media, media)
             self.assertEqual(_placeholders(root), {"photo.png": "#0a0ac8"})
 
     def test_listing_forgets_files_that_are_gone(self) -> None:
         with TempMediaFolder() as root:
             kept = _solid(root / "kept.png", (1, 2, 3))
             gone = _solid(root / "gone.png", (4, 5, 6))
-            remember_thumbnail_color(kept, kept)
-            remember_thumbnail_color(gone, gone)
+            context.colors.remember_thumbnail_color(kept, kept)
+            context.colors.remember_thumbnail_color(gone, gone)
             gone.unlink()
 
             self.assertEqual(_placeholders(root), {"kept.png": "#010203"})
-            self.assertEqual(set(folder_color_rows(root)), {"kept.png"})
+            self.assertEqual(set(context.colors.folder_color_rows(root)), {"kept.png"})
 
     def test_audio_gets_no_colour_from_its_waveform(self) -> None:
         with TempMediaFolder() as root:
@@ -91,12 +88,12 @@ class MediaColorTests(CacheFolderTestCase):
             (root / "cache").mkdir()
             waveform = _solid(root / "cache" / "waveform.png", (90, 90, 90))
 
-            remember_thumbnail_color(audio, waveform)
-            self.assertEqual(folder_color_rows(root), {})
+            context.colors.remember_thumbnail_color(audio, waveform)
+            self.assertEqual(context.colors.folder_color_rows(root), {})
 
             # A row stored before audio was skipped still lists no colour.
             stat = audio.stat()
-            with get_connection() as conn:
+            with context.db.get_connection() as conn:
                 conn.execute(
                     "INSERT INTO media_colors (folder, name, mtime_ns, size, color)"
                     " VALUES (?, ?, ?, ?, ?)",
@@ -111,7 +108,7 @@ class MediaColorTests(CacheFolderTestCase):
             broken = root / "broken.bin"
             broken.write_bytes(b"not an image")
 
-            remember_thumbnail_color(media, broken)
+            context.colors.remember_thumbnail_color(media, broken)
 
             self.assertEqual(_placeholders(root), {"photo.png": None})
 

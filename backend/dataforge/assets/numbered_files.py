@@ -9,7 +9,7 @@ from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from dataforge.assets.claims import ClaimActivity, MediaBusyError, claim
+from dataforge.assets.claims import ClaimActivity, ClaimRegistry, MediaBusyError
 from dataforge.platform.files.publish import unlink_quietly
 from dataforge.platform.files.write import publish_new_file
 
@@ -81,6 +81,8 @@ def publish_numbered(
     suffix: str,
     first: int,
     activity: ClaimActivity,
+    *,
+    claims: ClaimRegistry,
 ) -> Path:
     """Moves ``temp_path`` to the first free number from ``first``."""
     number = first
@@ -88,7 +90,7 @@ def publish_numbered(
         if name_is_free(folder, prefix, number):
             destination = folder / f"{numbered_stem(prefix, number)}{suffix}"
             # A name another writer holds is as taken as one on disk.
-            with suppress(MediaBusyError), claim([destination], activity):
+            with suppress(MediaBusyError), claims.claim([destination], activity):
                 if publish_new_file(temp_path, destination):
                     return destination
         number += 1

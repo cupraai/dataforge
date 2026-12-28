@@ -26,11 +26,9 @@ from dataforge.assets.media_cache import (
     ThumbnailUnavailableError,
     _cached_thumbnails,
     _evict,
-    current_media_cache,
     get_thumbnail_cache_dir,
 )
 from dataforge.assets.wire import ThumbnailCacheCleared, ThumbnailCacheStats
-from dataforge.platform.context import current_service
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.imaging.io import displayed_image
 
@@ -275,7 +273,7 @@ class ThumbnailService:
     def __init__(
         self,
         *,
-        media_cache: MediaCache | None = None,
+        media_cache: MediaCache,
         lock_stripes: int = _GENERATION_LOCK_STRIPES,
     ) -> None:
         self._media_cache = media_cache
@@ -283,9 +281,6 @@ class ThumbnailService:
         self._generation_locks: tuple[threading.Lock, ...] = tuple(
             threading.Lock() for _ in range(lock_stripes)
         )
-
-    def _active_media_cache(self) -> MediaCache:
-        return self._media_cache if self._media_cache is not None else current_media_cache()
 
     def _generation_lock(self, cache_key: str) -> threading.Lock:
         return self._generation_locks[hash(cache_key) % self._lock_stripes]
@@ -346,37 +341,5 @@ class ThumbnailService:
                 temp_path.unlink(missing_ok=True)
                 raise
 
-        self._active_media_cache().prune_periodically()
+        self._media_cache.prune_periodically()
         return cached
-
-
-_default_thumbnails: ThumbnailService | None = None
-
-
-def set_default_thumbnails(service: ThumbnailService | None) -> None:
-    global _default_thumbnails
-    _default_thumbnails = service
-
-
-def _fallback_thumbnails() -> ThumbnailService:
-    global _default_thumbnails
-    if _default_thumbnails is None:
-        _default_thumbnails = ThumbnailService()
-    return _default_thumbnails
-
-
-def current_thumbnails() -> ThumbnailService:
-    """Return the active :class:`ThumbnailService` (from context, else lazy default)."""
-    return current_service("thumbnails", _fallback_thumbnails)
-
-
-def get_or_create_thumbnail(source: Path, width: int) -> Path:
-    return current_thumbnails().get_or_create_thumbnail(source, width)
-
-
-def get_or_create_display_image(source: Path) -> Path:
-    return current_thumbnails().get_or_create_display_image(source)
-
-
-def _cached_render(cached: Path, render: Callable[[Path], None]) -> Path:
-    return current_thumbnails().cached_render(cached, render)

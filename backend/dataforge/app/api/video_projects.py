@@ -141,20 +141,21 @@ def new_video_project(
 
 @router.get("/video-projects", response_model=VideoProjectListResponse)
 def list_video_projects(
+    context: ContextDep,
     folder: str = Query(..., description="Absolute path to the folder holding the drafts"),
 ) -> VideoProjectListResponse:
     projects = list_drafts(resolve_folder(folder))
-    remember_drafts(Path(project.path) for project in projects)
+    remember_drafts(context.db, (Path(project.path) for project in projects))
     return VideoProjectListResponse(projects=projects)
 
 
 @router.get("/video-projects/all", response_model=VideoProjectListResponse)
-def list_all_video_projects() -> VideoProjectListResponse:
+def list_all_video_projects(context: ContextDep) -> VideoProjectListResponse:
     """Newest first."""
     projects = []
-    for path in known_draft_paths():
+    for path in known_draft_paths(context.db):
         if not path.is_file():
-            forget_draft(path)
+            forget_draft(context.db, path)
         elif is_draft_file(path) and (summary := summarize_draft(path)):
             projects.append(summary)
     projects.sort(key=lambda summary: summary.updated_at, reverse=True)
@@ -176,11 +177,15 @@ def read_video_project(
 
 
 @router.put("/video-projects/project", response_model=VideoProjectSaveResponse)
-def save_video_project(body: VideoProjectSaveRequest) -> VideoProjectSaveResponse:
+def save_video_project(
+    body: VideoProjectSaveRequest, context: ContextDep
+) -> VideoProjectSaveResponse:
     folder = resolve_folder(body.folder)
     path = normalize_user_path(body.path) if body.path else None
     try:
-        saved_path, saved = save_project(folder, path, body.base_revision, body.project)
+        saved_path, saved = save_project(
+            folder, path, body.base_revision, body.project, changes=context.changes
+        )
     except ProjectConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -190,12 +195,12 @@ def save_video_project(body: VideoProjectSaveRequest) -> VideoProjectSaveRespons
             status_code=500, detail=f"The project could not be saved: {exc}"
         ) from exc
     try:
-        record_checkpoint(saved)
+        record_checkpoint(context.db, saved)
     except Exception:
         # A missing checkpoint only shortens the history.
         logger.warning("Could not record a checkpoint of %s", saved_path.name, exc_info=True)
     try:
-        remember_drafts([saved_path])
+        remember_drafts(context.db, [saved_path])
     except Exception:
         # Indexed again when its folder is listed.
         logger.warning("Could not index %s", saved_path.name, exc_info=True)
@@ -206,6 +211,7 @@ def save_video_project(body: VideoProjectSaveRequest) -> VideoProjectSaveRespons
 
 @router.delete("/video-projects/project", status_code=204)
 def delete_video_project(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a draft"),
 ) -> Response:
     project_path = _project_file(path)
@@ -214,37 +220,41 @@ def delete_video_project(
     except ValueError, OSError:
         project_id = None
     try:
-        delete_draft(project_path.parent, project_path)
+        delete_draft(project_path.parent, project_path, claims=context.claims)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    forget_draft(project_path)
+    forget_draft(context.db, project_path)
     if project_id is not None:
-        delete_project_versions(project_id)
+        delete_project_versions(context.db, project_id)
     return Response(status_code=204)
 
 
 @router.get("/video-projects/versions", response_model=VideoProjectVersionsResponse)
 def list_video_project_versions(
+    context: ContextDep,
     project_id: str = Query(..., min_length=1, description="The project's id"),
 ) -> VideoProjectVersionsResponse:
     """Newest first."""
-    return VideoProjectVersionsResponse(versions=list_versions(project_id))
+    return VideoProjectVersionsResponse(versions=list_versions(context.db, project_id))
 
 
 @router.post("/video-projects/versions", response_model=VideoProjectVersionSummary)
-def save_video_project_version(body: VideoProjectVersionRequest) -> VideoProjectVersionSummary:
-    return save_named_version(body.project, body.label)
+def save_video_project_version(
+    body: VideoProjectVersionRequest, context: ContextDep
+) -> VideoProjectVersionSummary:
+    return save_named_version(context.db, body.project, body.label)
 
 
 @router.get("/video-projects/versions/{version_id}", response_model=VideoProjectVersionDocument)
 def read_video_project_version(
     version_id: str,
+    context: ContextDep,
     folder: str = Query(..., description="The folder the version would be restored into"),
 ) -> VideoProjectVersionDocument:
     try:
-        project = read_version(version_id)
+        project = read_version(context.db, version_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if project is None:
@@ -255,8 +265,8 @@ def read_video_project_version(
 
 
 @router.delete("/video-projects/versions/{version_id}", status_code=204)
-def delete_video_project_version(version_id: str) -> Response:
-    if not delete_version(version_id):
+def delete_video_project_version(version_id: str, context: ContextDep) -> Response:
+    if not delete_version(context.db, version_id):
         raise HTTPException(status_code=404, detail="Version not found")
     return Response(status_code=204)
 
@@ -335,18 +345,20 @@ def render_video_project_frame(body: VideoProjectFrameRequest) -> Response:
 
 
 @router.get("/video-projects/grades", response_model=VideoProjectGradesResponse)
-def list_video_project_grades() -> VideoProjectGradesResponse:
-    return VideoProjectGradesResponse(grades=list_grades())
+def list_video_project_grades(context: ContextDep) -> VideoProjectGradesResponse:
+    return VideoProjectGradesResponse(grades=list_grades(context.db))
 
 
 @router.post("/video-projects/grades", response_model=VideoProjectGrade)
-def save_video_project_grade(body: VideoProjectGradeRequest) -> VideoProjectGrade:
-    return save_grade(body.name, body.adjust)
+def save_video_project_grade(
+    body: VideoProjectGradeRequest, context: ContextDep
+) -> VideoProjectGrade:
+    return save_grade(context.db, body.name, body.adjust)
 
 
 @router.delete("/video-projects/grades/{grade_id}", status_code=204)
-def delete_video_project_grade(grade_id: str) -> Response:
-    if not delete_grade(grade_id):
+def delete_video_project_grade(grade_id: str, context: ContextDep) -> Response:
+    if not delete_grade(context.db, grade_id):
         raise HTTPException(status_code=404, detail="Grade not found")
     return Response(status_code=204)
 
@@ -418,6 +430,7 @@ def _timeline_picture(build) -> Response:
 
 @router.get("/video-projects/filmstrip")
 def video_project_filmstrip(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video"),
     start: float = Query(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS, allow_inf_nan=False),
     end: float = Query(..., gt=0.0, le=MAX_TIMELINE_SECONDS, allow_inf_nan=False),
@@ -432,12 +445,21 @@ def video_project_filmstrip(
     if original:
         media = original_path_for(media)
     return _timeline_picture(
-        lambda executable: filmstrip(executable, media, start, max(end, start), count, height)
+        lambda executable: filmstrip(
+            executable,
+            media,
+            start,
+            max(end, start),
+            count,
+            height,
+            media_cache=context.media_cache,
+        )
     )
 
 
 @router.get("/video-projects/waveform")
 def video_project_waveform(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video or audio file"),
     start: float = Query(
         0.0,
@@ -466,7 +488,14 @@ def video_project_waveform(
     drawn = original_path_for(media) if original else media
     return _timeline_picture(
         lambda executable: waveform(
-            executable, drawn, start, duration, width, height, combined=combined
+            executable,
+            drawn,
+            start,
+            duration,
+            width,
+            height,
+            combined=combined,
+            media_cache=context.media_cache,
         )
     )
 

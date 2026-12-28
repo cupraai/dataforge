@@ -4,12 +4,12 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
-from dataforge.assets.changes import current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.folders import build_breadcrumbs, get_home_folder
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.folders import count_folders, list_subfolders
-from dataforge.library.snapshots import current_snapshots
+from dataforge.library.snapshots import SnapshotService
 from dataforge.library.wire import (
     FolderChangesResponse,
     FolderCounts,
@@ -20,7 +20,7 @@ from dataforge.library.wire import (
     SubfolderStatsResponse,
 )
 from dataforge.modules.captions.note import read_folder_note
-from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.db import Database
 from dataforge.platform.errors import UnavailableError
 from dataforge.platform.files.paths import normalize_user_path, resolve_path
 
@@ -32,27 +32,34 @@ def _unreadable_folder() -> UnavailableError:
     return UnavailableError("This folder can't be read right now.")
 
 
-def _remember_last_folder(folder: Path) -> None:
+def _remember_last_folder(db: Database, folder: Path) -> None:
     """Change detection re-lists every few seconds."""
     value = str(folder)
-    if get_preference(LAST_FOLDER_KEY) == value:
+    if db.get_preference(LAST_FOLDER_KEY) == value:
         return
-    set_preference(LAST_FOLDER_KEY, value)
+    db.set_preference(LAST_FOLDER_KEY, value)
 
 
-def build_folder_response(folder: Path, *, remember_last: bool = True) -> FolderResponse:
+def build_folder_response(
+    folder: Path,
+    *,
+    db: Database,
+    changes: Changes,
+    snapshots: SnapshotService,
+    remember_last: bool = True,
+) -> FolderResponse:
     started = perf_counter()
     if remember_last:
-        _remember_last_folder(folder)
+        _remember_last_folder(db, folder)
 
     # Settle any open journaled file changes for this folder before scanning it.
-    current_changes().settle_folder(folder)
+    changes.settle_folder(folder)
 
     parent = folder.parent
     parent_path = None if parent == folder else str(resolve_path(parent))
 
     # Refresh inside SnapshotService's per-folder lock so concurrent writes cannot be overwritten.
-    snapshot = current_snapshots().refresh(folder)
+    snapshot = snapshots.refresh(folder)
     if snapshot is None:
         raise _unreadable_folder()
     scan = snapshot.scan
@@ -95,12 +102,16 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
 
 
 def build_folder_changes(
-    folder: Path, since: int | None, *, remember_last: bool = False
+    folder: Path,
+    since: int | None,
+    *,
+    db: Database,
+    snapshots: SnapshotService,
+    remember_last: bool = False,
 ) -> FolderChangesResponse:
     """Return a delta since ``since``, or ``full=True`` when unknown, stale, or shell changed."""
     if remember_last:
-        _remember_last_folder(folder)
-    snapshots = current_snapshots()
+        _remember_last_folder(db, folder)
     snapshot = snapshots.refresh(folder)
     if snapshot is None:
         raise _unreadable_folder()
@@ -121,7 +132,9 @@ def build_folder_changes(
     )
 
 
-def build_folder_counts_response(paths: list[str]) -> FolderCountsResponse:
+def build_folder_counts_response(
+    paths: list[str], *, snapshots: SnapshotService
+) -> FolderCountsResponse:
     # Keyed by the caller's spelling, which it matches its own entries against.
     asked: dict[str, str] = {}
     for path in paths:
@@ -136,16 +149,16 @@ def build_folder_counts_response(paths: list[str]) -> FolderCountsResponse:
                 file_count=entry["file_count"],
                 captioned_count=entry["captioned_count"],
             )
-            for entry in count_folders([Path(path) for path in asked])
+            for entry in count_folders([Path(path) for path in asked], snapshots=snapshots)
         ]
     )
 
 
 def build_subfolder_stats_response(
-    folder: Path, cover_order: FolderCoverOrder
+    folder: Path, cover_order: FolderCoverOrder, *, snapshots: SnapshotService
 ) -> SubfolderStatsResponse:
     started = perf_counter()
-    subfolders = list_subfolders(folder, cover_order)
+    subfolders = list_subfolders(folder, cover_order, snapshots=snapshots)
 
     logger.debug(
         "subfolder stats %s: %d folders in %.3fs",

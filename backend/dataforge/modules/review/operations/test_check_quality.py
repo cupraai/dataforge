@@ -20,7 +20,15 @@ from dataforge.modules.review.operations.check_quality import (
 )
 from dataforge.modules.review.quality_findings import quality_file_path
 from dataforge.modules.review.test_quality_checks import textured
-from testing_fixtures import TempMediaFolder, playable_video_bytes, write_media
+from testing_fixtures import TempMediaFolder, get_test_context, playable_video_bytes, write_media
+
+
+def _changes():
+    return get_test_context().changes
+
+
+def _snapshots():
+    return get_test_context().snapshots
 
 
 def write_textured(root: Path, name: str, width: int = 1024, height: int = 1024) -> Path:
@@ -34,7 +42,7 @@ def listed(root: Path) -> dict[str, list[dict]]:
     assert scan is not None
     return {
         item["file"]["name"]: item["review"]["quality_findings"]
-        for item in list_media_from_scan(scan)
+        for item in list_media_from_scan(scan, snapshots=_snapshots())
     }
 
 
@@ -46,7 +54,7 @@ class CheckQualityJobTests(unittest.TestCase):
             clip = root / "clip.mp4"
             clip.write_bytes(playable_video_bytes(duration=2))
 
-            result = run_check_quality_job(root)
+            result = run_check_quality_job(root, changes=_changes())
 
             self.assertEqual(
                 result["stats"],
@@ -75,30 +83,30 @@ class CheckQualityJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             small = write_textured(root, "small.png", 300, 300)
 
-            run_check_quality_job(root, resolution=256)
+            run_check_quality_job(root, resolution=256, changes=_changes())
 
             self.assertFalse(quality_file_path(small).exists())
 
     def test_a_rerun_clears_what_no_longer_applies(self) -> None:
         with TempMediaFolder() as root:
             media = write_textured(root, "photo.png", 300, 300)
-            run_check_quality_job(root)
+            run_check_quality_job(root, changes=_changes())
             self.assertTrue(quality_file_path(media).exists())
 
             shutil.copyfile(write_textured(root, "big.tmp.png"), media)
             (root / "big.tmp.png").unlink()
             self.assertEqual(listed(root)["photo.png"], [])
 
-            run_check_quality_job(root, selected_paths=[media])
+            run_check_quality_job(root, selected_paths=[media], changes=_changes())
 
             self.assertFalse(quality_file_path(media).exists())
 
     def test_findings_follow_a_rename(self) -> None:
         with TempMediaFolder() as root:
             media = write_textured(root, "photo.png", 300, 300)
-            run_check_quality_job(root)
+            run_check_quality_job(root, changes=_changes())
 
-            rename_media_file(media, "renamed")
+            rename_media_file(media, "renamed", changes=_changes())
 
             self.assertTrue(quality_file_path(root / "renamed.png").is_file())
             self.assertEqual([f["check"] for f in listed(root)["renamed.png"]], ["low_resolution"])
@@ -112,13 +120,13 @@ class CheckQualityJobTests(unittest.TestCase):
     def test_a_check_is_not_a_caption(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
-            run_check_quality_job(root)
+            run_check_quality_job(root, changes=_changes())
 
             self.assertTrue(quality_file_path(media).exists())
             self.assertFalse(listed(root) == {})
             scan = scan_folder(root)
             assert scan is not None
-            [item] = list_media_from_scan(scan)
+            [item] = list_media_from_scan(scan, snapshots=_snapshots())
             self.assertFalse(item["caption"]["has_caption_file"])
 
 

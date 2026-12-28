@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 from PIL import Image, UnidentifiedImageError
 
-from dataforge.assets.changes import Changes, Direction, FileChange, current_changes
+from dataforge.assets.changes import Changes, Direction, FileChange
 from dataforge.assets.claims import ClaimActivity, MediaBusyError
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIXES,
@@ -43,7 +43,7 @@ from dataforge.platform.comfy.client import (
     download_view_to,
     submit_prompt,
 )
-from dataforge.platform.comfy.execution import ComfyRunCancelled, await_outputs, gpu_slot
+from dataforge.platform.comfy.execution import ComfyGate, ComfyRunCancelled, await_outputs, gpu_slot
 from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import ComfyWorkflow, build_comfy_prompt
@@ -174,11 +174,10 @@ def open_numbered_change(
     *,
     direction: Direction = "create",
     caption_ext: CaptionSidecarExtension | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> AbstractGenerator[tuple[Path, Path | None, FileChange]]:
     """Reserve the first free numbered filename and open a :class:`FileChange` covering it."""
-    active_changes = changes if changes is not None else current_changes()
     number = first
     for _ in range(1000):
         if name_is_free(folder, prefix, number):
@@ -187,7 +186,7 @@ def open_numbered_change(
             caption_path = folder / f"{stem}{caption_ext}" if caption_ext is not None else None
             claim_paths = [destination, caption_path] if caption_path is not None else [destination]
             try:
-                with active_changes.begin(
+                with changes.begin(
                     claim_paths, activity, run_id=run_id, direction=direction
                 ) as change:
                     if not name_is_free(folder, prefix, number):
@@ -212,7 +211,8 @@ class Generator:
         prefix: str,
         should_cancel: ShouldCancel | None,
         acquire_slot: SlotAcquirer | None = None,
-        changes: Changes | None = None,
+        changes: Changes,
+        comfy_gate: ComfyGate | None = None,
         run_id: str | None = None,
     ) -> None:
         self.folder = folder
@@ -221,6 +221,7 @@ class Generator:
         self.should_cancel = should_cancel
         self.acquire_slot = acquire_slot
         self.changes = changes
+        self.comfy_gate = comfy_gate if comfy_gate is not None else ComfyGate()
         self.run_id = run_id
         self.job_tag = uuid.uuid4().hex[:8]
         self.client_id = uuid.uuid4().hex
@@ -256,7 +257,7 @@ class Generator:
                 stack.enter_context(self.acquire_slot("comfy"))
                 if self.should_cancel and self.should_cancel():
                     raise ComfyRunCancelled
-            stack.enter_context(gpu_slot(self.should_cancel))
+            stack.enter_context(gpu_slot(self.should_cancel, gate=self.comfy_gate))
             prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
             refs = await_outputs(
                 client,

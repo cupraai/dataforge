@@ -14,7 +14,7 @@ from dataforge.modules.training.fizgig_client import (
     FizgigUnavailable,
     probe_fizgig,
 )
-from dataforge.platform.settings import effective_settings, url_origin, validate_url
+from dataforge.platform.settings import EffectiveSettings, url_origin, validate_url
 
 PROBE_TIMEOUT_SECONDS = 5.0
 MAX_PROBE_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -57,6 +57,7 @@ def _read_bounded(response: httpx.Response, limit: int) -> bytes:
 def probe_service(
     request: ServiceProbeRequest,
     *,
+    settings: EffectiveSettings,
     fizgig_tokens: FizgigTokenStore | None = None,
     probe_fizgig_fn: Callable[[str], None] | None = None,
 ) -> ServiceProbeResponse:
@@ -79,7 +80,6 @@ def probe_service(
         if typed_key:
             headers["Authorization"] = f"Bearer {typed_key}"
         else:
-            settings = effective_settings()
             if _same_vision_endpoint(base_url, settings.vision_base_url):
                 headers["Authorization"] = f"Bearer {settings.vision_api_key}"
         path = "/models"

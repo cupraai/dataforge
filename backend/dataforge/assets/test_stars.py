@@ -15,10 +15,11 @@ from testing_fixtures import (
 
 isolate_test_database()
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.assets.delete import delete_media_with_sidecars
 from dataforge.assets.rename import rename_media_file
 from dataforge.assets.stars import (
+    all_star_rows,
     folder_star_times,
     set_star_times,
     starred_at_text,
@@ -32,27 +33,30 @@ from dataforge.library.display_settings import (
     get_gallery_display_settings,
     update_gallery_display_settings,
 )
-from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.library.starred import build_starred_response
-from dataforge.platform.db import get_connection
 
 STARRED_US = 1_765_000_000_123_456
 STARRED_AT = starred_at_text(STARRED_US)
 
 
 def _star(*paths: Path) -> None:
-    set_star_times(dict.fromkeys(paths, STARRED_US))
+    set_star_times(context.db, dict.fromkeys(paths, STARRED_US))
 
 
 def _starred(folder: Path) -> dict[str, str | None]:
-    listing = build_folder_response(folder, remember_last=False)
+    listing = build_folder_response(
+        folder,
+        db=context.db,
+        changes=context.changes,
+        snapshots=context.snapshots,
+        remember_last=False,
+    )
     return {item.file.name: item.file.starred_at for item in listing.items}
 
 
 class StarTestCase(unittest.TestCase):
     def setUp(self) -> None:
-        clear_snapshots_for_tests()
-        with get_connection() as conn:
+        with context.db.get_connection() as conn:
             conn.execute("DELETE FROM media_stars")
             conn.commit()
 
@@ -66,7 +70,7 @@ class MediaStarTests(StarTestCase):
             _star(starred)
 
             self.assertEqual(_starred(root), {"plain.png": None, "starred.png": STARRED_AT})
-            set_star_times({starred: None})
+            set_star_times(context.db, {starred: None})
             self.assertEqual(_starred(root), {"plain.png": None, "starred.png": None})
 
     def test_a_star_time_survives_its_text_form(self) -> None:
@@ -85,10 +89,16 @@ class MediaStarTests(StarTestCase):
         with TempMediaFolder() as root:
             write_media(root, "a.png")
             starred = write_media(root, "b.png")
-            before = build_folder_response(root, remember_last=False).revision
+            before = build_folder_response(
+                root,
+                db=context.db,
+                changes=context.changes,
+                snapshots=context.snapshots,
+                remember_last=False,
+            ).revision
 
             _star(starred)
-            changes = build_folder_changes(root, before)
+            changes = build_folder_changes(root, before, db=context.db, snapshots=context.snapshots)
 
             self.assertFalse(changes.full)
             self.assertNotEqual(changes.revision, before)
@@ -102,7 +112,7 @@ class StarFollowsItsFileTests(StarTestCase):
             media = write_media(root, "before.png")
             _star(media)
 
-            rename_media_file(media, "after")
+            rename_media_file(media, "after", changes=context.changes)
 
             self.assertEqual(_starred(root), {"after.png": STARRED_AT})
 
@@ -112,7 +122,7 @@ class StarFollowsItsFileTests(StarTestCase):
             media = write_media(root, "photo.png")
             _star(media)
 
-            rename_media_file(media, "Photo")
+            rename_media_file(media, "Photo", changes=context.changes)
 
             self.assertEqual(_starred(root), {"Photo.png": STARRED_AT})
 
@@ -127,8 +137,8 @@ class StarFollowsItsFileTests(StarTestCase):
             copying = write_media(source_dir, "copying.png")
             _star(moving, copying)
 
-            transfer_media_with_sidecars(moving, moved_to, mode="move")
-            transfer_media_with_sidecars(copying, copied_to, mode="copy")
+            transfer_media_with_sidecars(moving, moved_to, mode="move", changes=context.changes)
+            transfer_media_with_sidecars(copying, copied_to, mode="copy", changes=context.changes)
 
             self.assertEqual(_starred(moved_to), {"moving.png": STARRED_AT})
             self.assertEqual(_starred(copied_to), {"copying.png": None})
@@ -146,8 +156,12 @@ class StarFollowsItsFileTests(StarTestCase):
             write_media(destination_dir, "copied.png")
             write_media(destination_dir, "moved.png")
 
-            transfer_media_with_sidecars(copying, destination_dir, mode="copy", overwrite=True)
-            transfer_media_with_sidecars(moving, destination_dir, mode="move", overwrite=True)
+            transfer_media_with_sidecars(
+                copying, destination_dir, mode="copy", overwrite=True, changes=context.changes
+            )
+            transfer_media_with_sidecars(
+                moving, destination_dir, mode="move", overwrite=True, changes=context.changes
+            )
 
             self.assertEqual(_starred(destination_dir), {"copied.png": None, "moved.png": None})
 
@@ -156,11 +170,11 @@ class StarFollowsItsFileTests(StarTestCase):
             media = write_media(root, "photo.png")
             _star(media)
 
-            result = delete_media_with_sidecars(media)
+            result = delete_media_with_sidecars(media, changes=context.changes)
 
             # Nothing is in a bin to restore, so no star is offered back.
             self.assertIsNone(result["starred_at"])
-            self.assertEqual(folder_star_times(root), {})
+            self.assertEqual(folder_star_times(context.db, root), {})
 
 
 class StarredListingTests(StarTestCase):
@@ -175,7 +189,7 @@ class StarredListingTests(StarTestCase):
             two = write_media(second, "two.png")
             _star(one, two)
 
-            response = build_starred_response()
+            response = build_starred_response(db=context.db, snapshots=context.snapshots)
 
             self.assertEqual(
                 sorted(item.file.path for item in response.items), [str(one), str(two)]
@@ -195,11 +209,11 @@ class StarredListingTests(StarTestCase):
             in_gone_folder.unlink()
             gone_folder.rmdir()
 
-            response = build_starred_response()
+            response = build_starred_response(db=context.db, snapshots=context.snapshots)
 
             self.assertEqual([item.file.name for item in response.items], ["kept.png"])
-            self.assertEqual(set(folder_star_times(root)), {"kept.png"})
-            self.assertEqual(folder_star_times(gone_folder), {})
+            self.assertEqual(set(folder_star_times(context.db, root)), {"kept.png"})
+            self.assertEqual(folder_star_times(context.db, gone_folder), {})
 
     def test_keeps_stars_in_a_folder_that_cannot_be_read(self) -> None:
         with TempMediaFolder() as root:
@@ -210,11 +224,11 @@ class StarredListingTests(StarTestCase):
                 patch.object(starred_contents, "scan_folder", return_value=None),
                 patch.object(starred_contents, "_folder_is_gone", return_value=False),
             ):
-                response = build_starred_response()
+                response = build_starred_response(db=context.db, snapshots=context.snapshots)
 
             self.assertEqual(response.items, [])
             self.assertEqual(response.unavailable_count, 1)
-            self.assertEqual(len(folder_star_times(root)), 1)
+            self.assertEqual(len(folder_star_times(context.db, root)), 1)
 
 
 class StarRouteTests(StarTestCase):
@@ -224,7 +238,7 @@ class StarRouteTests(StarTestCase):
             model = write_safetensors(root, "model.safetensors")
             missing = root / "missing.png"
 
-            with patch("dataforge.app.api.stars.events.publish") as publish:
+            with patch.object(context.events, "publish") as publish:
                 response = client.post(
                     "/api/stars",
                     json={
@@ -255,7 +269,7 @@ class StarRouteTests(StarTestCase):
             )
 
             self.assertEqual(response.status_code, 400)
-            self.assertEqual(folder_star_times(root), {})
+            self.assertEqual(folder_star_times(context.db, root), {})
 
     def test_unstarring_a_file_that_is_gone_drops_its_star(self) -> None:
         with TempMediaFolder() as root:
@@ -268,32 +282,34 @@ class StarRouteTests(StarTestCase):
             )
 
             self.assertEqual(response.json()["stars"], [{"path": str(photo), "starred_at": None}])
-            self.assertEqual(folder_star_times(root), {})
+            self.assertEqual(folder_star_times(context.db, root), {})
 
 
 class StarredViewSettingsTests(unittest.TestCase):
     def test_the_starred_view_sorts_by_star_time_until_another_sort_is_picked(self) -> None:
-        view = get_gallery_display_settings(folder_path=STARRED_VIEW_KEY)
+        view = get_gallery_display_settings(context.db, folder_path=STARRED_VIEW_KEY)
         self.assertEqual((view.folder_path, view.sort), (STARRED_VIEW_KEY, "starred-desc"))
 
-        update_gallery_display_settings(folder_path=STARRED_VIEW_KEY, sort="name-asc")
+        update_gallery_display_settings(context.db, folder_path=STARRED_VIEW_KEY, sort="name-asc")
         self.addCleanup(
-            update_gallery_display_settings, folder_path=STARRED_VIEW_KEY, sort="starred-desc"
+            update_gallery_display_settings,
+            context.db,
+            folder_path=STARRED_VIEW_KEY,
+            sort="starred-desc",
         )
 
         self.assertEqual(
-            get_gallery_display_settings(folder_path=STARRED_VIEW_KEY).sort, "name-asc"
+            get_gallery_display_settings(context.db, folder_path=STARRED_VIEW_KEY).sort,
+            "name-asc",
         )
 
     def test_starred_contents_preserves_unmounted_posix_drives_and_prunes_mounted_missing(
         self,
     ) -> None:
-        from dataforge.assets.stars import all_star_rows, set_star_times
-
         def clear_stars() -> None:
-            rows = all_star_rows()
+            rows = all_star_rows(context.db)
             if rows:
-                set_star_times({row.path: None for row in rows})
+                set_star_times(context.db, {row.path: None for row in rows})
 
         clear_stars()
         self.addCleanup(clear_stars)
@@ -337,11 +353,13 @@ class StarredViewSettingsTests(unittest.TestCase):
 
         with TempMediaFolder() as root:
             missing = root / "unmounted_sub" / "photo.png"
-            set_star_times({missing: 1_700_000_000_000_000})
+            set_star_times(context.db, {missing: 1_700_000_000_000_000})
             with patch("dataforge.library.starred._folder_is_gone", return_value=False):
-                response = starred_contents.build_starred_response()
+                response = starred_contents.build_starred_response(
+                    db=context.db, snapshots=context.snapshots
+                )
             self.assertEqual(response.unavailable_count, 1)
-            self.assertEqual(len(all_star_rows()), 1)
+            self.assertEqual(len(all_star_rows(context.db)), 1)
 
 
 if __name__ == "__main__":

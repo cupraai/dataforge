@@ -25,15 +25,15 @@ from dataforge.platform.model_server.client import (
     ModelSettings,
     run_chat_completion,
 )
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 logger = logging.getLogger(__name__)
 
 JPEG_QUALITY = 85
 
 
-def get_image_max_pixels() -> int:
-    return effective_settings().image_max_pixels
+def get_image_max_pixels(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).image_max_pixels
 
 
 READ_ERROR = "read_error"

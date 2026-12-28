@@ -27,6 +27,7 @@ from dataforge.modules.captions.files import issue_file_path
 from dataforge.platform.files.trash import delete_path, restore_from_trash
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     private_trash,
     write_media,
     write_mp4_video,
@@ -35,7 +36,11 @@ from testing_fixtures import (
 )
 
 
-def _fail_txt_only(path: Path) -> None:
+def _ctx():
+    return get_test_context()
+
+
+def _fail_txt_only(path: Path, **_kwargs: object) -> None:
     if path.suffix == ".txt":
         raise OSError("locked")
     path.unlink(missing_ok=True)
@@ -81,7 +86,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             issue.write_text('{"issues":[]}', encoding="utf-8")
 
             with patch("dataforge.assets.delete.delete_path") as mock_delete:
-                result = delete_media_with_sidecars(media)
+                result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             deleted_paths = [call.args[0] for call in mock_delete.call_args_list]
             self.assertEqual(deleted_paths[0], media)
@@ -108,7 +113,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
                 side_effect=OSError("access denied"),
             ):
                 with self.assertRaises(OSError) as ctx:
-                    delete_media_with_sidecars(media)
+                    delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertIn("Failed to delete sunset.png", str(ctx.exception))
 
@@ -119,7 +124,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             caption = write_txt_caption(media, "caption")
 
             with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
-                result = delete_media_with_sidecars(media)
+                result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertEqual(result["deleted"], ["sunset.png"])
             self.assertEqual(result["retained"], [{"path": str(caption), "message": "locked"}])
@@ -129,10 +134,10 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "caption")
             with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
-                delete_media_with_sidecars(media)
+                delete_media_with_sidecars(media, changes=_ctx().changes)
 
-            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
-                result = delete_leftovers(media, [caption])
+            with patch("dataforge.assets.delete.delete_path", lambda path, **_kw: path.unlink()):
+                result = delete_leftovers(media, [caption], changes=_ctx().changes)
 
             self.assertEqual(result["deleted"], ["sunset.txt"])
             self.assertEqual(result["retained"], [])
@@ -143,7 +148,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             caption = write_txt_caption(write_media(root, "scene.png"), "caption")
 
             with self.assertRaises(ValueError):
-                delete_leftovers(root / "scene.jpg", [caption])
+                delete_leftovers(root / "scene.jpg", [caption], changes=_ctx().changes)
 
             self.assertTrue(caption.exists())
 
@@ -153,7 +158,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             caption = write_txt_caption(media, "caption")
 
             with self.assertRaises(MediaReappearedError):
-                delete_leftovers(media, [caption])
+                delete_leftovers(media, [caption], changes=_ctx().changes)
 
     def test_a_stale_copy_from_a_failed_publish_goes_too(self) -> None:
         """A folder sweep would move it back onto the deleted name."""
@@ -162,8 +167,8 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             stale = root / "sunset.png.edit-stale"
             stale.write_bytes(b"previous")
 
-            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
-                delete_media_with_sidecars(media)
+            with patch("dataforge.assets.delete.delete_path", lambda path, **_kw: path.unlink()):
+                delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertFalse(stale.exists())
 
@@ -178,7 +183,7 @@ class DeleteVideoEditSidecarTests(unittest.TestCase):
             spec = root / "clip.mp4.edit.json"
             spec.write_text("{}", encoding="utf-8")
 
-            result = delete_media_with_sidecars(media)
+            result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertEqual(
                 set(result["deleted"]), {"clip.mp4", "clip.mp4.bak", "clip.mp4.edit.json"}
@@ -201,7 +206,7 @@ class DeleteNameLinkedFilesTests(unittest.TestCase):
             record.write_text("{}", encoding="utf-8")
             unrelated = write_media(root / STAGING_DIR_NAME, "other.png")
 
-            delete_media_with_sidecars(media)
+            delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertFalse(backup.exists())
             self.assertFalse(candidate.exists())
@@ -216,7 +221,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             png = write_media(root, "item.png")
             caption = write_txt_caption(png, "Shared.")
 
-            delete_media_with_sidecars(jpg)
+            delete_media_with_sidecars(jpg, changes=_ctx().changes)
 
             self.assertFalse(jpg.exists())
             self.assertEqual(caption.read_text(encoding="utf-8"), "Shared.")
@@ -227,7 +232,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             write_wav(root, "song.wav")
             caption = write_txt_caption(cover, "Shared.")
 
-            delete_media_with_sidecars(cover)
+            delete_media_with_sidecars(cover, changes=_ctx().changes)
 
             self.assertEqual(caption.read_text(encoding="utf-8"), "Shared.")
 
@@ -236,7 +241,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             png = write_media(root, "item.png")
             caption = write_txt_caption(png, "Mine.")
 
-            delete_media_with_sidecars(png)
+            delete_media_with_sidecars(png, changes=_ctx().changes)
 
             self.assertFalse(caption.exists())
 
@@ -251,11 +256,13 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "Golden hour.")
 
-            deleted = delete_media_with_sidecars(media)
+            deleted = delete_media_with_sidecars(media, changes=_ctx().changes)
             self.assertEqual(deleted["recycled"], [str(media), str(caption)])
 
             media_path, *files = deleted["recycled"]
-            result = restore_media_with_sidecars(Path(media_path), [Path(raw) for raw in files])
+            result = restore_media_with_sidecars(
+                Path(media_path), [Path(raw) for raw in files], changes=_ctx().changes
+            )
 
             self.assertEqual(
                 result, {"restored": [str(media), str(caption)], "missing": [], "failed": []}
@@ -266,24 +273,26 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             starred_us = 1_700_000_000_000_000
-            set_star_times({media: starred_us})
+            set_star_times(_ctx().db, {media: starred_us})
 
-            deleted = delete_media_with_sidecars(media)
+            deleted = delete_media_with_sidecars(media, changes=_ctx().changes)
             self.assertEqual(deleted["starred_at"], starred_at_text(starred_us))
-            self.assertEqual(folder_star_times(root), {})
+            self.assertEqual(folder_star_times(_ctx().db, root), {})
 
-            restore_media_with_sidecars(media, [], starred_us_from_text(deleted["starred_at"]))
+            restore_media_with_sidecars(
+                media, [], starred_us_from_text(deleted["starred_at"]), changes=_ctx().changes
+            )
 
-            self.assertEqual(list(folder_star_times(root).values()), [starred_us])
+            self.assertEqual(list(folder_star_times(_ctx().db, root).values()), [starred_us])
 
     def test_restores_only_files_of_the_restored_media(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             other = write_media(root, "beach.png")
-            delete_media_with_sidecars(media)
+            delete_media_with_sidecars(media, changes=_ctx().changes)
             delete_path(other)
 
-            result = restore_media_with_sidecars(media, [other])
+            result = restore_media_with_sidecars(media, [other], changes=_ctx().changes)
 
             self.assertEqual(result["restored"], [str(media)])
             self.assertEqual([entry["path"] for entry in result["failed"]], [str(other)])
@@ -295,7 +304,7 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = root / "gone.png"
 
-            result = restore_media_with_sidecars(media, [])
+            result = restore_media_with_sidecars(media, [], changes=_ctx().changes)
 
             self.assertEqual(result, {"restored": [], "missing": [str(media)], "failed": []})
 
@@ -305,7 +314,7 @@ class RecycledListTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            result = delete_media_with_sidecars(media)
+            result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertEqual(result["recycled"], [])
 

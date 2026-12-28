@@ -34,7 +34,7 @@ from dataforge.modules.editing.wire import (
 )
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from dataforge.platform.wire import SizeFit
-from testing_fixtures import TempMediaFolder, write_mp4_video
+from testing_fixtures import TempMediaFolder, create_test_changes, write_mp4_video
 
 SOURCE = Path("clip.mp4.bak")
 DESTINATION = Path("clip.mp4.edit-tmp")
@@ -762,7 +762,9 @@ class ApplyVideoEditTests(unittest.TestCase):
                     return_value=video_edit.StreamColor(),
                 ),
             ):
-                video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(
+                    media, spec, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
         return cubes[0], commands[0]
 
@@ -809,7 +811,9 @@ class ApplyVideoEditTests(unittest.TestCase):
             spec = VideoEditSpec(masks=[MaskRegion(x=0.1, y=0.1, width=0.3, height=0.3)])
 
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
-                video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(
+                    media, spec, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
         self.assertIn("-filter_complex", commands[0])
         graph = commands[0][commands[0].index("-filter_complex") + 1]
@@ -826,7 +830,10 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 result = video_edit.apply_video_edit(
-                    media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg"
+                    media,
+                    VideoEditSpec(speed=2.0),
+                    ffmpeg="ffmpeg",
+                    changes=create_test_changes(),
                 )
 
             command = captured[0]
@@ -847,7 +854,12 @@ class ApplyVideoEditTests(unittest.TestCase):
                 self._render()(command, **kwargs)
 
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
-                video_edit.apply_video_edit(media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(
+                    media,
+                    VideoEditSpec(speed=2.0),
+                    ffmpeg="ffmpeg",
+                    changes=create_test_changes(),
+                )
 
             self.probe.assert_called_once_with(root / "clip.mp4.bak")
             command = captured[0]
@@ -864,9 +876,14 @@ class ApplyVideoEditTests(unittest.TestCase):
                 captured.append(command)
                 self._render(b"second-render")(command, **kwargs)
 
+            changes = create_test_changes()
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
-                video_edit.apply_video_edit(media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg")
-                video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(
+                    media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg", changes=changes
+                )
+                video_edit.apply_video_edit(
+                    media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg", changes=changes
+                )
 
             self.assertEqual(
                 edit_sidecars.backup_path_for(media).read_bytes(), b"pristine-original"
@@ -880,7 +897,9 @@ class ApplyVideoEditTests(unittest.TestCase):
             spec = VideoEditSpec(trim_start=1.0, trim_end=4.0, scale=0.5)
 
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=self._render()):
-                video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(
+                    media, spec, ffmpeg="ffmpeg", changes=create_test_changes()
+                )
 
             self.assertEqual(video_edit.read_edit_spec(media), spec)
 
@@ -893,7 +912,12 @@ class ApplyVideoEditTests(unittest.TestCase):
                 "dataforge.modules.editing.video.run_ffmpeg", side_effect=RuntimeError("bad filter")
             ):
                 with self.assertRaises(RuntimeError):
-                    video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
+                    video_edit.apply_video_edit(
+                        media,
+                        VideoEditSpec(scale=0.5),
+                        ffmpeg="ffmpeg",
+                        changes=create_test_changes(),
+                    )
 
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
@@ -911,7 +935,12 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 with self.assertRaises(FfmpegCancelled):
-                    video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
+                    video_edit.apply_video_edit(
+                        media,
+                        VideoEditSpec(scale=0.5),
+                        ffmpeg="ffmpeg",
+                        changes=create_test_changes(),
+                    )
 
             self.assertEqual(media.read_bytes(), original)
             self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
@@ -922,7 +951,9 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaises(RuntimeError) as caught:
-                    video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5))
+                    video_edit.apply_video_edit(
+                        media, VideoEditSpec(scale=0.5), changes=create_test_changes()
+                    )
 
             self.assertEqual(str(caught.exception), video_edit.FFMPEG_MISSING_MESSAGE)
 
@@ -933,7 +964,12 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.video.run_ffmpeg") as runner:
                 with self.assertRaises(ValueError):
-                    video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
+                    video_edit.apply_video_edit(
+                        media,
+                        VideoEditSpec(scale=0.5),
+                        ffmpeg="ffmpeg",
+                        changes=create_test_changes(),
+                    )
 
             runner.assert_not_called()
 
@@ -945,7 +981,7 @@ class RevertVideoEditTests(unittest.TestCase):
             edit_sidecars.backup_path_for(media).write_bytes(b"pristine-original")
             write_edit_spec(media, VideoEditSpec(scale=0.5))
 
-            result = video_edit.revert_video_edit(media)
+            result = video_edit.revert_video_edit(media, changes=create_test_changes())
 
             self.assertEqual(media.read_bytes(), b"pristine-original")
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
@@ -995,7 +1031,9 @@ class TranscodeTests(unittest.TestCase):
                 timeout=30,
             )
 
-            response = video_edit.apply_video_edit(media, VideoEditSpec(transcode=True))
+            response = video_edit.apply_video_edit(
+                media, VideoEditSpec(transcode=True), changes=create_test_changes()
+            )
 
             self.assertTrue(response.has_backup)
             self.assertEqual(_video_codec(media), "h264")
@@ -1111,7 +1149,9 @@ class AdjustRenderParityTests(unittest.TestCase):
                 _write_bt709_clip(executable, media, frame)
                 source = _decoded_patches(executable, media)
 
-                video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust))
+                video_edit.apply_video_edit(
+                    media, VideoEditSpec(adjust=adjust), changes=create_test_changes()
+                )
 
                 predicted = adjust_pixels(source / 255.0, adjust) * 255.0
                 rendered = _decoded_patches(executable, media)
@@ -1141,7 +1181,9 @@ class AdjustRenderParityTests(unittest.TestCase):
                 _write_bt709_clip(executable, media, frame)
                 source = _decoded_frame(executable, media, height, width)
 
-                video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust))
+                video_edit.apply_video_edit(
+                    media, VideoEditSpec(adjust=adjust), changes=create_test_changes()
+                )
 
                 detailed = apply_detail(source / 255.0, adjust)
                 predicted = adjust_pixels(detailed, adjust) * 255.0
@@ -1174,7 +1216,11 @@ class AdjustRenderParityTests(unittest.TestCase):
             clip = write_mp4_video(root, "clip.mp4")
             with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=FfmpegCancelled):
                 with self.assertRaises(FfmpegCancelled):
-                    video_edit.apply_video_edit(clip, VideoEditSpec(trim_start=0.0, trim_end=0.5))
+                    video_edit.apply_video_edit(
+                        clip,
+                        VideoEditSpec(trim_start=0.0, trim_end=0.5),
+                        changes=create_test_changes(),
+                    )
             self.assertFalse(edit_sidecars.backup_path_for(clip).exists())
 
 

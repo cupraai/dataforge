@@ -28,10 +28,15 @@ from dataforge.modules.captions.operations.restore_captions import (
 )
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_issue_sidecar,
     write_media,
     write_txt_caption,
 )
+
+
+def _changes():
+    return get_test_context().changes
 
 
 class BackupCaptionsJobTests(unittest.TestCase):
@@ -54,7 +59,7 @@ class BackupCaptionsJobTests(unittest.TestCase):
             write_txt_caption(second, "Boats at rest.")
             write_media(root, "no_caption.png")
 
-            result = run_backup_captions_job(root)
+            result = run_backup_captions_job(root, changes=_changes())
 
             backup_dir = caption_backup_dir(root)
             self.assertEqual(
@@ -86,7 +91,7 @@ class BackupCaptionsJobTests(unittest.TestCase):
             write_txt_caption(media, "A plain caption.")
             write_issue_sidecar(media, "The caption omits the mountains.")
 
-            result = run_backup_captions_job(root)
+            result = run_backup_captions_job(root, changes=_changes())
 
             self.assertEqual(
                 {path.name for path in caption_backup_dir(root).iterdir()},
@@ -101,7 +106,7 @@ class BackupCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, "There is no caption at all.")
 
-            result = run_backup_captions_job(root)
+            result = run_backup_captions_job(root, changes=_changes())
 
             self.assertEqual(
                 {path.name for path in caption_backup_dir(root).iterdir()},
@@ -115,11 +120,11 @@ class BackupCaptionsJobTests(unittest.TestCase):
             other = write_media(root, "harbor.png")
             write_txt_caption(chosen, "First caption.")
             write_txt_caption(other, "Original harbor.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             write_txt_caption(chosen, "Second caption.")
             write_txt_caption(other, "Updated harbor.")
-            result = run_backup_captions_job(root, selected_paths=[chosen])
+            result = run_backup_captions_job(root, selected_paths=[chosen], changes=_changes())
 
             self.assertEqual(
                 caption_backup_dir(root).joinpath("sunset.txt").read_text(encoding="utf-8"),
@@ -135,14 +140,14 @@ class BackupCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "First caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             write_txt_caption(media, "Second caption.")
             media.with_suffix(".json").write_text(
                 '{"description": "A structured caption."}\n',
                 encoding="utf-8",
             )
-            result = run_backup_captions_job(root)
+            result = run_backup_captions_job(root, changes=_changes())
 
             backup_dir = caption_backup_dir(root)
             self.assertEqual(
@@ -156,10 +161,10 @@ class BackupCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             write_media(root, "harbor.png")
 
-            result = run_backup_captions_job(root)
+            result = run_backup_captions_job(root, changes=_changes())
 
             statuses = {entry["name"]: entry["status"] for entry in result["results"]}
             messages = {entry["name"]: entry.get("message") for entry in result["results"]}
@@ -174,9 +179,12 @@ class BackupCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
-            names = {entry["name"] for entry in list_subfolders(root)}
+            names = {
+                entry["name"]
+                for entry in list_subfolders(root, snapshots=get_test_context().snapshots)
+            }
             self.assertNotIn(CAPTION_BACKUP_DIR_NAME, names)
 
 
@@ -191,7 +199,7 @@ class HasCaptionBackupTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             self.assertTrue(has_caption_backup(root))
 
@@ -217,11 +225,11 @@ class RestoreCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "Original caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             write_txt_caption(media, "Edited by mistake.")
 
-            result = run_restore_captions_job(root)
+            result = run_restore_captions_job(root, changes=_changes())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8"),
@@ -233,11 +241,11 @@ class RestoreCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A structured caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             media.with_suffix(".txt").unlink()
 
-            run_restore_captions_job(root)
+            run_restore_captions_job(root, changes=_changes())
 
             self.assertTrue(media.with_suffix(".txt").is_file())
 
@@ -247,12 +255,12 @@ class RestoreCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
             write_issue_sidecar(media, "The caption omits the mountains.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             media.with_suffix(".txt").unlink()
             issue_file_path(media).unlink()
 
-            result = run_restore_captions_job(root)
+            result = run_restore_captions_job(root, changes=_changes())
 
             self.assertTrue(media.with_suffix(".txt").is_file())
             self.assertFalse(issue_file_path(media).exists())
@@ -263,12 +271,12 @@ class RestoreCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             backup_dir = caption_backup_dir(root)
             backup_dir.joinpath("gone.txt").write_text("Orphan.", encoding="utf-8")
 
-            result = run_restore_captions_job(root)
+            result = run_restore_captions_job(root, changes=_changes())
 
             self.assertFalse((root / "gone.txt").exists())
             self.assertEqual(result["stats"]["orphaned"], 1)
@@ -278,12 +286,12 @@ class RestoreCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             backed_up = write_media(root, "sunset.png")
             write_txt_caption(backed_up, "Original caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             later = write_media(root, "harbor.png")
             write_txt_caption(later, "Added after the backup.")
 
-            run_restore_captions_job(root)
+            run_restore_captions_job(root, changes=_changes())
 
             self.assertEqual(
                 later.with_suffix(".txt").read_text(encoding="utf-8"),
@@ -294,7 +302,7 @@ class RestoreCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             backup_dir = caption_backup_dir(root)
             backup_dir.joinpath("notes.md").write_text("ignore", encoding="utf-8")
@@ -310,12 +318,12 @@ class RestoreCaptionsJobTests(unittest.TestCase):
             write_txt_caption(first, "Original sunset.")
             second = write_media(root, "harbor.png")
             write_txt_caption(second, "Original harbor.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             write_txt_caption(first, "Edited sunset.")
             write_txt_caption(second, "Edited harbor.")
 
-            run_restore_captions_job(root, selected_paths=[first])
+            run_restore_captions_job(root, selected_paths=[first], changes=_changes())
 
             self.assertEqual(
                 first.with_suffix(".txt").read_text(encoding="utf-8"),
@@ -336,7 +344,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
             orphan = write_media(root, "orphan.png")
             for media in (changed, same, missing, orphan):
                 write_txt_caption(media, f"Original {media.stem}.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
 
             write_txt_caption(changed, "Edited changed.")
             missing.with_suffix(".txt").unlink()
@@ -381,7 +389,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "Original sunset.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             write_txt_caption(media, "Edited sunset.")
             before = preview_restore_captions(root)["samples"][0]["version"]
 
@@ -395,7 +403,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             media.with_suffix(".txt").write_bytes(b"\xef\xbb\xbfA dog\r\nin a field\r\n")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             media.with_suffix(".txt").write_bytes(b"A dog\r\nin a field")
 
             preview = preview_restore_captions(root)
@@ -407,7 +415,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "Original sunset.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             media.with_suffix(".txt").write_bytes(b"\xff\xfe not utf-8")
 
             preview = preview_restore_captions(root)
@@ -423,7 +431,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
             second = write_media(root, "harbor.png")
             write_txt_caption(first, "Original sunset.")
             write_txt_caption(second, "Original harbor.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             write_txt_caption(first, "Edited sunset.")
             write_txt_caption(second, "Edited harbor.")
 
@@ -437,7 +445,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
             media_files = [write_media(root, f"photo{index}.png") for index in range(4)]
             for media in media_files:
                 write_txt_caption(media, "Original.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_changes())
             for media in media_files:
                 write_txt_caption(media, "Edited.")
 
@@ -464,7 +472,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
             backup.mkdir()
             (backup / "photo.json").write_text('{"description":"restored"}', encoding="utf-8")
 
-            run_restore_captions_job(root)
+            run_restore_captions_job(root, changes=_changes())
 
             self.assertFalse((root / "photo.txt").exists())
             self.assertEqual(caption_path_for(media), root / "photo.json")
@@ -476,7 +484,7 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
             backup.mkdir()
             (backup / "PHOTO.txt").write_text("restored uppercase", encoding="utf-8")
 
-            result = run_restore_captions_job(root)
+            result = run_restore_captions_job(root, changes=_changes())
             self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
             self.assertEqual((root / "PHOTO.txt").read_text(encoding="utf-8"), "restored uppercase")
 

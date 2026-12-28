@@ -26,7 +26,7 @@ from dataforge.modules.training.wire import (
     TrainingSamplesResponse,
 )
 from dataforge.platform.files.paths import is_unc_path
-from dataforge.platform.settings import is_loopback_url
+from dataforge.platform.settings import EffectiveSettings, is_loopback_url
 
 SAMPLES_DIR_NAME = "samples"
 # AI-Toolkit's own loss graph reads this log (toolkit/logging_aitk.py).
@@ -94,12 +94,14 @@ def list_training_samples(
     return samples, latest_step
 
 
-def _is_local_training_folder(training_folder: str | None) -> bool:
+def _is_local_training_folder(
+    training_folder: str | None, *, settings: EffectiveSettings | None = None
+) -> bool:
     return (
         isinstance(training_folder, str)
         and bool(training_folder)
         and not is_unc_path(training_folder)
-        and is_loopback_url(get_ostris_base_url())
+        and is_loopback_url(get_ostris_base_url(settings))
     )
 
 

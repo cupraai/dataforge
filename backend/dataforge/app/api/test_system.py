@@ -9,8 +9,11 @@ from dataforge.platform.model_server.served_model import ServedModel
 
 class SystemSpecsEndpointTests(unittest.TestCase):
     def test_returns_system_specs(self) -> None:
-        from dataforge.app.context import get_default_context
+        from dataforge.app.api._test_client import context
         from dataforge.modules.system.specs import SystemSpecs
+
+        def get_default_context():
+            return context
 
         expected = SystemSpecs(
             cpu_name="Intel Core i7-12700K",

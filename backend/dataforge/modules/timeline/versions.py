@@ -15,15 +15,15 @@ from dataforge.modules.timeline.project import (
     serialize_project,
 )
 from dataforge.modules.timeline.wire import VideoProject, VideoProjectVersionSummary
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 
 _SUMMARY_COLUMNS = "id, created_at, label, revision, name, duration, clip_count"
 #: ISO timestamps sort lexicographically; rowid breaks ties inside the same microsecond.
 _NEWEST_FIRST = "ORDER BY created_at DESC, rowid DESC"
 
 
-def init_video_project_versions_table() -> None:
-    with get_connection() as conn:
+def init_video_project_versions_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS video_project_versions (
@@ -47,7 +47,7 @@ def init_video_project_versions_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("video_project_versions", init_video_project_versions_table)
+    db.register_table("video_project_versions", lambda: init_video_project_versions_table(db))
 
 
 def _insert(conn, project: VideoProject, label: str | None, stamp: datetime) -> str:
@@ -70,10 +70,10 @@ def _insert(conn, project: VideoProject, label: str | None, stamp: datetime) -> 
     return version_id
 
 
-def record_checkpoint(project: VideoProject, *, now: datetime | None = None) -> bool:
+def record_checkpoint(db: Database, project: VideoProject, *, now: datetime | None = None) -> bool:
     """Called with each saved revision; returns whether it was kept as a checkpoint."""
     stamp = now or datetime.now(tz=UTC)
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         newest = conn.execute(
             "SELECT created_at FROM video_project_versions"
             f" WHERE project_id = ? AND label IS NULL {_NEWEST_FIRST} LIMIT 1",
@@ -95,12 +95,14 @@ def record_checkpoint(project: VideoProject, *, now: datetime | None = None) -> 
     return True
 
 
-def save_named_version(project: VideoProject, label: str) -> VideoProjectVersionSummary:
+def save_named_version(
+    db: Database, project: VideoProject, label: str
+) -> VideoProjectVersionSummary:
     stamp = datetime.now(tz=UTC)
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         version_id = _insert(conn, project, label, stamp)
         conn.commit()
-    summary = read_summary(version_id)
+    summary = read_summary(db, version_id)
     assert summary is not None
     return summary
 
@@ -118,16 +120,16 @@ def _summary(row: tuple) -> VideoProjectVersionSummary:
     )
 
 
-def read_summary(version_id: str) -> VideoProjectVersionSummary | None:
-    with get_connection() as conn:
+def read_summary(db: Database, version_id: str) -> VideoProjectVersionSummary | None:
+    with db.get_connection() as conn:
         row = conn.execute(
             f"SELECT {_SUMMARY_COLUMNS} FROM video_project_versions WHERE id = ?", (version_id,)
         ).fetchone()
     return _summary(row) if row else None
 
 
-def list_versions(project_id: str) -> list[VideoProjectVersionSummary]:
-    with get_connection() as conn:
+def list_versions(db: Database, project_id: str) -> list[VideoProjectVersionSummary]:
+    with db.get_connection() as conn:
         rows = conn.execute(
             f"SELECT {_SUMMARY_COLUMNS} FROM video_project_versions"
             f" WHERE project_id = ? {_NEWEST_FIRST}",
@@ -136,9 +138,9 @@ def list_versions(project_id: str) -> list[VideoProjectVersionSummary]:
     return [_summary(row) for row in rows]
 
 
-def read_version(version_id: str) -> VideoProject | None:
+def read_version(db: Database, version_id: str) -> VideoProject | None:
     """Raises ``ValueError`` for a stored project that no longer validates."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         row = conn.execute(
             "SELECT project FROM video_project_versions WHERE id = ?", (version_id,)
         ).fetchone()
@@ -150,8 +152,8 @@ def read_version(version_id: str) -> VideoProject | None:
         raise ValueError(UNREADABLE_PROJECT_MESSAGE) from exc
 
 
-def delete_version(version_id: str) -> bool:
-    with get_connection() as conn:
+def delete_version(db: Database, version_id: str) -> bool:
+    with db.get_connection() as conn:
         deleted = conn.execute(
             "DELETE FROM video_project_versions WHERE id = ?", (version_id,)
         ).rowcount
@@ -159,7 +161,7 @@ def delete_version(version_id: str) -> bool:
     return deleted > 0
 
 
-def delete_project_versions(project_id: str) -> None:
-    with get_connection() as conn:
+def delete_project_versions(db: Database, project_id: str) -> None:
+    with db.get_connection() as conn:
         conn.execute("DELETE FROM video_project_versions WHERE project_id = ?", (project_id,))
         conn.commit()

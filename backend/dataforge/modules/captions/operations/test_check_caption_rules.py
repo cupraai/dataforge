@@ -20,10 +20,16 @@ from dataforge.modules.captions.operations.check_caption_rules import (
 )
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_issue_sidecar,
     write_media,
     write_txt_caption,
 )
+
+
+def _changes():
+    return get_test_context().changes
+
 
 FLAG_RULES = "flag:\n  - match: [float*]\n    note: check the subject is off the ground\n"
 
@@ -80,7 +86,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             media = write_media(root, "dog.png")
             media.with_suffix(".json").write_text(caption, encoding="utf-8")
 
-            run_check_caption_rules_job(root)
+            run_check_caption_rules_job(root, changes=_changes())
 
             rules_hit = load_issue_summary(media).rules
 
@@ -95,7 +101,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             write_txt_caption(flagged, "A balloon floating over the hills.")
             write_txt_caption(clean, "A stone bridge over a river.")
 
-            result = run_check_caption_rules_job(root)
+            result = run_check_caption_rules_job(root, changes=_changes())
 
             self.assertEqual(
                 load_issue_summary(flagged).rules,
@@ -113,7 +119,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             write_txt_caption(media, "A balloon floating over the hills.")
             write_issue_sidecar(media, "The caption omits the river.")
 
-            run_check_caption_rules_job(root)
+            run_check_caption_rules_job(root, changes=_changes())
 
             self.assertEqual(
                 load_issue_summary(media),
@@ -130,7 +136,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             _write_rules(root)
             media = write_media(root, "balloon.png")
             write_txt_caption(media, "A balloon floating over the hills.")
-            run_check_caption_rules_job(root)
+            run_check_caption_rules_job(root, changes=_changes())
             checked = load_issue_summary(media).rules_revision
 
             write_txt_caption(media, "A balloon floating over the river.")
@@ -146,7 +152,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             write_txt_caption(media, "A balloon resting on the grass.")
             write_issue_sidecar(media, rules=('"floating": old hit',))
 
-            run_check_caption_rules_job(root)
+            run_check_caption_rules_job(root, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -156,7 +162,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             media = write_media(root, "balloon.png")
             write_issue_sidecar(media, rules=('"floating": old hit',))
 
-            result = run_check_caption_rules_job(root)
+            result = run_check_caption_rules_job(root, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
             self.assertEqual(result["stats"]["no_caption"], 1)
@@ -169,7 +175,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, " ".join(terms))
 
-            run_check_caption_rules_job(root)
+            run_check_caption_rules_job(root, changes=_changes())
 
             rules = load_issue_summary(media).rules
             self.assertEqual(len(rules), MAX_RULE_FINDINGS)
@@ -181,7 +187,7 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             media = write_media(root, "balloon.png")
             write_txt_caption(media, "A balloon floating over the hills.")
 
-            result = run_check_caption_rules_job(root)
+            result = run_check_caption_rules_job(root, changes=_changes())
 
             self.assertEqual(
                 result["results"][0]["description"],

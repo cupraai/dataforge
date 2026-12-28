@@ -11,6 +11,7 @@ from dataforge.modules.generation.operations.comfy_run import (
     validate_comfy_run_folder,
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
+from testing_fixtures import get_test_context
 
 FOLDER = Path("dataset")
 EDIT = SimpleNamespace(generates=False)
@@ -65,7 +66,11 @@ class DispatchTests(unittest.TestCase):
             ) as generate,
         ):
             run_comfy_run_job(
-                FOLDER, preset="upscale", overwrite_candidates=True, selected_paths=selected
+                FOLDER,
+                preset="upscale",
+                overwrite_candidates=True,
+                selected_paths=selected,
+                changes=get_test_context().changes,
             )
 
         generate.assert_not_called()
@@ -83,7 +88,13 @@ class DispatchTests(unittest.TestCase):
                 return_value={},
             ) as generate,
         ):
-            run_comfy_run_job(FOLDER, preset="txt2img", count=3, selected_paths=[FOLDER / "a.png"])
+            run_comfy_run_job(
+                FOLDER,
+                preset="txt2img",
+                count=3,
+                selected_paths=[FOLDER / "a.png"],
+                changes=get_test_context().changes,
+            )
 
         edit.assert_not_called()
         self.assertEqual(generate.call_args.kwargs["count"], 3)
@@ -100,7 +111,13 @@ class DispatchTests(unittest.TestCase):
                 return_value={},
             ) as generate,
         ):
-            run_comfy_run_job(FOLDER, preset="i2v", mode="generate", start_path="start.png")
+            run_comfy_run_job(
+                FOLDER,
+                preset="i2v",
+                mode="generate",
+                start_path="start.png",
+                changes=get_test_context().changes,
+            )
 
         edit.assert_not_called()
         self.assertEqual(generate.call_args.kwargs["start_path"], "start.png")
@@ -127,7 +144,9 @@ class DispatchTests(unittest.TestCase):
                 validate_comfy_run_folder(FOLDER, preset="txt2img", edits_only=True)
             # The preset may have become a generation one after the step was saved.
             with self.assertRaises(ValueError):
-                run_comfy_run_job(FOLDER, preset="txt2img", edits_only=True)
+                run_comfy_run_job(
+                    FOLDER, preset="txt2img", edits_only=True, changes=get_test_context().changes
+                )
 
         self.assertIn("cannot be a workflow step", str(refused.exception))
         validate.assert_not_called()

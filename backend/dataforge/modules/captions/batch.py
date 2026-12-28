@@ -27,6 +27,7 @@ from dataforge.modules.captions.files import (
 )
 from dataforge.modules.captions.operation_settings import SETTINGS_STORES
 from dataforge.modules.captions.undo import undo_record
+from dataforge.platform.db import Database
 
 
 def run_caption_job(
@@ -111,19 +112,19 @@ def caption_memory[S: BaseModel, M: BaseModel](
     """Build ``SettingsMemory`` backed by ``SETTINGS_STORES[op_id]``, keeping remembered fields."""
     fields = set(response_model.model_fields)
 
-    def load(folder_key: str) -> BaseModel:
-        return SETTINGS_STORES[op_id].get(folder_key)
+    def load(db: Database, folder_key: str) -> BaseModel:
+        return SETTINGS_STORES[op_id].get(db, folder_key)
 
-    def save(folder_key: str, settings: S) -> None:
+    def save(db: Database, folder_key: str, settings: S) -> None:
         remembered = response_model.model_validate(settings.model_dump(include=fields))
-        SETTINGS_STORES[op_id].save(folder_key, remembered)
+        SETTINGS_STORES[op_id].save(db, folder_key, remembered)
 
     return SettingsMemory(
         response=response_model,
         load=load,
         save=save,
-        folder_keys=lambda: SETTINGS_STORES[op_id].folder_keys(),
-        forget_folders=lambda: SETTINGS_STORES[op_id].forget_folders(),
+        folder_keys=lambda db: SETTINGS_STORES[op_id].folder_keys(db),
+        forget_folders=lambda db: SETTINGS_STORES[op_id].forget_folders(db),
     )
 
 

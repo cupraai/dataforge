@@ -21,7 +21,7 @@ from dataforge.modules.training.port import (
 )
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalJobStatus
 from dataforge.platform.files.paths import is_unc_path, path_leaf_name
-from dataforge.platform.settings import effective_settings, is_loopback_url
+from dataforge.platform.settings import EffectiveSettings, is_loopback_url, resolve_env_settings
 
 OSTRIS_JOBS_PATH = "/api/jobs"
 OSTRIS_SETTINGS_PATH = "/api/settings"
@@ -89,8 +89,8 @@ def ostris_model_label(name_or_path: str | None) -> str | None:
     return name_or_path
 
 
-def get_ostris_base_url() -> str:
-    return effective_settings().ai_toolkit_base_url
+def get_ostris_base_url(settings: EffectiveSettings | None = None) -> str:
+    return (settings if settings is not None else resolve_env_settings()).ai_toolkit_base_url
 
 
 def open_ostris_client(timeout: float) -> httpx.Client:

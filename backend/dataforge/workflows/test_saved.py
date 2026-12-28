@@ -2,30 +2,47 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
+from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.catalog import OperationCatalog, get_default_catalog
-from dataforge.app.operation_settings import get_automation_settings
-from dataforge.engine.manager import JobStep, job_manager
+from dataforge.app.api._test_client import client, context
+from dataforge.app.catalog import OperationCatalog
+from dataforge.app.operation_settings import get_automation_settings as _get_automation_settings
+from dataforge.engine.manager import JobStep
 from dataforge.engine.operation import Operation, RunContext, RunResult, Scope, Verdict
-from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.engine.store import get_job as _get_job_from_store
 from dataforge.engine.wire import OperationPlan
-from dataforge.platform.db import get_connection
 from dataforge.workflows import saved as job_workflows
 from dataforge.workflows.saved import (
     WORKFLOWS_KEY,
     TooManyWorkflowsError,
     WorkflowNameTakenError,
     WorkflowValidationError,
-    delete_workflow,
-    list_workflows,
-    save_workflow,
     validate_workflow_steps,
+)
+from dataforge.workflows.saved import (
+    delete_workflow as _delete_workflow,
+)
+from dataforge.workflows.saved import (
+    list_workflows as _list_workflows,
+)
+from dataforge.workflows.saved import (
+    save_workflow as _save_workflow,
 )
 from dataforge.workflows.wire import EmptyJobSettings, Workflow
 from testing_fixtures import TempMediaFolder, reset_job_manager, wait_for_job, write_media
+
+job_manager = context.engine
+get_automation_settings = partial(_get_automation_settings, context.db)
+get_job_from_store = partial(_get_job_from_store, context.db)
+list_workflows = partial(_list_workflows, context.db)
+save_workflow = partial(_save_workflow, context.db)
+delete_workflow = partial(_delete_workflow, context.db)
+
+
+def get_default_catalog():
+    return context.catalog
 
 
 def _patch_catalog_ops(overrides: dict[str, Operation]):
@@ -64,7 +81,7 @@ def _names() -> list[str]:
 
 
 def _clear() -> None:
-    with get_connection() as conn:
+    with context.db.get_connection() as conn:
         conn.execute("DELETE FROM preferences WHERE key = ?", (WORKFLOWS_KEY,))
         conn.commit()
 

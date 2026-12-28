@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.context import get_default_context
+from dataforge.app.api._test_client import client, context
 from dataforge.assets.constants import LAST_FOLDER_KEY
-from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.library.wire import SubfolderStatsResponse
-from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
-from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
-from dataforge.platform.db import get_preference, set_preference
+from dataforge.modules.captions.operations.backup_captions import (
+    run_backup_captions_job as _run_backup_captions_job,
+)
+from dataforge.modules.review.duplicates import DuplicateFinding
+from dataforge.modules.review.duplicates import (
+    save_duplicate_finding as _save_duplicate_finding,
+)
 from testing_fixtures import (
     TempMediaFolder,
     write_caption_rules,
@@ -22,6 +25,19 @@ from testing_fixtures import (
     write_sysprompt,
     write_txt_caption,
 )
+
+get_preference = context.db.get_preference
+set_preference = context.db.set_preference
+run_backup_captions_job = partial(_run_backup_captions_job, changes=context.changes)
+save_duplicate_finding = partial(_save_duplicate_finding, changes=context.changes)
+
+
+def get_default_context():
+    return context
+
+
+def clear_snapshots_for_tests() -> None:
+    context.snapshots.clear()
 
 
 def _listing(folder: Path) -> dict:

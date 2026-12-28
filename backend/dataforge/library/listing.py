@@ -11,7 +11,7 @@ from dataforge.library.snapshots import (
     FolderCounts,
     FolderCoverEntry,
     FolderSummary,
-    current_snapshots,
+    SnapshotService,
     folder_cover,
 )
 
@@ -28,14 +28,16 @@ __all__ = [
 
 
 def summarize_folder_contents(
-    folder: Path, cover_order: FolderCoverOrder = "oldest"
+    folder: Path, *, snapshots: SnapshotService, cover_order: FolderCoverOrder = "oldest"
 ) -> FolderSummary:
-    return current_snapshots().summarize(folder, cover_order=cover_order)
+    return snapshots.summarize(folder, cover_order=cover_order)
 
 
-def list_media_from_scan(scan: FolderScan) -> list[dict]:
-    return current_snapshots().build_from_scan(scan)
+def list_media_from_scan(scan: FolderScan, *, snapshots: SnapshotService) -> list[dict]:
+    return snapshots.build_from_scan(scan)
 
 
-def media_items_named(scan: FolderScan, names: set[str]) -> list[dict]:
-    return current_snapshots().items_named(scan, names)
+def media_items_named(
+    scan: FolderScan, names: set[str], *, snapshots: SnapshotService
+) -> list[dict]:
+    return snapshots.items_named(scan, names)

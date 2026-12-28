@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from dataforge.app.catalog import get_default_catalog
-from dataforge.engine.catalog_slot import set_default_catalog
+from dataforge.app.catalog import create_catalog
 from dataforge.engine.manager import Job
 from dataforge.modules.captions.operations.auto_caption import auto_caption_failure_message
 from dataforge.modules.captions.operations.check_caption_rules import (
@@ -95,14 +94,14 @@ class JobMessagesTests(unittest.TestCase):
 
 class JobErrorResolutionTests(unittest.TestCase):
     def setUp(self) -> None:
-        set_default_catalog(get_default_catalog())
+        self.catalog = create_catalog()
 
     def test_a_stored_error_wins_over_the_stats(self) -> None:
         job = Job(id="job-1", folder="/tmp/folder", job_type="verify_captions")
         job.stats = {"parse_error": 3}
         job.error = "Stored failure message."
 
-        self.assertEqual(job.to_dict()["error"], "Stored failure message.")
+        self.assertEqual(job.to_dict(catalog=self.catalog)["error"], "Stored failure message.")
 
     def test_a_job_without_a_stored_error_derives_it_from_its_stats(self) -> None:
         for job_type, stats, expected in (
@@ -113,10 +112,10 @@ class JobErrorResolutionTests(unittest.TestCase):
             with self.subTest(job_type=job_type):
                 job = Job(id="job-1", folder="/tmp/folder", job_type=job_type, stats=stats)
 
-                self.assertEqual(job.to_dict()["error"], expected(stats))
+                self.assertEqual(job.to_dict(catalog=self.catalog)["error"], expected(stats))
 
     def test_verdict_fails_a_run_whose_stats_carry_an_error(self) -> None:
-        op = get_default_catalog().get("verify_captions")
+        op = self.catalog.get("verify_captions")
 
         verdict = op.verdict({"parse_error": 3}, False)
         self.assertEqual(verdict.status, "failed")

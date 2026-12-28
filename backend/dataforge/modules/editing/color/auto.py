@@ -27,7 +27,7 @@ from dataforge.modules.editing.constants import (
     COLOR_ADJUST,
 )
 from dataforge.modules.editing.wire import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
-from dataforge.platform.compute import ComputeExecutor, get_compute_pool
+from dataforge.platform.compute import ComputeExecutor, InlineComputePool
 from dataforge.platform.imaging.io import load_image_for_edit
 
 #: Statistics settle long before full resolution.
@@ -869,7 +869,7 @@ def suggest_image_adjust(
     pool: ComputeExecutor | None = None,
 ) -> ColorAdjust:
     """Run image auto-adjust analysis in the compute pool and return the small suggestion."""
-    executor = pool if pool is not None else get_compute_pool()
+    executor = pool if pool is not None else InlineComputePool()
     return executor.run(_suggest_image_adjust_sync, source, tuple(masks), crop)
 
 
@@ -884,7 +884,7 @@ def suggest_video_adjust(
     pool: ComputeExecutor | None = None,
 ) -> ColorAdjust:
     """Run video auto-adjust analysis in the compute pool and return the small suggestion."""
-    executor = pool if pool is not None else get_compute_pool()
+    executor = pool if pool is not None else InlineComputePool()
     return executor.run(
         _suggest_video_adjust_sync, source, tuple(masks), crop, start, end, duration
     )

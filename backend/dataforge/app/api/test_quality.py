@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import unittest
+from functools import partial
 from unittest import mock
 
-from dataforge.app.api._test_client import client
-from dataforge.app.operation_settings import remember_job_settings
-from dataforge.modules.review.quality_findings import quality_file_path, save_quality_findings
+from dataforge.app.api._test_client import client, context
+from dataforge.app.operation_settings import remember_job_settings as _remember_job_settings
+from dataforge.modules.review.quality_findings import quality_file_path
+from dataforge.modules.review.quality_findings import (
+    save_quality_findings as _save_quality_findings,
+)
 from dataforge.modules.review.wire import CheckQualityJobSettings, QualityFinding
 from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
+
+remember_job_settings = partial(_remember_job_settings, context.db)
+save_quality_findings = partial(_save_quality_findings, changes=context.changes)
 
 SOFT = QualityFinding(check="soft", severity="warning", message="Soft at training size.")
 

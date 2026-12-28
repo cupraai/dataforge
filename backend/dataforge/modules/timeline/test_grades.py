@@ -2,36 +2,34 @@ from __future__ import annotations
 
 import unittest
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import create_test_app, get_test_context, isolate_test_database
 
 isolate_test_database()
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from dataforge.app.api.router import router
 from dataforge.modules.editing.wire import ColorAdjust
 from dataforge.modules.timeline.grades import delete_grade, list_grades, save_grade
 
 
 class GradeTests(unittest.TestCase):
     def setUp(self) -> None:
-        for grade in list_grades():
-            delete_grade(grade.id)
+        self.ctx = get_test_context()
+        for grade in list_grades(self.ctx.db):
+            delete_grade(self.ctx.db, grade.id)
 
     def test_a_grade_saved_under_a_taken_name_replaces_it_and_keeps_its_id(self) -> None:
-        first = save_grade("Dusk", ColorAdjust(warmth=0.3))
-        save_grade("Bleach", ColorAdjust(saturation=-0.5))
-        again = save_grade("dusk", ColorAdjust(warmth=0.6))
+        first = save_grade(self.ctx.db, "Dusk", ColorAdjust(warmth=0.3))
+        save_grade(self.ctx.db, "Bleach", ColorAdjust(saturation=-0.5))
+        again = save_grade(self.ctx.db, "dusk", ColorAdjust(warmth=0.6))
 
-        grades = list_grades()
+        grades = list_grades(self.ctx.db)
         self.assertEqual([grade.name for grade in grades], ["Bleach", "dusk"])
         self.assertEqual(again.id, first.id)
         self.assertEqual(grades[1].adjust.warmth, 0.6)
 
     def test_grades_round_trip_through_the_api(self) -> None:
-        app = FastAPI()
-        app.include_router(router)
+        app = create_test_app(self.ctx)
         api = TestClient(app, base_url="http://127.0.0.1:8000")
 
         saved = api.post(

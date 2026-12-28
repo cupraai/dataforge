@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import extract_video_keyframes, load_image_rgb, media_kind_for
@@ -169,6 +170,7 @@ def run_find_duplicates_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_find_duplicates_folder(folder, threshold=threshold)
 
@@ -236,7 +238,7 @@ def run_find_duplicates_job(
     # So a former duplicate loses its sidecar.
     for media_path in hashes:
         try:
-            save_duplicate_finding(media_path, findings.get(media_path))
+            save_duplicate_finding(media_path, findings.get(media_path), changes=changes)
         except (OSError, MediaBusyError) as exc:
             logger.warning("Failed to write duplicate sidecar for %s: %s", media_path.name, exc)
             stats["write_error"] = stats.get("write_error", 0) + 1
@@ -292,12 +294,14 @@ def _run_find_duplicates(
     settings: FindDuplicatesJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_find_duplicates_job(
         scope.folder,
         threshold=settings.threshold,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
+        changes=ctx.changes,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")
@@ -323,10 +327,12 @@ def verdict_find_duplicates(stats: RunStats, _generates: bool) -> Verdict:
 
 FIND_DUPLICATES_MEMORY: SettingsMemory[FindDuplicatesJobSettings] = SettingsMemory(
     response=FindDuplicatesJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["find_duplicates"].get(folder_key),
-    save=lambda folder_key, settings: SETTINGS_STORES["find_duplicates"].save(folder_key, settings),
-    folder_keys=lambda: SETTINGS_STORES["find_duplicates"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["find_duplicates"].forget_folders(),
+    load=lambda db, folder_key: SETTINGS_STORES["find_duplicates"].get(db, folder_key),
+    save=lambda db, folder_key, settings: SETTINGS_STORES["find_duplicates"].save(
+        db, folder_key, settings
+    ),
+    folder_keys=lambda db: SETTINGS_STORES["find_duplicates"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["find_duplicates"].forget_folders(db),
 )
 
 

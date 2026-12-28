@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +51,8 @@ def starred_us_from_text(text: str) -> int:
     return (moment - _EPOCH) // timedelta(microseconds=1)
 
 
-def init_media_stars_table() -> None:
-    with get_connection() as conn:
+def init_media_stars_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS media_stars (
@@ -68,12 +68,12 @@ def init_media_stars_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("media_stars", init_media_stars_table)
+    db.register_table("media_stars", lambda: init_media_stars_table(db))
 
 
-def folder_star_times(folder: Path) -> dict[str, int]:
+def folder_star_times(db: Database, folder: Path) -> dict[str, int]:
     """Star times by `star_name_key` of each starred file in `folder`."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         rows = conn.execute(
             "SELECT name_key, starred_us FROM media_stars WHERE folder_key = ?",
             (os.path.normcase(str(folder)),),
@@ -85,15 +85,15 @@ def star_time(stars: Mapping[str, int], name: str) -> int | None:
     return stars.get(star_name_key(name))
 
 
-def all_star_rows() -> list[StarRow]:
-    with get_connection() as conn:
+def all_star_rows(db: Database) -> list[StarRow]:
+    with db.get_connection() as conn:
         rows = conn.execute("SELECT path, starred_us FROM media_stars").fetchall()
     return [StarRow(Path(path), starred_us) for path, starred_us in rows]
 
 
-def set_star_times(times: Mapping[Path, int | None]) -> None:
+def set_star_times(db: Database, times: Mapping[Path, int | None]) -> None:
     """Gives each file its star time; `None` takes the star away."""
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         for media, starred_us in times.items():
             keys = _keys(media)
             if starred_us is None:
@@ -109,12 +109,12 @@ def set_star_times(times: Mapping[Path, int | None]) -> None:
         conn.commit()
 
 
-def move_star(source: Path, target: Path) -> None:
+def move_star(db: Database, source: Path, target: Path) -> None:
     """`target` now holds `source`'s file, so it takes `source`'s star or none; best effort."""
     source_keys = _keys(source)
     target_keys = _keys(target)
     try:
-        with get_connection() as conn:
+        with db.get_connection() as conn:
             if source_keys != target_keys:
                 conn.execute(f"DELETE FROM media_stars {_WHERE_FILE}", target_keys)
             # A change of case keeps the keys and only respells the path.
@@ -127,10 +127,10 @@ def move_star(source: Path, target: Path) -> None:
         logger.exception("Failed to carry the star from %s to %s", source, target)
 
 
-def forget_star(media: Path) -> int | None:
+def forget_star(db: Database, media: Path) -> int | None:
     """The star time the file had; best effort, so a delete never fails on it."""
     try:
-        with get_connection() as conn:
+        with db.get_connection() as conn:
             row = conn.execute(
                 f"DELETE FROM media_stars {_WHERE_FILE} RETURNING starred_us", _keys(media)
             ).fetchone()
@@ -141,9 +141,9 @@ def forget_star(media: Path) -> int | None:
     return None if row is None else row[0]
 
 
-def restore_star(media: Path, starred_us: int) -> None:
+def restore_star(db: Database, media: Path, starred_us: int) -> None:
     """Best effort: an undone delete is worth more than its star."""
     try:
-        set_star_times({media: starred_us})
+        set_star_times(db, {media: starred_us})
     except sqlite3.Error:
         logger.exception("Failed to restore the star of %s", media)

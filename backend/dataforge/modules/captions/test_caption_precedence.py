@@ -23,10 +23,20 @@ from dataforge.modules.captions.files import (
 )
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_json_caption,
     write_media,
     write_txt_caption,
 )
+
+
+def _changes():
+    return get_test_context().changes
+
+
+def _companions():
+    return get_test_context().companions
+
 
 JSON_CAPTION = '{"high_level_description":"A lighthouse at dusk.","style_description":{}}'
 
@@ -51,7 +61,12 @@ class JsonCaptionTests(unittest.TestCase):
             json_caption = write_json_caption(media, JSON_CAPTION)
 
             self.assertEqual(read_caption(media).text, "From the text sidecar.")
-            save_caption(media, "Rewritten.", base_revision=read_caption(media).revision)
+            save_caption(
+                media,
+                "Rewritten.",
+                base_revision=read_caption(media).revision,
+                changes=_changes(),
+            )
 
             self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8"), "Rewritten.\n")
             self.assertEqual(json_caption.read_text(encoding="utf-8"), JSON_CAPTION)
@@ -62,7 +77,12 @@ class JsonCaptionTests(unittest.TestCase):
             caption = write_json_caption(media, JSON_CAPTION)
             edited = '{\n  "high_level_description": "A lighthouse at night.",\n  "b": 1.0\n}'
 
-            response = save_caption(media, edited, base_revision=read_caption(media).revision)
+            response = save_caption(
+                media,
+                edited,
+                base_revision=read_caption(media).revision,
+                changes=_changes(),
+            )
 
             self.assertEqual(caption.read_text(encoding="utf-8"), edited + "\n")
             self.assertFalse(media.with_suffix(".txt").exists())
@@ -75,11 +95,14 @@ class JsonCaptionTests(unittest.TestCase):
             caption = write_json_caption(media, JSON_CAPTION)
 
             undo = save_caption_undoably(
-                media, "Prose from a job.", base_revision=read_caption(media).revision
+                media,
+                "Prose from a job.",
+                base_revision=read_caption(media).revision,
+                changes=_changes(),
             )
             self.assertEqual(caption.read_text(encoding="utf-8"), "Prose from a job.\n")
 
-            self.assertTrue(restore_caption(undo))
+            self.assertTrue(restore_caption(undo, changes=_changes()))
             self.assertEqual(caption.read_text(encoding="utf-8"), JSON_CAPTION)
             self.assertFalse(media.with_suffix(".txt").exists())
 
@@ -87,7 +110,7 @@ class JsonCaptionTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "lighthouse.png")
 
-            response = save_caption(media, JSON_CAPTION, base_revision=None)
+            response = save_caption(media, JSON_CAPTION, base_revision=None, changes=_changes())
 
             self.assertEqual(response["caption_file"], str(media.with_suffix(".txt")))
             self.assertEqual(response["caption_extension"], ".txt")
@@ -121,11 +144,11 @@ class NonCaptionJsonTests(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 self.assertFalse(is_caption_sidecar_name(name))
-                self.assertFalse(is_importable_filename(name))
+                self.assertFalse(is_importable_filename(name, companions=_companions()))
 
         self.assertTrue(is_caption_sidecar_name("photo.json"))
-        self.assertTrue(is_importable_filename("photo.json"))
-        self.assertTrue(is_importable_filename("photo.txt"))
+        self.assertTrue(is_importable_filename("photo.json", companions=_companions()))
+        self.assertTrue(is_importable_filename("photo.txt", companions=_companions()))
 
     def test_a_media_stem_ending_in_a_sidecar_suffix_reads_no_issue_file_as_caption(self) -> None:
         with TempMediaFolder() as root:
@@ -149,7 +172,6 @@ class CaptionChangesTests(unittest.TestCase):
     def test_partial_busy_caption_undo_restores_free_and_returns_busy_for_retry(self) -> None:
         from unittest.mock import patch
 
-        from dataforge.assets.changes import current_changes
         from dataforge.modules.captions.undo import undo_caption_writes, undo_record
         from testing_fixtures import claimed_elsewhere
 
@@ -160,10 +182,16 @@ class CaptionChangesTests(unittest.TestCase):
             write_txt_caption(free, "Old free.")
 
             undo_locked = save_caption_undoably(
-                locked, "New locked.", base_revision=read_caption(locked).revision
+                locked,
+                "New locked.",
+                base_revision=read_caption(locked).revision,
+                changes=_changes(),
             )
             undo_free = save_caption_undoably(
-                free, "New free.", base_revision=read_caption(free).revision
+                free,
+                "New free.",
+                base_revision=read_caption(free).revision,
+                changes=_changes(),
             )
             records = [undo_record(undo_locked), undo_record(undo_free)]
 
@@ -171,17 +199,17 @@ class CaptionChangesTests(unittest.TestCase):
                 patch("dataforge.modules.captions.undo.CAPTION_CLAIM_WAIT_SECONDS", 0.05),
                 claimed_elsewhere(locked.with_suffix(".txt"), activity="caption"),
             ):
-                outcome, retry = undo_caption_writes(records)
+                outcome, retry = undo_caption_writes(records, _changes())
 
             self.assertEqual(outcome["restored"], [str(free)])
             self.assertEqual([item["path"] for item in outcome["failed"]], [str(locked)])  # type: ignore[index]
             self.assertEqual(retry, [records[0]])
             self.assertEqual(read_caption(free).text, "Old free.")
             self.assertEqual(read_caption(locked).text, "New locked.")
-            self.assertEqual(current_changes().list_rows(folder=free.parent), [])
+            self.assertEqual(_changes().list_rows(folder=free.parent), [])
 
             # Once the claim drops, retrying restores the remaining file cleanly.
-            retry_outcome, remaining = undo_caption_writes(retry)
+            retry_outcome, remaining = undo_caption_writes(retry, _changes())
             self.assertEqual(retry_outcome["restored"], [str(locked)])
             self.assertEqual(remaining, [])
             self.assertEqual(read_caption(locked).text, "Old locked.")
@@ -190,7 +218,7 @@ class CaptionChangesTests(unittest.TestCase):
         import base64
         import hashlib
 
-        from dataforge.assets.changes import FileStamp, current_changes, os_volume_id, stamp_file
+        from dataforge.assets.changes import FileStamp, os_volume_id, stamp_file
 
         with TempMediaFolder() as root:
             folder = root.resolve()
@@ -208,7 +236,7 @@ class CaptionChangesTests(unittest.TestCase):
                 sha256=hashlib.sha256(json_raw).hexdigest(),
             )
 
-            changes = current_changes()
+            changes = _changes()
             vol = os_volume_id(folder) or "unknown"
             changes._ensure_table()
             changes._insert_row(

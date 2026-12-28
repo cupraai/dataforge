@@ -12,7 +12,7 @@ from PIL import Image
 from dataforge.assets.constants import VIDEO_EXTENSIONS, VIDEO_KEYFRAME_COUNT
 from dataforge.assets.probe.animation_frames import keyframe_indices
 from dataforge.platform.imaging.io import displayed_image
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 logger = logging.getLogger(__name__)
 
@@ -42,25 +42,25 @@ VIDEO_FRAME_SCALE_START_SECONDS = 7.0
 VIDEO_FRAME_SCALE_END_SECONDS = VIDEO_MAX_SECONDS
 
 
-def get_keyframes_per_second() -> int:
-    return effective_settings().video_keyframes_per_second
+def get_keyframes_per_second(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).video_keyframes_per_second
 
 
-def get_max_video_keyframes() -> int:
-    return effective_settings().video_max_keyframes
+def get_max_video_keyframes(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).video_max_keyframes
 
 
-def get_video_frame_max_pixels() -> int:
-    return effective_settings().video_frame_max_pixels
+def get_video_frame_max_pixels(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).video_frame_max_pixels
 
 
-def get_video_frame_min_pixels() -> int:
-    return effective_settings().video_frame_min_pixels
+def get_video_frame_min_pixels(settings: EffectiveSettings | None = None) -> int:
+    return (settings if settings is not None else resolve_env_settings()).video_frame_min_pixels
 
 
-def get_qwen_min_side_px() -> int:
+def get_qwen_min_side_px(settings: EffectiveSettings | None = None) -> int:
     """Never raised above ``QWEN_MIN_SIDE_PX``."""
-    aligned = max(32, (math.isqrt(get_video_frame_min_pixels()) // 32) * 32)
+    aligned = max(32, (math.isqrt(get_video_frame_min_pixels(settings)) // 32) * 32)
     return min(QWEN_MIN_SIDE_PX, aligned)
 
 

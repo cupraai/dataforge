@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Iterable
 from typing import Any
 
@@ -135,20 +134,8 @@ def create_catalog() -> OperationCatalog:
     return OperationCatalog(ordered)
 
 
-_default_lock = threading.Lock()
-_default_catalog: OperationCatalog | None = None
-
-
-def get_default_catalog() -> OperationCatalog:
-    global _default_catalog
-    with _default_lock:
-        if _default_catalog is None:
-            _default_catalog = create_catalog()
-        return _default_catalog
-
-
 def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse:
-    resolved: Catalog = catalog if catalog is not None else get_default_catalog()
+    resolved: Catalog = catalog if catalog is not None else create_catalog()
     return OperationCatalogResponse(
         operations=[
             OperationCatalogEntry(

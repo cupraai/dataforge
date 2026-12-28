@@ -20,9 +20,6 @@ from dataforge.app.context import (
     create_context,
     get_context,
 )
-from dataforge.assets import claims
-from dataforge.platform import db, events, settings
-from dataforge.platform.context import current_context, set_current_context, use_context
 from dataforge.platform.wire import AppSettingsUpdate
 
 EXPECTED_TABLES = {
@@ -76,25 +73,26 @@ class AppContextIsolationTests(unittest.TestCase):
             self.assertEqual(tables, EXPECTED_TABLES)
             self.assertEqual(indexes, EXPECTED_INDEXES)
 
-    def test_use_context_routes_module_facades_without_touching_default_context(self) -> None:
+    def test_separate_contexts_keep_db_settings_and_claims_isolated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            ctx = create_context(db_path=Path(tmp) / "scoped.db")
-            self.addCleanup(ctx.db.close_all_connections)
-            ctx.init_storage()
+            ctx_a = create_context(db_path=Path(tmp) / "a.db")
+            ctx_b = create_context(db_path=Path(tmp) / "b.db")
+            self.addCleanup(ctx_a.db.close_all_connections)
+            self.addCleanup(ctx_b.db.close_all_connections)
+            ctx_a.init_storage()
+            ctx_b.init_storage()
             media = Path(tmp) / "sample.png"
 
-            with use_context(ctx):
-                db.set_preference("scoped_key", "scoped_value")
-                settings.update_app_settings(AppSettingsUpdate(draft_caption_threshold=777))
-                with claims.claim([media], "render"):
-                    self.assertTrue(ctx.claims.is_claimed(media))
-                    self.assertTrue(claims.is_claimed(media))
+            ctx_a.db.set_preference("scoped_key", "scoped_value")
+            ctx_a.settings.update(AppSettingsUpdate(draft_caption_threshold=777))
+            with ctx_a.claims.claim([media], "render"):
+                self.assertTrue(ctx_a.claims.is_claimed(media))
+                self.assertFalse(ctx_b.claims.is_claimed(media))
 
-                self.assertEqual(ctx.db.get_preference("scoped_key"), "scoped_value")
-                self.assertEqual(ctx.settings.effective().draft_caption_threshold, 777)
-
-            self.assertIsNone(db.get_preference("scoped_key"))
-            self.assertNotEqual(settings.effective_settings().draft_caption_threshold, 777)
+            self.assertEqual(ctx_a.db.get_preference("scoped_key"), "scoped_value")
+            self.assertEqual(ctx_a.settings.effective().draft_caption_threshold, 777)
+            self.assertIsNone(ctx_b.db.get_preference("scoped_key"))
+            self.assertNotEqual(ctx_b.settings.effective().draft_caption_threshold, 777)
 
     def test_get_context_dependency_injects_app_state_context(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -152,8 +150,8 @@ class AppContextIsolationTests(unittest.TestCase):
             ):
                 self.assertIsNot(getattr(ctx_a, attr), getattr(ctx_b, attr), attr)
 
-            self.assertIs(ctx_a.thumbnails._active_media_cache(), ctx_a.media_cache)
-            self.assertIs(ctx_b.thumbnails._active_media_cache(), ctx_b.media_cache)
+            self.assertIs(ctx_a.thumbnails._media_cache, ctx_a.media_cache)
+            self.assertIs(ctx_b.thumbnails._media_cache, ctx_b.media_cache)
             self.assertIs(ctx_a.snapshots._colors, ctx_a.colors)
             self.assertIs(ctx_a.snapshots._revisions, ctx_a.revisions)
             self.assertIs(ctx_b.snapshots._colors, ctx_b.colors)
@@ -193,7 +191,6 @@ class AppContextIsolationTests(unittest.TestCase):
 
 class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_startup_and_shutdown_run_storage_engine_and_feeds(self) -> None:
-        previous = current_context()
         started: list[str] = []
         cancelled: list[str] = []
 
@@ -218,7 +215,6 @@ class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
             )
             ctx = create_context(db_path=Path(tmp) / "life.db", feeds=feeds)
             self.addCleanup(ctx.db.close_all_connections)
-            self.addCleanup(set_current_context, previous)
 
             with (
                 patch("dataforge.app.context.configure_logging"),
@@ -227,9 +223,8 @@ class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 await ctx.startup()
                 await asyncio.sleep(0.05)
 
-                self.assertIs(current_context(), ctx)
                 self.assertTrue(ctx.feeds.running)
-                with events.subscribe() as sub:
+                with ctx.events.subscribe() as sub:
                     ctx.events.publish({"type": "heartbeat"})
                     self.assertEqual(await sub.next_event(1.0), {"type": "heartbeat"})
 

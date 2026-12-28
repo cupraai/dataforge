@@ -30,8 +30,7 @@ from dataforge.modules.review.quality_findings import (
     quality_file_path,
 )
 from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
-from dataforge.platform.settings import effective_settings
-from testing_fixtures import TempMediaFolder, write_image
+from testing_fixtures import TempMediaFolder, get_test_context, write_image
 
 ALL_REVIEW_OPERATIONS: dict[str, Operation[Any]] = {
     "find_duplicates": FIND_DUPLICATES_OPERATION,
@@ -68,11 +67,12 @@ class _StubFolderView:
 
 
 def _make_run_context() -> RunContext:
+    ctx = get_test_context()
     return RunContext(
         run_id="review-test",
-        changes=None,
+        changes=ctx.changes,
         compute=None,
-        settings=effective_settings(),
+        settings=ctx.settings.effective(),
         should_cancel=lambda: False,
         on_progress=None,
         slot=lambda _resource: nullcontext(),
@@ -114,7 +114,7 @@ class ReviewGoldenPlanTests(unittest.TestCase):
                 typed = op.settings.model_construct(**raw_settings)
                 ctx = PlanContext(
                     folder_view=_StubFolderView(folder, folder_files),
-                    settings=effective_settings(),
+                    settings=get_test_context().settings.effective(),
                 )
                 plan = op.plan(ctx, Scope(folder=folder), typed)
                 expected = scenario["expected"]
@@ -177,24 +177,26 @@ class ReviewOperationContractTests(unittest.TestCase):
         self.assertIs(CHECK_QUALITY_OPERATION.step_settings, CheckQualityJobSettings)
 
         folder_key = "/review-memory-test"
+        db = get_test_context().db
         assert FIND_DUPLICATES_OPERATION.memory is not None
         FIND_DUPLICATES_OPERATION.memory.save(
-            folder_key, FindDuplicatesJobSettings(threshold="exact")
+            db, folder_key, FindDuplicatesJobSettings(threshold="exact")
         )
         self.assertEqual(
-            FIND_DUPLICATES_OPERATION.memory.load(folder_key).model_dump(),
+            FIND_DUPLICATES_OPERATION.memory.load(db, folder_key).model_dump(),
             {"threshold": "exact"},
         )
 
         assert CHECK_QUALITY_OPERATION.memory is not None
         CHECK_QUALITY_OPERATION.memory.save(
+            db,
             folder_key,
             CheckQualityJobSettings(
                 resolution=768, video_resolution=512, fps=16, min_seconds=2.0, max_seconds=8.0
             ),
         )
         self.assertEqual(
-            CHECK_QUALITY_OPERATION.memory.load(folder_key).model_dump(),
+            CHECK_QUALITY_OPERATION.memory.load(db, folder_key).model_dump(),
             {
                 "resolution": 768,
                 "video_resolution": 512,
@@ -301,7 +303,7 @@ class ReviewPlanScalePerformanceTests(unittest.TestCase):
 
             ctx = PlanContext(
                 folder_view=ScanFolderView(resolved_root),
-                settings=effective_settings(),
+                settings=get_test_context().settings.effective(),
             )
             scope = Scope(folder=resolved_root)
 

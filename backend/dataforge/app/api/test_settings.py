@@ -7,9 +7,10 @@ from unittest.mock import patch
 
 import httpx
 
-from dataforge.app.api._test_client import client
-from dataforge.platform.settings import effective_settings
+from dataforge.app.api._test_client import client, context
 from testing_fixtures import CacheFolderTestCase, forget_saved_settings
+
+effective_settings = context.settings.effective
 
 
 class AppSettingsEndpointTests(unittest.TestCase):

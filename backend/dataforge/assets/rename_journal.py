@@ -20,15 +20,10 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ValidationError
 
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.claims import ClaimRegistry, current_claim_registry
-from dataforge.assets.companions import (
-    group_target,
-    media_group_paths,
-    repoint_renamed_group,
-    repoint_renamed_updates,
-    shared_stem_paths,
-)
+from dataforge.assets.claims import ClaimRegistry
+from dataforge.assets.companions import CompanionRegistry, group_target
 from dataforge.assets.stars import move_star
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import is_plain_filename, resolve_path
 from dataforge.platform.files.write import retry_while_locked, write_text_atomic
 
@@ -73,6 +68,8 @@ def rename_media_group(
     source_media: Path,
     target_media: Path,
     *,
+    companions: CompanionRegistry,
+    db: Database,
     change: RenameChangeRecorder | None = None,
     repoint: bool = True,
     repoint_from: Path | None = None,
@@ -81,13 +78,13 @@ def rename_media_group(
     if source_media == target_media:
         # Every sidecar would compare equal to itself.
         return
-    shared = shared_stem_paths(source_media)
+    shared = companions.shared_stem_paths(source_media)
     # (original, target, copied): a copy is undone by removing it.
     renamed: list[tuple[Path, Path, bool]] = []
     # Identical sidecars already present at the target are unlinked only after all moves succeed.
     merged_duplicates: list[Path] = []
     try:
-        for path in media_group_paths(source_media):
+        for path in companions.media_group_paths(source_media):
             target = group_target(source_media, target_media, path)
             if path != source_media and target.is_file() and filecmp.cmp(path, target, False):
                 # A sibling renamed earlier already carried this file here.
@@ -111,7 +108,7 @@ def rename_media_group(
         if repoint:
             origin = repoint_from if repoint_from is not None else source_media
             if change is not None:
-                updates = repoint_renamed_updates(origin, target_media)
+                updates = companions.repoint_updates(origin, target_media)
                 for path, updated in updates:
                     change.plan_write(path, updated, commit_point=True)
                 if merged_duplicates:
@@ -119,7 +116,7 @@ def rename_media_group(
                 for path, updated in updates:
                     change.write(path, updated, commit_point=True)
             else:
-                repoint_renamed_group(origin, target_media)
+                companions.repoint_renamed(origin, target_media)
         elif change is not None and merged_duplicates:
             change.plan_remove(*merged_duplicates, commit_point=True)
     except OSError:
@@ -140,7 +137,7 @@ def rename_media_group(
                 retry_while_locked(duplicate.unlink)
         except OSError:
             logger.warning("Failed to remove merged duplicate sidecar %s", duplicate, exc_info=True)
-    move_star(source_media, target_media)
+    move_star(db, source_media, target_media)
 
 
 def _check_target_conflict(target_path: Path, moving_sources: set[Path]) -> None:
@@ -151,11 +148,17 @@ def _check_target_conflict(target_path: Path, moving_sources: set[Path]) -> None
     raise ValueError(f'Cannot rename files: "{target_path.name}" already exists in this folder.')
 
 
-def check_rename_conflicts(media: Path, target_media: Path, moving_sources: set[Path]) -> None:
+def check_rename_conflicts(
+    media: Path,
+    target_media: Path,
+    moving_sources: set[Path],
+    *,
+    companions: CompanionRegistry,
+) -> None:
     """Raises ``ValueError`` if a group file would land on one that stays."""
     _check_target_conflict(target_media, moving_sources)
 
-    for related in media_group_paths(media):
+    for related in companions.media_group_paths(media):
         if related == media:
             continue
         _check_target_conflict(group_target(media, target_media, related), moving_sources)
@@ -196,7 +199,7 @@ def close_rename_journal(
 def rollback_temp_entries(
     temp_entries: list[RenameEntry],
     *,
-    rename_group: RenameGroupFn = rename_media_group,
+    rename_group: RenameGroupFn,
     log: logging.Logger = logger,
 ) -> None:
     for original_media, temp_media, _target_media in reversed(temp_entries):
@@ -212,7 +215,7 @@ def undo_second_pass(
     folder: Path,
     temp_entries: list[RenameEntry],
     *,
-    rename_group: RenameGroupFn = rename_media_group,
+    rename_group: RenameGroupFn,
     log: logging.Logger = logger,
 ) -> bool:
     """Every target back to its temporary name, then the journal says so."""
@@ -234,7 +237,7 @@ def rollback_after_phase2_failure(
     folder: Path,
     temp_entries: list[RenameEntry],
     *,
-    rename_group: RenameGroupFn = rename_media_group,
+    rename_group: RenameGroupFn,
     log: logging.Logger = logger,
 ) -> bool:
     undone = undo_second_pass(folder, temp_entries, rename_group=rename_group, log=log)
@@ -246,7 +249,7 @@ def rollback_after_phase2_failure(
 def restore_interrupted_rename(
     folder: Path,
     *,
-    rename_group: RenameGroupFn = rename_media_group,
+    rename_group: RenameGroupFn,
     log: logging.Logger = logger,
     claims: ClaimRegistry | None = None,
 ) -> bool:
@@ -272,8 +275,9 @@ def restore_interrupted_rename(
         )
         for original, temp, target in journal.entries
     ]
-    registry = claims if claims is not None else current_claim_registry()
-    with registry.claim([entry_path for entry in entries for entry_path in entry], "rename"):
+    if claims is None:
+        raise RuntimeError("restore_interrupted_rename requires an explicit ClaimRegistry")
+    with claims.claim([entry_path for entry in entries for entry_path in entry], "rename"):
         log.warning("Restoring the names an interrupted rename in %s changed", folder)
         phase2_undone = (
             True

@@ -56,8 +56,18 @@ from dataforge.modules.captions.wire import (
     VerifyCaptionsJobSettings,
 )
 from dataforge.platform.model_server.client import ModelSettings
-from dataforge.platform.settings import effective_settings
-from testing_fixtures import TempMediaFolder, write_image, write_media, write_txt_caption
+from testing_fixtures import (
+    TempMediaFolder,
+    get_test_context,
+    write_image,
+    write_media,
+    write_txt_caption,
+)
+
+
+def _settings():
+    return get_test_context().settings.effective()
+
 
 ALL_CAPTION_OPERATIONS: dict[str, Operation[Any]] = {
     "auto_caption": AUTO_CAPTION_OPERATION,
@@ -221,11 +231,12 @@ def _make_run_context(
     undo_records: list[dict[str, object]] | None = None,
     thinking_values: list[str] | None = None,
 ) -> RunContext:
+    ctx = get_test_context()
     return RunContext(
         run_id="test-run",
-        changes=None,
+        changes=ctx.changes,
         compute=None,
-        settings=effective_settings(),
+        settings=ctx.settings.effective(),
         should_cancel=lambda: False,
         on_progress=None,
         slot=lambda _resource: nullcontext(),
@@ -279,7 +290,7 @@ class CaptionGoldenPlanTests(unittest.TestCase):
                 )
                 ctx = PlanContext(
                     folder_view=_OrderedFolderView(root, folder_files),
-                    settings=effective_settings(),
+                    settings=_settings(),
                     services=PlanServices(vision=_vision_state(context)),
                 )
                 plan = op.plan(ctx, scope, typed)
@@ -504,7 +515,7 @@ class CaptionOperationContractTests(unittest.TestCase):
 
             ctx = PlanContext(
                 folder_view=ScanFolderView(root),
-                settings=effective_settings(),
+                settings=_settings(),
                 services=PlanServices(vision="ready"),
             )
             scope = Scope(folder=root)
@@ -557,32 +568,36 @@ class CaptionOperationContractTests(unittest.TestCase):
 
     def test_memory_strips_never_remembered_run_flags(self) -> None:
         folder_key = "/memory-test-folder"
+        db = get_test_context().db
         assert SET_CAPTIONS_OPERATION.memory is not None
         SET_CAPTIONS_OPERATION.memory.save(
+            db,
             folder_key,
             SetCaptionsRunSettings(
                 caption="Remember me.", caption_format="ideogram", overwrite=True
             ),
         )
-        loaded_set = SET_CAPTIONS_OPERATION.memory.load(folder_key).model_dump()
+        loaded_set = SET_CAPTIONS_OPERATION.memory.load(db, folder_key).model_dump()
         self.assertEqual(loaded_set, {"caption": "Remember me.", "caption_format": "ideogram"})
         self.assertNotIn("overwrite", loaded_set)
 
         assert REPLACE_CAPTIONS_OPERATION.memory is not None
         REPLACE_CAPTIONS_OPERATION.memory.save(
+            db,
             folder_key,
             ReplaceCaptionsRunSettings(search="old", replacement="new", backup=False),
         )
-        loaded_replace = REPLACE_CAPTIONS_OPERATION.memory.load(folder_key).model_dump()
+        loaded_replace = REPLACE_CAPTIONS_OPERATION.memory.load(db, folder_key).model_dump()
         self.assertEqual(loaded_replace["search"], "old")
         self.assertNotIn("backup", loaded_replace)
 
         assert EDIT_CAPTIONS_OPERATION.memory is not None
         EDIT_CAPTIONS_OPERATION.memory.save(
+            db,
             folder_key,
             EditCaptionsRunSettings(instruction="Trim.", vision=True, backup=False),
         )
-        loaded_edit = EDIT_CAPTIONS_OPERATION.memory.load(folder_key).model_dump()
+        loaded_edit = EDIT_CAPTIONS_OPERATION.memory.load(db, folder_key).model_dump()
         self.assertEqual(loaded_edit["instruction"], "Trim.")
         self.assertTrue(loaded_edit["vision"])
         self.assertNotIn("backup", loaded_edit)
@@ -639,7 +654,9 @@ class CaptionOperationContractTests(unittest.TestCase):
             self.assertEqual(restore_res.stats["success"], 1)
             self.assertIn("meadow", photo.with_suffix(".txt").read_text(encoding="utf-8"))
             assert RESTORE_CAPTIONS_OPERATION.undo is not None
-            outcome, retry = RESTORE_CAPTIONS_OPERATION.undo(restore_undo)
+            outcome, retry = RESTORE_CAPTIONS_OPERATION.undo(
+                restore_undo, get_test_context().changes
+            )
             self.assertEqual(retry, [])
             self.assertEqual(outcome["restored"], [str(photo)])
             self.assertIn("glacier", photo.with_suffix(".txt").read_text(encoding="utf-8"))
@@ -752,7 +769,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             auto_undo: list[dict[str, object]] = []
             auto_thinking: list[str] = []
             auto_ctx = _make_run_context(undo_records=auto_undo, thinking_values=auto_thinking)
-            long_caption = "A" * (effective_settings().draft_caption_threshold + 20)
+            long_caption = "A" * (_settings().draft_caption_threshold + 20)
             with (
                 patch(
                     "dataforge.modules.captions.operations.auto_caption.model_session",
@@ -793,7 +810,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             edit_undo: list[dict[str, object]] = []
             edit_thinking: list[str] = []
             edit_ctx = _make_run_context(undo_records=edit_undo, thinking_values=edit_thinking)
-            rewritten_caption = "B" * (effective_settings().draft_caption_threshold + 20)
+            rewritten_caption = "B" * (_settings().draft_caption_threshold + 20)
             with (
                 patch(
                     "dataforge.modules.captions.operations.edit_captions.model_session",
@@ -828,7 +845,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             (backup_dir / "sunset.txt").write_text("Old sunset.", encoding="utf-8")
             (backup_dir / "orphan.txt").write_text("Orphan.", encoding="utf-8")
 
-            ctx = PlanContext(folder_view=ScanFolderView(root), settings=effective_settings())
+            ctx = PlanContext(folder_view=ScanFolderView(root), settings=_settings())
 
             def slow_replacer(_text: str) -> str | None:
                 raise PatternTooSlowError("Too slow.")
@@ -866,7 +883,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             (backup_dir / "sunset.txt").write_text("Old sunset.", encoding="utf-8")
             (backup_dir / "harbor.txt").write_text("Old harbor.", encoding="utf-8")
 
-            ctx = PlanContext(folder_view=ScanFolderView(root), settings=effective_settings())
+            ctx = PlanContext(folder_view=ScanFolderView(root), settings=_settings())
 
             # A regex with an invalid group reference (\9) only fails if evaluated against a match.
             plan = REPLACE_CAPTIONS_OPERATION.plan(
@@ -932,7 +949,7 @@ class CaptionPlanScalePerformanceTests(unittest.TestCase):
             scope = Scope(folder=resolved_root)
             ctx = PlanContext(
                 folder_view=folder_view,
-                settings=effective_settings(),
+                settings=_settings(),
                 services=PlanServices(vision="ready"),
             )
 

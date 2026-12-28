@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from dataforge.app.catalog import get_default_catalog
+from dataforge.app.catalog import create_catalog
 from dataforge.app.constants import DEFAULT_GALLERY_CARD_ACTIONS
 from dataforge.app.wire import ServerEvent
 from dataforge.assets.constants import (
@@ -233,7 +233,7 @@ def operation_catalog_type_maps() -> tuple[
     dict[str, type[BaseModel] | None],
 ]:
     """Return ``(ids, settings, remembered, step, sample)`` model maps for TS generation."""
-    ops = get_default_catalog().queued_operations()
+    ops = create_catalog().queued_operations()
     ids = tuple(op.id for op in ops)
     settings_models: dict[str, type[BaseModel]] = {op.id: op.settings for op in ops}
     remembered_models: dict[str, type[BaseModel] | None] = {

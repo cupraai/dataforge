@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import get_args
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames, MediaKind, media_kind_for
@@ -84,12 +85,12 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 
-def get_draft_caption_threshold() -> int:
+def get_draft_caption_threshold(settings: EffectiveSettings | None = None) -> int:
     """Generated captions this short or shorter are retried."""
-    return effective_settings().draft_caption_threshold
+    return (settings if settings is not None else resolve_env_settings()).draft_caption_threshold
 
 
 # Counted, not failed; the file is still captioned as silent.
@@ -554,6 +555,7 @@ def _caption_outcome(
     reference: ReferenceCaption,
     caption_format: CaptionFormat = "text",
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> FileOutcome:
     """``clean_text`` is the caption as written, JSON and all for an Ideogram caption."""
     if status == "cancelled":
@@ -572,6 +574,7 @@ def _caption_outcome(
                 trailing_newline=False,
                 new_extension=".json" if ideogram else ".txt",
                 journal=journal,
+                changes=changes,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -599,6 +602,7 @@ def run_auto_caption_job(
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -638,6 +642,7 @@ def run_auto_caption_job(
                 reference=reference,
                 caption_format=caption_format,
                 journal=journal,
+                changes=changes,
             )
             if not audio_missing or outcome.status == "cancelled":
                 return outcome
@@ -785,6 +790,7 @@ def _run_auto_caption(
     settings: AutoCaptionJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_auto_caption_job(
         scope.folder,
         thinking=settings.thinking,
@@ -796,6 +802,7 @@ def _run_auto_caption(
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
         on_thinking=ctx.thinking_recorder,
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

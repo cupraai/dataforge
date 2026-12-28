@@ -30,7 +30,6 @@ from dataforge.assets.thumbnails import (
     MIN_THUMBNAIL_WIDTH,
 )
 from dataforge.assets.wire import AnimationInfoResponse
-from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.animation_to_mp4 import (
     ANIMATION_TO_MP4_DIRECT_OPERATION_ID,
     AnimationToMp4DirectRequest,
@@ -106,6 +105,7 @@ def read_animation_to_mp4(
 
 @router.post("/media/animation-to-mp4", response_model=AnimationToMp4Response)
 def convert_animation(
+    context: ContextDep,
     path: str = Query(..., description=_ANIMATION_PATH_DESCRIPTION),
     overwrite: bool = Query(False, description="Replace an MP4 that already holds the name"),
 ) -> AnimationToMp4Response:
@@ -117,7 +117,7 @@ def convert_animation(
         raise HTTPException(status_code=409, detail=f"{target.name} already exists in this folder")
 
     try:
-        result = job_manager.run_and_wait(
+        result = context.engine.run_and_wait(
             ANIMATION_TO_MP4_DIRECT_OPERATION_ID,
             media,
             AnimationToMp4DirectRequest(overwrite=overwrite),

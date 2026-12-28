@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.scan import FolderScan, ScannedEntry
-from dataforge.platform.context import current_service
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,40 +71,3 @@ class FacetRegistry:
             for companion_id in facet.companion_ids:
                 seen.setdefault(companion_id, None)
         return tuple(seen)
-
-
-_default_lock = threading.Lock()
-_default_facets: FacetRegistry | None = None
-_default_facets_factory: Callable[[], FacetRegistry] | None = None
-
-
-def register_default_facets_factory(factory: Callable[[], FacetRegistry]) -> None:
-    global _default_facets_factory
-    with _default_lock:
-        _default_facets_factory = factory
-
-
-def set_default_facets(registry: FacetRegistry | None) -> None:
-    global _default_facets
-    with _default_lock:
-        _default_facets = registry
-
-
-def _fallback_facets() -> FacetRegistry:
-    global _default_facets
-    with _default_lock:
-        if _default_facets is not None:
-            return _default_facets
-        factory = _default_facets_factory
-    if factory is None:
-        return FacetRegistry()
-    built = factory()
-    with _default_lock:
-        if _default_facets is None:
-            _default_facets = built
-        return _default_facets
-
-
-def current_facets() -> FacetRegistry:
-    """Return the active :class:`FacetRegistry` (from context, else lazy default)."""
-    return current_service("facets", _fallback_facets)

@@ -3,19 +3,23 @@ from __future__ import annotations
 import asyncio
 import json
 import unittest
+from functools import partial
 from time import monotonic
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.api.events import stream_events
+from dataforge.app.api._test_client import client, context
+from dataforge.app.api.events import stream_events as _stream_events
 from dataforge.app.wire import RunProgressEvent
 from dataforge.engine.notifications_store import (
-    clear_notifications_for_tests,
-    init_notifications_table,
-    list_notifications,
+    delete_all_notifications,
 )
-from dataforge.platform import events
+from dataforge.engine.notifications_store import (
+    init_notifications_table as _init_notifications_table,
+)
+from dataforge.engine.notifications_store import (
+    list_notifications as _list_notifications,
+)
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
@@ -24,6 +28,19 @@ from testing_fixtures import (
     write_sysprompt,
     write_txt_caption,
 )
+
+events = context.events
+init_notifications_table = partial(_init_notifications_table, context.db)
+list_notifications = partial(_list_notifications, context.db)
+
+
+def clear_notifications_for_tests() -> None:
+    delete_all_notifications(context.db)
+
+
+def stream_events(*args, **kwargs):
+    return _stream_events(context, *args, **kwargs)
+
 
 CAPTION = (
     "A red car is parked on a gravel driveway beside a low stone wall, with a row of "

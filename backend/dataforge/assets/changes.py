@@ -28,27 +28,25 @@ from contextlib import ExitStack, contextmanager, suppress
 from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
-from dataforge.assets.claims import (
-    ClaimActivity,
-    ClaimRegistry,
-    MediaBusyError,
-    current_claim_registry,
-)
-from dataforge.assets.companions import CompanionRegistry, SweepResult, current_companions
+from dataforge.assets.claims import ClaimActivity, ClaimRegistry, MediaBusyError
+from dataforge.assets.companions import CompanionRegistry, SweepResult
 from dataforge.assets.constants import (
     EDIT_SIDECAR_SUFFIX,
     EDIT_STALE_SUFFIX,
     EDIT_TEMP_SUFFIX,
 )
-from dataforge.assets.rename_journal import RENAME_JOURNAL_NAME
+from dataforge.assets.rename_journal import (
+    RENAME_JOURNAL_NAME,
+    rename_media_group,
+)
 from dataforge.assets.rename_journal import (
     restore_interrupted_rename as _restore_interrupted_rename_journal,
 )
-from dataforge.platform.context import current_service
-from dataforge.platform.db import Database, current_db
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.files.publish import copy_creation_time, publish_replacing, unlink_quietly
 from dataforge.platform.files.trash import delete_path, restore_from_trash
@@ -101,9 +99,8 @@ CREATE INDEX IF NOT EXISTS idx_file_changes_volume_status
 """
 
 
-def init_file_changes_table(db: Database | None = None) -> None:
-    target_db = db if db is not None else current_db()
-    with target_db.get_connection() as conn:
+def init_file_changes_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.executescript(_SCHEMA)
         conn.commit()
 
@@ -1190,18 +1187,32 @@ class Changes:
             return None
         return _row_to_dict(row) if row is not None else None
 
+    @property
+    def db(self) -> Database:
+        return self._database()
+
+    @property
+    def claims(self) -> ClaimRegistry:
+        return self._claim_registry()
+
+    @property
+    def companions(self) -> CompanionRegistry:
+        return self._companions()
+
     def _database(self) -> Database:
-        return self._db if self._db is not None else current_db()
+        if self._db is None:
+            raise RuntimeError("Changes requires an explicit Database instance")
+        return self._db
 
     def _claim_registry(self) -> ClaimRegistry:
-        return self._claims if self._claims is not None else current_claim_registry()
+        if self._claims is None:
+            raise RuntimeError("Changes requires an explicit ClaimRegistry instance")
+        return self._claims
 
     def _companions(self) -> CompanionRegistry:
-        return (
-            self._companions_override
-            if self._companions_override is not None
-            else current_companions()
-        )
+        if self._companions_override is None:
+            raise RuntimeError("Changes requires an explicit CompanionRegistry instance")
+        return self._companions_override
 
     def _volume_id(self, path: Path) -> str | None:
         return self._volume_id_fn(path)
@@ -1415,7 +1426,13 @@ class Changes:
         is_busy = self._claim_registry().is_claimed
         if (folder / RENAME_JOURNAL_NAME).exists():
             try:
-                _restore_interrupted_rename_journal(folder, claims=self._claim_registry())
+                _restore_interrupted_rename_journal(
+                    folder,
+                    rename_group=partial(
+                        rename_media_group, companions=self._companions(), db=self.db
+                    ),
+                    claims=self._claim_registry(),
+                )
             except MediaBusyError:
                 pass
             except OSError, ValueError:
@@ -1854,30 +1871,3 @@ class Changes:
             staged = step.get("staged")
             if isinstance(staged, str):
                 unlink_quietly(Path(staged))
-
-
-# ------------------------------------------------------------------
-# Lazy default slot (temporary accessor until T5.3)
-# ------------------------------------------------------------------
-
-_default_lock = threading.Lock()
-_default_changes: Changes | None = None
-
-
-def set_default_changes(changes: Changes | None) -> None:
-    global _default_changes
-    with _default_lock:
-        _default_changes = changes
-
-
-def _fallback_changes() -> Changes:
-    global _default_changes
-    with _default_lock:
-        if _default_changes is None:
-            _default_changes = Changes()
-        return _default_changes
-
-
-def current_changes() -> Changes:
-    """Return the active :class:`Changes` service (from context, else default)."""
-    return current_service("changes", _fallback_changes)

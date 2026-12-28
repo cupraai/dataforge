@@ -6,6 +6,7 @@ import textwrap
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
@@ -464,6 +465,7 @@ def run_verify_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_verify_captions_folder(folder)
 
@@ -501,6 +503,7 @@ def run_verify_captions_job(
                     "fixes",
                     list(verification.fixes),
                     revision=verification.caption_revision,
+                    changes=changes,
                 )
             except OSError as exc:
                 return FileOutcome.counted("write_error", exc)
@@ -614,6 +617,7 @@ def _run_verify_captions(
     settings: VerifyCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_verify_captions_job(
         scope.folder,
         thinking=settings.thinking,
@@ -624,6 +628,7 @@ def _run_verify_captions(
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         on_thinking=ctx.thinking_recorder,
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

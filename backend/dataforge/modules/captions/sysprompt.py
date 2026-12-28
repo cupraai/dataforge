@@ -4,6 +4,7 @@ from pathlib import Path
 
 from markdown_it import MarkdownIt
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import SYSPROMPT_FILENAME
 from dataforge.modules.captions.instructions import (
     find_instruction_file,
@@ -60,8 +61,8 @@ def place_sysprompt(
     return [sysprompt, *sections] if placement == "before" else [*sections, sysprompt]
 
 
-def save_sysprompt(folder: Path, text: str) -> None:
+def save_sysprompt(folder: Path, text: str, *, changes: Changes) -> None:
     """Validate before writing; blank text removes the local override."""
     if text.strip():
         validate_sysprompt(text)
-    save_instruction_file(folder, SYSPROMPT_FILENAME, text)
+    save_instruction_file(folder, SYSPROMPT_FILENAME, text, changes=changes)

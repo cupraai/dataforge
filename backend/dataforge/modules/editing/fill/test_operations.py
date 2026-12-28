@@ -17,7 +17,6 @@ import httpx
 from PIL import Image
 
 from dataforge.assets import edit_state as edit_sidecars
-from dataforge.engine.manager import job_manager
 from dataforge.engine.model import DirectLimitError
 from dataforge.modules.editing import image as image_edit
 from dataforge.modules.editing.fill.chain import (
@@ -40,9 +39,13 @@ from dataforge.modules.editing.fill.test_chain import (
 )
 from dataforge.modules.editing.fill.workflow import DEFAULT_FILL_INSTRUCTION
 from dataforge.modules.editing.wire import FillBox, ImageEditSpec, ImageFillRequest
-from dataforge.platform.settings import update_app_settings
 from dataforge.platform.wire import AppSettingsUpdate
-from testing_fixtures import TempMediaFolder, forget_saved_settings, mock_comfy_client
+from testing_fixtures import (
+    TempMediaFolder,
+    forget_saved_settings,
+    get_test_context,
+    mock_comfy_client,
+)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -107,7 +110,7 @@ class FakeComfy:
         if path == "/history/p-1":
             self.history_reads += 1
             if self.operation_id is not None:
-                operation = get_fill_operation(self.operation_id)
+                operation = get_fill_operation(self.operation_id, engine=get_test_context().engine)
                 if operation is not None:
                     self.statuses.append(operation.status)
             if self.history_reads <= self.polls:
@@ -127,10 +130,11 @@ class FakeComfy:
 
 
 def wait_until_finished(operation_id: str, timeout: float = 10.0):
+    engine = get_test_context().engine
     terminal = {"succeeded", "failed", "cancelled"}
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        operation = get_fill_operation(operation_id)
+        operation = get_fill_operation(operation_id, engine=engine)
         if operation is not None and operation.status in terminal:
             return operation
         time.sleep(0.01)
@@ -144,7 +148,10 @@ def refused(request: httpx.Request) -> httpx.Response:
 class FillJobCase(ResultsFolder):
     def setUp(self) -> None:
         super().setUp()
-        forget_saved_settings()
+        self.ctx = get_test_context()
+        self.engine = self.ctx.engine
+        self.changes = self.ctx.changes
+        forget_saved_settings(self.ctx.settings)
         # For the whole test: the worker opens its client after start_fill returns.
         self.comfy_handler: Callable[[httpx.Request], httpx.Response] = refused
         comfy = patch(
@@ -153,7 +160,7 @@ class FillJobCase(ResultsFolder):
         )
         comfy.start()
         self.addCleanup(comfy.stop)
-        job_manager.clear_direct_runs()
+        self.engine.clear_direct_runs()
         poll = patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.01)
         poll.start()
         self.addCleanup(poll.stop)
@@ -165,13 +172,13 @@ class FillJobCase(ResultsFolder):
 
     def tearDown(self) -> None:
         # A thread still polling a fake that never finishes would outlive the test.
-        runs = job_manager.list_direct("image_fill")
+        runs = self.engine.list_direct("image_fill")
         for run in runs:
-            cancel_fill_operation(run.id)
+            cancel_fill_operation(run.id, engine=self.engine)
         for run in runs:
             with suppress(AssertionError):
                 wait_until_finished(run.id)
-        job_manager.clear_direct_runs()
+        self.engine.clear_direct_runs()
 
     def request(self, **changes) -> ImageFillRequest:
         values = {
@@ -190,7 +197,7 @@ class FillJobCase(ResultsFolder):
         handler: Callable[[httpx.Request], httpx.Response] | None = None,
     ):
         self.comfy_handler = handler or fake.handler
-        operation = start_fill(self.media, request or self.request())
+        operation = start_fill(self.media, request or self.request(), engine=self.engine)
         fake.operation_id = operation.id
         return wait_until_finished(operation.id)
 
@@ -241,7 +248,7 @@ class SuccessTests(FillJobCase):
         self.assertEqual(set(mask.convert("L").get_flattened_data()), {0, 255})
 
     def test_a_saved_quality_cfg_reaches_the_sampler(self) -> None:
-        update_app_settings(AppSettingsUpdate(fill_quality_cfg=5.5))
+        self.ctx.settings.update(AppSettingsUpdate(fill_quality_cfg=5.5))
         fake = FakeComfy()
 
         self.run_fill(fake)
@@ -250,7 +257,7 @@ class SuccessTests(FillJobCase):
         self.assertEqual(by_class["KSampler"]["cfg"], 5.5)
 
     def test_subfolder_files_are_sent_as_comfyui_lists_them(self) -> None:
-        update_app_settings(
+        self.ctx.settings.update(
             AppSettingsUpdate(
                 fill_diffusion_model="QW21/model.safetensors",
                 fill_turbo_lora="QW21/turbo.safetensors",
@@ -302,14 +309,14 @@ class RefusalTests(FillJobCase):
             self.run_fill(fake, self.request(fills=[missing.model_dump()]))
 
         self.assertEqual(fake.calls, [])
-        self.assertEqual(job_manager.list_direct("image_fill"), [])
+        self.assertEqual(self.engine.list_direct("image_fill"), [])
 
     def test_one_file_generates_one_fill_at_a_time(self) -> None:
         self.comfy_handler = FakeComfy(polls=10_000).handler
 
-        start_fill(self.media, self.request())
+        start_fill(self.media, self.request(), engine=self.engine)
         with self.assertRaises(DirectLimitError):
-            start_fill(self.media, self.request())
+            start_fill(self.media, self.request(), engine=self.engine)
 
     def test_global_active_limit_caps_fills_at_four(self) -> None:
         self.comfy_handler = FakeComfy(polls=10_000).handler
@@ -320,10 +327,10 @@ class RefusalTests(FillJobCase):
             extras.append(path)
 
         for path in extras[:4]:
-            start_fill(path, self.request())
+            start_fill(path, self.request(), engine=self.engine)
 
         with self.assertRaises(DirectLimitError):
-            start_fill(extras[4], self.request())
+            start_fill(extras[4], self.request(), engine=self.engine)
 
     def test_an_empty_instruction_sends_the_default_removal(self) -> None:
         fake = FakeComfy()
@@ -407,11 +414,11 @@ class FailureTests(FillJobCase):
 class CancelTests(FillJobCase):
     def _cancel_midway(self, fake: FakeComfy):
         self.comfy_handler = fake.handler
-        operation = start_fill(self.media, self.request())
+        operation = start_fill(self.media, self.request(), engine=self.engine)
         deadline = time.monotonic() + 5
         while fake.history_reads == 0 and time.monotonic() < deadline:
             time.sleep(0.01)
-        cancel_fill_operation(operation.id)
+        cancel_fill_operation(operation.id, engine=self.engine)
         return wait_until_finished(operation.id)
 
     def test_cancel_while_queued_drops_only_our_prompt(self) -> None:
@@ -449,16 +456,16 @@ class CancelTests(FillJobCase):
         self.assertEqual((fake.interrupted, fake.deleted), ([], []))
 
     def test_cancel_while_waiting_for_the_gpu_queues_nothing(self) -> None:
-        from dataforge.platform.comfy import execution as comfy_execution
-
         fake = FakeComfy()
         self.comfy_handler = fake.handler
-        gate = comfy_execution.current_comfy_gate()
+        gate = self.ctx.comfy_gate
         gate._lock.acquire()
         try:
-            operation = start_fill(self.media, self.request())
-            self.assertEqual(get_fill_operation(operation.id).status, "waiting")
-            cancel_fill_operation(operation.id)
+            operation = start_fill(self.media, self.request(), engine=self.engine)
+            current = get_fill_operation(operation.id, engine=self.engine)
+            assert current is not None
+            self.assertEqual(current.status, "waiting")
+            cancel_fill_operation(operation.id, engine=self.engine)
             finished = wait_until_finished(operation.id)
         finally:
             gate._lock.release()
@@ -473,7 +480,7 @@ class CancelTests(FillJobCase):
         acquired = threading.Event()
 
         def hold_comfy_slot() -> None:
-            with job_manager._resources.acquire("comfy", threading.Event()):
+            with self.engine._resources.acquire("comfy", threading.Event()):
                 acquired.set()
                 hold.wait(timeout=5)
 
@@ -481,11 +488,11 @@ class CancelTests(FillJobCase):
         holder.start()
         self.assertTrue(acquired.wait(timeout=5))
         try:
-            operation = start_fill(self.media, self.request())
-            current = get_fill_operation(operation.id)
+            operation = start_fill(self.media, self.request(), engine=self.engine)
+            current = get_fill_operation(operation.id, engine=self.engine)
             assert current is not None
             self.assertEqual(current.status, "waiting")
-            cancel_fill_operation(operation.id)
+            cancel_fill_operation(operation.id, engine=self.engine)
             finished = wait_until_finished(operation.id)
         finally:
             hold.set()
@@ -539,12 +546,14 @@ class StaleResultTests(FillJobCase):
     def test_a_result_made_before_an_external_replacement_cannot_be_applied(self) -> None:
         operation = self.run_fill(FakeComfy())
         assert operation.fill is not None
-        image_edit.apply_image_edit(self.media, ImageEditSpec(rotate=180))
+        image_edit.apply_image_edit(self.media, ImageEditSpec(rotate=180), changes=self.changes)
         Image.new("RGB", (400, 300), (200, 0, 0)).save(self.media)
         replacement = self.media.read_bytes()
 
         with self.assertRaisesRegex(FillUnavailableError, "original changed"):
-            image_edit.apply_image_edit(self.media, ImageEditSpec(fills=[operation.fill]))
+            image_edit.apply_image_edit(
+                self.media, ImageEditSpec(fills=[operation.fill]), changes=self.changes
+            )
 
         # Adopted as the new original, and left clean without an orphaned backup.
         self.assertEqual(self.media.read_bytes(), replacement)
@@ -553,7 +562,7 @@ class StaleResultTests(FillJobCase):
     def test_the_source_is_not_held_while_the_model_runs(self) -> None:
         fake = FakeComfy(polls=10_000)
         self.comfy_handler = fake.handler
-        start_fill(self.media, self.request())
+        start_fill(self.media, self.request(), engine=self.engine)
         deadline = time.monotonic() + 5
         while fake.history_reads == 0 and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -562,7 +571,7 @@ class StaleResultTests(FillJobCase):
         done = threading.Event()
 
         def edit() -> None:
-            image_edit.apply_image_edit(self.media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(self.media, ImageEditSpec(rotate=90), changes=self.changes)
             done.set()
 
         threading.Thread(target=edit, daemon=True).start()

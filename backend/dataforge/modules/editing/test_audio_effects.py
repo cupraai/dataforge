@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dataforge.assets.media_cache import MediaCache
 from dataforge.modules.editing.audio_effects import (
     audio_proxy,
     denoise_delay,
@@ -250,6 +251,10 @@ def tone_over_hiss(seconds: float = 6.0, rate: int = RATE) -> np.ndarray:
 
 
 class ProxyTests(CacheFolderTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.media_cache = MediaCache()
+
     def test_noise_reduction_learns_the_quiet_stretch_and_reduces_by_its_strength(self) -> None:
         with TempMediaFolder() as root:
             samples = tone_over_hiss()
@@ -260,7 +265,9 @@ class ProxyTests(CacheFolderTestCase):
             self.assertEqual(int(start / RATE), int((start + length) / RATE))
             self.assertEqual(int(start / RATE) % 2, 0)
 
-            proxy = decode(audio_proxy(ffmpeg(), media, noise_reduction=0.8))
+            proxy = decode(
+                audio_proxy(ffmpeg(), media, noise_reduction=0.8, media_cache=self.media_cache)
+            )
 
         gap = slice(round(RATE * 2.2), round(RATE * 2.8))
         tone = slice(round(RATE * 3.2), round(RATE * 3.8))
@@ -275,7 +282,9 @@ class ProxyTests(CacheFolderTestCase):
                 samples = tone_over_hiss(rate=rate)
                 media = write_samples(root, "hiss.wav", samples, rate)
 
-                proxy = decode(audio_proxy(ffmpeg(), media, noise_reduction=0.5))
+                proxy = decode(
+                    audio_proxy(ffmpeg(), media, noise_reduction=0.5, media_cache=self.media_cache)
+                )
 
                 self.assertGreater(denoise_delay(ffmpeg(), rate), 0)
                 self.assertEqual(proxy.size, samples.size)
@@ -290,7 +299,11 @@ class ProxyTests(CacheFolderTestCase):
             t = np.arange(RATE * 2) / RATE
             media = write_samples(root, "a.wav", 0.5 * np.sin(2 * np.pi * 440 * t))
 
-            proxy = decode(audio_proxy(ffmpeg(), media, noise_reduction=0, pitch=7))
+            proxy = decode(
+                audio_proxy(
+                    ffmpeg(), media, noise_reduction=0, pitch=7, media_cache=self.media_cache
+                )
+            )
 
         spectrum = np.abs(np.fft.rfft(proxy[RATE // 2 : RATE // 2 + RATE]))
         self.assertAlmostEqual(float(np.argmax(spectrum)), 440 * 2 ** (7 / 12), delta=2)
@@ -300,12 +313,20 @@ class ProxyTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             media = write_samples(root, "hiss.wav", tone_over_hiss(seconds=2))
 
-            first = audio_proxy(ffmpeg(), media, noise_reduction=0.5)
-            self.assertEqual(audio_proxy(ffmpeg(), media, noise_reduction=0.5), first)
-            self.assertNotEqual(audio_proxy(ffmpeg(), media, noise_reduction=0.6), first)
+            first = audio_proxy(ffmpeg(), media, noise_reduction=0.5, media_cache=self.media_cache)
+            self.assertEqual(
+                audio_proxy(ffmpeg(), media, noise_reduction=0.5, media_cache=self.media_cache),
+                first,
+            )
+            self.assertNotEqual(
+                audio_proxy(ffmpeg(), media, noise_reduction=0.6, media_cache=self.media_cache),
+                first,
+            )
 
             write_samples(root, "hiss.wav", tone_over_hiss(seconds=3))
-            rebuilt = audio_proxy(ffmpeg(), media, noise_reduction=0.5)
+            rebuilt = audio_proxy(
+                ffmpeg(), media, noise_reduction=0.5, media_cache=self.media_cache
+            )
 
             self.assertNotEqual(rebuilt, first)
             self.assertAlmostEqual(probe_audio(ffmpeg(), rebuilt).duration or 0, 3.0, delta=0.01)
@@ -314,7 +335,7 @@ class ProxyTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             media = write_samples(root, "hiss.wav", tone_over_hiss(seconds=1))
             with self.assertRaises(ValueError):
-                audio_proxy(ffmpeg(), media, noise_reduction=0)
+                audio_proxy(ffmpeg(), media, noise_reduction=0, media_cache=self.media_cache)
 
     def test_denoise_links_handles_zero_length_audio(self) -> None:
         self.assertEqual(denoise_links(0.5, 100, (0, 0), 48000, "out"), ["[0:a:0]anull[out]"])

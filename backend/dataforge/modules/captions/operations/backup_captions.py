@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.engine.messages import count_stats, plural_message
 from dataforge.engine.operation import (
@@ -85,6 +86,7 @@ def run_backup_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_backup_captions_folder(folder)
 
@@ -93,7 +95,7 @@ def run_backup_captions_job(
 
     def process(target: CaptionTarget) -> FileOutcome:
         try:
-            if not back_up_caption(target.caption, backup_dir):
+            if not back_up_caption(target.caption, backup_dir, changes=changes):
                 return FileOutcome.counted("skipped", "No sidecar to back up")
         except OSError as exc:
             return FileOutcome.counted("write_error", exc)
@@ -160,11 +162,13 @@ def _run_backup_captions(
     _settings: BackupCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_backup_captions_job(
         scope.folder,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, MEDIA_EXTENSIONS
 from dataforge.engine.messages import count_stats, plural_message
 from dataforge.engine.operation import (
@@ -77,6 +78,7 @@ def run_check_caption_rules_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_check_caption_rules_folder(folder)
 
@@ -92,7 +94,7 @@ def run_check_caption_rules_job(
 
         findings = [] if caption is None else cap_rule_findings(_check(checker, caption))
         try:
-            save_issue_findings(media_path, "rules", findings, revision=revision)
+            save_issue_findings(media_path, "rules", findings, revision=revision, changes=changes)
         except OSError as exc:
             return FileOutcome.counted("write_error", exc)
 
@@ -179,11 +181,13 @@ def _run_check_caption_rules(
     _settings: CheckCaptionRulesJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_check_caption_rules_job(
         scope.folder,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

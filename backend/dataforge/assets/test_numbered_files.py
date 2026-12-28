@@ -4,7 +4,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from dataforge.assets.claims import claim
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.numbered_files import (
     next_number,
     publish_numbered,
@@ -13,11 +13,15 @@ from dataforge.assets.numbered_files import (
 )
 from testing_fixtures import TempMediaFolder
 
+_CLAIMS = ClaimRegistry()
+
 
 def publish(folder: Path, first: int = 1) -> Path:
     with temporary_file(folder) as temp_path:
         temp_path.write_bytes(b"new")
-        return publish_numbered(temp_path, folder, "shot", ".png", first, "generate")
+        return publish_numbered(
+            temp_path, folder, "shot", ".png", first, "generate", claims=_CLAIMS
+        )
 
 
 class NumberedFileTests(unittest.TestCase):
@@ -41,7 +45,7 @@ class NumberedFileTests(unittest.TestCase):
             held, done = threading.Event(), threading.Event()
 
             def hold() -> None:
-                with claim([folder / "shot_0001.png"], "export"):
+                with _CLAIMS.claim([folder / "shot_0001.png"], "export"):
                     held.set()
                     done.wait(5)
 

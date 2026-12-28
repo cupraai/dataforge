@@ -11,7 +11,7 @@ import httpx
 from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.candidate_pairing import candidate_sidecar_path
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIXES,
@@ -56,7 +56,7 @@ from dataforge.platform.comfy.client import (
     submit_prompt,
     upload_media,
 )
-from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, gpu_slot
+from dataforge.platform.comfy.execution import ComfyGate, ComfyRunCancelled, await_output, gpu_slot
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
@@ -262,8 +262,9 @@ def _process_one(
     client_id: str,
     should_cancel: ShouldCancel | None,
     acquire_slot: SlotAcquirer | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
+    comfy_gate: ComfyGate | None = None,
 ) -> Path:
     media_type = get_media_type(media_path)
     upload_name = f"{job_tag}_{index:05d}{media_path.suffix.lower()}"
@@ -284,7 +285,7 @@ def _process_one(
             stack.enter_context(acquire_slot("comfy"))
             if should_cancel and should_cancel():
                 raise ComfyRunCancelled
-        stack.enter_context(gpu_slot(should_cancel))
+        stack.enter_context(gpu_slot(should_cancel, gate=comfy_gate or ComfyGate()))
         prompt_id = submit_prompt(client, prompt, client_id=client_id)
         ref = await_output(
             client,
@@ -312,10 +313,8 @@ def _process_one(
     sidecar_path = candidate_sidecar_path(destination)
     temp_path = temp_path_for(destination)
     stale_path = stale_path_for(destination)
-    active_changes = changes if changes is not None else current_changes()
-
     # Open Changes before downloading so even a mid-download crash sweeps `.comfy-tmp`.
-    with active_changes.begin(
+    with changes.begin(
         [media_path, destination, sidecar_path],
         "stage",
         run_id=run_id,
@@ -369,8 +368,9 @@ def run_comfy_process_job(
     overwrite_candidates: bool = False,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
+    comfy_gate: ComfyGate | None = None,
 ) -> dict[str, object]:
     validate_comfy_process_folder(
         folder,
@@ -386,7 +386,7 @@ def run_comfy_process_job(
 
     output_dir = staging_dir(folder)
     output_dir.mkdir(exist_ok=True)
-    sweep_comfy_temp_files(folder)
+    sweep_comfy_temp_files(folder, changes=changes)
 
     stats: dict[str, int] = {"total": len(media_files)}
     job_tag = uuid.uuid4().hex[:8]
@@ -419,6 +419,7 @@ def run_comfy_process_job(
                 acquire_slot=acquire_slot,
                 changes=changes,
                 run_id=run_id,
+                comfy_gate=comfy_gate,
             )
         except ComfyRunCancelled, ComfyDownloadCancelled:
             return FileOutcome.cancelled()

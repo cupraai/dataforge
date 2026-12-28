@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import resolve_env_settings
 
 FIZGIG_READ_TIMEOUT_SECONDS = 3.0
 FIZGIG_CONTROL_TIMEOUT_SECONDS = 10.0
@@ -109,7 +109,7 @@ class FizgigSession:
         transport: httpx.BaseTransport | None = None,
         tokens: FizgigTokenStore | None = None,
     ) -> None:
-        self.base_url = base_url or effective_settings().fizgig_base_url
+        self.base_url = base_url or resolve_env_settings().fizgig_base_url
         if not is_local_url(self.base_url):
             raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
         self._tokens = tokens if tokens is not None else FizgigTokenStore()

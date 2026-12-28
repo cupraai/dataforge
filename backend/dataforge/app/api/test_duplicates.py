@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import os
 import unittest
+from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.modules.review.duplicates import (
     DuplicateFinding,
     duplicate_file_path,
-    save_duplicate_finding,
+)
+from dataforge.modules.review.duplicates import (
+    save_duplicate_finding as _save_duplicate_finding,
 )
 from testing_fixtures import TempMediaFolder, private_trash, write_media, write_txt_caption
+
+save_duplicate_finding = partial(_save_duplicate_finding, changes=context.changes)
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
 

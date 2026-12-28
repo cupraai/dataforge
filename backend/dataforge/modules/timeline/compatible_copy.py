@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.operation import (
     DirectLimits,
@@ -111,19 +111,20 @@ def make_compatible_copy(
     executable: str,
     source: Path,
     *,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> Path:
     """Returns the new file, ``<stem>-h264.mp4`` or the next free numbered name."""
-    active_changes = changes if changes is not None else current_changes()
     folder = source.parent
     _sweep_compat_leftovers(folder, set())
-    name = allocate_output_name(folder, f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}", set())
+    name = allocate_output_name(
+        folder, f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}", set(), companions=changes.companions
+    )
     return _render_compatible_copy(
         executable,
         source,
         folder / name,
-        changes=active_changes,
+        changes=changes,
         run_id=run_id,
     )
 
@@ -156,7 +157,13 @@ def _prepare_compatible_copy(
         and os.path.normcase(run.folder) == folder_key
     }
     _sweep_compat_leftovers(folder, reserved)
-    name = allocate_output_name(folder, f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}", reserved)
+    assert ctx.changes is not None
+    name = allocate_output_name(
+        folder,
+        f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}",
+        reserved,
+        companions=ctx.changes.companions,
+    )
     output = folder / name
     details = CompatibleCopyDetails(output_path=str(output), output_name=name)
     return DirectPrepared(
@@ -178,11 +185,12 @@ def _run_compatible_copy(
 ) -> RunResult:
     if not isinstance(prepared, _PreparedCompatibleCopy):
         raise TypeError("compatible_copy requires prepared copy state")
+    assert ctx.changes is not None
     _render_compatible_copy(
         prepared.executable,
         prepared.source,
         prepared.output,
-        changes=ctx.changes if ctx.changes is not None else current_changes(),
+        changes=ctx.changes,
         run_id=ctx.run_id,
         should_cancel=ctx.should_cancel,
     )

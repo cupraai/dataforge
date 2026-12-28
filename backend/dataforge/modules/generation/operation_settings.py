@@ -16,6 +16,7 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseJobSettings,
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
+from dataforge.platform.db import Database
 from dataforge.platform.preferences import (
     FolderScopedPreference,
     JsonPreference,
@@ -68,19 +69,19 @@ def comfy_run_generates(
         return False
 
 
-def get_comfy_run_settings_payload(folder_key: str) -> dict[str, Any]:
-    envelope = _COMFY_STORE.get()
+def get_comfy_run_settings_payload(db: Database, folder_key: str) -> dict[str, Any]:
+    envelope = _COMFY_STORE.get(db)
     return {
         "preset": envelope.preset,
         "by_preset": {
             name: validated_or_default(ComfyRunPresetSettings, payload)
             for name, payload in envelope.by_preset.items()
         },
-        **COMFY_FOLDER_STORE.get(folder_key).model_dump(),
+        **COMFY_FOLDER_STORE.get(db, folder_key).model_dump(),
     }
 
 
-def remember_comfy_run_settings(body: BaseModel, folder_key: str) -> None:
+def remember_comfy_run_settings(db: Database, body: BaseModel, folder_key: str) -> None:
     # A file's own workflow is a one-off, not a preset.
     if getattr(body, "source", None) is not None:
         return
@@ -88,12 +89,13 @@ def remember_comfy_run_settings(body: BaseModel, folder_key: str) -> None:
         body.model_dump(include=set(ComfyRunJobSettings.model_fields))
     )
     COMFY_FOLDER_STORE.save(
+        db,
         folder_key,
         _ComfyFolderSettings.model_validate(
             run.model_dump(include=set(_ComfyFolderSettings.model_fields))
         ),
     )
-    envelope = _COMFY_STORE.get()
+    envelope = _COMFY_STORE.get(db)
     payload = run.model_dump(mode="json", include=set(ComfyRunPresetSettings.model_fields))
     # An edit loads no start file, so it keeps the one the preset last generated from.
     if comfy_run_generates(run.preset, None, run.mode):
@@ -101,8 +103,9 @@ def remember_comfy_run_settings(body: BaseModel, folder_key: str) -> None:
     else:
         start_path = envelope.by_preset.get(run.preset, {}).get("start_path")
     _COMFY_STORE.save(
+        db,
         _ComfyPresetEnvelope(
             preset=run.preset,
             by_preset={**envelope.by_preset, run.preset: {**payload, "start_path": start_path}},
-        )
+        ),
     )

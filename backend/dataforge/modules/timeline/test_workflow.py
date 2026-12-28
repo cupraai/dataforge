@@ -16,11 +16,9 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 import numpy as np
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from dataforge.app.api.router import router
 from dataforge.assets.probe.video import StreamColor
 from dataforge.engine.manager import JobManager
 from dataforge.modules.editing.audio_effects import audio_proxy, eq_filters
@@ -54,7 +52,13 @@ from dataforge.platform.constants import (
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
 from dataforge.platform.ffmpeg.run import run_ffmpeg
-from testing_fixtures import TempMediaFolder
+from testing_fixtures import (
+    TempMediaFolder,
+    create_test_app,
+    create_test_changes,
+    create_test_context,
+    get_test_context,
+)
 
 RATE = 24
 FRAME = 1 / RATE
@@ -243,7 +247,7 @@ class FramePlacementTests(unittest.TestCase):
     def test_a_1080p_24_fps_export_places_every_frame_where_the_timeline_does(self) -> None:
         with TempMediaFolder() as root:
             edit = placement_project(root)
-            engine = JobManager()
+            engine = create_test_context().engine
             started = start_export(root, edit, None, engine=engine)
             state = wait_for(engine, started.id)
             self.assertEqual(state.status, "completed", state.error)
@@ -400,7 +404,7 @@ class AudioProtectionTests(unittest.TestCase):
             edit = edit.model_copy(
                 update={"export": VideoProjectExportSettings(audio_level="normalize")}
             )
-            engine = JobManager()
+            engine = create_test_context().engine
             state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
             self.assertEqual(state.status, "completed", state.error)
             assert state.loudness_lufs is not None and state.true_peak_db is not None
@@ -483,7 +487,7 @@ class SoundEffectTests(unittest.TestCase):
         )
 
     def export(self, root: Path, edit: VideoProject) -> Path:
-        engine = JobManager()
+        engine = create_test_context().engine
         state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
         self.assertEqual(state.status, "completed", state.error)
         return Path(state.output_path)
@@ -519,7 +523,16 @@ class SoundEffectTests(unittest.TestCase):
             )
             effects = AudioEffects(noise_reduction=0.6)
             exported = samples_of(self.export(root, self.sounding(root, "room.wav", effects)), 0, 2)
-            proxy = samples_of(audio_proxy(ffmpeg(), root / "room.wav", noise_reduction=0.6), 0, 2)
+            proxy = samples_of(
+                audio_proxy(
+                    ffmpeg(),
+                    root / "room.wav",
+                    noise_reduction=0.6,
+                    media_cache=get_test_context().media_cache,
+                ),
+                0,
+                2,
+            )
 
             gap = slice(24000, 43000)
             self.assertAlmostEqual(level_db(exported[gap]), level_db(proxy[gap]), delta=1)
@@ -533,11 +546,12 @@ class SoundEffectTests(unittest.TestCase):
 
 class CompatibleCopyTests(unittest.TestCase):
     def test_an_mpeg4_part_2_source_is_copied_as_h264_with_the_same_frames(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             original = write_shot(root, "generated.mp4", codec="mpeg4")
             self.assertRegex(stream_info(original), r"Video: mpeg4")
 
-            copy = make_compatible_copy(ffmpeg(), original)
+            copy = make_compatible_copy(ffmpeg(), original, changes=changes)
 
             self.assertEqual(copy.name, "generated-h264.mp4")
             self.assertRegex(stream_info(copy), r"Video: h264.*1920x1080")
@@ -546,13 +560,17 @@ class CompatibleCopyTests(unittest.TestCase):
             self.assertTrue(close(frames[23], RED) and close(frames[24], YELLOW))
             self.assertTrue(original.is_file())
             # A second copy never replaces the first.
-            self.assertEqual(make_compatible_copy(ffmpeg(), original).name, "generated-h264-2.mp4")
+            self.assertEqual(
+                make_compatible_copy(ffmpeg(), original, changes=changes).name,
+                "generated-h264-2.mp4",
+            )
             self.assertEqual(sorted(p.name for p in root.iterdir() if "tmp" in p.name), [])
 
 
 class VersionTests(unittest.TestCase):
     def setUp(self) -> None:
-        delete_project_versions("versioned")
+        self.db = get_test_context().db
+        delete_project_versions(self.db, "versioned")
 
     def edit(self, revision: int, name: str = "Edit") -> VideoProject:
         return VideoProject(
@@ -569,27 +587,27 @@ class VersionTests(unittest.TestCase):
 
     def test_checkpoints_are_spaced_out_and_only_the_newest_are_kept(self) -> None:
         start = datetime(2026, 1, 1, tzinfo=UTC)
-        self.assertTrue(record_checkpoint(self.edit(1), now=start))
-        self.assertFalse(record_checkpoint(self.edit(2), now=start + timedelta(minutes=3)))
-        named = save_named_version(self.edit(2, "Before the music"), "Before the music")
+        self.assertTrue(record_checkpoint(self.db, self.edit(1), now=start))
+        self.assertFalse(record_checkpoint(self.db, self.edit(2), now=start + timedelta(minutes=3)))
+        named = save_named_version(self.db, self.edit(2, "Before the music"), "Before the music")
 
         for index in range(VIDEO_PROJECT_MAX_CHECKPOINTS + 5):
-            record_checkpoint(self.edit(10 + index), now=start + timedelta(hours=1 + index))
+            record_checkpoint(
+                self.db, self.edit(10 + index), now=start + timedelta(hours=1 + index)
+            )
 
-        versions = list_versions("versioned")
+        versions = list_versions(self.db, "versioned")
         automatic = [version for version in versions if version.label is None]
         self.assertEqual(len(automatic), VIDEO_PROJECT_MAX_CHECKPOINTS)
         self.assertEqual(automatic[0].revision, 10 + VIDEO_PROJECT_MAX_CHECKPOINTS + 4)
         self.assertIn(named.id, [version.id for version in versions])
-        restored = read_version(named.id)
+        restored = read_version(self.db, named.id)
         assert restored is not None
         self.assertEqual(restored.name, "Before the music")
 
 
 def client() -> TestClient:
-    app = FastAPI()
-    app.include_router(router)
-    return TestClient(app, base_url="http://127.0.0.1:8000")
+    return TestClient(create_test_app(), base_url="http://127.0.0.1:8000")
 
 
 class SaveAndReopenTests(unittest.TestCase):
@@ -654,12 +672,12 @@ class SaveAndReopenTests(unittest.TestCase):
             self.assertEqual(
                 api.delete("/api/video-projects/project", params={"path": path}).status_code, 204
             )
-            self.assertEqual(list_versions(edit.id), [])
+            self.assertEqual(list_versions(get_test_context().db, edit.id), [])
 
     def test_the_representative_project_exports_at_1080p_24(self) -> None:
         with TempMediaFolder() as root:
             edit = self.representative(root)
-            engine = JobManager()
+            engine = create_test_context().engine
             state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
             self.assertEqual(state.status, "completed", state.error)
             frames = frames_of(Path(state.output_path))

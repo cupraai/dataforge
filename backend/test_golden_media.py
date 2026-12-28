@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import get_test_context, isolate_test_database
 
 isolate_test_database()
+
+_CTX = get_test_context()
 
 import hashlib
 import io
@@ -1343,7 +1345,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 adjust=ColorAdjust(exposure=0.15, contrast=0.1, saturation=0.1),
             )
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                image_edit.apply_image_edit(media, spec)
+                image_edit.apply_image_edit(media, spec, changes=_CTX.changes)
 
             meta = _extract_image_metadata(media)
             self.assertFalse(meta["has_orientation_in_exif"])
@@ -1379,7 +1381,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 adjust=ColorAdjust(exposure=0.1, warmth=0.15, definition=0.2),
             )
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                image_edit.apply_image_edit(media, spec)
+                image_edit.apply_image_edit(media, spec, changes=_CTX.changes)
 
             meta = _extract_image_metadata(media)
             self.assertFalse(meta["has_orientation_in_exif"])
@@ -1421,7 +1423,9 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 adjust=ColorAdjust(exposure=0.2, saturation=0.15),
             )
             with _capture_ffmpeg(root, self.cache_dir) as sample_commands:
-                video_edit.apply_video_edit(sample, sample_spec, ffmpeg=executable)
+                video_edit.apply_video_edit(
+                    sample, sample_spec, ffmpeg=executable, changes=_CTX.changes
+                )
 
             self._record_or_assert_render(
                 "video_edit_sample",
@@ -1451,7 +1455,9 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 adjust=ColorAdjust(definition=0.25),
             )
             with _capture_ffmpeg(root, self.cache_dir) as av_commands:
-                video_edit.apply_video_edit(av_clip, av_spec, ffmpeg=executable)
+                video_edit.apply_video_edit(
+                    av_clip, av_spec, ffmpeg=executable, changes=_CTX.changes
+                )
 
             self._record_or_assert_render(
                 "video_edit_with_audio",
@@ -1485,7 +1491,13 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 effects=AudioEffects(low_cut=80, bass=2.0, treble=-1.5),
             )
             with _capture_ffmpeg(root, self.cache_dir) as wav_commands:
-                audio_edit.apply_audio_edit(wav, wav_spec, ffmpeg=executable)
+                audio_edit.apply_audio_edit(
+                    wav,
+                    wav_spec,
+                    ffmpeg=executable,
+                    changes=_CTX.changes,
+                    media_cache=_CTX.media_cache,
+                )
 
             self._record_or_assert_render(
                 "audio_edit_wav",
@@ -1514,7 +1526,13 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                 pitch=2,
             )
             with _capture_ffmpeg(root, self.cache_dir) as mp3_commands:
-                audio_edit.apply_audio_edit(mp3, mp3_spec, ffmpeg=executable)
+                audio_edit.apply_audio_edit(
+                    mp3,
+                    mp3_spec,
+                    ffmpeg=executable,
+                    changes=_CTX.changes,
+                    media_cache=_CTX.media_cache,
+                )
 
             meta = _extract_container_metadata(executable, mp3)
             self.assertEqual(meta["container"].get("title"), "Golden Tone")
@@ -1552,7 +1570,10 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
                 result = strip_metadata.run_strip_metadata_job(
-                    root, ffmpeg=executable, selected_paths=[png, jpg, webp, video]
+                    root,
+                    ffmpeg=executable,
+                    selected_paths=[png, jpg, webp, video],
+                    changes=_CTX.changes,
                 )
             self.assertEqual(result["stats"]["image_success"], 3)
             self.assertEqual(result["stats"]["video_success"], 1)
@@ -1617,7 +1638,10 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
                 result = auto_adjust.run_auto_adjust_job(
-                    root, ffmpeg=executable, selected_paths=[image, video]
+                    root,
+                    ffmpeg=executable,
+                    selected_paths=[image, video],
+                    changes=_CTX.changes,
                 )
             self.assertEqual(result["stats"]["image_success"], 1)
             self.assertEqual(result["stats"]["video_success"], 1)
@@ -1658,6 +1682,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                     root,
                     ffmpeg=executable,
                     selected_paths=[image, video],
+                    changes=_CTX.changes,
                     megapixels=0.1,
                     multiple=16,
                     mode="larger",
@@ -1698,6 +1723,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                     root,
                     ffmpeg=executable,
                     selected_paths=[video],
+                    changes=_CTX.changes,
                     max_seconds=0.8,
                     keep="middle",
                 )
@@ -1730,6 +1756,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                     root,
                     ffmpeg=executable,
                     selected_paths=[video],
+                    changes=_CTX.changes,
                     mode="interval",
                     interval_seconds=0.8,
                     shortest_seconds=0.5,
@@ -1762,6 +1789,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                     root,
                     ffmpeg=executable,
                     selected_paths=[scenes],
+                    changes=_CTX.changes,
                     mode="scenes",
                     sensitivity="medium",
                     shortest_seconds=0.5,
@@ -1788,7 +1816,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
         if watermark.resolve_watermark_font() is None:
             self.skipTest("A system font is required for watermark golden tests")
 
-        watermark.save_watermark_image(io.BytesIO(_write_watermark_png_bytes()))
+        watermark.save_watermark_image(io.BytesIO(_write_watermark_png_bytes()), claims=_CTX.claims)
         self.addCleanup(lambda: watermark.watermark_image_path().unlink(missing_ok=True))
 
         with TempMediaFolder() as root:
@@ -1816,6 +1844,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
                     root,
                     ffmpeg=executable,
                     selected_paths=[png, video, gif, webp],
+                    changes=_CTX.changes,
                     text_enabled=True,
                     text="DataForge Golden",
                     size="medium",
@@ -1884,8 +1913,12 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             webp_ref = _stat_times(webp)
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                gif_res = animation_to_mp4.convert_animation_to_mp4(gif, ffmpeg=executable)
-                webp_res = animation_to_mp4.convert_animation_to_mp4(webp, ffmpeg=executable)
+                gif_res = animation_to_mp4.convert_animation_to_mp4(
+                    gif, ffmpeg=executable, changes=_CTX.changes
+                )
+                webp_res = animation_to_mp4.convert_animation_to_mp4(
+                    webp, ffmpeg=executable, changes=_CTX.changes
+                )
 
             gif_mp4 = Path(gif_res.path)
             webp_mp4 = Path(webp_res.path)
@@ -1914,14 +1947,8 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             project = _copy_sample_video_project(root)
             source_ref = _stat_times(root / "mountains.mp4")
 
-            from dataforge.engine.manager import JobManager
-
-            engine = JobManager()
-            with (
-                patch("dataforge.modules.timeline.export.events.publish"),
-                patch("dataforge.modules.timeline.export.notifications.record_notification"),
-                _capture_ffmpeg(root, self.cache_dir) as export_commands,
-            ):
+            engine = _CTX.engine
+            with _capture_ffmpeg(root, self.cache_dir) as export_commands:
                 started = video_project_export.start_export(
                     root, project, root / "sample.video-project.json", engine=engine
                 )
@@ -1981,7 +2008,9 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             src_ref = _stat_times(source)
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                copy_path = video_project_compat.make_compatible_copy(executable, source)
+                copy_path = video_project_compat.make_compatible_copy(
+                    executable, source, changes=_CTX.changes
+                )
 
             self._record_or_assert_render(
                 "compatible_copy",
@@ -2022,8 +2051,12 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             _set_file_times(cand_vid, SECONDARY_TIME)
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                comfy_candidates.accept_candidate(source_png, keep_metadata=True)
-                comfy_candidates.accept_candidate(source_vid, keep_metadata=True)
+                comfy_candidates.accept_candidate(
+                    source_png, keep_metadata=True, changes=_CTX.changes
+                )
+                comfy_candidates.accept_candidate(
+                    source_vid, keep_metadata=True, changes=_CTX.changes
+                )
 
             png_meta = _extract_image_metadata(source_png)
             vid_meta = _extract_container_metadata(executable, source_vid)
@@ -2081,10 +2114,20 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             )
             with _capture_ffmpeg(root, self.cache_dir) as commands:
                 png_sheet = showcase_sheet.make_showcase_sheet(
-                    root, "sheet_img", image_grid, should_cancel=None, report=lambda _msg: None
+                    root,
+                    "sheet_img",
+                    image_grid,
+                    should_cancel=None,
+                    report=lambda _msg: None,
+                    changes=_CTX.changes,
                 )
                 mp4_sheet = showcase_sheet.make_showcase_sheet(
-                    root, "sheet_vid", video_grid, should_cancel=None, report=lambda _msg: None
+                    root,
+                    "sheet_vid",
+                    video_grid,
+                    should_cancel=None,
+                    report=lambda _msg: None,
+                    changes=_CTX.changes,
                 )
 
             self._record_or_assert_render(
@@ -2124,7 +2167,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(candidate, SECONDARY_TIME)
             cand_ref = _stat_times(candidate)
 
-            comfy_candidates.accept_candidate(media, keep_metadata=False)
+            comfy_candidates.accept_candidate(media, keep_metadata=False, changes=_CTX.changes)
             self._record_or_assert_timestamp(
                 "candidate_accept_default",
                 {
@@ -2145,7 +2188,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(candidate, SECONDARY_TIME)
             cand_ref = _stat_times(candidate)
 
-            comfy_candidates.accept_candidate(media, keep_metadata=True)
+            comfy_candidates.accept_candidate(media, keep_metadata=True, changes=_CTX.changes)
             self._record_or_assert_timestamp(
                 "candidate_accept_keep_metadata",
                 {
@@ -2173,7 +2216,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
                         _set_file_times(existing, SECONDARY_TIME)
 
                     media_transfer.transfer_media_with_sidecars(
-                        source, dst_dir, mode=mode, overwrite=overwrite
+                        source, dst_dir, mode=mode, overwrite=overwrite, changes=_CTX.changes
                     )
                     dest = dst_dir / "sunset.jpg"
                     label = f"{mode}_{'overwrite' if overwrite else 'fresh'}"
@@ -2185,7 +2228,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
         payload = (SAMPLE_MEDIA_DIR / "sunset.jpg").read_bytes()
         with TempMediaFolder() as root:
             file_import.import_uploaded_files(
-                root, [("sunset.jpg", io.BytesIO(payload))], overwrite=False
+                root, [("sunset.jpg", io.BytesIO(payload))], overwrite=False, changes=_CTX.changes
             )
             imported = root / "sunset.jpg"
             self._record_or_assert_timestamp(
@@ -2204,7 +2247,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             ref = _stat_times(existing)
 
             file_import.import_uploaded_files(
-                root, [("sunset.jpg", io.BytesIO(payload))], overwrite=True
+                root, [("sunset.jpg", io.BytesIO(payload))], overwrite=True, changes=_CTX.changes
             )
             self._record_or_assert_timestamp(
                 "import_overwrite", {"vs_existing": _timestamp_relation(existing, *ref)}
@@ -2221,7 +2264,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             media_ref = _stat_times(media)
             caption_ref = _stat_times(caption)
 
-            media_rename.rename_media_file(media, "renamed_sunset")
+            media_rename.rename_media_file(media, "renamed_sunset", changes=_CTX.changes)
             renamed_media = root / "renamed_sunset.jpg"
             renamed_caption = root / "renamed_sunset.txt"
             self._record_or_assert_timestamp(
@@ -2238,7 +2281,9 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(media, SOURCE_TIME)
             media_ref = _stat_times(media)
 
-            rename_media.run_rename_media_job(root, stem="batch", start_number=1)
+            rename_media.run_rename_media_job(
+                root, stem="batch", start_number=1, changes=_CTX.changes
+            )
             renamed = root / "batch_001.jpg"
             self._record_or_assert_timestamp(
                 "batch_rename", {"vs_source": _timestamp_relation(renamed, *media_ref)}
@@ -2251,8 +2296,8 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(media, SOURCE_TIME)
             orig_ref = _stat_times(media)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
-            image_edit.revert_image_edit(media)
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=_CTX.changes)
+            image_edit.revert_image_edit(media, changes=_CTX.changes)
             self._record_or_assert_timestamp(
                 "revert_image", {"vs_original": _timestamp_relation(media, *orig_ref)}
             )
@@ -2267,8 +2312,10 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(video, SOURCE_TIME)
             orig_ref = _stat_times(video)
 
-            video_edit.apply_video_edit(video, VideoEditSpec(trim_end=0.8), ffmpeg=executable)
-            video_edit.revert_video_edit(video)
+            video_edit.apply_video_edit(
+                video, VideoEditSpec(trim_end=0.8), ffmpeg=executable, changes=_CTX.changes
+            )
+            video_edit.revert_video_edit(video, changes=_CTX.changes)
             self._record_or_assert_timestamp(
                 "revert_video", {"vs_original": _timestamp_relation(video, *orig_ref)}
             )
@@ -2279,8 +2326,14 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(audio, SOURCE_TIME)
             orig_ref = _stat_times(audio)
 
-            audio_edit.apply_audio_edit(audio, AudioEditSpec(volume=0.5), ffmpeg=executable)
-            audio_edit.revert_audio_edit(audio)
+            audio_edit.apply_audio_edit(
+                audio,
+                AudioEditSpec(volume=0.5),
+                ffmpeg=executable,
+                changes=_CTX.changes,
+                media_cache=_CTX.media_cache,
+            )
+            audio_edit.revert_audio_edit(audio, changes=_CTX.changes)
             self._record_or_assert_timestamp(
                 "revert_audio", {"vs_original": _timestamp_relation(audio, *orig_ref)}
             )
@@ -2292,7 +2345,7 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(media, SOURCE_TIME)
             media_ref = _stat_times(media)
 
-            save_caption(media, "Fresh caption", base_revision=None)
+            save_caption(media, "Fresh caption", base_revision=None, changes=_CTX.changes)
             caption = root / "no_caption.txt"
             self._record_or_assert_timestamp(
                 "caption_save_new", {"vs_media": _timestamp_relation(caption, *media_ref)}
@@ -2301,7 +2354,9 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
             _set_file_times(caption, SOURCE_TIME)
             cap_ref = _stat_times(caption)
             current = read_caption(media)
-            save_caption(media, "Updated caption", base_revision=current.revision)
+            save_caption(
+                media, "Updated caption", base_revision=current.revision, changes=_CTX.changes
+            )
             self._record_or_assert_timestamp(
                 "caption_save_update", {"vs_existing": _timestamp_relation(caption, *cap_ref)}
             )

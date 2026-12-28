@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api.resolve import resolve_captioned_file, resolve_media_file
+from dataforge.app.context import ContextDep
 from dataforge.modules.captions.files import (
     backup_caption_path,
     build_caption_response,
@@ -219,6 +220,7 @@ def read_comfy_editor_workflow(
 
 @router.put("/caption", response_model=CaptionSaveResponse)
 def update_caption(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to image or video file"),
     body: CaptionUpdate = ...,
 ) -> CaptionSaveResponse:
@@ -230,6 +232,7 @@ def update_caption(
             body.text,
             base_revision=body.base_revision,
             resolve_issue=body.resolve_issue,
+            changes=context.changes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 #: Smaller holders are left to "other": a browser tab's few megabytes say nothing.
 MIN_PROCESS_BYTES = 16 * 1024 * 1024
@@ -292,14 +292,14 @@ def _local_addresses() -> set[str]:
     return addresses
 
 
-def service_ports() -> dict[int, str]:
+def service_ports(settings: EffectiveSettings | None = None) -> dict[int, str]:
     """Ports of the configured services that run on this machine, by service name."""
-    settings = effective_settings()
+    active = settings if settings is not None else resolve_env_settings()
     services = {
-        "Vision server": settings.vision_base_url,
-        "ComfyUI": settings.comfy_base_url,
-        "AI-Toolkit": settings.ai_toolkit_base_url,
-        "Fizgig": settings.fizgig_base_url,
+        "Vision server": active.vision_base_url,
+        "ComfyUI": active.comfy_base_url,
+        "AI-Toolkit": active.ai_toolkit_base_url,
+        "Fizgig": active.fizgig_base_url,
     }
     local = _local_addresses()
     ports: dict[int, str] = {}

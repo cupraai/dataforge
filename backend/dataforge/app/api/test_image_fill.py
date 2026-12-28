@@ -9,8 +9,9 @@ from urllib.parse import quote, urlencode
 import httpx
 from PIL import Image
 
-from dataforge.app.api._test_client import client
-from dataforge.engine.manager import job_manager
+from dataforge.app.api._test_client import client, context
+
+job_manager = context.engine
 from dataforge.modules.editing.fill.chain import file_digest, save_result
 from dataforge.modules.editing.fill.test_chain import (
     ResultsFolder,
@@ -108,11 +109,13 @@ class StartTests(FillRouteCase):
         self.assertEqual(job_manager.list_direct("image_fill"), [])
 
     def test_an_accepted_start_reports_its_operation(self) -> None:
+        from dataforge.app.api._test_client import context
         from dataforge.app.wire import RunProgressEvent
 
         published: list[tuple[list[str], dict]] = []
-        with patch(
-            "dataforge.modules.editing.fill.operations.events.publish_to_tabs",
+        with patch.object(
+            context.events,
+            "publish_to_tabs",
             side_effect=lambda tabs, event: published.append((list(tabs), event)),
         ):
             response = client.post(url(path=str(self.media), tab="tab-fill"), json=self.body())

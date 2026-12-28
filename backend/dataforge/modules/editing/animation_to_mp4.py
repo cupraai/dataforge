@@ -6,8 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import (
     backup_path_for,
     edit_spec_path,
@@ -92,18 +91,17 @@ def convert_animation_to_mp4(
     *,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> AnimationToMp4Response:
     """Failure leaves an existing MP4 byte-identical."""
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
 
     target = mp4_target_for(media)
-    active_changes = changes if changes is not None else current_changes()
     # The target, not the source: a GIF and a WebP of one stem share it.
     with (
-        active_changes.begin([target], "render", run_id=run_id, direction="replace") as change,
-        claim([target], "render") as held,
+        changes.begin([target], "render", run_id=run_id, direction="replace") as change,
+        changes.claims.claim([target], "render") as held,
     ):
         temp_path = temp_path_for(target)
         stale_path = stale_path_for(target)
@@ -175,6 +173,7 @@ def _run_animation_direct(
     assert scope.files
     media = scope.files[0]
     executable = prepared if isinstance(prepared, str) else None
+    assert ctx.changes is not None
     response = convert_animation_to_mp4(
         media,
         ffmpeg=executable,

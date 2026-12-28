@@ -14,7 +14,7 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.changes import Changes, register_tables
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.companions import group_target
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
@@ -44,17 +44,27 @@ from dataforge.modules.generation.candidates import (
     write_candidate_sidecar,
 )
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
-from dataforge.platform.db import Database
-from dataforge.platform.settings import effective_settings
 from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
     claimed_elsewhere,
+    create_test_changes,
+    create_test_db,
+    get_test_context,
     write_issue_sidecar,
     write_media,
     write_mp4_video,
     write_txt_caption,
 )
+
+
+def _changes() -> Changes:
+    return get_test_context().changes
+
+
+def _rename_group(source: Path, target: Path) -> None:
+    ctx = get_test_context()
+    rename_media_group(source, target, companions=ctx.companions, db=ctx.db)
 
 
 class RenameMediaHelpersTests(unittest.TestCase):
@@ -105,7 +115,7 @@ class RenameMediaListingTests(unittest.TestCase):
     def test_validate_requires_supported_media(self) -> None:
         with TempMediaFolder() as root:
             with self.assertRaisesRegex(ValueError, "No supported images or videos"):
-                validate_rename_media_folder(root, stem="sample")
+                validate_rename_media_folder(root, stem="sample", changes=_changes())
 
 
 class RenameMediaJobTests(unittest.TestCase):
@@ -119,7 +129,7 @@ class RenameMediaJobTests(unittest.TestCase):
             os.utime(first, (now - 20, now - 20))
             os.utime(second, (now - 10, now - 10))
 
-            result = run_rename_media_job(root, stem="portugal")
+            result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["total"], 2)
             self.assertEqual(result["stats"]["success"], 2)
@@ -142,7 +152,7 @@ class RenameMediaJobTests(unittest.TestCase):
             os.utime(first, (now - 20, now - 20))
             os.utime(second, (now - 10, now - 10))
 
-            result = run_rename_media_job(root, stem="portugal", start_number=7)
+            result = run_rename_media_job(root, stem="portugal", start_number=7, changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 2)
             self.assertTrue((root / "portugal_007.png").is_file())
@@ -158,7 +168,7 @@ class RenameMediaJobTests(unittest.TestCase):
             os.utime(first, (now - 20, now - 20))
             os.utime(second, (now - 10, now - 10))
 
-            run_rename_media_job(root, stem="portugal", start_number=999)
+            run_rename_media_job(root, stem="portugal", start_number=999, changes=_changes())
 
             self.assertTrue((root / "portugal_0999.png").is_file())
             self.assertTrue((root / "portugal_1000.png").is_file())
@@ -168,9 +178,11 @@ class RenameMediaJobTests(unittest.TestCase):
             write_media(root, "photo.png")
             (root / "portugal_005.png").mkdir()
 
-            validate_rename_media_folder(root, stem="portugal")
+            validate_rename_media_folder(root, stem="portugal", changes=_changes())
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal", start_number=5)
+                validate_rename_media_folder(
+                    root, stem="portugal", start_number=5, changes=_changes()
+                )
 
     def test_renames_txt_json_and_issue_sidecars(self) -> None:
         with TempMediaFolder() as root:
@@ -180,7 +192,7 @@ class RenameMediaJobTests(unittest.TestCase):
             shadowed.write_text('{"description": "Json caption."}\n', encoding="utf-8")
             write_issue_sidecar(media, 'Change "standing" to "kneeling".')
 
-            result = run_rename_media_job(root, stem="portugal")
+            result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertTrue((root / "portugal_001.png").is_file())
@@ -201,7 +213,7 @@ class RenameMediaJobTests(unittest.TestCase):
             media = write_media(root, "alpha.png")
             write_issue_sidecar(media, 'Change "standing" to "kneeling".')
 
-            run_rename_media_job(root, stem="portugal")
+            run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertTrue((root / "portugal_001.png.issue.json").is_file())
             self.assertFalse((root / "portugal_001.json").exists())
@@ -215,7 +227,9 @@ class RenameMediaJobTests(unittest.TestCase):
 
             # Full-folder validation may pass; the selection must reject.
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal", selected_paths=[selected])
+                validate_rename_media_folder(
+                    root, stem="portugal", selected_paths=[selected], changes=_changes()
+                )
 
     def test_rejects_sidecar_target_conflict(self) -> None:
         with TempMediaFolder() as root:
@@ -225,7 +239,9 @@ class RenameMediaJobTests(unittest.TestCase):
             (root / "portugal_001.txt").write_text("colliding sidecar", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal", selected_paths=[selected])
+                validate_rename_media_folder(
+                    root, stem="portugal", selected_paths=[selected], changes=_changes()
+                )
 
     def test_renames_the_backed_up_caption_with_its_media(self) -> None:
         with TempMediaFolder() as root:
@@ -236,7 +252,7 @@ class RenameMediaJobTests(unittest.TestCase):
             (backup_dir / "photo.txt").write_text("Original caption.", encoding="utf-8")
             (backup_dir / "unrelated.txt").write_text("Someone else's.", encoding="utf-8")
 
-            result = run_rename_media_job(root, stem="portugal")
+            result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -257,7 +273,7 @@ class RenameMediaJobTests(unittest.TestCase):
             (backup_dir / "portugal_001.txt").write_text("A stale backup.", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal")
+                validate_rename_media_folder(root, stem="portugal", changes=_changes())
 
     def test_cancel_restores_the_backed_up_caption_name(self) -> None:
         with TempMediaFolder() as root:
@@ -275,7 +291,11 @@ class RenameMediaJobTests(unittest.TestCase):
                 cancel["armed"] = True
 
             result = run_rename_media_job(
-                root, stem="sample", on_progress=on_progress, should_cancel=lambda: cancel["armed"]
+                root,
+                stem="sample",
+                on_progress=on_progress,
+                should_cancel=lambda: cancel["armed"],
+                changes=_changes(),
             )
 
             self.assertGreater(result["stats"]["cancelled"], 0)
@@ -288,6 +308,7 @@ class RenameMediaJobTests(unittest.TestCase):
         write_candidate_sidecar(
             candidate,
             ComfyCandidateSidecar(source_name=media.name, preset="upscale", created_at="now"),
+            changes=_changes(),
         )
         return candidate
 
@@ -296,7 +317,7 @@ class RenameMediaJobTests(unittest.TestCase):
             photo = write_media(root, "photo.jpg")
             self._stage_candidate(photo, "photo.png")
 
-            result = run_rename_media_job(root, stem="portugal")
+            result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             renamed = root / "portugal_001.jpg"
@@ -315,7 +336,7 @@ class RenameMediaJobTests(unittest.TestCase):
             photo = write_media(root, "photo.png")
             self._stage_candidate(photo, "photo.png")
 
-            run_rename_media_job(root, stem="portugal")
+            run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(
                 candidate_path_for(root / "portugal_001.png"),
@@ -329,7 +350,7 @@ class RenameMediaJobTests(unittest.TestCase):
             write_media(root / STAGING_DIR_NAME, "portugal_001.png")
 
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal")
+                validate_rename_media_folder(root, stem="portugal", changes=_changes())
 
     def test_rejects_a_sibling_that_would_claim_the_renamed_candidate(self) -> None:
         with TempMediaFolder() as root:
@@ -338,7 +359,9 @@ class RenameMediaJobTests(unittest.TestCase):
             write_media(root, "portugal_001.png")
 
             with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal", selected_paths=[photo])
+                validate_rename_media_folder(
+                    root, stem="portugal", selected_paths=[photo], changes=_changes()
+                )
 
     def test_cancel_restores_the_staged_candidate(self) -> None:
         with TempMediaFolder() as root:
@@ -354,7 +377,11 @@ class RenameMediaJobTests(unittest.TestCase):
                 cancel["armed"] = True
 
             run_rename_media_job(
-                root, stem="sample", on_progress=on_progress, should_cancel=lambda: cancel["armed"]
+                root,
+                stem="sample",
+                on_progress=on_progress,
+                should_cancel=lambda: cancel["armed"],
+                changes=_changes(),
             )
 
             candidate = candidate_path_for(root / "a.jpg")
@@ -374,7 +401,7 @@ class RenameMediaJobTests(unittest.TestCase):
                     claimed_elsewhere(media, activity=activity),
                     self.assertRaisesRegex(ValueError, "is being changed"),
                 ):
-                    validate_rename_media_folder(root, stem="portugal")
+                    validate_rename_media_folder(root, stem="portugal", changes=_changes())
 
     def test_progress_counts_files_not_rename_passes(self) -> None:
         with TempMediaFolder() as root:
@@ -392,7 +419,9 @@ class RenameMediaJobTests(unittest.TestCase):
             ) -> None:
                 progress_samples.append((processed, total))
 
-            result = run_rename_media_job(root, stem="sample", on_progress=on_progress)
+            result = run_rename_media_job(
+                root, stem="sample", on_progress=on_progress, changes=_changes()
+            )
 
             self.assertEqual(result["total"], 3)
             self.assertEqual(result["stats"]["success"], 3)
@@ -430,6 +459,7 @@ class RenameMediaJobTests(unittest.TestCase):
                 stem="sample",
                 on_progress=on_progress,
                 should_cancel=lambda: cancel["armed"],
+                changes=_changes(),
             )
 
             self.assertGreater(result["stats"]["cancelled"], 0)
@@ -470,7 +500,7 @@ class RenameMediaInterruptionTests(unittest.TestCase):
             locked = PermissionError(13, "The file is being used by another process")
 
             with self._flaky_rename({"portugal_001.png": locked}):
-                result = run_rename_media_job(root, stem="portugal")
+                result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["portugal_001.png"])
@@ -487,7 +517,7 @@ class RenameMediaInterruptionTests(unittest.TestCase):
                 self._flaky_rename(failures),
                 self.assertLogs("dataforge.library.operations.batch_rename", "ERROR") as logs,
             ):
-                result = run_rename_media_job(root, stem="portugal")
+                result = run_rename_media_job(root, stem="portugal", changes=_changes())
 
             self.assertEqual(result["stats"]["rename_error"], 1)
             self.assertTrue((root / "b.png").is_file())
@@ -503,7 +533,7 @@ class RenameMediaInterruptionTests(unittest.TestCase):
             write_txt_caption(leftover, "Caption one.")
 
             with self.assertRaisesRegex(ValueError, r"\.__df_rename_media_1\..*interrupted"):
-                validate_rename_media_folder(root, stem="portugal")
+                validate_rename_media_folder(root, stem="portugal", changes=_changes())
             self.assertNotIn(leftover, list_rename_media(root))
             self.assertTrue(leftover.with_suffix(".txt").is_file())
 
@@ -512,7 +542,7 @@ class RenameMediaInterruptionTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Caption one.")
 
-            rename_media_group(media, media)
+            _rename_group(media, media)
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "Caption one."
@@ -523,11 +553,29 @@ def _killed_after(renames: int):
     """Lets ``renames`` group renames through, then dies on the next."""
     done = {"count": 0}
 
-    def rename(source: Path, target: Path) -> None:
+    def rename(
+        source: Path,
+        target: Path,
+        *,
+        companions=None,
+        db=None,
+        change=None,
+        repoint: bool = True,
+        repoint_from: Path | None = None,
+    ) -> None:
         if done["count"] == renames:
             raise ProcessKilled
         done["count"] += 1
-        rename_media_group(source, target)
+        ctx = get_test_context()
+        rename_media_group(
+            source,
+            target,
+            companions=companions or ctx.companions,
+            db=db or ctx.db,
+            change=change,
+            repoint=repoint,
+            repoint_from=repoint_from,
+        )
 
     return mock.patch("dataforge.library.operations.batch_rename.rename_media_group", rename)
 
@@ -551,7 +599,7 @@ class RenameMediaRestartTests(unittest.TestCase):
 
     def _kill(self, root: Path, renames: int) -> None:
         with _killed_after(renames), suppress(ProcessKilled):
-            run_rename_media_job(root, stem="sample")
+            run_rename_media_job(root, stem="sample", changes=_changes())
         self.assertTrue((root / RENAME_JOURNAL_NAME).is_file())
 
     def test_a_rename_killed_in_the_first_pass_is_undone(self) -> None:
@@ -560,7 +608,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             self._kill(root, renames=2)
 
             with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
-                restore_interrupted_rename(root)
+                restore_interrupted_rename(root, changes=_changes())
 
             self._assert_original_names(root, "a.png", "b.png", "c.png")
 
@@ -572,7 +620,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             self._kill(root, renames=4)
 
             with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
-                restore_interrupted_rename(root)
+                restore_interrupted_rename(root, changes=_changes())
 
             self._assert_original_names(root, "x.png", "sample_001.png", "sample_002.png")
 
@@ -582,7 +630,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             self._kill(root, renames=3)
 
             with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
-                result = run_rename_media_job(root, stem="sample")
+                result = run_rename_media_job(root, stem="sample", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 2)
             self.assertEqual(
@@ -593,10 +641,12 @@ class RenameMediaRestartTests(unittest.TestCase):
     def test_a_finished_or_cancelled_rename_leaves_no_journal(self) -> None:
         with TempMediaFolder() as root:
             self._captioned_in_order(root, "a.png", "b.png")
-            run_rename_media_job(root, stem="sample", should_cancel=lambda: True)
+            run_rename_media_job(
+                root, stem="sample", should_cancel=lambda: True, changes=_changes()
+            )
             self.assertFalse((root / RENAME_JOURNAL_NAME).exists())
 
-            run_rename_media_job(root, stem="sample")
+            run_rename_media_job(root, stem="sample", changes=_changes())
             self.assertFalse((root / RENAME_JOURNAL_NAME).exists())
             self.assertTrue((root / "sample_002.png").is_file())
 
@@ -604,7 +654,7 @@ class RenameMediaRestartTests(unittest.TestCase):
         with TempMediaFolder() as root:
             self._captioned_in_order(root, "a.png")
 
-            restore_interrupted_rename(root)
+            restore_interrupted_rename(root, changes=_changes())
 
             self._assert_original_names(root, "a.png")
 
@@ -619,7 +669,7 @@ class SharedStemRenameTests(unittest.TestCase):
             os.utime(jpg, (now - 20, now - 20))
             os.utime(png, (now - 10, now - 10))
 
-            result = run_rename_media_job(root, stem="sample")
+            result = run_rename_media_job(root, stem="sample", changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 2)
             for name in ("sample_001.txt", "sample_002.txt"):
@@ -632,7 +682,7 @@ class SharedStemRenameTests(unittest.TestCase):
             png = write_media(root, "pair.png")
             write_txt_caption(jpg, "Shared.")
 
-            run_rename_media_job(root, stem="sample", selected_paths=[jpg])
+            run_rename_media_job(root, stem="sample", selected_paths=[jpg], changes=_changes())
 
             self.assertTrue(png.is_file())
             self.assertEqual((root / "pair.txt").read_text(encoding="utf-8").strip(), "Shared.")
@@ -657,7 +707,7 @@ class SharedStemRenameTests(unittest.TestCase):
                     json.dumps({"phase": 1, "entries": [entry]}), encoding="utf-8"
                 )
                 with self.assertRaises(ValueError):
-                    validate_rename_media_folder(root, stem="item")
+                    validate_rename_media_folder(root, stem="item", changes=_changes())
 
         with TempMediaFolder() as root:
             journal = root / RENAME_JOURNAL_NAME
@@ -665,14 +715,14 @@ class SharedStemRenameTests(unittest.TestCase):
 
             with mock.patch.object(Path, "is_symlink", return_value=True):
                 with self.assertRaisesRegex(ValueError, "symlink"):
-                    restore_interrupted_rename(root)
+                    restore_interrupted_rename(root, changes=_changes())
 
             fake_stat = os.stat_result(
                 (0o100644, 0, 0, 1, 0, 0, MAX_RENAME_JOURNAL_BYTES + 1, 0, 0, 0)
             )
             with mock.patch.object(Path, "stat", return_value=fake_stat):
                 with self.assertRaisesRegex(ValueError, "too large"):
-                    restore_interrupted_rename(root)
+                    restore_interrupted_rename(root, changes=_changes())
 
     def test_group_target_and_uppercase_batch_rename_preserve_whole_filename_sidecars(self) -> None:
         folder = Path("/tmp/set")
@@ -689,7 +739,7 @@ class SharedStemRenameTests(unittest.TestCase):
             (root / "IMG_001.PNG.edit.json").write_text("{}", encoding="utf-8")
             (root / "IMG_001.txt").write_text("caption", encoding="utf-8")
 
-            result = run_rename_media_job(root, stem="set")
+            result = run_rename_media_job(root, stem="set", changes=_changes())
             self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
 
             self.assertTrue((root / "set_001.png").is_file())
@@ -698,7 +748,7 @@ class SharedStemRenameTests(unittest.TestCase):
             self.assertTrue((root / "set_001.txt").is_file())
             leftovers = [p for p in root.iterdir() if p.name.startswith(RENAME_TEMP_PREFIX)]
             self.assertEqual(leftovers, [])
-            validate_rename_media_folder(root, stem="next")
+            validate_rename_media_folder(root, stem="next", changes=_changes())
 
     def test_rename_media_group_refuses_overwrite_and_keeps_identical_sidecar_on_failure(
         self,
@@ -707,7 +757,7 @@ class SharedStemRenameTests(unittest.TestCase):
             a = write_media(root, "a.png")
             b = write_media(root, "b.png")
             with self.assertRaises(FileExistsError):
-                rename_media_group(a, b)
+                _rename_group(a, b)
             self.assertTrue(a.is_file())
             self.assertTrue(b.is_file())
 
@@ -729,7 +779,7 @@ class SharedStemRenameTests(unittest.TestCase):
 
             with mock.patch.object(Path, "rename", autospec=True, side_effect=fail_on_bak):
                 with self.assertRaises(OSError):
-                    rename_media_group(a, root / "b.png")
+                    _rename_group(a, root / "b.png")
 
             self.assertTrue(a.is_file())
             self.assertTrue(a_txt.is_file())
@@ -762,10 +812,28 @@ class SharedStemRenameTests(unittest.TestCase):
 
             real_rename = rename_media_group
 
-            def fail_moving_b_back(src: Path, dst: Path) -> None:
+            def fail_moving_b_back(
+                src: Path,
+                dst: Path,
+                *,
+                companions=None,
+                db=None,
+                change=None,
+                repoint: bool = True,
+                repoint_from: Path | None = None,
+            ) -> None:
                 if src == b and dst == temp1:
                     raise OSError("locked target")
-                real_rename(src, dst)
+                ctx = get_test_context()
+                real_rename(
+                    src,
+                    dst,
+                    companions=companions or ctx.companions,
+                    db=db or ctx.db,
+                    change=change,
+                    repoint=repoint,
+                    repoint_from=repoint_from,
+                )
 
             with (
                 mock.patch(
@@ -774,11 +842,11 @@ class SharedStemRenameTests(unittest.TestCase):
                 ),
                 self.assertLogs("dataforge.library.operations.batch_rename", level="WARNING"),
             ):
-                self.assertFalse(_rollback_after_phase2_failure(root, entries))
+                self.assertFalse(_rollback_after_phase2_failure(root, entries, changes=_changes()))
                 self.assertEqual(b.read_bytes(), b"contents-of-a")
                 self.assertEqual(temp2.read_bytes(), b"contents-of-b")
 
-                restore_interrupted_rename(root)
+                restore_interrupted_rename(root, changes=_changes())
                 self.assertTrue((root / RENAME_JOURNAL_NAME).is_file())
                 self.assertEqual(b.read_bytes(), b"contents-of-a")
                 self.assertEqual(temp2.read_bytes(), b"contents-of-b")
@@ -844,7 +912,7 @@ class BatchRenameOperationTests(unittest.TestCase):
                 typed = BatchRenameJobSettings.model_construct(**raw_settings)
                 ctx = PlanContext(
                     folder_view=_StubFolderView(folder, folder_files),
-                    settings=effective_settings(),
+                    settings=get_test_context().settings.effective(),
                 )
                 plan = plan_batch_rename(ctx, Scope(folder=folder), typed)
                 expected = scenario["expected"]
@@ -921,11 +989,9 @@ class BatchRenameOperationTests(unittest.TestCase):
         self.assertIsNotNone(op.memory)
 
         with TempMediaFolder() as root:
-            db = Database(path=root / "op_changes.db")
-            register_tables(db)
-            db.init_db()
+            db = create_test_db(root / "op_changes.db")
             self.addCleanup(db.close_all_connections)
-            changes = Changes(db=db, claims=ClaimRegistry())
+            changes = create_test_changes(db=db, claims=ClaimRegistry())
 
             dataset = root / "dataset"
             dataset.mkdir()
@@ -941,7 +1007,7 @@ class BatchRenameOperationTests(unittest.TestCase):
                 run_id="run-rename-1",
                 changes=changes,
                 compute=None,
-                settings=effective_settings(),
+                settings=get_test_context().settings.effective(),
                 should_cancel=lambda: False,
                 on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
                 slot=lambda _r: nullcontext(),
@@ -981,8 +1047,8 @@ class BatchRenameOperationTests(unittest.TestCase):
 
             assert op.memory is not None
             folder_key = str(dataset)
-            op.memory.save(folder_key, settings)
-            loaded = op.memory.load(folder_key)
+            op.memory.save(db, folder_key, settings)
+            loaded = op.memory.load(db, folder_key)
             self.assertEqual(loaded, settings)
             assert op.memory.folder_keys is not None
-            self.assertIn(folder_key, op.memory.folder_keys())
+            self.assertIn(folder_key, op.memory.folder_keys(db))

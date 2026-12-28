@@ -22,8 +22,8 @@ from dataforge.modules.training.wire import (
     TrainingLossResponse,
     TrainingSamplesResponse,
 )
-from dataforge.platform import events
-from dataforge.platform.revisions import next_revision
+from dataforge.platform.events import EventHub
+from dataforge.platform.revisions import RevisionCounter
 
 logger = logging.getLogger(__name__)
 
@@ -47,11 +47,15 @@ class TrainingService:
         *,
         trainers: Mapping[ExternalTrainer, ExternalTrainerAdapter] | None = None,
         fizgig_tokens: FizgigTokenStore | None = None,
+        events: EventHub | None = None,
+        revisions: RevisionCounter | None = None,
     ) -> None:
         self.fizgig_tokens = fizgig_tokens if fizgig_tokens is not None else FizgigTokenStore()
         self.trainers: dict[ExternalTrainer, ExternalTrainerAdapter] = (
             dict(trainers) if trainers is not None else create_trainers(self.fizgig_tokens)
         )
+        self._events = events if events is not None else EventHub()
+        self._revisions = revisions if revisions is not None else RevisionCounter()
         self._lock = threading.Lock()
         self._snapshot: dict[str, object] | None = None
         self._observed_at = 0.0
@@ -74,10 +78,10 @@ class TrainingService:
             if previous is not None and {**previous, "revision": 0} == content:
                 return previous
 
-            snapshot = {**content, "revision": next_revision()}
+            snapshot = {**content, "revision": self._revisions.next()}
             self._snapshot = snapshot
             # So concurrent changes go out in revision order.
-            events.publish(snapshot)
+            self._events.publish(snapshot)
             return snapshot
 
     def read_jobs(self) -> dict[str, object]:
@@ -120,7 +124,7 @@ class TrainingService:
 
     async def run_feed(self) -> None:
         while True:
-            if events.subscriber_count() == 0:
+            if self._events.subscriber_count() == 0:
                 await asyncio.sleep(IDLE_INTERVAL_SECONDS)
                 continue
 

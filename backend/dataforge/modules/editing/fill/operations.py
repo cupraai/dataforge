@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, UnidentifiedImageError
 
-from dataforge.assets.claims import claim
 from dataforge.assets.edit_state import original_path_for
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.operation import (
@@ -55,7 +54,6 @@ from dataforge.modules.editing.wire import (
     ImageFillOperationResponse,
     ImageFillRequest,
 )
-from dataforge.platform import events
 from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyDownloadCancelled,
@@ -70,7 +68,6 @@ from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, 
 from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.imaging.io import load_image_for_edit, refuse_animated_webp
-from dataforge.platform.revisions import next_revision
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
@@ -110,17 +107,19 @@ _FILL_TO_JOB_STATUS: dict[FillOperationStatus, JobStatus] = {
 }
 
 
-def _publish_fill_event(tab: str | None, state: ImageFillOperationResponse) -> None:
-    if not tab:
+def _publish_fill_event(
+    ctx: RunContext, tab: str | None, state: ImageFillOperationResponse
+) -> None:
+    if not tab or ctx.events is None or ctx.revisions is None:
         return
     media = Path(state.path)
-    events.publish_to_tabs(
+    ctx.events.publish_to_tabs(
         [tab],
         run_progress_payload(
             kind="fill",
             id=state.id,
             operation=IMAGE_FILL_OPERATION_ID,
-            revision=next_revision(),
+            revision=ctx.revisions.next(),
             status=_FILL_TO_JOB_STATUS[state.status],
             folder=str(media.parent),
             target=state.path,
@@ -193,7 +192,7 @@ def _generate(
     update_status,
 ) -> FillAsset:
     should_cancel = ctx.should_cancel
-    settings = get_fill_settings()
+    settings = get_fill_settings(ctx.settings)
     tag = ctx.run_id[:12]
 
     image_path = work / f"fill_{tag}.png"
@@ -220,7 +219,8 @@ def _generate(
             stack.enter_context(ctx.slot("comfy"))
             if should_cancel():
                 raise ComfyRunCancelled
-            stack.enter_context(gpu_slot(should_cancel))
+            assert ctx.comfy_gate is not None
+            stack.enter_context(gpu_slot(should_cancel, gate=ctx.comfy_gate))
             if should_cancel():
                 raise ComfyRunCancelled
             prompt_id = submit_prompt(client, prompt, client_id=ctx.run_id)
@@ -260,7 +260,8 @@ def _prepare_image_fill(ctx: RunContext, scope: Scope, request: ImageFillRequest
     )
     sweep_results(active_ids)
 
-    with claim([media], "fill"):
+    assert ctx.claims is not None
+    with ctx.claims.claim([media], "fill"):
         source = original_path_for(media)
         image, _ = load_image_for_edit(source)
         digest = file_digest(source)
@@ -320,7 +321,7 @@ def _run_image_fill(
         current = current.model_copy(update={"status": status, "error": error, "fill": fill})
         if isinstance(ctx, DirectRunContext):
             ctx.update_details(current)
-        _publish_fill_event(ctx.tab, current)
+        _publish_fill_event(ctx, ctx.tab, current)
 
     work = Path(tempfile.mkdtemp(prefix="dataforge-fill-"))
     try:
@@ -369,32 +370,24 @@ IMAGE_FILL_OPERATION: Operation[ImageFillRequest] = Operation(
 )
 
 
-def _resolve_engine(engine: JobManager | None) -> JobManager:
-    if engine is not None:
-        return engine
-    from dataforge.engine.manager import job_manager
-
-    return job_manager
-
-
 def start_fill(
     media: Path,
     request: ImageFillRequest,
     *,
     tab: str | None = None,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> ImageFillOperationResponse:
     """Snapshot the source, plan the crop, and start a direct fill run."""
-    run = _resolve_engine(engine).start_direct(IMAGE_FILL_OPERATION_ID, media, request, tab=tab)
+    run = engine.start_direct(IMAGE_FILL_OPERATION_ID, media, request, tab=tab)
     return fill_response_from_run(run)
 
 
 def get_fill_operation(
     operation_id: str,
     *,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> ImageFillOperationResponse | None:
-    run = _resolve_engine(engine).get(operation_id)
+    run = engine.get(operation_id)
     if run is None or not run.direct or run.operation != IMAGE_FILL_OPERATION_ID:
         return None
     return fill_response_from_run(run)
@@ -403,17 +396,31 @@ def get_fill_operation(
 def cancel_fill_operation(
     operation_id: str,
     *,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> ImageFillOperationResponse | None:
     """Quiet when it already finished."""
-    resolved = _resolve_engine(engine)
-    existing = resolved.get(operation_id)
+    existing = engine.get(operation_id)
     if existing is None or not existing.direct or existing.operation != IMAGE_FILL_OPERATION_ID:
         return None
-    cancelled = resolved.cancel(operation_id)
+    cancelled = engine.cancel(operation_id)
     if cancelled is None:
         return None
     state = fill_response_from_run(cancelled)
-    if existing.status == "queued" and cancelled.status == "cancelled":
-        _publish_fill_event(cancelled.tab, state)
+    if existing.status == "queued" and cancelled.status == "cancelled" and cancelled.tab:
+        media = Path(state.path)
+        engine._events.publish_to_tabs(
+            [cancelled.tab],
+            run_progress_payload(
+                kind="fill",
+                id=state.id,
+                operation=IMAGE_FILL_OPERATION_ID,
+                revision=engine._revisions.next(),
+                status=_FILL_TO_JOB_STATUS[state.status],
+                folder=str(media.parent),
+                target=state.path,
+                progress=1.0 if state.status == "succeeded" else None,
+                error=state.error,
+                fill=state.model_dump(),
+            ),
+        )
     return state

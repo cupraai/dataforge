@@ -3,26 +3,29 @@ import unittest
 
 from dataforge.engine.notifications_store import (
     MAX_NOTIFICATIONS,
-    clear_notifications_for_tests,
     delete_all_notifications,
     init_notifications_table,
     insert_notification,
     list_notifications,
     mark_all_read,
 )
-from testing_fixtures import isolate_test_database
+from testing_fixtures import get_test_context, isolate_test_database
 
 isolate_test_database()
 
 
+def _db():
+    return get_test_context().db
+
+
 def _record(message: str, *, variant: str = "success", source: str = "client") -> dict[str, object]:
-    return insert_notification(message=message, variant=variant, source=source)
+    return insert_notification(_db(), message=message, variant=variant, source=source)
 
 
 class NotificationsStoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        init_notifications_table()
-        clear_notifications_for_tests()
+        init_notifications_table(_db())
+        delete_all_notifications(_db())
 
     def test_a_new_notification_starts_unread_and_uncollapsed(self) -> None:
         stored = _record("Auto-caption completed.")
@@ -36,25 +39,25 @@ class NotificationsStoreTests(unittest.TestCase):
         second = _record("Could not read the folder.", variant="danger")
 
         self.assertEqual(second["count"], 2)
-        self.assertEqual(len(list_notifications()), 1)
+        self.assertEqual(len(list_notifications(_db())), 1)
 
     def test_an_interleaved_message_ends_the_run(self) -> None:
         _record("Could not read the folder.", variant="danger")
         _record("Folder path copied.")
         _record("Could not read the folder.", variant="danger")
 
-        counts = [row["count"] for row in list_notifications()]
+        counts = [row["count"] for row in list_notifications(_db())]
         self.assertEqual(counts, [1, 1, 1])
 
     def test_a_repeat_does_not_collapse_across_sources(self) -> None:
         _record("Auto-caption completed.", source="job")
         _record("Auto-caption completed.", source="client")
 
-        self.assertEqual(len(list_notifications()), 2)
+        self.assertEqual(len(list_notifications(_db())), 2)
 
     def test_a_repeat_into_a_read_row_makes_it_unread_again(self) -> None:
         _record("Could not read the folder.", variant="danger")
-        mark_all_read()
+        mark_all_read(_db())
 
         repeated = _record("Could not read the folder.", variant="danger")
 
@@ -64,7 +67,7 @@ class NotificationsStoreTests(unittest.TestCase):
         for index in range(MAX_NOTIFICATIONS + 10):
             _record(f"Message {index}")
 
-        stored = list_notifications()
+        stored = list_notifications(_db())
 
         self.assertEqual(len(stored), MAX_NOTIFICATIONS)
         self.assertEqual(stored[0]["message"], f"Message {MAX_NOTIFICATIONS + 9}")
@@ -72,13 +75,13 @@ class NotificationsStoreTests(unittest.TestCase):
 
     def test_marking_read_leaves_existing_timestamps_alone(self) -> None:
         _record("First.")
-        mark_all_read()
-        first_read_at = list_notifications()[0]["read_at"]
+        mark_all_read(_db())
+        first_read_at = list_notifications(_db())[0]["read_at"]
 
         _record("Second.")
-        mark_all_read()
+        mark_all_read(_db())
 
-        by_message = {row["message"]: row for row in list_notifications()}
+        by_message = {row["message"]: row for row in list_notifications(_db())}
         self.assertEqual(by_message["First."]["read_at"], first_read_at)
         self.assertIsNotNone(by_message["Second."]["read_at"])
 
@@ -86,8 +89,8 @@ class NotificationsStoreTests(unittest.TestCase):
         _record("First.")
         _record("Second.")
 
-        self.assertEqual(delete_all_notifications(), 2)
-        self.assertEqual(list_notifications(), [])
+        self.assertEqual(delete_all_notifications(_db()), 2)
+        self.assertEqual(list_notifications(_db()), [])
 
     def test_survives_concurrent_inserts(self) -> None:
         errors: list[Exception] = []
@@ -96,7 +99,7 @@ class NotificationsStoreTests(unittest.TestCase):
             try:
                 for step in range(5):
                     insert_notification(
-                        message=f"msg-{index}-{step}", variant="success", source="client"
+                        _db(), message=f"msg-{index}-{step}", variant="success", source="client"
                     )
             except Exception as exc:
                 errors.append(exc)

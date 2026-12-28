@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Direction, FileChange, current_changes
-from dataforge.assets.companions import media_group_paths
+from dataforge.assets.changes import Changes, Direction, FileChange
+from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.constants import GALLERY_EXTENSIONS
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.video import probe_stream_color
-from dataforge.engine import notifications
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.operation import (
     DirectLimits,
@@ -58,12 +58,10 @@ from dataforge.modules.timeline.wire import (
     VideoProjectExportState,
     VideoProjectExportStatus,
 )
-from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
 from dataforge.platform.ffmpeg.run import FfmpegCancelled, ShouldCancel, run_ffmpeg
 from dataforge.platform.files.publish import unlink_quietly
-from dataforge.platform.revisions import next_revision
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
@@ -108,14 +106,25 @@ class _PreparedExport:
     started_at: str
 
 
-def clip_sound_source(executable: str, *, should_cancel: ShouldCancel | None = None) -> SoundSource:
+def clip_sound_source(
+    executable: str,
+    *,
+    should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache,
+) -> SoundSource:
     """A clip with noise reduction reads the proxy its preview played, so both hear one render."""
 
     def sound(path: Path, clip: VideoProjectClip) -> Path:
         strength = clip.audio_effects.noise_reduction
         if not needs_proxy(strength):
             return path
-        return audio_proxy(executable, path, noise_reduction=strength, should_cancel=should_cancel)
+        return audio_proxy(
+            executable,
+            path,
+            noise_reduction=strength,
+            should_cancel=should_cancel,
+            media_cache=media_cache,
+        )
 
     return sound
 
@@ -148,14 +157,16 @@ def finished_notice(state: VideoProjectExportState) -> tuple[str, NotificationVa
     return f"{message}. {loudness}peak {state.true_peak_db:.1f} dB", "success"
 
 
-def name_is_taken(folder: Path, name: str, reserved: set[str]) -> bool:
+def name_is_taken(
+    folder: Path, name: str, reserved: set[str], *, companions: CompanionRegistry
+) -> bool:
     """Taken by a file, a sidecar such a file would own, or a file of its stem."""
     if os.path.normcase(name) in reserved:
         return True
     target = folder / name
     if target.exists() or snapshot_path_for(target).exists():
         return True
-    if len(media_group_paths(target)) > 1:
+    if len(companions.media_group_paths(target)) > 1:
         return True
     stem = os.path.normcase(target.stem)
     try:
@@ -168,10 +179,12 @@ def name_is_taken(folder: Path, name: str, reserved: set[str]) -> bool:
     )
 
 
-def allocate_output_name(folder: Path, stem: str, reserved: set[str]) -> str:
+def allocate_output_name(
+    folder: Path, stem: str, reserved: set[str], *, companions: CompanionRegistry
+) -> str:
     for index in range(1, MAX_NUMBERED_NAMES + 1):
         name = numbered_name(stem, index, VIDEO_PROJECT_EXPORT_EXTENSION)
-        if not name_is_taken(folder, name, reserved):
+        if not name_is_taken(folder, name, reserved, companions=companions):
             return name
     raise ValueError("No free name is left for another export of this project")
 
@@ -250,13 +263,15 @@ def _finite(value: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def _publish_export_event(state: VideoProjectExportState) -> None:
-    events.publish(
+def _publish_export_event(ctx: RunContext, state: VideoProjectExportState) -> None:
+    if ctx.events is None or ctx.revisions is None:
+        return
+    ctx.events.publish(
         run_progress_payload(
             kind="export",
             id=state.id,
             operation=TIMELINE_EXPORT_OPERATION_ID,
-            revision=next_revision(),
+            revision=ctx.revisions.next(),
             status=state.status,
             folder=state.folder,
             target=state.output_path,
@@ -360,7 +375,8 @@ def _prepare_timeline_export(
         settings.project.export.filename,
         default_output_stem(settings.project, settings.span),
     )
-    name = allocate_output_name(scope.folder, stem, reserved)
+    assert ctx.changes is not None
+    name = allocate_output_name(scope.folder, stem, reserved, companions=ctx.changes.companions)
     frozen = settings.project.model_copy(
         deep=True,
         update={"export": settings.project.export.model_copy(update={"filename": name})},
@@ -439,17 +455,21 @@ def _run_timeline_export(
         now = monotonic()
         if now - published_at >= EVENT_MIN_INTERVAL_SECONDS:
             published_at = now
-            _publish_export_event(build_state("running", progress=progress))
+            _publish_export_event(ctx, build_state("running", progress=progress))
 
     published_at = monotonic()
-    _publish_export_event(build_state("running", progress=0.0))
+    _publish_export_event(ctx, build_state("running", progress=0.0))
 
-    sound_source = clip_sound_source(executable, should_cancel=ctx.should_cancel)
+    assert ctx.media_cache is not None
+    sound_source = clip_sound_source(
+        executable, should_cancel=ctx.should_cancel, media_cache=ctx.media_cache
+    )
     snapshot = snapshot_path_for(output)
     caption = caption_path_for(output)
     claim_paths = [output] if span is not None else [output, snapshot, caption]
     direction: Direction = "create" if span is not None else "replace"
-    active_changes = ctx.changes if ctx.changes is not None else current_changes()
+    assert ctx.changes is not None
+    active_changes: Changes = ctx.changes
     try:
         with (
             active_changes.begin(
@@ -514,31 +534,37 @@ def _run_timeline_export(
                 change.create(output, temp_path)
     except FfmpegCancelled:
         unlink_quietly(temp_path)
-        _publish_export_event(build_state("cancelled", finished_at=now_iso()))
+        _publish_export_event(ctx, build_state("cancelled", finished_at=now_iso()))
         # A cancel was the user's own doing, so it is not announced.
         raise
     except Exception as exc:
         unlink_quietly(temp_path)
         error_text = str(exc) or exc.__class__.__name__
         logger.warning("Export of %s failed", output.name, exc_info=True)
-        _publish_export_event(build_state("failed", error=error_text, finished_at=now_iso()))
-        with suppress(Exception):
-            notifications.record_notification(
-                f"Export of {details.output_name} failed: {error_text}",
-                "danger",
-                source="job",
-                job_id=ctx.run_id,
-            )
+        _publish_export_event(ctx, build_state("failed", error=error_text, finished_at=now_iso()))
+        if ctx.db is not None and ctx.events is not None:
+            from dataforge.engine.notifications import NotificationService
+
+            with suppress(Exception):
+                NotificationService(db=ctx.db, events=ctx.events).record(
+                    f"Export of {details.output_name} failed: {error_text}",
+                    "danger",
+                    source="job",
+                    job_id=ctx.run_id,
+                )
         raise
     finally:
         unlink_quietly(temp_path)
 
     completed = build_state("completed", progress=1.0, finished_at=now_iso())
-    _publish_export_event(completed)
-    with suppress(Exception):
-        notifications.record_notification(
-            *finished_notice(completed), source="job", job_id=ctx.run_id
-        )
+    _publish_export_event(ctx, completed)
+    if ctx.db is not None and ctx.events is not None:
+        from dataforge.engine.notifications import NotificationService
+
+        with suppress(Exception):
+            NotificationService(db=ctx.db, events=ctx.events).record(
+                *finished_notice(completed), source="job", job_id=ctx.run_id
+            )
     return RunResult(
         total=_PROGRESS_SCALE,
         processed=_PROGRESS_SCALE,
@@ -560,21 +586,13 @@ TIMELINE_EXPORT_OPERATION: Operation[TimelineExportSettings] = Operation(
 )
 
 
-def _resolve_engine(engine: JobManager | None) -> JobManager:
-    if engine is not None:
-        return engine
-    from dataforge.engine.manager import job_manager
-
-    return job_manager
-
-
 def start_export(
     folder: Path,
     project: VideoProject,
     project_path: Path | None,
     span: VideoProjectExportSpan | None = None,
     *,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> VideoProjectExportState:
     """Start a timeline export via ``engine.start_direct`` and return its initial state."""
     settings = TimelineExportSettings(
@@ -582,39 +600,51 @@ def start_export(
         project_path=str(project_path) if project_path else None,
         span=span,
     )
-    run = _resolve_engine(engine).start_direct(TIMELINE_EXPORT_OPERATION_ID, folder, settings)
+    run = engine.start_direct(TIMELINE_EXPORT_OPERATION_ID, folder, settings)
     return export_state_from_run(run)
 
 
 def list_exports(
     folder: Path | None = None,
     *,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> list[VideoProjectExportState]:
     """List active and remembered timeline exports newest first."""
-    runs = _resolve_engine(engine).list_direct(TIMELINE_EXPORT_OPERATION_ID, folder=folder)
+    runs = engine.list_direct(TIMELINE_EXPORT_OPERATION_ID, folder=folder)
     return [export_state_from_run(run) for run in runs]
 
 
 def cancel_export(
     export_id: str,
     *,
-    engine: JobManager | None = None,
+    engine: JobManager,
 ) -> VideoProjectExportState | None:
     """Request cancellation of a timeline export, returning None if unknown."""
-    resolved = _resolve_engine(engine)
-    existing = resolved.get(export_id)
+    existing = engine.get(export_id)
     if (
         existing is None
         or not existing.direct
         or existing.operation != TIMELINE_EXPORT_OPERATION_ID
     ):
         return None
-    cancelled = resolved.cancel(export_id)
+    cancelled = engine.cancel(export_id)
     if cancelled is None:
         return None
     state = export_state_from_run(cancelled)
     if existing.status == "queued" and cancelled.status == "cancelled":
         # Thread had not entered _run_timeline_export yet; broadcast the terminal event here.
-        _publish_export_event(state)
+        engine._events.publish(
+            run_progress_payload(
+                kind="export",
+                id=state.id,
+                operation=TIMELINE_EXPORT_OPERATION_ID,
+                revision=engine._revisions.next(),
+                status=state.status,
+                folder=state.folder,
+                target=state.output_path,
+                progress=state.progress,
+                error=state.error,
+                export=state.model_dump(),
+            )
+        )
     return state

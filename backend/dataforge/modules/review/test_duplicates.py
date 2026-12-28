@@ -17,9 +17,13 @@ from dataforge.modules.review.duplicates import (
     save_duplicate_finding,
     stale_duplicate_members,
 )
-from testing_fixtures import TempMediaFolder, load_duplicate_finding, write_media
+from testing_fixtures import TempMediaFolder, get_test_context, load_duplicate_finding, write_media
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
+
+
+def _changes():
+    return get_test_context().changes
 
 
 def scan(root):
@@ -33,16 +37,16 @@ class SaveAndLoadTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "one.png")
 
-            save_duplicate_finding(media, FINDING)
+            save_duplicate_finding(media, FINDING, changes=_changes())
 
             self.assertEqual(load_duplicate_finding(media), FINDING)
 
     def test_saving_none_removes_the_sidecar(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "one.png")
-            save_duplicate_finding(media, FINDING)
+            save_duplicate_finding(media, FINDING, changes=_changes())
 
-            save_duplicate_finding(media, None)
+            save_duplicate_finding(media, None, changes=_changes())
 
             self.assertFalse(duplicate_file_path(media).exists())
 
@@ -69,10 +73,10 @@ class SaveAndLoadTests(unittest.TestCase):
     def test_delete_removes_the_sidecar_and_tolerates_its_absence(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "one.png")
-            save_duplicate_finding(media, FINDING)
+            save_duplicate_finding(media, FINDING, changes=_changes())
 
-            delete_duplicate_file(media)
-            delete_duplicate_file(media)
+            delete_duplicate_file(media, changes=_changes())
+            delete_duplicate_file(media, changes=_changes())
 
             self.assertFalse(duplicate_file_path(media).exists())
 
@@ -82,8 +86,8 @@ class GroupingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             first = write_media(root, "one.png")
             second = write_media(root, "two.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
 
             groups = group_duplicate_findings(scan(root))
 
@@ -93,7 +97,7 @@ class GroupingTests(unittest.TestCase):
     def test_a_lone_member_is_not_a_group(self) -> None:
         with TempMediaFolder() as root:
             first = write_media(root, "one.png")
-            save_duplicate_finding(first, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
 
             self.assertEqual(group_duplicate_findings(scan(root)), {})
             self.assertEqual([p.name for p in stale_duplicate_members(scan(root))], ["one.png"])
@@ -103,8 +107,8 @@ class GroupingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             first = write_media(root, "one.png")
             second = write_media(root, "two.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
 
             second.unlink()
             duplicate_file_path(second).unlink()
@@ -116,8 +120,8 @@ class GroupingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             first = write_media(root, "one.png")
             second = write_media(root, "two.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
 
             # A rename carries the sidecar across, which is all membership depends on.
             shutil.move(first, root / "renamed.png")
@@ -135,8 +139,8 @@ class GroupingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             first = write_media(root, "one.png")
             second = write_media(root, "two.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
             second.unlink()
 
             self.assertEqual(group_duplicate_findings(scan(root)), {})
@@ -148,10 +152,10 @@ class GroupingTests(unittest.TestCase):
             third = write_media(root, "three.png")
             fourth = write_media(root, "four.png")
             other = DuplicateFinding(group="def456", max_distance=4, threshold="near")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
-            save_duplicate_finding(third, other)
-            save_duplicate_finding(fourth, other)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
+            save_duplicate_finding(third, other, changes=_changes())
+            save_duplicate_finding(fourth, other, changes=_changes())
 
             groups = group_duplicate_findings(scan(root))
 
@@ -175,8 +179,8 @@ class SidecarNamingTests(unittest.TestCase):
             second = write_media(root, "clip.jpg")
             other = DuplicateFinding(group="def456", max_distance=2, threshold="near")
 
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, other)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, other, changes=_changes())
 
             self.assertEqual(load_duplicate_finding(first), FINDING)
             self.assertEqual(load_duplicate_finding(second), other)
@@ -186,9 +190,9 @@ class SidecarNamingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             flagged = write_media(root, "clip.png")
             unique = write_media(root, "clip.jpg")
-            save_duplicate_finding(flagged, FINDING)
+            save_duplicate_finding(flagged, FINDING, changes=_changes())
 
-            save_duplicate_finding(unique, None)
+            save_duplicate_finding(unique, None, changes=_changes())
 
             self.assertEqual(load_duplicate_finding(flagged), FINDING)
 
@@ -197,15 +201,14 @@ class SidecarNamingTests(unittest.TestCase):
             first = write_media(root, "clip.png")
             second = write_media(root, "clip.jpg")
 
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
+            save_duplicate_finding(first, FINDING, changes=_changes())
+            save_duplicate_finding(second, FINDING, changes=_changes())
 
             self.assertNotEqual(duplicate_file_path(first), duplicate_file_path(second))
             self.assertTrue(duplicate_file_path(first).is_file())
             self.assertTrue(duplicate_file_path(second).is_file())
 
     def test_refuses_busy_sidecar_and_closes_changes_row(self) -> None:
-        from dataforge.assets.changes import current_changes
         from dataforge.assets.claims import MediaBusyError
         from testing_fixtures import claimed_elsewhere
 
@@ -213,10 +216,10 @@ class SidecarNamingTests(unittest.TestCase):
             media = write_media(root, "clip.png")
             sidecar = duplicate_file_path(media)
             with claimed_elsewhere(sidecar, activity="move"), self.assertRaises(MediaBusyError):
-                save_duplicate_finding(media, FINDING)
+                save_duplicate_finding(media, FINDING, changes=_changes())
 
-            save_duplicate_finding(media, FINDING)
-            self.assertEqual(current_changes().list_rows(folder=media.parent), [])
+            save_duplicate_finding(media, FINDING, changes=_changes())
+            self.assertEqual(_changes().list_rows(folder=media.parent), [])
 
 
 if __name__ == "__main__":

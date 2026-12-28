@@ -15,17 +15,15 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.assets.constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX
-from dataforge.assets.facets import Facet, FacetRegistry, current_facets
 from dataforge.assets.stars import set_star_times
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import Scope
 from dataforge.library import snapshots as folder_snapshots
-from dataforge.library.colors import remember_thumbnail_color
-from dataforge.library.snapshots import SnapshotService, current_snapshots
+from dataforge.library.snapshots import SnapshotService
 from dataforge.modules.review.duplicates import duplicate_file_path
-from dataforge.platform.context import use_context
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_context,
     write_edit_backup,
     write_issue_sidecar,
     write_media,
@@ -34,9 +32,21 @@ from testing_fixtures import (
 )
 
 
+def _new_service(*, max_snapshots: int = 512, max_history: int = 64) -> SnapshotService:
+    ctx = create_test_context()
+    return SnapshotService(
+        facets=ctx.facets,
+        companions=ctx.companions,
+        colors=ctx.colors,
+        revisions=ctx.revisions,
+        max_snapshots=max_snapshots,
+        max_history=max_history,
+    )
+
+
 class SnapshotFacetReuseTests(unittest.TestCase):
     def test_single_sidecar_change_rebuilds_only_that_item(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             alpha = write_media(root, "alpha.png")
             write_media(root, "beta.png")
@@ -65,7 +75,7 @@ class SnapshotFacetReuseTests(unittest.TestCase):
             )
 
     def test_unchanged_refresh_keeps_revision_and_skips_rebuilds(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
             first = service.refresh(root)
@@ -84,7 +94,7 @@ class SnapshotFacetReuseTests(unittest.TestCase):
             self.assertEqual((delta.added, delta.updated, delta.removed), ((), (), ()))
 
     def test_malformed_duplicate_sidecar_still_counts_as_duplicate_file(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             media = write_media(root, "alpha.png")
             duplicate_file_path(media).write_text("{bad", encoding="utf-8")
@@ -96,7 +106,7 @@ class SnapshotFacetReuseTests(unittest.TestCase):
             self.assertFalse(snap.entries["alpha.png"].item["review"]["has_duplicate_file"])
 
     def test_models_receive_model_kind_and_caption_defaults(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             write_safetensors(root, "adapter.safetensors")
 
@@ -112,7 +122,7 @@ class SnapshotFacetReuseTests(unittest.TestCase):
 
 class SnapshotDeltaAndHistoryTests(unittest.TestCase):
     def test_changes_since_folds_add_update_and_remove_deltas(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             alpha = write_media(root, "alpha.png")
             beta = write_media(root, "beta.png")
@@ -148,7 +158,7 @@ class SnapshotDeltaAndHistoryTests(unittest.TestCase):
             )
 
     def test_unknown_or_evicted_revision_requests_full_resync(self) -> None:
-        service = SnapshotService(max_history=2)
+        service = _new_service(max_history=2)
         with TempMediaFolder() as root:
             alpha = write_media(root, "alpha.png")
             self.assertIsNone(service.changes_since(root, 1))
@@ -171,7 +181,13 @@ class SnapshotDeltaAndHistoryTests(unittest.TestCase):
 
 class SnapshotMetadataTests(unittest.TestCase):
     def test_star_and_color_updates_reflect_immediately(self) -> None:
-        service = SnapshotService()
+        ctx = create_test_context()
+        service = SnapshotService(
+            facets=ctx.facets,
+            companions=ctx.companions,
+            colors=ctx.colors,
+            revisions=ctx.revisions,
+        )
         with TempMediaFolder() as root:
             media = write_media(root, "alpha.png", width=64, height=48)
             s0 = service.refresh(root)
@@ -179,20 +195,20 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertIsNone(s0.entries["alpha.png"].item["file"]["starred_at"])
             self.assertIsNone(s0.entries["alpha.png"].item["file"]["placeholder_color"])
 
-            set_star_times({media: 1_700_000_000_000_000})
+            set_star_times(ctx.db, {media: 1_700_000_000_000_000})
             s1 = service.refresh(root)
             assert s1 is not None
             self.assertIsNotNone(s1.entries["alpha.png"].item["file"]["starred_at"])
             self.assertGreater(s1.revision, s0.revision)
 
-            remember_thumbnail_color(media, media)
+            ctx.colors.remember_thumbnail_color(media, media)
             s2 = service.refresh(root)
             assert s2 is not None
             self.assertIsNotNone(s2.entries["alpha.png"].item["file"]["placeholder_color"])
             self.assertGreater(s2.revision, s1.revision)
 
     def test_folder_view_matches_scan_folder_view_and_uses_snapshot_dimensions(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             alpha = write_media(root, "alpha.png", width=80, height=60)
             write_edit_backup(alpha, b"orig")
@@ -217,7 +233,7 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertEqual(missing_view.files(Scope(folder=missing)), [])
 
     def test_eviction_keeps_watched_folders_over_unwatched_lru(self) -> None:
-        service = SnapshotService(max_snapshots=2)
+        service = _new_service(max_snapshots=2)
         with TempMediaFolder() as r1, TempMediaFolder() as r2, TempMediaFolder() as r3:
             write_media(r1, "a.png")
             write_media(r2, "b.png")
@@ -234,7 +250,7 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertIsNotNone(service.get(r3))
 
     def test_paired_companion_filename_swap_invalidates_item(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
             staging = root / STAGING_DIR_NAME
@@ -257,20 +273,8 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertEqual(s2.entries["alpha.png"].item["candidate"]["name"], "alpha.mp4")
             self.assertGreater(s2.revision, s1.revision)
 
-    def test_current_facets_and_snapshots_respect_use_context(self) -> None:
-        class _Ctx:
-            def __init__(self, facets: FacetRegistry, snapshots: SnapshotService) -> None:
-                self.facets = facets
-                self.snapshots = snapshots
-
-        custom_facets = FacetRegistry((Facet(id="custom", read=lambda _ctx: {"tag": "ok"}),))
-        custom_snapshots = SnapshotService(facets=custom_facets)
-        with use_context(_Ctx(custom_facets, custom_snapshots)):
-            self.assertIs(current_facets(), custom_facets)
-            self.assertIs(current_snapshots(), custom_snapshots)
-
     def test_concurrent_refreshes_on_same_folder_serialize(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         entered = threading.Event()
         release = threading.Event()
         active = 0
@@ -318,7 +322,7 @@ class SnapshotMetadataTests(unittest.TestCase):
         self.assertEqual(results[0], results[1])
 
     def test_ten_thousand_file_warm_refresh_reuses_all_items(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         buf = io.BytesIO()
         Image.new("RGB", (16, 16), (10, 20, 30)).save(buf, format="JPEG", quality=75)
         jpeg = buf.getvalue()
@@ -348,7 +352,7 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertLess(elapsed_ms, 2000.0)
 
     def test_video_project_draft_changes_bump_revision_and_ignore_export_snapshots(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
             s0 = service.refresh(root)
@@ -383,7 +387,7 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertIsNone(service.changes_since(root, s2.revision))
 
     def test_subfolder_gaining_or_losing_a_file_bumps_revision(self) -> None:
-        service = SnapshotService()
+        service = _new_service()
         with TempMediaFolder() as root:
             album = root / "Album"
             album.mkdir()

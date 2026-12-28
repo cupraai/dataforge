@@ -5,13 +5,12 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable, Generator, Iterable
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
 from typing import Literal
 
-from dataforge.platform.context import current_service
 from dataforge.platform.errors import ConflictError
 
 type ClaimActivity = Literal[
@@ -145,28 +144,3 @@ class ClaimRegistry:
             return False
         held.cancelled.set()
         return True
-
-
-def current_claim_registry() -> ClaimRegistry:
-    return current_service("claims", ClaimRegistry)
-
-
-def claim(
-    paths: Iterable[Path], activity: ClaimActivity, *, wait_s: float = 0.0
-) -> AbstractContextManager[Claim]:
-    """All of ``paths`` or none; reentrant per thread."""
-    return current_claim_registry().claim(paths, activity, wait_s=wait_s)
-
-
-def is_claimed(path: Path) -> bool:
-    return current_claim_registry().is_claimed(path)
-
-
-def holds_claim(path: Path) -> bool:
-    """Publication points assert it."""
-    return current_claim_registry().holds_claim(path)
-
-
-def cancel(path: Path, activity: ClaimActivity) -> bool:
-    """False if nothing holds it."""
-    return current_claim_registry().cancel(path, activity)

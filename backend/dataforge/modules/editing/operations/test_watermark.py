@@ -45,6 +45,7 @@ from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_changes,
     write_animated_webp,
     write_gif,
     write_image,
@@ -286,7 +287,7 @@ class WatermarkImageTests(unittest.TestCase):
             source = write_media(root, "photo.png", width=400, height=300)
             before = source.read_bytes()
 
-            result = run_watermark_job(root, text="Sample Studio")
+            result = run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             self.assertEqual(result["processed"], 1)
             self.assertEqual(source.read_bytes(), before)
@@ -300,7 +301,7 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             source = write_media(root, "photo.png", width=200, height=150)
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             # Windows refuses these while Pillow holds the file.
             source.rename(root / "renamed.png")
@@ -324,7 +325,7 @@ class WatermarkImageTests(unittest.TestCase):
                 else:
                     write_image(root, name, width=320, height=240)
 
-                run_watermark_job(root, text="Sample Studio")
+                run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
                 with Image.open(watermarked(root, name)) as output:
                     self.assertEqual(output.format, image_format)
@@ -335,7 +336,7 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             Image.new("RGBA", (200, 150), (0, 0, 0, 0)).save(root / "logo.webp")
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "logo.webp")) as output:
                 self.assertEqual(output.format, "WEBP")
@@ -345,7 +346,7 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=200, height=150)
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 self.assertEqual(output.mode, "RGB")
@@ -354,7 +355,7 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             Image.new("RGBA", (200, 150), (0, 0, 0, 0)).save(root / "logo.png")
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "logo.png")) as output:
                 self.assertEqual(output.mode, "RGBA")
@@ -364,7 +365,9 @@ class WatermarkImageTests(unittest.TestCase):
         for opacity in (25, 75):
             with TempMediaFolder() as root:
                 write_media(root, "photo.png", width=400, height=300)
-                run_watermark_job(root, text="Sample Studio", opacity=opacity)
+                run_watermark_job(
+                    root, text="Sample Studio", opacity=opacity, changes=create_test_changes()
+                )
                 with Image.open(watermarked(root, "photo.png")) as output:
                     pixels = bottom_right(output).convert("L").tobytes()
                     marks[opacity] = sum(pixels) / len(pixels)
@@ -376,7 +379,9 @@ class WatermarkImageTests(unittest.TestCase):
         for size in ("small", "large"):
             with TempMediaFolder() as root:
                 write_media(root, "photo.png", width=400, height=300)
-                run_watermark_job(root, text="Sample Studio", size=size)
+                run_watermark_job(
+                    root, text="Sample Studio", size=size, changes=create_test_changes()
+                )
                 with Image.open(watermarked(root, "photo.png")) as output:
                     box = output.convert("L").getbbox()
                     assert box is not None
@@ -395,7 +400,9 @@ class WatermarkImageTests(unittest.TestCase):
             with self.subTest(position=position), TempMediaFolder() as root:
                 write_media(root, "photo.png", width=400, height=300)
 
-                run_watermark_job(root, text="Sample Studio", position=position)
+                run_watermark_job(
+                    root, text="Sample Studio", position=position, changes=create_test_changes()
+                )
 
                 with Image.open(watermarked(root, "photo.png")) as output:
                     box = output.convert("L").getbbox()
@@ -408,7 +415,9 @@ class WatermarkImageTests(unittest.TestCase):
         for opacity in (75, 100):
             with TempMediaFolder() as root:
                 write_media(root, "photo.png", width=400, height=300)
-                run_watermark_job(root, text="Sample Studio", opacity=opacity)
+                run_watermark_job(
+                    root, text="Sample Studio", opacity=opacity, changes=create_test_changes()
+                )
                 with Image.open(watermarked(root, "photo.png")) as output:
                     brightest[opacity] = max(output.convert("L").tobytes())
 
@@ -419,7 +428,9 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text="Sample Studio", position="center")
+            run_watermark_job(
+                root, text="Sample Studio", position="center", changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 box = output.convert("L").getbbox()
@@ -434,7 +445,7 @@ class WatermarkImageTests(unittest.TestCase):
             # Orientation 6 means rotate 90 degrees clockwise.
             write_jpeg(root, "portrait.jpg", width=400, height=300, orientation=6)
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "portrait.jpg")) as output:
                 self.assertEqual(output.size, (300, 400))
@@ -445,7 +456,7 @@ class WatermarkImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             (root / "broken.png").write_bytes(b"not a png")
 
-            result = run_watermark_job(root, text="Sample Studio")
+            result = run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -466,7 +477,9 @@ class WatermarkVideoTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.operations.watermark.watermark_video") as encode:
                 encode.side_effect = lambda source, destination, **_: destination.write_bytes(b"x")
-                result = run_watermark_job(root, text="Sample Studio")
+                result = run_watermark_job(
+                    root, text="Sample Studio", changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -486,7 +499,9 @@ class WatermarkVideoTests(unittest.TestCase):
                 ),
                 patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None),
             ):
-                result = run_watermark_job(root, text="Sample Studio")
+                result = run_watermark_job(
+                    root, text="Sample Studio", changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -503,7 +518,9 @@ class WatermarkVideoTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.watermark.watermark_video",
                 side_effect=RuntimeError("boom"),
             ):
-                result = run_watermark_job(root, text="Sample Studio")
+                result = run_watermark_job(
+                    root, text="Sample Studio", changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -527,7 +544,9 @@ class WatermarkVideoTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.editing.operations.watermark.watermark_video", side_effect=encode
             ):
-                result = run_watermark_job(root, text="Sample Studio")
+                result = run_watermark_job(
+                    root, text="Sample Studio", changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -580,7 +599,7 @@ class WatermarkStripMetadataTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_jpeg_with_exif(root)
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "photo.jpg")) as copy:
                 self.assertEqual(copy.getexif().get(0x0131), "DataForge Test")
@@ -595,7 +614,7 @@ class WatermarkStripMetadataTests(unittest.TestCase):
                     root / name, format=fmt, icc_profile=profile
                 )
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             # Pillow's JPEG and WebP savers drop the profile without icc_profile.
             for name in ("photo.jpg", "photo.webp"):
@@ -607,7 +626,9 @@ class WatermarkStripMetadataTests(unittest.TestCase):
             write_media(root, "photo.png")
 
             with patch.object(watermark_module, "strip_file_metadata", side_effect=FfmpegCancelled):
-                result = run_watermark_job(root, text="Sample Studio", strip_metadata=True)
+                result = run_watermark_job(
+                    root, text="Sample Studio", strip_metadata=True, changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -620,7 +641,9 @@ class WatermarkStripMetadataTests(unittest.TestCase):
         with TempMediaFolder() as root:
             original = write_jpeg_with_exif(root)
 
-            run_watermark_job(root, text="Sample Studio", strip_metadata=True)
+            run_watermark_job(
+                root, text="Sample Studio", strip_metadata=True, changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.jpg")) as copy:
                 self.assertEqual(dict(copy.getexif()), {})
@@ -632,7 +655,9 @@ class WatermarkStripMetadataTests(unittest.TestCase):
             write_media(root, "photo.png")
 
             with patch.object(watermark_module, "strip_file_metadata") as strip:
-                run_watermark_job(root, text="Sample Studio", strip_metadata=True)
+                run_watermark_job(
+                    root, text="Sample Studio", strip_metadata=True, changes=create_test_changes()
+                )
 
             stripped = Path(strip.call_args.args[0])
             # A failed strip must not leave a marked file with metadata.
@@ -642,13 +667,15 @@ class WatermarkStripMetadataTests(unittest.TestCase):
     def test_a_failed_strip_leaves_the_previous_copy_untouched(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
             published = watermarked(root, "photo.png").read_bytes()
 
             with patch.object(
                 watermark_module, "strip_file_metadata", side_effect=OSError("disk full")
             ):
-                result = run_watermark_job(root, text="Other Studio", strip_metadata=True)
+                result = run_watermark_job(
+                    root, text="Other Studio", strip_metadata=True, changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -666,10 +693,14 @@ class WatermarkOutputFolderTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text="Sample Studio", size="small")
+            run_watermark_job(
+                root, text="Sample Studio", size="small", changes=create_test_changes()
+            )
             small = watermarked(root, "photo.png").read_bytes()
 
-            run_watermark_job(root, text="Sample Studio", size="large")
+            run_watermark_job(
+                root, text="Sample Studio", size="large", changes=create_test_changes()
+            )
             large = watermarked(root, "photo.png").read_bytes()
 
             self.assertNotEqual(small, large)
@@ -688,7 +719,7 @@ class WatermarkOutputFolderTests(unittest.TestCase):
             displaced = output_dir / f"prior{WATERMARK_STALE_MARKER}.png"
             displaced.write_bytes(b"displaced")
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             self.assertFalse(stale.exists())
             self.assertFalse(displaced.exists())
@@ -706,7 +737,9 @@ class WatermarkOutputFolderTests(unittest.TestCase):
                 real_save(merged, destination, **kwargs)
 
             with patch.object(watermark_module, "save_image_preserving_format", side_effect=save):
-                result = run_watermark_job(root, text="Sample Studio")
+                result = run_watermark_job(
+                    root, text="Sample Studio", changes=create_test_changes()
+                )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -768,7 +801,9 @@ class WatermarkGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             (root / "broken.gif").write_bytes(b"not a gif")
 
-            result = run_watermark_job(root, text="Sample Studio", ffmpeg="ffmpeg")
+            result = run_watermark_job(
+                root, text="Sample Studio", ffmpeg="ffmpeg", changes=create_test_changes()
+            )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -791,7 +826,7 @@ class WatermarkGifEncodeTests(unittest.TestCase):
             )
             original = source.read_bytes()
 
-            result = run_watermark_job(root, text="Sample Studio")
+            result = run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -817,7 +852,7 @@ class WatermarkGifEncodeTests(unittest.TestCase):
                 loop=None,
             )
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             _, _, info = read_gif(watermarked(root, "once.gif"))
             self.assertNotIn("loop", info)
@@ -828,7 +863,7 @@ class WatermarkGifEncodeTests(unittest.TestCase):
                 root, "flash.gif", colours=[(255, 0, 0), (0, 0, 255)], durations=[100, 100]
             )
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             frames, _, _ = read_gif(watermarked(root, "flash.gif"))
             self.assertEqual(
@@ -845,7 +880,7 @@ class WatermarkGifEncodeTests(unittest.TestCase):
                 transparent=True,
             )
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             frames, _, _ = read_gif(watermarked(root, "clear.gif"))
             self.assertEqual([frame.getpixel((5, 5))[3] for frame in frames], [0, 0])
@@ -854,7 +889,7 @@ class WatermarkGifEncodeTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", text_chunks={"prompt": '{"1": {}}'})
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             with Image.open(watermarked(root, "photo.png")) as copy:
                 self.assertEqual(copy.text.get("prompt"), '{"1": {}}')
@@ -869,7 +904,9 @@ class WatermarkGifEncodeTests(unittest.TestCase):
                 comment="Sample Author",
             )
 
-            result = run_watermark_job(root, text="Sample Studio", strip_metadata=True)
+            result = run_watermark_job(
+                root, text="Sample Studio", strip_metadata=True, changes=create_test_changes()
+            )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -1036,7 +1073,13 @@ class WatermarkAnimatedWebpEncodeTests(unittest.TestCase):
                 root, durations=(100, 300, 100, 500), loop=3, lossless=True, colours=GREY_FRAMES
             )
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_size="large")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_size="large",
+                changes=create_test_changes(),
+            )
 
             copy = watermarked(root, "loop.webp")
             frames, durations, info = read_webp(copy)
@@ -1051,7 +1094,7 @@ class WatermarkAnimatedWebpEncodeTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_animated_webp(root, colours=GREY_FRAMES)
 
-            run_watermark_job(root, text="Sample Studio")
+            run_watermark_job(root, text="Sample Studio", changes=create_test_changes())
 
             self.assertNotEqual(first_frame_codec(watermarked(root, "loop.webp")), b"VP8L")
 
@@ -1062,7 +1105,9 @@ class WatermarkAnimatedWebpEncodeTests(unittest.TestCase):
             with self.subTest(strip=strip), TempMediaFolder() as root:
                 write_animated_webp(root, exif=exif.tobytes(), xmp=b"<x:xmpmeta/>")
 
-                run_watermark_job(root, text="Sample Studio", strip_metadata=strip)
+                run_watermark_job(
+                    root, text="Sample Studio", strip_metadata=strip, changes=create_test_changes()
+                )
 
                 frames, _, info = read_webp(watermarked(root, "loop.webp"))
                 self.assertEqual(len(frames), 4)
@@ -1090,7 +1135,11 @@ class WatermarkPngTests(unittest.TestCase):
                 write_media(root, "photo.png", width=400, height=300)
 
                 run_watermark_job(
-                    root, text_enabled=False, image_enabled=True, image_position=position
+                    root,
+                    text_enabled=False,
+                    image_enabled=True,
+                    image_position=position,
+                    changes=create_test_changes(),
                 )
 
                 with Image.open(watermarked(root, "photo.png")) as output:
@@ -1106,7 +1155,11 @@ class WatermarkPngTests(unittest.TestCase):
             write_media(root, "photo.png", width=1000, height=800)
 
             run_watermark_job(
-                root, text_enabled=False, image_enabled=True, image_position="bottom_right"
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="bottom_right",
+                changes=create_test_changes(),
             )
 
             with Image.open(watermarked(root, "photo.png")) as output:
@@ -1121,7 +1174,13 @@ class WatermarkPngTests(unittest.TestCase):
             with self.subTest(size=size), TempMediaFolder() as root:
                 write_media(root, "photo.png", width=400, height=300)
 
-                run_watermark_job(root, text_enabled=False, image_enabled=True, image_size=size)
+                run_watermark_job(
+                    root,
+                    text_enabled=False,
+                    image_enabled=True,
+                    image_size=size,
+                    changes=create_test_changes(),
+                )
 
                 with Image.open(watermarked(root, "photo.png")) as output:
                     box = red_box(output)
@@ -1146,6 +1205,7 @@ class WatermarkPngTests(unittest.TestCase):
                     image_enabled=True,
                     image_opacity=opacity,
                     image_position="center",
+                    changes=create_test_changes(),
                 )
 
                 with Image.open(watermarked(root, "photo.png")) as output:
@@ -1159,7 +1219,9 @@ class WatermarkPngTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True)
+            run_watermark_job(
+                root, text_enabled=False, image_enabled=True, changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 self.assertIsNone(output.convert("L").getbbox())
@@ -1175,6 +1237,7 @@ class WatermarkPngTests(unittest.TestCase):
                 position="bottom_right",
                 image_enabled=True,
                 image_position="top_left",
+                changes=create_test_changes(),
             )
 
             with Image.open(watermarked(root, "photo.png")) as output:
@@ -1193,7 +1256,13 @@ class WatermarkPngTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.watermark.resolve_watermark_font",
                 return_value=None,
             ):
-                result = run_watermark_job(root, text_enabled=False, text="", image_enabled=True)
+                result = run_watermark_job(
+                    root,
+                    text_enabled=False,
+                    text="",
+                    image_enabled=True,
+                    changes=create_test_changes(),
+                )
 
             self.assertEqual(result["processed"], 1)
 
@@ -1202,7 +1271,9 @@ class WatermarkPngTests(unittest.TestCase):
         with TempMediaFolder() as root:
             Image.new("RGBA", (200, 150), (0, 0, 0, 0)).save(root / "logo.png")
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True)
+            run_watermark_job(
+                root, text_enabled=False, image_enabled=True, changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "logo.png")) as output:
                 self.assertEqual(output.mode, "RGBA")
@@ -1217,7 +1288,11 @@ class WatermarkPngTests(unittest.TestCase):
                 Image.new("RGBA", (40, 20), (0, 0, 255, 255)).save(watermark_image_path())
 
             run_watermark_job(
-                root, text_enabled=False, image_enabled=True, on_progress=replace_stored_png
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                on_progress=replace_stored_png,
+                changes=create_test_changes(),
             )
 
             for name in ("first.png", "second.png"):
@@ -1231,7 +1306,9 @@ class WatermarkPngTests(unittest.TestCase):
             write_media(root, "photo.png")
 
             with self.assertRaisesRegex(ValueError, "cannot be read"):
-                run_watermark_job(root, text_enabled=False, image_enabled=True)
+                run_watermark_job(
+                    root, text_enabled=False, image_enabled=True, changes=create_test_changes()
+                )
 
 
 class WatermarkPngValidationTests(unittest.TestCase):
@@ -1280,7 +1357,13 @@ class WatermarkTiledPngTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 self.assertTrue(in_every_cell(red_mask(output), 4, 3))
@@ -1292,7 +1375,13 @@ class WatermarkTiledPngTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 rows = mark_rows(output)
@@ -1317,6 +1406,7 @@ class WatermarkTiledPngTests(unittest.TestCase):
                 image_position="tiled",
                 image_size="large",
                 image_opacity=25,
+                changes=create_test_changes(),
             )
 
             with Image.open(watermarked(root, "photo.png")) as output:
@@ -1334,7 +1424,9 @@ class WatermarkTiledTextTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+            run_watermark_job(
+                root, text="Sample", opacity=100, position="tiled", changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 self.assertTrue(in_every_cell(white_mask(output), 4, 3))
@@ -1343,7 +1435,9 @@ class WatermarkTiledTextTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=600, height=400)
 
-            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+            run_watermark_job(
+                root, text="Sample", opacity=100, position="tiled", changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 rows = text_rows(output)
@@ -1365,7 +1459,9 @@ class WatermarkTiledTextTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=400, height=300)
 
-            run_watermark_job(root, text="Sample", opacity=25, position="tiled")
+            run_watermark_job(
+                root, text="Sample", opacity=25, position="tiled", changes=create_test_changes()
+            )
 
             with Image.open(watermarked(root, "photo.png")) as output:
                 self.assertAlmostEqual(max(output.convert("L").tobytes()), 64, delta=2)
@@ -1434,7 +1530,9 @@ class WatermarkGraphTests(unittest.TestCase):
         with TempMediaFolder() as root:
             make_black_mp4(root, "clip.mp4")
 
-            result = run_watermark_job(root, text="Alice's Art, 2026 [draft]; 100% \\ :")
+            result = run_watermark_job(
+                root, text="Alice's Art, 2026 [draft]; 100% \\ :", changes=create_test_changes()
+            )
 
             stats = result["stats"]
             assert isinstance(stats, dict)
@@ -1552,7 +1650,11 @@ class WatermarkPngEncodeTests(unittest.TestCase):
             make_black_mp4(root, "clip.mp4")
 
             result = run_watermark_job(
-                root, text_enabled=False, image_enabled=True, image_position="top_right"
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="top_right",
+                changes=create_test_changes(),
             )
 
             self.assertEqual(result["processed"], 1)
@@ -1572,7 +1674,11 @@ class WatermarkPngEncodeTests(unittest.TestCase):
             make_black_mp4(root, "portrait.mp4", rotation=90)
 
             run_watermark_job(
-                root, text_enabled=False, image_enabled=True, image_position="bottom_left"
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="bottom_left",
+                changes=create_test_changes(),
             )
 
             with TempMediaFolder() as scratch:
@@ -1593,7 +1699,11 @@ class WatermarkPngEncodeTests(unittest.TestCase):
             Image.new("RGB", (160, 120)).save(root / "still.png")
 
             result = run_watermark_job(
-                root, text_enabled=False, image_enabled=True, image_position="tiled"
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
             )
 
             self.assertEqual(result["processed"], 2)
@@ -1617,7 +1727,13 @@ class WatermarkPngEncodeTests(unittest.TestCase):
         with TempMediaFolder() as root:
             make_black_mp4(root, "portrait.mp4", rotation=90)
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
+            )
 
             with TempMediaFolder() as scratch:
                 frame = first_frame(watermarked(root, "portrait.mp4"), scratch)
@@ -1638,7 +1754,13 @@ class WatermarkPngEncodeTests(unittest.TestCase):
                 loop=0,
             )
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
+            )
 
             frames, delays, _ = read_gif(watermarked(root, "loop.gif"))
             self.assertEqual(delays, [100, 100, 100])
@@ -1651,7 +1773,11 @@ class WatermarkPngEncodeTests(unittest.TestCase):
             (root / "broken.mp4").write_bytes(b"not a video")
 
             result = run_watermark_job(
-                root, text_enabled=False, image_enabled=True, image_position="tiled"
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                changes=create_test_changes(),
             )
 
             stats = result["stats"]
@@ -1670,7 +1796,13 @@ class WatermarkPngEncodeTests(unittest.TestCase):
                 loop=0,
             )
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True, image_size="large")
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_size="large",
+                changes=create_test_changes(),
+            )
 
             frames, delays, _ = read_gif(watermarked(root, "loop.gif"))
             self.assertEqual(delays, [100, 100, 100])
@@ -1688,7 +1820,9 @@ class WatermarkPngEncodeTests(unittest.TestCase):
                 transparent=True,
             )
 
-            run_watermark_job(root, text_enabled=False, image_enabled=True)
+            run_watermark_job(
+                root, text_enabled=False, image_enabled=True, changes=create_test_changes()
+            )
 
             frames, _, _ = read_gif(watermarked(root, "clear.gif"))
             self.assertEqual([frame.getpixel((5, 5))[3] for frame in frames], [0, 0])
@@ -1703,7 +1837,9 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
             make_black_mp4(root, "clip.mp4", size="320x240")
             Image.new("RGB", (320, 240)).save(root / "still.png")
 
-            result = run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+            result = run_watermark_job(
+                root, text="Sample", opacity=100, position="tiled", changes=create_test_changes()
+            )
 
             self.assertEqual(result["processed"], 2)
             with TempMediaFolder() as scratch:
@@ -1735,6 +1871,7 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
                 position="tiled",
                 image_enabled=True,
                 image_position="top_right",
+                changes=create_test_changes(),
             )
 
             with TempMediaFolder() as scratch:
@@ -1755,7 +1892,9 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
                 loop=0,
             )
 
-            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+            run_watermark_job(
+                root, text="Sample", opacity=100, position="tiled", changes=create_test_changes()
+            )
 
             frames, delays, _ = read_gif(watermarked(root, "loop.gif"))
             self.assertEqual(delays, [100, 100, 100])
@@ -1785,7 +1924,7 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
                     "dataforge.modules.editing.operations.watermark.Image.open", side_effect=bomb
                 ),
             ):
-                result = run_watermark_job(root, text="Demo")
+                result = run_watermark_job(root, text="Demo", changes=create_test_changes())
             self.assertEqual(result["stats"]["read_error"], 1)  # type: ignore[index]
 
 

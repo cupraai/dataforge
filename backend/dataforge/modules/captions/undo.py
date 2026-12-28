@@ -6,8 +6,8 @@ import base64
 import os
 from pathlib import Path
 
-from dataforge.assets.changes import FileChange, current_changes
-from dataforge.assets.claims import MediaBusyError, is_claimed
+from dataforge.assets.changes import Changes, FileChange
+from dataforge.assets.claims import MediaBusyError
 from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.files import (
     CaptionUndo,
@@ -76,6 +76,7 @@ def _plan_caption_restores(
 
 def undo_caption_writes(
     records: list[dict[str, object]],
+    changes: Changes,
 ) -> tuple[dict[str, object], list[dict[str, object]]]:
     """Failed restores are returned so a retry can take them again."""
     restored: list[str] = []
@@ -87,7 +88,7 @@ def undo_caption_writes(
     while pending:
         claim_paths = _collect_claim_paths(pending)
         try:
-            with current_changes().begin(
+            with changes.begin(
                 claim_paths,
                 "caption",
                 wait_s=CAPTION_CLAIM_WAIT_SECONDS,
@@ -109,7 +110,7 @@ def undo_caption_writes(
             for record, undo in pending:
                 paths = caption_claim_paths(undo.media_path, undo.caption_path)
                 keys = {os.path.normcase(os.path.abspath(path)) for path in paths}
-                if busy_key in keys or any(is_claimed(path) for path in paths):
+                if busy_key in keys or any(changes.claims.is_claimed(path) for path in paths):
                     failed.append({"path": str(undo.media_path), "detail": str(exc)})
                     retry.append(record)
                 else:

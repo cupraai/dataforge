@@ -15,17 +15,11 @@ import sys
 import threading
 import time
 import weakref
-from collections.abc import Callable, Generator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable
+from contextlib import suppress
 from multiprocessing.context import SpawnProcess
 from typing import TYPE_CHECKING, Any, Protocol, Self
 
-from dataforge.platform.context import (
-    current_service,
-    scoped_service_override,
-    set_current_context,
-    use_service,
-)
 from dataforge.platform.errors import DomainError, DomainErrorKind
 
 if TYPE_CHECKING:
@@ -88,30 +82,6 @@ class InlineComputePool:
         self.shutdown()
 
 
-class _BlockedService:
-    """Guard installed in compute workers so they cannot touch SQLite, claims, or events."""
-
-    def __init__(self, name: str) -> None:
-        self._name = name
-
-    def __getattr__(self, attr: str) -> Any:
-        raise RuntimeError(
-            f"Compute workers must not access {self._name}.{attr}; "
-            "read files and return small results instead"
-        )
-
-
-class _WorkerContext:
-    """Minimal service context inside a spawned worker process."""
-
-    db = _BlockedService("db")
-    claims = _BlockedService("claims")
-    events = _BlockedService("events")
-    settings = _BlockedService("settings")
-    engine = _BlockedService("engine")
-    compute = InlineComputePool()
-
-
 def in_compute_worker() -> bool:
     """True when running inside a spawned compute worker process."""
     return os.environ.get(COMPUTE_WORKER_ENV) == "1"
@@ -142,7 +112,6 @@ def _worker_main(conn: WorkerConnection, warmup: Callable[[], None] | None) -> N
     os.environ[COMPUTE_WORKER_ENV] = "1"
     with suppress(ValueError, OSError):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-    set_current_context(_WorkerContext())
 
     try:
         if warmup is not None:
@@ -671,57 +640,3 @@ def default_compute_pool(
     ):
         return InlineComputePool()
     return ComputePool(max_workers=max_workers, warmup=warmup)
-
-
-class _FallbackComputeSlot:
-    """Wrapper stored in ``platform.context`` fallbacks so ``set_compute_pool`` stays live."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._configured: ComputeExecutor | None = None
-        self._lazy_default: ComputeExecutor | None = None
-
-    def configured(self) -> ComputeExecutor | None:
-        with self._lock:
-            return self._configured
-
-    def set(self, pool: ComputeExecutor | None) -> None:
-        with self._lock:
-            self._configured = pool
-
-    def resolve(self) -> ComputeExecutor:
-        with self._lock:
-            if self._configured is not None:
-                return self._configured
-            if self._lazy_default is None:
-                self._lazy_default = default_compute_pool()
-            return self._lazy_default
-
-
-_FALLBACK_SLOT = _FallbackComputeSlot()
-
-
-def get_compute_pool() -> ComputeExecutor:
-    """Return the active compute pool (scoped override -> configured -> AppContext -> default)."""
-    scoped: Any = scoped_service_override("compute")
-    if scoped is not None:
-        return scoped
-    configured = _FALLBACK_SLOT.configured()
-    if configured is not None:
-        return configured
-    service: Any = current_service("compute", lambda: _FALLBACK_SLOT)
-    if isinstance(service, _FallbackComputeSlot):
-        return service.resolve()
-    return service
-
-
-def set_compute_pool(pool: ComputeExecutor | None) -> None:
-    """Install or clear the process-wide fallback compute pool."""
-    _FALLBACK_SLOT.set(pool)
-
-
-@contextmanager
-def use_compute_pool(pool: ComputeExecutor) -> Generator[None]:
-    """Temporarily bind ``pool`` for the current thread or task."""
-    with use_service("compute", pool):
-        yield

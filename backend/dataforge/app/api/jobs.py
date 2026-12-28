@@ -31,9 +31,9 @@ def list_jobs(
     revision = context.engine.snapshot_revision()
     jobs = context.engine.list_jobs(limit=limit, offset=offset, **filters)
     return JobsResponse(
-        jobs=[job_response(job) for job in jobs],
-        active_count=jobs_store.count_jobs(status="active"),
-        total=jobs_store.count_jobs(**filters),
+        jobs=[job_response(job, context.catalog) for job in jobs],
+        active_count=jobs_store.count_jobs(context.db, status="active"),
+        total=jobs_store.count_jobs(context.db, **filters),
         revision=revision,
     )
 
@@ -53,7 +53,7 @@ def read_latest_job_for_folder(
     job = context.engine.get_latest_job_for_folder(str(folder))
     if job is None:
         return None
-    return job_response(job)
+    return job_response(job, context.catalog)
 
 
 @router.get("/jobs/{job_id}/results", response_model=JobResultsResponse)
@@ -69,7 +69,7 @@ def read_job(job_id: str, context: AppContext = Depends(get_context)) -> JobResp
     job = context.engine.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return job_response(job)
+    return job_response(job, context.catalog)
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobResponse)
@@ -77,7 +77,7 @@ def cancel_job(job_id: str, context: AppContext = Depends(get_context)) -> JobRe
     job = context.engine.cancel_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return job_response(job)
+    return job_response(job, context.catalog)
 
 
 @router.post("/jobs/{job_id}/undo", response_model=JobUndoResponse)
@@ -100,7 +100,7 @@ def resume_workflow(job_id: str, context: AppContext = Depends(get_context)) -> 
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if jobs is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return WorkflowRunResponse(jobs=[job_response(job) for job in jobs])
+    return WorkflowRunResponse(jobs=[job_response(job, context.catalog) for job in jobs])
 
 
 @router.delete("/jobs/{job_id}", response_model=JobDeleteResponse)

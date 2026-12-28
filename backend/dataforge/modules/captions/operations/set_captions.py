@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.engine.messages import count_stats, plural_message
 from dataforge.engine.operation import (
@@ -73,6 +74,7 @@ def run_set_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_set_captions_folder(folder)
 
@@ -109,6 +111,7 @@ def run_set_captions_job(
                 base_revision=reference.revision,
                 new_extension=".json" if ideogram else ".txt",
                 journal=journal,
+                changes=changes,
             )
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
@@ -233,6 +236,7 @@ def _run_set_captions(
     settings: SetCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_set_captions_job(
         scope.folder,
         caption=settings.caption,
@@ -242,6 +246,7 @@ def _run_set_captions(
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

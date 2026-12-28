@@ -7,6 +7,7 @@ from time import monotonic
 
 import regex
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.engine.messages import count_stats, plural_message
@@ -295,6 +296,7 @@ def run_replace_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     replacer = validate_replace_captions_folder(
         folder,
@@ -311,7 +313,7 @@ def run_replace_captions_job(
     def backup_before_write(caption_path: Path) -> None:
         assert backup_dir is not None
         try:
-            back_up_caption(caption_path, backup_dir)
+            back_up_caption(caption_path, backup_dir, changes=changes)
         except OSError as exc:
             raise OSError(f"Could not back up the caption: {exc}") from exc
 
@@ -345,6 +347,7 @@ def run_replace_captions_job(
                 base_revision=reference.revision,
                 before_write=backup_before_write if backup_dir is not None else None,
                 journal=journal,
+                changes=changes,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -517,6 +520,7 @@ def _run_replace_captions(
     settings: ReplaceCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_replace_captions_job(
         scope.folder,
         mode=settings.mode,
@@ -529,6 +533,7 @@ def _run_replace_captions(
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

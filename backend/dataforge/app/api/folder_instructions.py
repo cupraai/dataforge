@@ -3,9 +3,10 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api.resolve import resolve_folder
+from dataforge.app.context import ContextDep
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from dataforge.engine.constants import JOB_TYPE_LABELS
-from dataforge.engine.manager import Job, job_manager
+from dataforge.engine.manager import Job, JobManager
 from dataforge.modules.captions.instructions import (
     describe_instruction_file,
     instruction_file_reaches,
@@ -27,9 +28,9 @@ router = APIRouter()
 FOLDER_QUERY = Query(..., description="Absolute path to the folder the instructions apply to")
 
 
-def _locking_job(folder: Path, filename: str) -> Job | None:
+def _locking_job(engine: JobManager, folder: Path, filename: str) -> Job | None:
     """A running job that reads the file; edits wait for it so the folder matches the run."""
-    for job in job_manager.active_jobs():
+    for job in engine.active_jobs():
         # A queued job reads the file when it starts.
         if (
             job.status == "running"
@@ -40,8 +41,8 @@ def _locking_job(folder: Path, filename: str) -> Job | None:
     return None
 
 
-def _refuse_while_locked(folder: Path, filename: str) -> None:
-    job = _locking_job(folder, filename)
+def _refuse_while_locked(engine: JobManager, folder: Path, filename: str) -> None:
+    job = _locking_job(engine, folder, filename)
     if job is not None:
         label = JOB_TYPE_LABELS[job.job_type]
         raise HTTPException(
@@ -50,53 +51,57 @@ def _refuse_while_locked(folder: Path, filename: str) -> None:
         )
 
 
-def _describe(folder: Path, filename: str) -> InstructionFileResponse:
+def _describe(engine: JobManager, folder: Path, filename: str) -> InstructionFileResponse:
     return describe_instruction_file(
         folder,
         filename,
-        None if (job := _locking_job(folder, filename)) is None else job.id,
+        None if (job := _locking_job(engine, folder, filename)) is None else job.id,
         validate=parse_caption_rules if filename == CAPTION_RULES_FILENAME else validate_sysprompt,
     )
 
 
 @router.get("/folder-instructions", response_model=FolderInstructionsResponse)
-def read_folder_instructions(path: str = FOLDER_QUERY) -> FolderInstructionsResponse:
+def read_folder_instructions(
+    context: ContextDep, path: str = FOLDER_QUERY
+) -> FolderInstructionsResponse:
     folder = resolve_folder(path)
     return FolderInstructionsResponse(
-        sysprompt=_describe(folder, SYSPROMPT_FILENAME),
-        caption_rules=_describe(folder, CAPTION_RULES_FILENAME),
+        sysprompt=_describe(context.engine, folder, SYSPROMPT_FILENAME),
+        caption_rules=_describe(context.engine, folder, CAPTION_RULES_FILENAME),
         caption_rules_template=STARTER_CAPTION_RULES,
     )
 
 
 @router.put("/sysprompt", response_model=InstructionFileResponse)
 def update_sysprompt(
+    context: ContextDep,
     path: str = FOLDER_QUERY,
     body: InstructionFileUpdate = ...,
 ) -> InstructionFileResponse:
     folder = resolve_folder(path)
-    _refuse_while_locked(folder, SYSPROMPT_FILENAME)
+    _refuse_while_locked(context.engine, folder, SYSPROMPT_FILENAME)
 
     try:
-        save_sysprompt(folder, body.text)
+        save_sysprompt(folder, body.text, changes=context.changes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to save {SYSPROMPT_FILENAME}") from exc
 
-    return _describe(folder, SYSPROMPT_FILENAME)
+    return _describe(context.engine, folder, SYSPROMPT_FILENAME)
 
 
 @router.put("/caption-rules", response_model=InstructionFileResponse)
 def update_caption_rules(
+    context: ContextDep,
     path: str = FOLDER_QUERY,
     body: InstructionFileUpdate = ...,
 ) -> InstructionFileResponse:
     folder = resolve_folder(path)
-    _refuse_while_locked(folder, CAPTION_RULES_FILENAME)
+    _refuse_while_locked(context.engine, folder, CAPTION_RULES_FILENAME)
 
     try:
-        save_caption_rules(folder, body.text)
+        save_caption_rules(folder, body.text, changes=context.changes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
@@ -104,4 +109,4 @@ def update_caption_rules(
             status_code=500, detail=f"Failed to save {CAPTION_RULES_FILENAME}"
         ) from exc
 
-    return _describe(folder, CAPTION_RULES_FILENAME)
+    return _describe(context.engine, folder, CAPTION_RULES_FILENAME)

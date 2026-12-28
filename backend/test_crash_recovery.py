@@ -850,9 +850,9 @@ def _setup_writer_fixture(
         write_txt_caption(media, "Original caption.")
         write_issue_sidecar(media, "Fix wording.")
     elif writer == "caption_undo":
-        from dataforge.engine.manager import job_manager
-        from testing_fixtures import wait_for_job
+        from testing_fixtures import get_test_context, wait_for_job
 
+        job_manager = get_test_context().engine
         alpha = write_media(dataset, "alpha.png", width=32, height=24)
         write_txt_caption(alpha, "Original alpha.")
         beta = write_media(dataset, "beta.png", width=32, height=24)
@@ -874,9 +874,10 @@ def _setup_writer_fixture(
         (clips_dir / "clip_001.mp4").write_bytes(Path(fixtures["video_short"]).read_bytes())
     elif writer == "watermark":
         from dataforge.modules.editing.operations.watermark import save_watermark_image
+        from testing_fixtures import get_test_context
 
         write_media(dataset, "photo.png", width=64, height=48)
-        save_watermark_image(io.BytesIO(make_png_bytes(16, 16)))
+        save_watermark_image(io.BytesIO(make_png_bytes(16, 16)), claims=get_test_context().claims)
     elif writer == "gif_conversion":
         write_gif(dataset, "loop.gif", frames=4, width=64, height=48, duration_ms=100)
     elif writer == "export":
@@ -899,11 +900,14 @@ def _setup_writer_fixture(
         media.write_bytes(Path(fixtures["video_short"]).read_bytes())
     elif writer == "project_save":
         from dataforge.modules.timeline.project import new_project_for_video, save_project
+        from testing_fixtures import get_test_context
 
         media = dataset / "clip.mp4"
         media.write_bytes(Path(fixtures["video_short"]).read_bytes())
         project = new_project_for_video(media).model_copy(update={"name": "draft"})
-        draft_path, saved = save_project(dataset, None, None, project)
+        draft_path, saved = save_project(
+            dataset, None, None, project, changes=get_test_context().changes
+        )
         meta["draft_path"] = str(draft_path)
         meta["project_json"] = saved.model_dump_json()
     else:
@@ -914,35 +918,42 @@ def _setup_writer_fixture(
 
 def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any]) -> None:
     """Invoke the actual production writer under test inside the child process."""
+    from testing_fixtures import get_test_context
+
+    ctx = get_test_context()
+    job_manager = ctx.engine
     dataset = watched.get("dataset") or watched["src"]
 
     if writer == "image_edit":
         from dataforge.modules.editing.image import apply_image_edit
         from dataforge.modules.editing.wire import ImageEditSpec
 
-        apply_image_edit(dataset / "photo.png", ImageEditSpec(mirror_h=True))
+        apply_image_edit(dataset / "photo.png", ImageEditSpec(mirror_h=True), changes=ctx.changes)
     elif writer == "video_edit":
         from dataforge.modules.editing.video import apply_video_edit
         from dataforge.modules.editing.wire import VideoEditSpec
 
-        apply_video_edit(dataset / "clip.mp4", VideoEditSpec(trim_end=0.3))
+        apply_video_edit(dataset / "clip.mp4", VideoEditSpec(trim_end=0.3), changes=ctx.changes)
     elif writer == "audio_edit":
         from dataforge.modules.editing.audio import apply_audio_edit
         from dataforge.modules.editing.wire import AudioEditSpec
 
-        apply_audio_edit(dataset / "tone.wav", AudioEditSpec(trim_end=0.3))
+        apply_audio_edit(
+            dataset / "tone.wav",
+            AudioEditSpec(trim_end=0.3),
+            changes=ctx.changes,
+            media_cache=ctx.media_cache,
+        )
     elif writer == "revert":
         from dataforge.modules.editing.image import revert_image_edit
 
-        revert_image_edit(dataset / "photo.png")
+        revert_image_edit(dataset / "photo.png", changes=ctx.changes)
     elif writer == "strip_metadata":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("strip_metadata", dataset)
         wait_for_job(job.id, timeout=20.0)
     elif writer == "batch_rename":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("batch_rename", dataset, stem="shot", start_number=1)
@@ -950,18 +961,18 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
     elif writer == "single_rename":
         from dataforge.assets.rename import rename_media_file
 
-        rename_media_file(dataset / "alpha.png", "gamma")
+        rename_media_file(dataset / "alpha.png", "gamma", changes=ctx.changes)
     elif writer == "move":
         from dataforge.assets.transfer import transfer_media_with_sidecars
 
         transfer_media_with_sidecars(
-            dataset / "photo.png", watched["dst"], mode="move", overwrite=True
+            dataset / "photo.png", watched["dst"], mode="move", overwrite=True, changes=ctx.changes
         )
     elif writer == "copy":
         from dataforge.assets.transfer import transfer_media_with_sidecars
 
         transfer_media_with_sidecars(
-            dataset / "photo.png", watched["dst"], mode="copy", overwrite=True
+            dataset / "photo.png", watched["dst"], mode="copy", overwrite=True, changes=ctx.changes
         )
     elif writer == "import":
         from dataforge.assets.importing import import_uploaded_files
@@ -974,20 +985,21 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
                 ("photo.txt", io.BytesIO(b"Imported caption.\n")),
             ],
             overwrite=True,
+            changes=ctx.changes,
         )
     elif writer == "delete":
         from dataforge.assets.delete import delete_media_with_sidecars
 
-        delete_media_with_sidecars(dataset / "photo.png")
+        delete_media_with_sidecars(dataset / "photo.png", changes=ctx.changes)
     elif writer == "restore":
         from dataforge.assets.delete import restore_media_with_sidecars
 
         restore_media_with_sidecars(
             dataset / "photo.png",
             [dataset / "photo.txt", dataset / "photo.png.issue.json"],
+            changes=ctx.changes,
         )
     elif writer == "candidate_staging":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("comfy_run", dataset, preset="crash_edit")
@@ -995,9 +1007,8 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
     elif writer == "candidate_accept":
         from dataforge.modules.generation.candidates import accept_candidate
 
-        accept_candidate(dataset / "photo.jpg", discard_edit=True)
+        accept_candidate(dataset / "photo.jpg", discard_edit=True, changes=ctx.changes)
     elif writer == "comfy_generation":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1015,13 +1026,12 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
 
         media = dataset / "photo.png"
         rev = read_caption(media).revision
-        save_caption(media, "Updated caption.", base_revision=rev, resolve_issue=True)
+        save_caption(
+            media, "Updated caption.", base_revision=rev, resolve_issue=True, changes=ctx.changes
+        )
     elif writer == "caption_undo":
-        from dataforge.engine.manager import job_manager
-
         job_manager.undo_job(str(meta["undo_job_id"]))
     elif writer == "split_video":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1033,7 +1043,6 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "watermark":
-        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1046,17 +1055,17 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
     elif writer == "gif_conversion":
         from dataforge.modules.editing.animation_to_mp4 import convert_animation_to_mp4
 
-        convert_animation_to_mp4(dataset / "loop.gif")
+        convert_animation_to_mp4(dataset / "loop.gif", changes=ctx.changes)
     elif writer == "export":
         from dataforge.modules.timeline.export import list_exports, start_export
         from dataforge.modules.timeline.wire import VideoProject
 
         project = VideoProject.model_validate_json(meta["project_json"])
-        state = start_export(dataset, project, None)
+        state = start_export(dataset, project, None, engine=job_manager)
         deadline = time.monotonic() + 20.0
         while time.monotonic() < deadline:
             current = next(
-                (item for item in list_exports(dataset) if item.id == state.id),
+                (item for item in list_exports(dataset, engine=job_manager) if item.id == state.id),
                 None,
             )
             if current is not None and current.status != "running":
@@ -1068,7 +1077,7 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
 
         executable = ffmpeg_path()
         assert executable is not None
-        make_compatible_copy(executable, dataset / "clip.mp4")
+        make_compatible_copy(executable, dataset / "clip.mp4", changes=ctx.changes)
     elif writer == "project_save":
         from dataforge.modules.timeline.project import save_project
         from dataforge.modules.timeline.wire import VideoProject
@@ -1076,7 +1085,9 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
         project = VideoProject.model_validate_json(meta["project_json"]).model_copy(
             update={"name": "draft_v2"}
         )
-        save_project(dataset, Path(meta["draft_path"]), project.revision, project)
+        save_project(
+            dataset, Path(meta["draft_path"]), project.revision, project, changes=ctx.changes
+        )
     else:
         raise ValueError(f"Unknown writer: {writer}")
 
@@ -1095,11 +1106,10 @@ def _run_worker_cli(config_path: Path) -> int:
     os.environ["DATAFORGE_DB_PATH"] = str(db_path)
     os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(data_dir / "thumbnails")
 
-    from dataforge.app.context import initialize_database
-    from testing_fixtures import _refuse_real_requests
+    from testing_fixtures import _refuse_real_requests, get_test_context
 
     _refuse_real_requests()
-    initialize_database()
+    get_test_context().init_storage()
 
     writer: str = config["writer"]
     crash_at: int | None = config.get("crash_at")
@@ -1150,10 +1160,9 @@ def _run_worker_cli(config_path: Path) -> int:
             encoding="utf-8",
         )
 
-    from dataforge.platform.db import close_all_connections
-    from testing_fixtures import refused_requests
+    from testing_fixtures import get_test_context, refused_requests
 
-    close_all_connections()
+    get_test_context().db.close_all_connections()
     if refused_requests:
         print(f"Real HTTP request attempted: {refused_requests}", file=sys.stderr)
         return 98
@@ -1164,14 +1173,8 @@ def _restart_and_recover_in_process(
     work_dir: Path, watched: dict[str, Path]
 ) -> dict[str, FileFingerprint]:
     """Runs today's server startup recovery + folder open against a crashed child's DB/folder."""
-    from dataforge.app.context import initialize_database
-    from dataforge.assets.changes import current_changes
-    from dataforge.engine.manager import job_manager
-    from dataforge.library import watch as folder_watch
     from dataforge.library.contents import build_folder_response
-    from dataforge.library.snapshots import clear_snapshots_for_tests
-    from dataforge.platform.db import close_all_connections
-    from testing_fixtures import refused_requests
+    from testing_fixtures import create_test_context, refused_requests
 
     data_dir = work_dir / "data"
     db_path = data_dir / "crash.db"
@@ -1192,25 +1195,22 @@ def _restart_and_recover_in_process(
             stack.enter_context(patch("dataforge.assets.changes.delete_path", trash.send))
             stack.enter_context(patch("dataforge.assets.changes.restore_from_trash", trash.restore))
             stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
-        close_all_connections()
-        job_manager.clear_memory_for_tests()
-        folder_watch.current_watch().clear()
-        clear_snapshots_for_tests()
+        ctx = create_test_context(db_path=db_path)
         try:
-            initialize_database()
-            job_manager.initialize()
-            current_changes().recover(wait=True)
+            ctx.engine.initialize()
+            ctx.changes.recover(wait=True)
             for folder in watched.values():
                 if folder.is_dir():
-                    build_folder_response(folder, remember_last=False)
+                    build_folder_response(
+                        folder,
+                        db=ctx.db,
+                        changes=ctx.changes,
+                        snapshots=ctx.snapshots,
+                        remember_last=False,
+                    )
             recovered = capture_state(watched)
         finally:
-            job_manager.clear_memory_for_tests()
-            folder_watch.current_watch().clear()
-            clear_snapshots_for_tests()
-            close_all_connections()
-    # Re-bind the parent process's test DB once patch exits.
-    initialize_database()
+            ctx.db.close_all_connections()
     if refused_requests:
         raise AssertionError(f"Real HTTP request attempted during recovery: {refused_requests}")
     return recovered
@@ -1405,10 +1405,7 @@ class CrashRecoveryTests(unittest.TestCase):
                             )
                         seen_known.add(key)
 
-            # Restore parent process default test DB cleanly.
-            from dataforge.app.context import initialize_database
-
-            initialize_database()
+            # Parent process test context stays bound cleanly.
 
             expected_for_writer = {k for k in KNOWN_CRASH_FAILURES if k[0] == writer}
             valid_keys = {(writer, numbered_steps[i - 1]) for i in range(1, len(steps))}

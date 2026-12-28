@@ -8,9 +8,10 @@ from time import monotonic
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.audio_info import audio_duration
 from dataforge.engine.operation import (
     DirectLimits,
@@ -36,7 +37,6 @@ from dataforge.modules.editing.audio_effects import (
 from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
 from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
 from dataforge.modules.editing.wire import AudioEditResponse, AudioEditSpec
-from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness
 from dataforge.platform.ffmpeg.run import (
@@ -45,7 +45,6 @@ from dataforge.platform.ffmpeg.run import (
     ShouldCancel,
     run_ffmpeg,
 )
-from dataforge.platform.revisions import next_revision
 from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
@@ -214,6 +213,7 @@ def _render_source(
     spec: AudioEditSpec,
     *,
     should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache,
 ) -> Path:
     if needs_proxy(spec.effects.noise_reduction, spec.pitch):
         return audio_proxy(
@@ -222,6 +222,7 @@ def _render_source(
             noise_reduction=spec.effects.noise_reduction,
             pitch=spec.pitch,
             should_cancel=should_cancel,
+            media_cache=media_cache,
         )
     return original
 
@@ -232,10 +233,13 @@ def measure_loudness(
     *,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache,
 ) -> float | None:
     """Integrated LUFS before the level stage; ``None`` for silence."""
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
-    source = _render_source(executable, original, spec, should_cancel=should_cancel)
+    source = _render_source(
+        executable, original, spec, should_cancel=should_cancel, media_cache=media_cache
+    )
     probe = probe_audio(executable, original)
     output_seconds = expected_output_seconds(spec, probe.duration)
     log = run_ffmpeg(
@@ -270,14 +274,14 @@ def apply_audio_edit(
     ffmpeg: str | None = None,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
+    media_cache: MediaCache,
     run_id: str | None = None,
 ) -> AudioEditResponse:
     """Render ``spec`` from the original; on failure the live file is untouched."""
-    active_changes = changes if changes is not None else current_changes()
     with (
-        active_changes.begin([media], "render", run_id=run_id, direction="replace") as change,
-        claim([media], "render") as held,
+        changes.begin([media], "render", run_id=run_id, direction="replace") as change,
+        changes.claims.claim([media], "render") as held,
     ):
         return _apply_claimed(
             media,
@@ -285,6 +289,8 @@ def apply_audio_edit(
             ffmpeg=ffmpeg,
             on_progress=on_progress,
             should_cancel=held.cancel_check(should_cancel),
+            claims=changes.claims,
+            media_cache=media_cache,
             change=change,
         )
 
@@ -296,12 +302,14 @@ def _apply_claimed(
     ffmpeg: str | None,
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel,
+    claims: ClaimRegistry,
+    media_cache: MediaCache,
     change=None,
 ) -> AudioEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
 
-    with staged_edit(media, change=change) as edit:
+    with staged_edit(media, claims=claims, change=change) as edit:
         original = edit.source
         probe = probe_audio(executable, original)
         if probe.sample_rate is None:
@@ -313,11 +321,17 @@ def _apply_claimed(
         ):
             raise ValueError("The fades cannot be longer than the sound they shape")
 
-        source = _render_source(executable, original, spec, should_cancel=should_cancel)
+        source = _render_source(
+            executable, original, spec, should_cancel=should_cancel, media_cache=media_cache
+        )
         measured = None
         if spec.level == "normalize":
             measured = measure_loudness(
-                original, spec, ffmpeg=executable, should_cancel=should_cancel
+                original,
+                spec,
+                ffmpeg=executable,
+                should_cancel=should_cancel,
+                media_cache=media_cache,
             )
         filters = build_audio_filters(
             spec,
@@ -344,9 +358,9 @@ def _apply_claimed(
     return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
-def revert_audio_edit(media: Path) -> AudioEditResponse:
-    with current_changes().begin([media], "render", direction="replace") as change:
-        reverted = restore_backup(media, change=change)
+def revert_audio_edit(media: Path, *, changes: Changes) -> AudioEditResponse:
+    with changes.begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, claims=changes.claims, change=change)
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
 
 
@@ -398,25 +412,26 @@ def _run_audio_edit_direct(
             if now - last_published < _EDIT_EVENT_MIN_INTERVAL_SECONDS:
                 return
             last_published = now
-            events.publish_to_tabs(
-                [tab],
-                run_progress_payload(
-                    kind="edit",
-                    id=ctx.run_id,
-                    operation=AUDIO_EDIT_DIRECT_OPERATION_ID,
-                    revision=next_revision(),
-                    status="running",
-                    folder=str(media.parent),
-                    target=str(media),
-                    progress=(
-                        min(1.0, max(0.0, seconds / duration))
-                        if duration and duration > 0
-                        else None
+            if ctx.events is not None and ctx.revisions is not None:
+                ctx.events.publish_to_tabs(
+                    [tab],
+                    run_progress_payload(
+                        kind="edit",
+                        id=ctx.run_id,
+                        operation=AUDIO_EDIT_DIRECT_OPERATION_ID,
+                        revision=ctx.revisions.next(),
+                        status="running",
+                        folder=str(media.parent),
+                        target=str(media),
+                        progress=(
+                            min(1.0, max(0.0, seconds / duration))
+                            if duration and duration > 0
+                            else None
+                        ),
+                        seconds=seconds,
+                        duration=duration,
                     ),
-                    seconds=seconds,
-                    duration=duration,
-                ),
-            )
+                )
             if ctx.on_progress is not None:
                 total = max(1, round(duration * 1000)) if duration else 0
                 done = min(total, round(seconds * 1000)) if total else round(seconds * 1000)
@@ -424,6 +439,8 @@ def _run_audio_edit_direct(
 
         on_progress = publish_progress
 
+    assert ctx.changes is not None
+    assert ctx.media_cache is not None
     response = apply_audio_edit(
         media,
         settings.spec,
@@ -431,6 +448,7 @@ def _run_audio_edit_direct(
         on_progress=on_progress,
         should_cancel=ctx.should_cancel,
         changes=ctx.changes,
+        media_cache=ctx.media_cache,
         run_id=ctx.run_id,
     )
     return RunResult(total=1, processed=1, stats={"success": 1}, details=response)

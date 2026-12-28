@@ -9,7 +9,7 @@ import unittest
 from dataforge.assets.edit_state import EditRecord, edit_spec_path, fingerprint_of, temp_path_for
 from dataforge.modules.editing.operations.spec_batch import run_edit_spec_job
 from dataforge.modules.editing.wire import ImageEditSpec
-from testing_fixtures import TempMediaFolder, write_edit_backup, write_media
+from testing_fixtures import TempMediaFolder, get_test_context, write_edit_backup, write_media
 
 
 class _Unchanged(Exception):
@@ -33,7 +33,13 @@ class CutOffPublishTests(unittest.TestCase):
                 raise _Unchanged
 
             with self.assertLogs("dataforge.assets.edit_state", "WARNING"):
-                result = run_edit_spec_job(root, [media], already_done, unchanged=_Unchanged)
+                result = run_edit_spec_job(
+                    root,
+                    [media],
+                    already_done,
+                    unchanged=_Unchanged,
+                    claims=get_test_context().claims,
+                )
 
             self.assertEqual(media.read_bytes(), b"render the server died publishing")
             self.assertEqual(result["stats"]["unchanged"], 1)

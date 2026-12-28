@@ -14,25 +14,26 @@ from fastapi import FastAPI
 
 from dataforge.app.api.events import router
 from dataforge.app.app_server import AppServer
-from dataforge.platform import events
+from dataforge.app.context import create_context
 
 GRACEFUL_SECONDS = 5
 
 
-def _events_app() -> FastAPI:
+def _events_app(context) -> FastAPI:
     app = FastAPI()
+    app.state.context = context
     app.include_router(router, prefix="/api")
     return app
 
 
 class AppServerShutdownTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
-        self.addCleanup(events.clear_subscribers_for_tests)
+        self.context = create_context()
+        self.addCleanup(self.context.events.clear_subscribers_for_tests)
 
     async def test_shutdown_ends_an_open_stream_instead_of_cancelling_it(self) -> None:
         config = uvicorn.Config(
-            _events_app(),
+            _events_app(self.context),
             lifespan="off",
             log_config=None,
             timeout_graceful_shutdown=GRACEFUL_SECONDS,

@@ -12,7 +12,6 @@ from PIL import Image, ImageStat, PngImagePlugin
 from pydantic import ValidationError
 
 from dataforge.assets import edit_state as edit_sidecars
-from dataforge.assets.claims import claim
 from dataforge.modules.editing import image as image_edit
 from dataforge.modules.editing import wire as schemas
 from dataforge.modules.editing.operations.strip_metadata import strip_file_metadata
@@ -28,6 +27,8 @@ from dataforge.platform.imaging.png_chunks import iter_png_chunks
 from dataforge.platform.wire import SizeFit
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_changes,
+    get_test_context,
     make_png_bytes,
     write_image,
     write_jpeg,
@@ -580,12 +581,17 @@ class AdjustSpecTests(unittest.TestCase):
 
 
 class ApplyImageEditTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_the_first_edit_stores_the_original_and_writes_the_result(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
             original = media.read_bytes()
 
-            result = image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            result = image_edit.apply_image_edit(
+                media, ImageEditSpec(rotate=90), changes=self.changes
+            )
 
             self.assertEqual(edit_sidecars.backup_path_for(media).read_bytes(), original)
             self.assertTrue(result.has_backup)
@@ -599,8 +605,10 @@ class ApplyImageEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-            response = image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
+            response = image_edit.apply_image_edit(
+                media, ImageEditSpec(rotate=90), changes=self.changes
+            )
 
             self.assertFalse(response.replaced_externally)
             with Image.open(media) as written:
@@ -616,7 +624,7 @@ class ApplyImageEditTests(unittest.TestCase):
                 effect=StyleEffect(preset="blue_hour", strength=0.99),
             )
 
-            image_edit.apply_image_edit(media, spec)
+            image_edit.apply_image_edit(media, spec, changes=self.changes)
 
             self.assertEqual(image_edit.read_image_edit_spec(media), spec)
 
@@ -630,7 +638,9 @@ class ApplyImageEditTests(unittest.TestCase):
                 side_effect=OSError("denied"),
             ):
                 with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                    image_edit.apply_image_edit(
+                        media, ImageEditSpec(rotate=90), changes=self.changes
+                    )
 
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
@@ -643,12 +653,15 @@ class ApplyImageEditTests(unittest.TestCase):
             media.write_bytes(b"GIF89a")
 
             with self.assertRaises(ValueError):
-                image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
 
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
 
 
 class FormatPreservationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_each_format_is_written_back_as_itself(self) -> None:
         """The temp file carries no media suffix, so the format has to be named, not sniffed."""
         for name, expected in (
@@ -662,7 +675,9 @@ class FormatPreservationTests(unittest.TestCase):
                 with TempMediaFolder() as root:
                     media = write_image(root, name, width=WIDTH, height=HEIGHT)
 
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                    image_edit.apply_image_edit(
+                        media, ImageEditSpec(rotate=90), changes=self.changes
+                    )
 
                     with Image.open(media) as written:
                         self.assertEqual(written.format, expected)
@@ -673,7 +688,7 @@ class FormatPreservationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
 
             self.assertLess(png_zlib_level(media), 3)
 
@@ -682,7 +697,7 @@ class FormatPreservationTests(unittest.TestCase):
             media = root / "sprite.png"
             Image.new("RGBA", (WIDTH, HEIGHT), (255, 0, 0, 0)).save(media)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
 
             with Image.open(media) as written:
                 self.assertIn("A", written.getbands())
@@ -695,7 +710,7 @@ class FormatPreservationTests(unittest.TestCase):
             indexed.putpalette([255, 0, 0] + [0] * 765)
             indexed.save(media, transparency=0)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
 
             with Image.open(media) as written:
                 self.assertIn("A", written.getbands())
@@ -705,13 +720,17 @@ class FormatPreservationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
 
             with Image.open(media) as written:
                 self.assertNotIn("A", written.getbands())
 
 
 class MetadataTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.ctx = get_test_context()
+        self.changes = self.ctx.changes
+
     def test_a_png_keeps_its_text_chunks_byte_for_byte_across_edits(self) -> None:
         for compressed in (False, True):
             with self.subTest(compressed=compressed), TempMediaFolder() as root:
@@ -721,9 +740,11 @@ class MetadataTests(unittest.TestCase):
                 )
                 before = png_text_chunks(media)
 
-                image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
                 # Read from the first result this time, which has to have kept them too.
-                image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+                image_edit.apply_image_edit(
+                    media, ImageEditSpec(mirror_h=True), changes=self.changes
+                )
 
                 self.assertEqual(png_text_chunks(media), before)
 
@@ -731,11 +752,11 @@ class MetadataTests(unittest.TestCase):
         """The original still has it, but the user removed it from the file they have."""
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png", text_chunks=WORKFLOW_TEXT)
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-            with claim([media], "strip"):
-                strip_file_metadata(media)
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=self.changes)
+            with self.ctx.claims.claim([media], "strip"):
+                strip_file_metadata(media, changes=self.changes)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=180))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=180), changes=self.changes)
 
             self.assertEqual(png_text_chunks(media), [])
 
@@ -746,7 +767,7 @@ class MetadataTests(unittest.TestCase):
                 media, exif=turned_exif(), xmp=TURNED_XMP, comment=b"shot one"
             )
 
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
 
             with Image.open(media) as written:
                 exif = written.getexif()
@@ -762,7 +783,7 @@ class MetadataTests(unittest.TestCase):
             media = root / "photo.webp"
             Image.new("RGB", (WIDTH, HEIGHT)).save(media, exif=turned_exif(), xmp=TURNED_XMP)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
 
             with Image.open(media) as written:
                 exif = written.getexif()
@@ -777,7 +798,7 @@ class MetadataTests(unittest.TestCase):
             media = root / "photo.png"
             Image.new("RGB", (WIDTH, HEIGHT)).save(media, format="JPEG", exif=turned_exif())
 
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
 
             with Image.open(media) as written:
                 self.assertEqual(written.format, "PNG")
@@ -792,7 +813,7 @@ class MetadataTests(unittest.TestCase):
             text.add_itxt("XML:com.adobe.xmp", TURNED_XMP.decode())
             Image.new("RGB", (WIDTH, HEIGHT)).save(media, pnginfo=text)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
 
             with Image.open(media) as written:
                 self.assertNotIn(ORIENTATION_TAG, written.getexif())
@@ -806,7 +827,9 @@ class ExifOrientationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_jpeg(root, "photo.jpg", width=64, height=48, orientation=6)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(
+                media, ImageEditSpec(rotate=90), changes=create_test_changes()
+            )
 
             # Displayed 48x64, turned another quarter, lands at 64x48, not 48x64.
             with Image.open(media) as written:
@@ -816,12 +839,13 @@ class ExifOrientationTests(unittest.TestCase):
 
 class RevertImageEditTests(unittest.TestCase):
     def test_reverting_restores_the_original_bytes_and_clears_the_spec(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
             original = media.read_bytes()
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=changes)
 
-            result = image_edit.revert_image_edit(media)
+            result = image_edit.revert_image_edit(media, changes=changes)
 
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(result.has_backup)
@@ -837,13 +861,16 @@ class ResolveImageFormatTests(unittest.TestCase):
 class SameStemSiblingTests(unittest.TestCase):
     """scene.jpg and scene.png keep separate specs, as they keep separate originals."""
 
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_editing_one_sibling_leaves_the_other_unedited(self) -> None:
         with TempMediaFolder() as root:
             jpg = write_image(root, "scene.jpg", width=WIDTH, height=HEIGHT)
             png = write_image(root, "scene.png", width=WIDTH, height=HEIGHT)
 
-            image_edit.apply_image_edit(jpg, ImageEditSpec(scale=0.5))
-            image_edit.apply_image_edit(png, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(jpg, ImageEditSpec(scale=0.5), changes=self.changes)
+            image_edit.apply_image_edit(png, ImageEditSpec(rotate=90), changes=self.changes)
 
             self.assertEqual(image_edit.read_image_edit_spec(jpg), ImageEditSpec(scale=0.5))
             self.assertEqual(image_edit.read_image_edit_spec(png), ImageEditSpec(rotate=90))
@@ -852,10 +879,10 @@ class SameStemSiblingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             jpg = write_image(root, "scene.jpg", width=WIDTH, height=HEIGHT)
             png = write_image(root, "scene.png", width=WIDTH, height=HEIGHT)
-            image_edit.apply_image_edit(jpg, ImageEditSpec(scale=0.5))
-            image_edit.apply_image_edit(png, ImageEditSpec(rotate=90))
+            image_edit.apply_image_edit(jpg, ImageEditSpec(scale=0.5), changes=self.changes)
+            image_edit.apply_image_edit(png, ImageEditSpec(rotate=90), changes=self.changes)
 
-            image_edit.revert_image_edit(jpg)
+            image_edit.revert_image_edit(jpg, changes=self.changes)
 
             self.assertIsNone(image_edit.read_image_edit_spec(jpg))
             self.assertEqual(image_edit.read_image_edit_spec(png), ImageEditSpec(rotate=90))
@@ -866,17 +893,22 @@ class SameStemSiblingTests(unittest.TestCase):
 class ExternalReplacementTests(unittest.TestCase):
     """The next edit must not render from the old backup over an externally replaced file."""
 
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def _replace(self, media: Path, color: tuple[int, int, int]) -> None:
         Image.new("RGB", (WIDTH, HEIGHT), color).save(media)
 
     def test_the_next_edit_renders_the_replacement(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT, color=RED)
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
             self._replace(media, BLUE)
 
             with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
-                response = image_edit.apply_image_edit(media, ImageEditSpec(mirror_v=True))
+                response = image_edit.apply_image_edit(
+                    media, ImageEditSpec(mirror_v=True), changes=self.changes
+                )
 
             self.assertTrue(response.replaced_externally)
             self.assertTrue(response.has_backup)
@@ -888,11 +920,11 @@ class ExternalReplacementTests(unittest.TestCase):
     def test_a_revert_keeps_the_replacement(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT, color=RED)
-            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
             self._replace(media, BLUE)
 
             with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
-                response = image_edit.revert_image_edit(media)
+                response = image_edit.revert_image_edit(media, changes=self.changes)
 
             self.assertTrue(response.replaced_externally)
             self.assertFalse(response.has_backup)
@@ -917,13 +949,13 @@ class ExternalReplacementTests(unittest.TestCase):
                 side_effect=RuntimeError("render boom"),
             ):
                 with self.assertRaisesRegex(RuntimeError, "render boom"):
-                    image_edit.apply_image_edit(media, spec)
+                    image_edit.apply_image_edit(media, spec, changes=self.changes)
 
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertFalse(edit_sidecars.has_backup(media))
 
             write_image(root, "photo.png", width=16, height=16, color=(200, 100, 50))
-            image_edit.apply_image_edit(media, spec)
+            image_edit.apply_image_edit(media, spec, changes=self.changes)
             with Image.open(edit_sidecars.backup_path_for(media)) as backed:
                 self.assertEqual(backed.getpixel((0, 0))[:3], (200, 100, 50))
 
@@ -933,7 +965,7 @@ class ExternalReplacementTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(RuntimeError, "second boom"):
                     image_edit.apply_image_edit(
-                        media, ImageEditSpec(adjust=ColorAdjust(exposure=0.4))
+                        media, ImageEditSpec(adjust=ColorAdjust(exposure=0.4)), changes=self.changes
                     )
 
             self.assertTrue(edit_sidecars.backup_path_for(media).is_file())

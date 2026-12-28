@@ -10,13 +10,6 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.app.companions import create_companions
-from dataforge.assets.companions import (
-    is_caption_sidecar_name,
-    media_group_paths,
-    publish_leftover_paths,
-    shared_stem_paths,
-    stem_keyed_paths,
-)
 from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     NON_CAPTION_JSON_SUFFIXES,
@@ -32,6 +25,8 @@ from dataforge.modules.generation.candidates import accept_candidate, write_cand
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_context,
+    get_test_context,
     write_image,
     write_media,
     write_mp4_video,
@@ -91,12 +86,13 @@ class CompanionRulesTableTests(unittest.TestCase):
     def test_non_caption_json_suffixes_match_constants(self) -> None:
         registry = create_companions()
         self.assertEqual(set(registry.non_caption_json_suffixes()), set(NON_CAPTION_JSON_SUFFIXES))
-        self.assertTrue(is_caption_sidecar_name("photo.txt"))
-        self.assertTrue(is_caption_sidecar_name("photo.json"))
+        self.assertTrue(registry.is_caption_sidecar_name("photo.txt"))
+        self.assertTrue(registry.is_caption_sidecar_name("photo.json"))
         for suffix in NON_CAPTION_JSON_SUFFIXES:
-            self.assertFalse(is_caption_sidecar_name(f"photo.png{suffix}"), suffix)
+            self.assertFalse(registry.is_caption_sidecar_name(f"photo.png{suffix}"), suffix)
 
     def test_media_group_and_model_exclusions_and_shared_stems(self) -> None:
+        registry = create_companions()
         with TempMediaFolder() as root:
             media = write_media(root, "scene.png")
             write_txt_caption(media, "A scene.")
@@ -130,7 +126,7 @@ class CompanionRulesTableTests(unittest.TestCase):
             wm_dir.mkdir()
             wm_copy = write_media(wm_dir, "scene.png")
 
-            group = media_group_paths(media)
+            group = registry.media_group_paths(media)
             self.assertEqual(group[0], media)
             self.assertEqual(
                 set(group[1:]),
@@ -155,14 +151,14 @@ class CompanionRulesTableTests(unittest.TestCase):
             model = write_safetensors(root, "weights.safetensors")
             (root / "weights.txt").write_text("Not for model.", encoding="utf-8")
             (backup_dir / "weights.txt").write_text("Not for model.", encoding="utf-8")
-            self.assertEqual(media_group_paths(model), [model])
+            self.assertEqual(registry.media_group_paths(model), [model])
 
             # Only stem-keyed paths (captions & caption backups) are shared across siblings.
-            self.assertEqual(shared_stem_paths(media), set())
+            self.assertEqual(registry.shared_stem_paths(media), set())
             sibling = write_media(root, "scene.jpg")
-            self.assertEqual(shared_stem_paths(media), stem_keyed_paths(media))
+            self.assertEqual(registry.shared_stem_paths(media), registry.stem_keyed_paths(media))
             self.assertEqual(
-                stem_keyed_paths(sibling),
+                registry.stem_keyed_paths(sibling),
                 {
                     root / "scene.txt",
                     root / "scene.json",
@@ -277,8 +273,11 @@ class CompanionSweepTests(unittest.TestCase):
             edit_stale.write_bytes(b"a")
             comfy_stale.write_bytes(b"b")
 
-            self.assertEqual(set(publish_leftover_paths(media)), {edit_stale, comfy_stale})
-            delete_media_with_sidecars(media)
+            ctx = get_test_context()
+            self.assertEqual(
+                set(ctx.companions.publish_leftover_paths(media)), {edit_stale, comfy_stale}
+            )
+            delete_media_with_sidecars(media, changes=ctx.changes)
             self.assertFalse(edit_stale.exists())
             self.assertFalse(comfy_stale.exists())
 
@@ -290,6 +289,7 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
             staging = root / STAGING_DIR_NAME
             staging.mkdir()
             candidate = write_image(staging, "old.png")
+            ctx = get_test_context()
             write_candidate_sidecar(
                 candidate,
                 ComfyCandidateSidecar(
@@ -298,10 +298,11 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
                     prompt_id="p1",
                     created_at="2026-01-01T00:00:00Z",
                 ),
+                changes=ctx.changes,
             )
 
             target = root / "new.jpg"
-            rename_media_group(source, target)
+            rename_media_group(source, target, companions=ctx.companions, db=ctx.db)
 
             moved_record = staging / "new.png.comfy.json"
             self.assertTrue(moved_record.is_file())
@@ -324,6 +325,7 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
             staging = root / STAGING_DIR_NAME
             staging.mkdir()
             candidate = write_image(staging, "photo.png")
+            ctx = get_test_context()
             write_candidate_sidecar(
                 candidate,
                 ComfyCandidateSidecar(
@@ -332,6 +334,7 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
                     prompt_id="p1",
                     created_at="2026-01-01T00:00:00Z",
                 ),
+                changes=ctx.changes,
             )
 
             trashed: list[Path] = []
@@ -342,7 +345,7 @@ class CompanionRenameAndReplaceTests(unittest.TestCase):
                 return True
 
             with patch("dataforge.modules.generation.candidates.delete_path", record_delete):
-                accept_candidate(media)
+                accept_candidate(media, changes=ctx.changes)
 
             self.assertTrue((root / "photo.png").is_file())
             self.assertTrue((root / "photo.txt").is_file())
@@ -366,7 +369,13 @@ class CompanionFingerprintSlotStabilityTests(unittest.TestCase):
             write_mp4_video(root, "clip.mp4")
             write_safetensors(root, "lora.safetensors")
 
-            service = SnapshotService()
+            ctx = create_test_context()
+            service = SnapshotService(
+                facets=ctx.facets,
+                companions=ctx.companions,
+                colors=ctx.colors,
+                revisions=ctx.revisions,
+            )
             before_snap = service.refresh(root)
             assert before_snap is not None
             before_stamp = before_snap.entries["lora.safetensors"].stamp

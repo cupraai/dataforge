@@ -1,11 +1,18 @@
 import unittest
+from functools import partial
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
+from dataforge.engine.notifications_store import delete_all_notifications
 from dataforge.engine.notifications_store import (
-    clear_notifications_for_tests,
-    init_notifications_table,
+    init_notifications_table as _init_notifications_table,
 )
-from dataforge.platform import events
+
+events = context.events
+init_notifications_table = partial(_init_notifications_table, context.db)
+
+
+def clear_notifications_for_tests() -> None:
+    delete_all_notifications(context.db)
 
 
 class NotificationRouteTests(unittest.TestCase):

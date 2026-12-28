@@ -12,7 +12,13 @@ from dataforge.assets.edit_state import backup_path_for, edit_spec_path
 from dataforge.assets.importing import import_uploaded_files
 from dataforge.modules.editing.image import apply_image_edit
 from dataforge.modules.editing.wire import ImageEditSpec
-from testing_fixtures import TempMediaFolder, write_image
+from testing_fixtures import TempMediaFolder, get_test_context, isolate_test_database, write_image
+
+isolate_test_database()
+
+
+def _changes():
+    return get_test_context().changes
 
 
 class ImportWriteFailureTests(unittest.TestCase):
@@ -30,7 +36,10 @@ class ImportWriteFailureTests(unittest.TestCase):
 
             with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=copy):
                 result = import_uploaded_files(
-                    root, [(destination.name, io.BytesIO(b"landscape"))], overwrite=True
+                    root,
+                    [(destination.name, io.BytesIO(b"landscape"))],
+                    changes=_changes(),
+                    overwrite=True,
                 )
 
             self.assertEqual(result, {"copied": [destination.name], "skipped": [], "rejected": []})
@@ -46,7 +55,10 @@ class ImportWriteFailureTests(unittest.TestCase):
             with patch("os.replace", side_effect=PermissionError("Destination is locked")):
                 with self.assertRaises(PermissionError):
                     import_uploaded_files(
-                        root, [(destination.name, io.BytesIO(b"new landscape"))], overwrite=True
+                        root,
+                        [(destination.name, io.BytesIO(b"new landscape"))],
+                        changes=_changes(),
+                        overwrite=True,
                     )
 
             self.assertEqual(destination.read_bytes(), original)
@@ -64,7 +76,7 @@ class ImportWriteFailureTests(unittest.TestCase):
 
             with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=copy):
                 result = import_uploaded_files(
-                    root, [(destination.name, io.BytesIO(b"new landscape"))]
+                    root, [(destination.name, io.BytesIO(b"new landscape"))], changes=_changes()
                 )
 
             self.assertEqual(result, {"copied": [], "skipped": [destination.name], "rejected": []})
@@ -80,7 +92,9 @@ class ImportWriteFailureTests(unittest.TestCase):
 
             with patch.object(upload, "read", side_effect=[b"partial", OSError("Read failed")]):
                 with self.assertRaises(OSError):
-                    import_uploaded_files(root, [(destination.name, upload)], overwrite=True)
+                    import_uploaded_files(
+                        root, [(destination.name, upload)], changes=_changes(), overwrite=True
+                    )
 
             self.assertEqual(destination.read_bytes(), original)
             self.assertEqual(list(root.iterdir()), [destination])
@@ -91,7 +105,7 @@ class ImportWriteFailureTests(unittest.TestCase):
 
             with patch.object(upload, "read", side_effect=[b"partial", OSError("Read failed")]):
                 with self.assertRaises(OSError):
-                    import_uploaded_files(root, [("landscape.png", upload)])
+                    import_uploaded_files(root, [("landscape.png", upload)], changes=_changes())
 
             self.assertEqual(list(root.iterdir()), [])
 
@@ -108,7 +122,10 @@ class ImportWriteFailureTests(unittest.TestCase):
             with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=fail_copy):
                 with self.assertRaises(OSError):
                     import_uploaded_files(
-                        root, [(destination.name, io.BytesIO(b"new landscape"))], overwrite=True
+                        root,
+                        [(destination.name, io.BytesIO(b"new landscape"))],
+                        changes=_changes(),
+                        overwrite=True,
                     )
 
             self.assertEqual(destination.read_bytes(), original)
@@ -129,20 +146,23 @@ class ImportOverEditedMediaTests(unittest.TestCase):
     def test_the_next_edit_renders_the_imported_file_not_the_old_original(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=32, height=16, color=(255, 0, 0))
-            apply_image_edit(media, ImageEditSpec(rotate=90))
+            apply_image_edit(media, ImageEditSpec(rotate=90), changes=_changes())
             caption = root / "photo.txt"
             caption.write_text("kept", encoding="utf-8")
 
             with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
                 import_uploaded_files(
-                    root, [("photo.png", io.BytesIO(_png_bytes((0, 255, 0))))], overwrite=True
+                    root,
+                    [("photo.png", io.BytesIO(_png_bytes((0, 255, 0))))],
+                    changes=_changes(),
+                    overwrite=True,
                 )
 
             self.assertFalse(backup_path_for(media).exists())
             self.assertFalse(edit_spec_path(media).exists())
             self.assertEqual(caption.read_text(encoding="utf-8"), "kept")
 
-            apply_image_edit(media, ImageEditSpec(mirror_h=True))
+            apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=_changes())
             with Image.open(media) as edited:
                 self.assertEqual(edited.size, (32, 16))
                 self.assertEqual(edited.convert("RGB").getpixel((0, 0)), (0, 255, 0))
@@ -150,11 +170,13 @@ class ImportOverEditedMediaTests(unittest.TestCase):
     def test_importing_a_caption_leaves_the_edit_alone(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png", width=32, height=16)
-            apply_image_edit(media, ImageEditSpec(rotate=90))
+            apply_image_edit(media, ImageEditSpec(rotate=90), changes=_changes())
             (root / "photo.txt").write_text("old", encoding="utf-8")
 
             with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
-                import_uploaded_files(root, [("photo.txt", io.BytesIO(b"new"))], overwrite=True)
+                import_uploaded_files(
+                    root, [("photo.txt", io.BytesIO(b"new"))], changes=_changes(), overwrite=True
+                )
 
             self.assertTrue(backup_path_for(media).is_file())
 

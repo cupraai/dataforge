@@ -36,8 +36,7 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseJobSettings,
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflow, ComfyWorkflowError
-from dataforge.platform.settings import effective_settings
-from testing_fixtures import TempMediaFolder, write_image
+from testing_fixtures import TempMediaFolder, get_test_context, write_image
 
 ALL_GENERATION_OPERATIONS: dict[str, Operation[Any]] = {
     "comfy_run": COMFY_RUN_OPERATION,
@@ -172,7 +171,7 @@ class GenerationGoldenPlanTests(unittest.TestCase):
                 )
                 ctx = PlanContext(
                     folder_view=_OrderedFolderView(target, folder_files),
-                    settings=effective_settings(),
+                    settings=get_test_context().settings.effective(),
                     services=services,
                 )
                 scope = Scope(folder=target, as_step=bool(context.get("editing_step")))
@@ -279,6 +278,7 @@ class GenerationOperationContractTests(unittest.TestCase):
 
     def test_memory_keeps_start_path_across_edit_runs_and_skips_embedded(self) -> None:
         folder_key = "/comfy-memory-test"
+        db = get_test_context().db
         assert COMFY_RUN_OPERATION.memory is not None
 
         with patch(
@@ -286,6 +286,7 @@ class GenerationOperationContractTests(unittest.TestCase):
             return_value=True,
         ):
             COMFY_RUN_OPERATION.memory.save(
+                db,
                 folder_key,
                 ComfyRunRunSettings(
                     preset="hybrid",
@@ -301,6 +302,7 @@ class GenerationOperationContractTests(unittest.TestCase):
             return_value=False,
         ):
             COMFY_RUN_OPERATION.memory.save(
+                db,
                 folder_key,
                 ComfyRunRunSettings(
                     preset="hybrid",
@@ -312,6 +314,7 @@ class GenerationOperationContractTests(unittest.TestCase):
 
         # Embedded source run must not overwrite remembered preset settings.
         COMFY_RUN_OPERATION.memory.save(
+            db,
             folder_key,
             ComfyRunRunSettings(
                 preset="",
@@ -320,7 +323,7 @@ class GenerationOperationContractTests(unittest.TestCase):
             ),
         )
 
-        loaded = COMFY_RUN_OPERATION.memory.load(folder_key).model_dump()
+        loaded = COMFY_RUN_OPERATION.memory.load(db, folder_key).model_dump()
         self.assertEqual(loaded["preset"], "hybrid")
         self.assertTrue(loaded["overwrite_candidates"])
         self.assertEqual(loaded["by_preset"]["hybrid"]["start_path"], "/dataset/start.png")
@@ -328,11 +331,12 @@ class GenerationOperationContractTests(unittest.TestCase):
 
         assert COMFY_SHOWCASE_OPERATION.memory is not None
         COMFY_SHOWCASE_OPERATION.memory.save(
+            db,
             folder_key,
             ComfyShowcaseJobSettings(preset="portrait_lora", subject_loras=["a.safetensors"]),
         )
         self.assertEqual(
-            COMFY_SHOWCASE_OPERATION.memory.load(folder_key).model_dump()["preset"],
+            COMFY_SHOWCASE_OPERATION.memory.load(db, folder_key).model_dump()["preset"],
             "portrait_lora",
         )
 
@@ -377,11 +381,12 @@ class GenerationOperationContractTests(unittest.TestCase):
             sample = write_image(root, "a.png")
             png_bytes = sample.read_bytes()
             write_image(root, "b.png")
+            app_ctx = get_test_context()
             ctx = RunContext(
                 run_id="slot-test",
-                changes=None,
+                changes=app_ctx.changes,
                 compute=None,
-                settings=effective_settings(),
+                settings=app_ctx.settings.effective(),
                 should_cancel=lambda: False,
                 on_progress=None,
                 slot=spy_slot,
@@ -547,11 +552,12 @@ class GenerationOperationContractTests(unittest.TestCase):
             seed_nodes=(),
             prompt_node=None,
         )
+        app_ctx = get_test_context()
         ctx = RunContext(
             run_id="step-test",
-            changes=None,
+            changes=app_ctx.changes,
             compute=None,
-            settings=effective_settings(),
+            settings=app_ctx.settings.effective(),
             should_cancel=lambda: False,
             on_progress=None,
             slot=lambda _resource: nullcontext(),
@@ -599,7 +605,7 @@ class GenerationPlanScalePerformanceTests(unittest.TestCase):
             }
             ctx = PlanContext(
                 folder_view=ScanFolderView(resolved_root),
-                settings=effective_settings(),
+                settings=get_test_context().settings.effective(),
                 services=PlanServices(comfy="ready", comfy_presets=presets),
             )
             scope = Scope(folder=resolved_root)

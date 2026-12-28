@@ -2,8 +2,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_image
+from dataforge.app.context import ContextDep
 from dataforge.assets.edit_state import has_backup, original_path_for
-from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.color.auto import suggest_image_adjust
 from dataforge.modules.editing.image import (
     IMAGE_EDIT_DIRECT_OPERATION_ID,
@@ -39,6 +39,7 @@ def read_image_edit(
 
 @router.post("/media/image-edit", response_model=ImageEditResponse)
 def edit_image(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an image file"),
     body: ImageEditSpec = ...,
 ) -> ImageEditResponse:
@@ -48,7 +49,7 @@ def edit_image(
         raise HTTPException(status_code=400, detail="This edit would not change the image")
 
     try:
-        result = job_manager.run_and_wait(IMAGE_EDIT_DIRECT_OPERATION_ID, media, body)
+        result = context.engine.run_and_wait(IMAGE_EDIT_DIRECT_OPERATION_ID, media, body)
         if not isinstance(result.details, ImageEditResponse):
             raise HTTPException(status_code=409, detail="The edit was cancelled")
         return result.details
@@ -72,11 +73,12 @@ def auto_adjust_image(
 
 @router.post("/media/image-edit/revert", response_model=ImageEditResponse)
 def revert_image(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an image file"),
 ) -> ImageEditResponse:
     media = resolve_editable_image(path)
 
     try:
-        return revert_image_edit(media)
+        return revert_image_edit(media, changes=context.changes)
     except (ValueError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc

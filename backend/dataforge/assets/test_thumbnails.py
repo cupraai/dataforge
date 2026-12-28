@@ -13,6 +13,7 @@ from PIL import Image
 from dataforge.assets.media_cache import (
     ADTS_PLAYBACK_SUFFIX,
     PARTIAL_SUFFIX,
+    MediaCache,
     ThumbnailError,
     ThumbnailUnavailableError,
     get_thumbnail_cache_dir,
@@ -21,13 +22,11 @@ from dataforge.assets.media_cache import (
 from dataforge.assets.thumbnails import (
     _GENERATION_LOCK_STRIPES,
     WAVEFORM_ASPECT,
+    ThumbnailService,
     _render_display_image,
     _render_image_thumbnail,
     _video_thumbnail_commands,
     clear_thumbnail_cache,
-    current_thumbnails,
-    get_or_create_display_image,
-    get_or_create_thumbnail,
     thumbnail_cache_path,
     thumbnail_cache_stats,
 )
@@ -35,6 +34,7 @@ from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
+    get_test_context,
     make_png_bytes,
     write_flac,
     write_gif,
@@ -47,12 +47,16 @@ from testing_fixtures import (
 )
 
 
+def _thumbs() -> ThumbnailService:
+    return get_test_context().thumbnails
+
+
 class ThumbnailGenerationTests(CacheFolderTestCase):
     def test_generates_webp_thumbnail_for_images(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, width=640, height=480)
 
-            thumbnail = get_or_create_thumbnail(media, 200)
+            thumbnail = _thumbs().get_or_create_thumbnail(media, 200)
 
             self.assertTrue(thumbnail.is_file())
             with Image.open(thumbnail) as image:
@@ -68,7 +72,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                     source.putpixel((x, y), (40, 180, 220, 255))
             source.save(media, format="PNG")
 
-            thumbnail = get_or_create_thumbnail(media, 64)
+            thumbnail = _thumbs().get_or_create_thumbnail(media, 64)
 
             with Image.open(thumbnail) as image:
                 self.assertEqual(image.format, "WEBP")
@@ -76,21 +80,21 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                 self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
 
     def test_generation_locks_stay_bounded_across_many_keys(self) -> None:
-        thumbnails = current_thumbnails()
+        thumbnails = ThumbnailService(media_cache=MediaCache())
         locks = {id(thumbnails._generation_lock(f"key-{index}")) for index in range(1000)}
         self.assertLessEqual(len(locks), _GENERATION_LOCK_STRIPES)
 
     def test_reuses_cached_thumbnail_until_source_changes(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, width=320, height=240)
-            first = get_or_create_thumbnail(media, 160)
-            second = get_or_create_thumbnail(media, 160)
+            first = _thumbs().get_or_create_thumbnail(media, 160)
+            second = _thumbs().get_or_create_thumbnail(media, 160)
 
             self.assertEqual(first, second)
             self.assertEqual(first, thumbnail_cache_path(media, 160))
 
             media.write_bytes(make_png_bytes(width=128, height=96))
-            third = get_or_create_thumbnail(media, 160)
+            third = _thumbs().get_or_create_thumbnail(media, 160)
 
             self.assertNotEqual(first, third)
 
@@ -106,7 +110,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                     if child.is_dir():
                         child.rmdir()
 
-            thumbnail = get_or_create_thumbnail(media, 200)
+            thumbnail = _thumbs().get_or_create_thumbnail(media, 200)
 
             self.assertTrue(cache_dir.is_dir())
             self.assertTrue(thumbnail.is_file())
@@ -119,7 +123,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
 
             # If a GIF ever reached the video branch this would raise instead.
             with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
-                thumbnail = get_or_create_thumbnail(media, 200)
+                thumbnail = _thumbs().get_or_create_thumbnail(media, 200)
 
             self.assertEqual(thumbnail.suffix, ".webp")
             self.assertGreater(thumbnail.stat().st_size, 0)
@@ -132,7 +136,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
 
                     # Reaching the video branch would raise without ffmpeg.
                     with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
-                        thumbnail = get_or_create_thumbnail(media, 200)
+                        thumbnail = _thumbs().get_or_create_thumbnail(media, 200)
 
                     with Image.open(thumbnail) as image:
                         self.assertEqual(image.format, "WEBP")
@@ -146,7 +150,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
 
                     with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                         with self.assertRaisesRegex(Exception, "ffmpeg"):
-                            get_or_create_thumbnail(video, 200)
+                            _thumbs().get_or_create_thumbnail(video, 200)
 
     def test_video_thumbnail_targets_first_frame(self) -> None:
         commands = _video_thumbnail_commands(Path("clip.mp4"), Path("thumb.webp"), 200)
@@ -167,7 +171,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
             with patch(
                 "dataforge.assets.thumbnails._render_video_thumbnail", side_effect=_fake_render
             ):
-                thumbnail = get_or_create_thumbnail(video, 200)
+                thumbnail = _thumbs().get_or_create_thumbnail(video, 200)
 
             self.assertTrue(thumbnail.is_file())
             self.assertGreater(thumbnail.stat().st_size, 0)
@@ -180,7 +184,7 @@ class NewImageFormatTests(CacheFolderTestCase):
                 media = root / name
                 Image.new("RGB", (320, 240), (10, 120, 200)).save(media, format=image_format)
 
-                with Image.open(get_or_create_thumbnail(media, 160)) as image:
+                with Image.open(_thumbs().get_or_create_thumbnail(media, 160)) as image:
                     self.assertEqual((image.format, image.size), ("WEBP", (160, 120)))
 
     def test_display_rendition_keeps_transparency_and_applies_orientation(self) -> None:
@@ -191,7 +195,7 @@ class NewImageFormatTests(CacheFolderTestCase):
                 media, format="TIFF", tiffinfo={274: 6}, compression="tiff_lzw"
             )
 
-            with Image.open(get_or_create_display_image(media)) as image:
+            with Image.open(_thumbs().get_or_create_display_image(media)) as image:
                 self.assertEqual((image.size, image.mode), ((20, 40), "RGBA"))
                 self.assertEqual(image.getpixel((5, 5))[3], 128)
 
@@ -200,7 +204,7 @@ class NewImageFormatTests(CacheFolderTestCase):
             media = root / "deep.tiff"
             Image.new("I;16", (16, 16), 32768).save(media, format="TIFF")
 
-            with Image.open(get_or_create_display_image(media)) as image:
+            with Image.open(_thumbs().get_or_create_display_image(media)) as image:
                 red, green, blue = image.convert("RGB").getpixel((8, 8))
             self.assertTrue(all(120 <= channel <= 136 for channel in (red, green, blue)))
 
@@ -209,10 +213,10 @@ class NewImageFormatTests(CacheFolderTestCase):
             media = root / "scan.tiff"
             Image.new("RGB", (32, 32)).save(media, format="TIFF")
 
-            rendition = get_or_create_display_image(media)
+            rendition = _thumbs().get_or_create_display_image(media)
 
-            self.assertEqual(rendition, get_or_create_display_image(media))
-            self.assertNotEqual(rendition, get_or_create_thumbnail(media, 64))
+            self.assertEqual(rendition, _thumbs().get_or_create_display_image(media))
+            self.assertNotEqual(rendition, _thumbs().get_or_create_thumbnail(media, 64))
             clear_thumbnail_cache()
             self.assertFalse(rendition.exists())
 
@@ -223,7 +227,7 @@ class ModelThumbnailTests(CacheFolderTestCase):
             model = write_safetensors(root)
             with patch("dataforge.assets.thumbnails._render_video_thumbnail") as render:
                 with self.assertRaises(ThumbnailUnavailableError):
-                    get_or_create_thumbnail(model, 200)
+                    _thumbs().get_or_create_thumbnail(model, 200)
 
             render.assert_not_called()
 
@@ -235,14 +239,14 @@ class AudioWaveformThumbnailTests(CacheFolderTestCase):
                 with self.subTest(name=media.name):
                     with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                         with self.assertRaisesRegex(Exception, "ffmpeg"):
-                            get_or_create_thumbnail(media, 200)
+                            _thumbs().get_or_create_thumbnail(media, 200)
 
     @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not available")
     def test_audio_renders_a_tintable_waveform(self) -> None:
         with TempMediaFolder() as root:
             for media in (write_wav(root), write_flac(root)):
                 with self.subTest(name=media.name):
-                    thumbnail = get_or_create_thumbnail(media, 200)
+                    thumbnail = _thumbs().get_or_create_thumbnail(media, 200)
 
                     with Image.open(thumbnail) as image:
                         self.assertEqual(image.format, "WEBP")

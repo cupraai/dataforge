@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_image
+from dataforge.app.context import ContextDep
 from dataforge.assets.edit_state import original_path_for
 from dataforge.modules.editing.constants import MAX_IMAGE_FILLS
 from dataforge.modules.editing.fill.chain import (
@@ -64,6 +65,7 @@ def read_fill_presets() -> FillPresetsResponse:
 
 @router.post("/media/image-fill", response_model=ImageFillOperationResponse)
 def start_image_fill(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an image file"),
     tab: str = Query("", description="Client tab id, so progress reaches the right stream"),
     body: ImageFillRequest = ...,
@@ -74,23 +76,29 @@ def start_image_fill(
     try:
         # Refused before a generation runs; keeping its result would be refused anyway.
         refuse_animated_webp(original_path_for(media))
-        return start_fill(media, body, tab=tab or None)
+        return start_fill(media, body, tab=tab or None, engine=context.engine)
     except (AnimatedImageError, FillMaskError, ImageReadError, ComfyWorkflowError, OSError) as exc:
         raise _http_error(exc, _IMAGE_FILL_ERRORS) from exc
 
 
 @router.get("/media/image-fill/operation", response_model=ImageFillOperationResponse)
-def read_image_fill(id: str = _FILL_OPERATION_ID) -> ImageFillOperationResponse:
-    operation = get_fill_operation(id)
+def read_image_fill(
+    context: ContextDep,
+    id: str = _FILL_OPERATION_ID,
+) -> ImageFillOperationResponse:
+    operation = get_fill_operation(id, engine=context.engine)
     if operation is None:
         raise _fill_operation_gone()
     return operation
 
 
 @router.post("/media/image-fill/operation/cancel", response_model=ImageFillOperationResponse)
-def cancel_image_fill(id: str = _FILL_OPERATION_ID) -> ImageFillOperationResponse:
+def cancel_image_fill(
+    context: ContextDep,
+    id: str = _FILL_OPERATION_ID,
+) -> ImageFillOperationResponse:
     """Only its own ComfyUI prompt is touched."""
-    operation = cancel_fill_operation(id)
+    operation = cancel_fill_operation(id, engine=context.engine)
     if operation is None:
         raise _fill_operation_gone()
     return operation

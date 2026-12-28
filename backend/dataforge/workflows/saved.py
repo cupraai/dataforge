@@ -6,8 +6,8 @@ from collections.abc import Sequence
 
 from pydantic import ValidationError
 
-from dataforge.engine.catalog_slot import maybe_default_catalog
 from dataforge.engine.operation import Catalog
+from dataforge.platform.db import Database
 from dataforge.platform.preferences import JsonPreference
 from dataforge.workflows.constants import MAX_WORKFLOWS
 from dataforge.workflows.wire import Workflow, WorkflowsResponse, WorkflowStep
@@ -70,25 +70,25 @@ def _sorted(workflows: list[Workflow]) -> WorkflowsResponse:
     return WorkflowsResponse(workflows=ordered)
 
 
-def list_workflows() -> WorkflowsResponse:
-    return _store.get()
+def list_workflows(db: Database) -> WorkflowsResponse:
+    return _store.get(db)
 
 
-def find_workflow(name: str) -> Workflow | None:
+def find_workflow(db: Database, name: str) -> Workflow | None:
     key = name.strip().casefold()
-    return next((saved for saved in _store.get().workflows if _name_key(saved) == key), None)
+    return next((saved for saved in _store.get(db).workflows if _name_key(saved) == key), None)
 
 
 def save_workflow(
+    db: Database,
     workflow: Workflow,
     previous_name: str | None = None,
     *,
     catalog: Catalog | None = None,
 ) -> WorkflowsResponse:
     """Validate steps against ``catalog``, then add or replace ``previous_name``."""
-    resolved_catalog = catalog if catalog is not None else maybe_default_catalog()
-    if resolved_catalog is not None:
-        validate_workflow_steps(workflow.steps, resolved_catalog)
+    if catalog is not None:
+        validate_workflow_steps(workflow.steps, catalog)
 
     key = _name_key(workflow)
     replaced = (previous_name or workflow.name).strip().casefold()
@@ -104,12 +104,13 @@ def save_workflow(
             )
         return _sorted([*others, workflow])
 
-    return _store.modify(apply)
+    return _store.modify(db, apply)
 
 
-def delete_workflow(name: str) -> WorkflowsResponse:
+def delete_workflow(db: Database, name: str) -> WorkflowsResponse:
     """Removing an unsaved name changes nothing."""
     key = name.strip().casefold()
     return _store.modify(
-        lambda current: _sorted([kept for kept in current.workflows if _name_key(kept) != key])
+        db,
+        lambda current: _sorted([kept for kept in current.workflows if _name_key(kept) != key]),
     )

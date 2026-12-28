@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError
 
-from dataforge.assets.claims import MediaBusyError, claim, holds_claim, is_claimed
+from dataforge.assets.claims import ClaimRegistry, MediaBusyError
 
 if TYPE_CHECKING:
     from dataforge.assets.changes import FileChange
@@ -139,8 +139,8 @@ def read_spec[SpecT: BaseModel](media: Path, model: type[SpecT]) -> SpecT | None
         return None
 
 
-def _require_claim(media: Path) -> None:
-    if not holds_claim(media):
+def _require_claim(media: Path, claims: ClaimRegistry) -> None:
+    if not claims.holds_claim(media):
         raise RuntimeError(f"{media.name} was written without claiming it")
 
 
@@ -151,9 +151,9 @@ def discard_edit_state(media: Path) -> None:
             delete_path(path)
 
 
-def adopt_if_replaced(media: Path) -> bool:
+def adopt_if_replaced(media: Path, *, claims: ClaimRegistry) -> bool:
     """Make an externally replaced live file the new original; True if it was replaced."""
-    _require_claim(media)
+    _require_claim(media, claims)
     if not backup_path_for(media).is_file() or not _is_replaced(media, _read_record(media)):
         return False
     logger.info("%s changed outside DataForge; adopting it as the original", media.name)
@@ -211,9 +211,15 @@ def _publish_recorded(media: Path, record: EditRecord, *, change: FileChange | N
         raise
 
 
-def publish_with_spec(media: Path, spec: BaseModel, *, change: FileChange | None = None) -> None:
+def publish_with_spec(
+    media: Path,
+    spec: BaseModel,
+    *,
+    claims: ClaimRegistry,
+    change: FileChange | None = None,
+) -> None:
     """Publish the render waiting at ``temp_path_for(media)``, the name a sweep can finish."""
-    _require_claim(media)
+    _require_claim(media, claims)
     temp_path = temp_path_for(media)
     _keep_creation_time(media, temp_path)
     _publish_recorded(
@@ -223,7 +229,7 @@ def publish_with_spec(media: Path, spec: BaseModel, *, change: FileChange | None
     )
 
 
-def publish_rewrite(rewritten: Path, media: Path) -> None:
+def publish_rewrite(rewritten: Path, media: Path, *, claims: ClaimRegistry) -> None:
     """Replace ``media`` with an in-app rewrite of it that keeps its edit lineage.
 
     A file with no edit state, or one replaced outside DataForge, has no lineage to keep:
@@ -235,7 +241,7 @@ def publish_rewrite(rewritten: Path, media: Path) -> None:
         publish_replacing(rewritten, media, stale_path_for(media))
         return
 
-    _require_claim(media)
+    _require_claim(media, claims)
     temp_path = temp_path_for(media)
     os.replace(rewritten, temp_path)
     try:
@@ -244,11 +250,11 @@ def publish_rewrite(rewritten: Path, media: Path) -> None:
         unlink_quietly(temp_path)
 
 
-def _finish_cut_off_publish(temp_path: Path) -> None:
+def _finish_cut_off_publish(temp_path: Path, claims: ClaimRegistry) -> None:
     """Publish a temp file its record already names; a busy file's temp is its owner's."""
     media = temp_path.with_name(temp_path.name.removesuffix(EDIT_TEMP_SUFFIX))
     try:
-        with claim([media], "render"):
+        with claims.claim([media], "render"):
             record = _read_record(media)
             if record is None or not _is_pending(media, record):
                 return
@@ -263,13 +269,16 @@ def _finish_cut_off_publish(temp_path: Path) -> None:
         logger.warning("Could not finish the interrupted edit of %s", media.name, exc_info=True)
 
 
-def sweep_edit_temp_files(folder: Path) -> None:
+def sweep_edit_temp_files(folder: Path, *, claims: ClaimRegistry) -> None:
     """Finish publishes a killed process cut off, then drop the other leftovers."""
     with suppress(OSError):
         for temp_path in list(folder.glob(f"*{EDIT_TEMP_SUFFIX}")):
-            _finish_cut_off_publish(temp_path)
+            _finish_cut_off_publish(temp_path, claims)
     sweep_publish_leftovers(
-        folder, temp_suffix=EDIT_TEMP_SUFFIX, stale_suffix=EDIT_STALE_SUFFIX, is_busy=is_claimed
+        folder,
+        temp_suffix=EDIT_TEMP_SUFFIX,
+        stale_suffix=EDIT_STALE_SUFFIX,
+        is_busy=claims.is_claimed,
     )
 
 
@@ -283,11 +292,13 @@ class EditStart:
     created_backup: bool = False
 
 
-def begin_edit(media: Path, *, change: FileChange | None = None) -> EditStart:
+def begin_edit(
+    media: Path, *, claims: ClaimRegistry, change: FileChange | None = None
+) -> EditStart:
     """The backup is a copy, never a rename, so a streamed path never vanishes."""
     # Sweep first: a publish cut off by a crash is finished here, never adopted.
-    sweep_edit_temp_files(media.parent)
-    adopted = adopt_if_replaced(media)
+    sweep_edit_temp_files(media.parent, claims=claims)
+    adopted = adopt_if_replaced(media, claims=claims)
 
     backup = backup_path_for(media)
     created_backup = False
@@ -321,24 +332,28 @@ class StagedEdit:
     temp_path: Path
     adopted: bool
     created_backup: bool
+    claims: ClaimRegistry
     published: bool = False
     change: FileChange | None = None
 
     def publish(self, spec: BaseModel) -> None:
-        publish_with_spec(self.media, spec, change=self.change)
+        publish_with_spec(self.media, spec, claims=self.claims, change=self.change)
         self.published = True
 
 
 @contextmanager
-def staged_edit(media: Path, *, change: FileChange | None = None) -> Generator[StagedEdit]:
+def staged_edit(
+    media: Path, *, claims: ClaimRegistry, change: FileChange | None = None
+) -> Generator[StagedEdit]:
     """Own backup creation, temp cleanup, and first-edit rollback for one claimed edit."""
-    start = begin_edit(media, change=change)
+    start = begin_edit(media, claims=claims, change=change)
     edit = StagedEdit(
         media=media,
         source=start.source,
         temp_path=temp_path_for(media),
         adopted=start.adopted,
         created_backup=start.created_backup,
+        claims=claims,
         change=change,
     )
     try:
@@ -349,10 +364,10 @@ def staged_edit(media: Path, *, change: FileChange | None = None) -> Generator[S
             rollback_edit(media, start)
 
 
-def restore_backup(media: Path, *, change: FileChange | None = None) -> bool:
+def restore_backup(media: Path, *, claims: ClaimRegistry, change: FileChange | None = None) -> bool:
     """False when the live file was replaced outside DataForge and adopted."""
-    sweep_edit_temp_files(media.parent)
-    if adopt_if_replaced(media):
+    sweep_edit_temp_files(media.parent, claims=claims)
+    if adopt_if_replaced(media, claims=claims):
         return False
 
     backup = backup_path_for(media)

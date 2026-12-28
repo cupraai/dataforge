@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
 
-from dataforge.assets.changes import Changes, FileChange, current_changes
+from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
 from dataforge.assets.edit_state import (
     EditRecord,
@@ -175,14 +175,13 @@ def _replace_with_bytes(
     path: Path,
     data: bytes,
     *,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> None:
     """A failed write leaves the original in place."""
     temp_path = _strip_temp_path(path)
-    active_changes = changes if changes is not None else current_changes()
     # Open Changes before staging so a crash mid-write sweeps *.strip-meta.*.
-    with active_changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
+    with changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
         try:
             temp_path.write_bytes(data)
             _publish_rewrite_with_changes(temp_path, path, change=change)
@@ -334,7 +333,7 @@ def _strip_image_bytes(
     path: Path,
     strip: Callable[..., bytes],
     *,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> None:
     try:
@@ -351,7 +350,7 @@ def strip_isobmff_metadata(
     *,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> None:
     """Without re-encoding any stream."""
@@ -381,9 +380,8 @@ def strip_isobmff_metadata(
         str(temp_path),
     ]
 
-    active_changes = changes if changes is not None else current_changes()
     # Open Changes before ffmpeg so a crash mid-mux sweeps *.strip-meta.*.
-    with active_changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
+    with changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
         try:
             run_ffmpeg(command, should_cancel=should_cancel)
             _publish_rewrite_with_changes(temp_path, path, change=change)
@@ -396,7 +394,7 @@ def strip_file_metadata(
     *,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> str:
     """Returns ``image`` or ``video``."""
@@ -425,11 +423,11 @@ def run_strip_metadata_job(
     should_cancel: ShouldCancel | None = None,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> dict[str, object]:
     validate_strip_metadata_folder(folder)
-    (changes if changes is not None else current_changes()).sweep(folder)
+    changes.sweep(folder)
 
     media_files = filter_media_list(list_strip_metadata_files(folder), selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
@@ -519,6 +517,7 @@ def _run_strip_metadata(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    assert ctx.changes is not None
     raw = run_strip_metadata_job(
         scope.folder,
         on_progress=ctx.on_progress,

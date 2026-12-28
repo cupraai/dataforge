@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from dataforge.assets.changes import current_changes
+from dataforge.assets.changes import Changes
 from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.wire import InstructionFileResponse, InstructionFileState
 
@@ -103,10 +103,10 @@ def describe_instruction_file(
     )
 
 
-def save_instruction_file(folder: Path, filename: str, text: str) -> None:
+def save_instruction_file(folder: Path, filename: str, text: str, *, changes: Changes) -> None:
     path = folder / filename
 
-    with current_changes().begin(
+    with changes.begin(
         [path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
     ) as change:
         if not text.strip():

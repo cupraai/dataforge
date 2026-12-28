@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.modules.captions.files import build_caption_response, read_caption
-from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
+from testing_fixtures import TempMediaFolder, get_test_context, write_media, write_txt_caption
 
 
 class CaptionLoaderTests(unittest.TestCase):
@@ -44,7 +44,14 @@ class UnreadableSidecarTests(unittest.TestCase):
             fine = write_media(root, "fine.png")
             write_txt_caption(fine, "Readable.")
 
-            response = build_folder_response(root, remember_last=False)
+            ctx = get_test_context()
+            response = build_folder_response(
+                root,
+                db=ctx.db,
+                changes=ctx.changes,
+                snapshots=ctx.snapshots,
+                remember_last=False,
+            )
 
             by_name = {Path(item.file.path).name: item for item in response.items}
             self.assertEqual(by_name["fine.png"].caption.description, "Readable.")

@@ -1,7 +1,7 @@
 import unittest
 from typing import get_args
 
-from dataforge.app.catalog import get_default_catalog
+from dataforge.app.catalog import create_catalog
 from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.outcome import (
     OutcomeRules,
@@ -13,7 +13,7 @@ from dataforge.engine.outcome import (
 )
 from dataforge.engine.wire import JobType
 
-OUTCOME_RULES = get_default_catalog().outcome_rules()
+OUTCOME_RULES = create_catalog().outcome_rules()
 
 
 def snapshot(**overrides: object) -> dict[str, object]:

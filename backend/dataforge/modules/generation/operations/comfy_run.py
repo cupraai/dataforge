@@ -147,7 +147,7 @@ def run_comfy_run_job(
     mode: ComfyRunMode | None = None,
     start_path: str | None = None,
     acquire_slot: SlotAcquirer | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> dict[str, object]:
     # The preset may have changed kind while queued; each half revalidates the rest.
@@ -472,6 +472,7 @@ def _run_comfy_run(
     settings: ComfyRunRunSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_comfy_run_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -518,10 +519,12 @@ def _comfy_run_label(settings: ComfyRunRunSettings) -> str | None:
 
 COMFY_RUN_MEMORY: SettingsMemory[ComfyRunRunSettings] = SettingsMemory(
     response=ComfyRunSettingsResponse,
-    load=lambda folder_key: ComfyRunSettingsResponse(**get_comfy_run_settings_payload(folder_key)),
-    save=lambda folder_key, settings: remember_comfy_run_settings(settings, folder_key),
-    folder_keys=lambda: COMFY_FOLDER_STORE.folder_keys(),
-    forget_folders=lambda: COMFY_FOLDER_STORE.forget_folders(),
+    load=lambda db, folder_key: ComfyRunSettingsResponse(
+        **get_comfy_run_settings_payload(db, folder_key)
+    ),
+    save=lambda db, folder_key, settings: remember_comfy_run_settings(db, settings, folder_key),
+    folder_keys=lambda db: COMFY_FOLDER_STORE.folder_keys(db),
+    forget_folders=lambda db: COMFY_FOLDER_STORE.forget_folders(db),
 )
 
 

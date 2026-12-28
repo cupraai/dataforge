@@ -93,7 +93,11 @@ def serve_media(
     served_path = original_path_for(file_path) if original else file_path
     media_type = MEDIA_MIME_TYPES.get(file_path.suffix.lower())
 
-    playback = _adts_playback(served_path) if file_path.suffix.lower() in AUDIO_EXTENSIONS else None
+    playback = (
+        _adts_playback(served_path, context.media_cache)
+        if file_path.suffix.lower() in AUDIO_EXTENSIONS
+        else None
+    )
     if playback is not None:
         served_path, media_type = playback, MEDIA_MIME_TYPES[ADTS_PLAYBACK_SUFFIX]
 
@@ -103,7 +107,7 @@ def serve_media(
     )
 
 
-def _adts_playback(source: Path) -> Path | None:
+def _adts_playback(source: Path, media_cache) -> Path | None:
     """An MP4 copy of raw AAC for the browser; ``None`` serves the file itself."""
     try:
         if not is_adts(source):
@@ -114,7 +118,7 @@ def _adts_playback(source: Path) -> Path | None:
     if not executable:
         return None
     try:
-        return adts_playback_copy(executable, source)
+        return adts_playback_copy(executable, source, media_cache=media_cache)
     except OSError, RuntimeError:
         logger.warning("Serving %s as raw ADTS: the MP4 copy failed", source, exc_info=True)
         return None
@@ -151,12 +155,13 @@ def open_media_in_viewer(
 
 @router.delete("/media", response_model=MediaDeleteResponse)
 def delete_media(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to image or video file"),
 ) -> MediaDeleteResponse:
     file_path = resolve_media_file(path)
 
     try:
-        result = delete_media_with_sidecars(file_path)
+        result = delete_media_with_sidecars(file_path, changes=context.changes)
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -173,12 +178,14 @@ def _deleted_media_path(path: str) -> Path:
 
 
 @router.post("/media/cleanup", response_model=MediaDeleteResponse)
-def clean_up_after_delete(body: MediaCleanupRequest) -> MediaDeleteResponse:
+def clean_up_after_delete(body: MediaCleanupRequest, context: ContextDep) -> MediaDeleteResponse:
     """Such as a caption another program held."""
     media = _deleted_media_path(body.path)
     try:
         files = [normalize_user_path(raw) for raw in body.files]
-        return MediaDeleteResponse.model_validate(delete_leftovers(media, files))
+        return MediaDeleteResponse.model_validate(
+            delete_leftovers(media, files, changes=context.changes)
+        )
     except MediaReappearedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -186,7 +193,7 @@ def clean_up_after_delete(body: MediaCleanupRequest) -> MediaDeleteResponse:
 
 
 @router.post("/media/restore", response_model=MediaRestoreResponse)
-def restore_deleted_media(body: MediaRestoreRequest) -> MediaRestoreResponse:
+def restore_deleted_media(body: MediaRestoreRequest, context: ContextDep) -> MediaRestoreResponse:
     """Restore a deleted file and its own sidecars from the Recycle Bin."""
     media = _deleted_media_path(body.path)
     try:
@@ -198,16 +205,19 @@ def restore_deleted_media(body: MediaRestoreRequest) -> MediaRestoreResponse:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid starred_at time") from exc
     return MediaRestoreResponse.model_validate(
-        restore_media_with_sidecars(media, files, starred_us)
+        restore_media_with_sidecars(media, files, starred_us, changes=context.changes)
     )
 
 
 @router.post("/media/rename", response_model=RenameResponse)
 def rename_media(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to image, video or audio file"),
     name: str = Query(..., description="New file name without its extension"),
 ) -> RenameResponse:
-    return RenameResponse.model_validate(rename_media_file(resolve_media_file(path), name))
+    return RenameResponse.model_validate(
+        rename_media_file(resolve_media_file(path), name, changes=context.changes)
+    )
 
 
 def _resolve_transfer_sources(paths: list[str]) -> tuple[list[Path], list[dict[str, str]]]:
@@ -225,6 +235,7 @@ def _resolve_transfer_sources(paths: list[str]) -> tuple[list[Path], list[dict[s
 
 
 def _transfer(
+    context: ContextDep,
     destination: str,
     paths: list[str],
     *,
@@ -237,7 +248,9 @@ def _transfer(
         raise HTTPException(status_code=400, detail="No files were provided")
 
     source_paths, missing = _resolve_transfer_sources(paths)
-    result = transfer_media_batch(folder, source_paths, mode=mode, overwrite=overwrite)
+    result = transfer_media_batch(
+        folder, source_paths, changes=context.changes, mode=mode, overwrite=overwrite
+    )
     result["failed"] = [*result["failed"], *missing]
     return MediaTransferResponse.model_validate(result)
 
@@ -245,13 +258,16 @@ def _transfer(
 @router.post("/media/move/preview", response_model=MediaTransferPreviewResponse)
 @router.post("/media/copy/preview", response_model=MediaTransferPreviewResponse)
 def preview_transfer_media(
+    context: ContextDep,
     destination: str = Query(..., description="Absolute path to destination folder"),
     body: MediaTransferPreviewRequest = ...,
 ) -> MediaTransferPreviewResponse:
     """Move and copy collide on the same names."""
     source_paths, _missing = _resolve_transfer_sources(body.paths)
     return MediaTransferPreviewResponse.model_validate(
-        preview_media_transfer(resolve_folder(destination), source_paths)
+        preview_media_transfer(
+            resolve_folder(destination), source_paths, companions=context.companions
+        )
     )
 
 
@@ -263,17 +279,19 @@ _OVERWRITE_QUERY = Query(
 
 @router.post("/media/move", response_model=MediaTransferResponse)
 def move_media(
+    context: ContextDep,
     destination: str = _DESTINATION_QUERY,
     overwrite: bool = _OVERWRITE_QUERY,
     body: MediaTransferRequest = ...,
 ) -> MediaTransferResponse:
-    return _transfer(destination, body.paths, mode="move", overwrite=overwrite)
+    return _transfer(context, destination, body.paths, mode="move", overwrite=overwrite)
 
 
 @router.post("/media/copy", response_model=MediaTransferResponse)
 def copy_media(
+    context: ContextDep,
     destination: str = _DESTINATION_QUERY,
     overwrite: bool = _OVERWRITE_QUERY,
     body: MediaTransferRequest = ...,
 ) -> MediaTransferResponse:
-    return _transfer(destination, body.paths, mode="copy", overwrite=overwrite)
+    return _transfer(context, destination, body.paths, mode="copy", overwrite=overwrite)
