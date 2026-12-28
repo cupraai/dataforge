@@ -119,7 +119,7 @@ export function GalleryItemStage({
           ref={standbyVideoRef}
           className="gallery-item-dialog__video gallery-item-dialog__video--standby"
           style={{ opacity: videoEdit.activeMediaRef === standbyVideoRef ? 1 : 0 }}
-          aria-hidden={videoEdit.activeMediaRef === standbyVideoRef}
+          aria-hidden={videoEdit.activeMediaRef !== standbyVideoRef}
           src={videoOriginalUrl(item.file.path)}
           preload="auto"
           muted
