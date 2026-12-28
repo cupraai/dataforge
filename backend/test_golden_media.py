@@ -1118,8 +1118,7 @@ class _GoldenBaseTestCase(unittest.TestCase):
         golden = _load_golden()
         if golden is None:
             self.skipTest(
-                f"No golden media file for {sys.platform} ({GOLDEN_PATH.name}); "
-                "Linux golden files wait for plan decision 6"
+                f"No golden media baseline recorded for {sys.platform} ({GOLDEN_PATH.name})"
             )
         return golden
 
@@ -2373,9 +2372,9 @@ class GoldenMediaTimestampTests(_GoldenBaseTestCase):
 
 
 class GoldenMediaHarnessTests(_GoldenBaseTestCase):
-    """Self-checks for tolerance fallback, strict mode, path guard and decision 6 skip."""
+    """Self-checks for tolerance fallback, strict mode, path guard and missing-platform skip."""
 
-    def test_missing_platform_golden_skips_with_decision_6(self) -> None:
+    def test_missing_platform_golden_skips(self) -> None:
         missing = GOLDEN_DIR / "missing-platform.json"
         with (
             patch.object(sys.modules[__name__], "GOLDEN_PATH", missing),
@@ -2384,7 +2383,7 @@ class GoldenMediaHarnessTests(_GoldenBaseTestCase):
             self.assertRaises(unittest.SkipTest) as raised,
         ):
             self._require_golden()
-        self.assertIn("decision 6", str(raised.exception))
+        self.assertIn("No golden media baseline recorded", str(raised.exception))
 
     def test_tolerance_fallback_bounds_and_strict_mode(self) -> None:
         base_img = {

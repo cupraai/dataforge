@@ -1409,7 +1409,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             self.assertEqual(summary["warning"], "1 file was busy and skipped.")
             self.assertIs(summary["finished_cleanly"], False)
 
-    def test_start_chain_rejects_generating_step_and_clear_memory_resets_queues(self) -> None:
+    def test_start_chain_rejects_generating_step(self) -> None:
         catalog = create_catalog()
         gen_op = replace(catalog.get("strip_metadata"), generates=lambda _s: True)
         manager = _new_manager(catalog=catalog)
@@ -1419,15 +1419,6 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "generates new files"):
                 manager.start_chain(root, [("strip_metadata", EmptyJobSettings(), "stop")], "Gen")
-
-        manager._jobs["j1"] = Job(id="j1", folder="/tmp", job_type="strip_metadata")
-        manager._queue.active_worker["/tmp"] = "j1"
-        manager._cancel_flags["j1"] = threading.Event()
-        manager.clear_memory()
-        self.assertEqual(manager._jobs, {})
-        self.assertEqual(manager._queue.queues, {})
-        self.assertEqual(manager._queue.active_worker, {})
-        self.assertEqual(manager._cancel_flags, {})
 
 
 if __name__ == "__main__":

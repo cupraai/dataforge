@@ -64,9 +64,3 @@ def env_str(name: str) -> str:
 
 def loaded_env_file() -> Path | None:
     return _loaded_path
-
-
-def reset_env_file_state_for_tests() -> None:
-    global _loaded_path, _load_attempted
-    _loaded_path = None
-    _load_attempted = False

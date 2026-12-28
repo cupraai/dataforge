@@ -8,19 +8,18 @@ import unittest
 from unittest.mock import patch
 
 from dataforge.modules.generation.prompts.metadata import (
-    clear_comfy_workflow_cache_for_tests,
     media_has_comfy_workflow,
     read_media_metadata_values,
 )
-from testing_fixtures import TempMediaFolder, write_media
+from testing_fixtures import TempMediaFolder, clear_comfy_workflow_cache, write_media
 
 
 class ComfyWorkflowCacheTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_comfy_workflow_cache_for_tests()
+        clear_comfy_workflow_cache()
 
     def tearDown(self) -> None:
-        clear_comfy_workflow_cache_for_tests()
+        clear_comfy_workflow_cache()
 
     def test_reuses_cached_probe_until_file_changes(self) -> None:
         with TempMediaFolder() as root:
@@ -74,10 +73,10 @@ class ComfyWorkflowCacheTests(unittest.TestCase):
 
 class ComfyWorkflowReadCapTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_comfy_workflow_cache_for_tests()
+        clear_comfy_workflow_cache()
 
     def tearDown(self) -> None:
-        clear_comfy_workflow_cache_for_tests()
+        clear_comfy_workflow_cache()
 
     def test_a_png_larger_than_the_read_cap_still_yields_workflow_text(self) -> None:
         workflow = '{"nodes": [], "last_node_id": 1}'

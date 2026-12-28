@@ -92,24 +92,6 @@ def animation_frame_count(path: Path) -> int | None:
     return frames
 
 
-def get_animation_frame_cache_bytes_for_tests() -> int:
-    with _frame_strips_lock:
-        return _frame_strips_bytes
-
-
-def clear_animation_caches_for_tests() -> None:
-    global _frame_strips_bytes
-
-    with _frame_count_cache_lock:
-        _frame_count_cache.clear()
-    with _frame_strips_lock:
-        _frame_strips.clear()
-        _uncacheable_strips.clear()
-        _frame_strips_bytes = 0
-    with _decode_locks_lock:
-        _decode_locks.clear()
-
-
 def _flatten(frame: Image.Image) -> Image.Image:
     """Transparency composited over black; JPEG has no alpha."""
     converted = frame.convert("RGBA")

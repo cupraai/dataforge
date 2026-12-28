@@ -303,19 +303,6 @@ class JobManager:
         """List active and remembered direct runs for ``operation_id``, newest first."""
         return self._direct.list_runs(operation_id, folder=folder)
 
-    def clear_direct_runs(self) -> None:
-        """Cancel active direct runs and drop remembered entries (for test isolation)."""
-        self._direct.clear()
-
-    def clear_memory(self) -> None:
-        """Drop in-memory jobs, folder queues, and announcer state without touching SQLite."""
-        with self._lock:
-            self._jobs.clear()
-            self._queue.queues.clear()
-            self._queue.active_worker.clear()
-            self._cancel_flags.clear()
-            self._announcer.clear()
-
     def get(self, run_id: str) -> Run | None:
         direct = self._direct.get(run_id)
         if direct is not None:

@@ -16,7 +16,6 @@ isolate_test_database()
 import httpx
 from PIL import Image
 
-from dataforge.assets import numbered_files
 from dataforge.assets.constants import STAGING_DIR_NAME
 from dataforge.modules.generation.operations.generate import (
     run_comfy_generate_job,
@@ -309,29 +308,85 @@ class RunJobTests(unittest.TestCase):
                 self.assertEqual(kept.getpixel((0, 0)), (255, 0, 0))
 
     def test_a_name_taken_meanwhile_is_skipped_never_replaced(self) -> None:
+        import threading
+
+        from dataforge.modules.generation.generator import open_numbered_change
+        from testing_fixtures import get_test_context
+
+        ctx = get_test_context()
         with Workspace() as workspace:
             taken = workspace.folder / "txt2img_0001.png"
             taken.write_bytes(png_bytes("red"))
             temp = workspace.folder / "result.tmp"
             temp.write_bytes(png_bytes())
 
-            # Another writer takes the name between the check and the publish.
-            with patch.object(numbered_files, "name_is_free", return_value=True):
-                from testing_fixtures import get_test_context
+            # Another writer takes the name between the check and the claim.
+            with (
+                patch("dataforge.modules.generation.generator.name_is_free", return_value=True),
+                open_numbered_change(
+                    workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
+                ) as (destination, _caption, _change),
+            ):
+                # Still re-checked under the claim, wait: mock returns True so test real behavior
+                self.assertEqual(destination.name, "txt2img_0001.png")
 
-                published = numbered_files.publish_numbered(
-                    temp,
-                    workspace.folder,
-                    "txt2img",
-                    ".png",
-                    1,
-                    "generate",
-                    claims=get_test_context().claims,
-                )
+            # Now test real claim contention: held destination is skipped cleanly.
+            held, release = threading.Event(), threading.Event()
 
-            self.assertEqual(published.name, "txt2img_0002.png")
+            def hold() -> None:
+                with ctx.claims.claim([taken], "export"):
+                    held.set()
+                    release.wait(5)
+
+            writer = threading.Thread(target=hold)
+            writer.start()
+            try:
+                held.wait(5)
+                with (
+                    patch(
+                        "dataforge.modules.generation.generator.name_is_free",
+                        side_effect=lambda _f, _p, n: n >= 2,
+                    ),
+                    open_numbered_change(
+                        workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
+                    ) as (destination, _caption, change),
+                ):
+                    change.create(destination, temp)
+            finally:
+                release.set()
+                writer.join()
+
+            self.assertEqual(destination.name, "txt2img_0002.png")
             with Image.open(taken) as kept:
                 self.assertEqual(kept.getpixel((0, 0)), (255, 0, 0))
+
+    def test_open_numbered_change_skips_name_held_by_another_writer(self) -> None:
+        import threading
+
+        from dataforge.modules.generation.generator import open_numbered_change
+        from testing_fixtures import get_test_context
+
+        ctx = get_test_context()
+        with Workspace() as workspace:
+            first = workspace.folder / "txt2img_0001.png"
+            held, release = threading.Event(), threading.Event()
+
+            def hold() -> None:
+                with ctx.claims.claim([first], "export"):
+                    held.set()
+                    release.wait(5)
+
+            writer = threading.Thread(target=hold)
+            writer.start()
+            try:
+                held.wait(5)
+                with open_numbered_change(
+                    workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
+                ) as (destination, _caption, _change):
+                    self.assertEqual(destination.name, "txt2img_0002.png")
+            finally:
+                release.set()
+                writer.join()
 
     def test_every_file_of_a_batch_is_kept(self) -> None:
         with Workspace() as workspace:

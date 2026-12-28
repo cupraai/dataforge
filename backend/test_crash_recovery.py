@@ -1,4 +1,4 @@
-"""Crash-recovery safety-net tests across all 23 DataForge file writers (T0.4).
+"""Crash-recovery safety-net tests across all 23 DataForge file writers.
 
 For each writer, a discovery run records every filesystem mutation touching the watched folder(s)
 between staging and finish. Each intermediate cut is then replayed in an isolated child process
@@ -6,9 +6,8 @@ that terminates abruptly with ``os._exit(99)`` (skipping ``finally`` cleanup and
 which today's restart/recovery path runs and the folder is asserted to be either fully old or fully
 new with no stray files.
 
-Failures present in today's unchanged production code are explicitly recorded in
-``KNOWN_CRASH_FAILURES`` (not treated as targets). Any new unrecorded crash failure fails the
-suite, and any recorded failure that starts passing also fails so it is removed as Waves 2-3 land.
+``delete`` intentionally stops in place after a crash and reports leftovers: any recovered state
+with zero stray/temp files where every remaining file matches ``old_state`` is valid for it.
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ from PIL import Image
 
 CRASH_EXIT_CODE = 99
 
-#: All 23 writers mandated by plan.md section 6 (T0.4).
+#: All 23 file writers covered by crash-recovery tests.
 ALL_WRITERS: tuple[str, ...] = (
     "image_edit",
     "video_edit",
@@ -68,29 +67,6 @@ ALL_WRITERS: tuple[str, ...] = (
     "compatible_copy",
     "project_save",
 )
-
-
-@dataclass(frozen=True)
-class KnownCrashFailure:
-    """Documents a crash-recovery gap present in today's code before Wave 2/3."""
-
-    kind: str
-    task: str
-    reason: str
-
-
-#: Real crash-recovery gaps present in today's unchanged code at Gate 0.
-#: Never treat these as targets: Wave 2/3 tasks clear entries as writers move onto Changes,
-#: until this dict is empty at Gate 3/Wave 5 (plan.md section 8).
-KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
-    # Delete (T3.5; plan.md 3.2 notes delete stops where it was and reports leftovers)
-    ("delete", "replace:out:photo.png#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
-    ),
-    ("delete", "replace:out:photo.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
-    ),
-}
 
 
 def _normalize_temp_name(name: str) -> str:
@@ -1373,8 +1349,6 @@ class CrashRecoveryTests(unittest.TestCase):
             self.assertFalse(same, f"Writer {writer} did not change the folder state")
 
             unexpected_failures: list[str] = []
-            resolved_known: list[str] = []
-            seen_known: set[tuple[str, str]] = set()
 
             # Number repeated step labels by per-label occurrence for cross-platform stability.
             label_counts: dict[str, int] = {}
@@ -1428,43 +1402,21 @@ class CrashRecoveryTests(unittest.TestCase):
 
                 recovered = _restart_and_recover_in_process(cut_dir, _watched_map(writer, cut_dir))
                 kind, detail = _describe_failure(recovered, old_state, new_state)
-                key = (writer, step_label)
-                known = KNOWN_CRASH_FAILURES.get(key)
-                if kind == "ok":
-                    if known is not None:
-                        resolved_known.append(f"{key}: now passes ({detail})")
-                else:
-                    if known is None:
-                        unexpected_failures.append(f"{key} [{kind}]: {detail}")
-                    else:
-                        if known.kind != kind:
-                            unexpected_failures.append(
-                                f"{key}: expected known kind {known.kind!r}, "
-                                f"got {kind!r} ({detail})"
-                            )
-                        seen_known.add(key)
+                if (
+                    kind == "partial_state"
+                    and writer == "delete"
+                    and all(
+                        name in old_state and fp == old_state[name]
+                        for name, fp in recovered.items()
+                    )
+                ):
+                    # Delete intentionally stops where it was and reports leftovers.
+                    kind = "ok"
+                if kind != "ok":
+                    unexpected_failures.append(f"{(writer, step_label)} [{kind}]: {detail}")
 
-            # Parent process test context stays bound cleanly.
-
-            expected_for_writer = {k for k in KNOWN_CRASH_FAILURES if k[0] == writer}
-            valid_keys = {(writer, numbered_steps[i - 1]) for i in range(1, len(steps))}
-            missing_known = sorted(expected_for_writer - valid_keys)
-
-            problems: list[str] = []
             if unexpected_failures:
-                problems.append("Unexpected crash failures:\n  " + "\n  ".join(unexpected_failures))
-            if resolved_known:
-                problems.append(
-                    "Previously known crash failures now pass (remove from KNOWN_CRASH_FAILURES):\n"
-                    "  " + "\n  ".join(resolved_known)
-                )
-            if missing_known:
-                problems.append(
-                    "Stale KNOWN_CRASH_FAILURES entries (step no longer occurs):\n  "
-                    + "\n  ".join(str(k) for k in missing_known)
-                )
-            if problems:
-                self.fail("\n".join(problems))
+                self.fail("Unexpected crash failures:\n  " + "\n  ".join(unexpected_failures))
 
     def test_all_23_writers_have_crash_tests(self) -> None:
         self.assertEqual(len(ALL_WRITERS), 23)
@@ -1473,12 +1425,6 @@ class CrashRecoveryTests(unittest.TestCase):
                 hasattr(self, f"test_crash_{writer}"),
                 f"Missing crash test method for writer {writer}",
             )
-        for (writer, step), entry in KNOWN_CRASH_FAILURES.items():
-            self.assertIn(writer, ALL_WRITERS)
-            self.assertIn("#", step)
-            self.assertIn(entry.kind, {"stray_files", "partial_state"})
-            self.assertTrue(entry.task.startswith(("T2.", "T3.")))
-            self.assertTrue(entry.reason)
 
     def test_state_comparator_detects_stray_and_partial_states(self) -> None:
         old = {"a.png": FileFingerprint("aaa", 10, False)}

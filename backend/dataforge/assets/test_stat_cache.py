@@ -5,14 +5,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.assets import stat_cache
+from testing_fixtures import clear_stat_cache
 
 
 class StatCacheBucketTests(unittest.TestCase):
     def setUp(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def tearDown(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
+        clear_stat_cache()
 
     def test_captions_findings_and_sizes_map_to_separate_buckets(self) -> None:
         self.assertEqual(stat_cache.cache_bucket_for("caption"), "captions")

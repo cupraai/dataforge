@@ -53,12 +53,6 @@ def cache_bucket_size(bucket: str) -> int:
         return len(store) if store is not None else 0
 
 
-def clear_caption_cache_for_tests() -> None:
-    with _lock:
-        for store in _buckets.values():
-            store.clear()
-
-
 def cached_by_stat[T](
     namespace: str,
     path: str | Path,

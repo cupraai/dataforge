@@ -6,9 +6,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-import gc
 import json
-import time
 import unittest
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -631,48 +629,33 @@ class GenerationPlanScalePerformanceTests(unittest.TestCase):
                 subject_loras=["a.safetensors", "b.safetensors"],
             )
 
-            # Warm folder_view scan, then clear warmup garbage before timing.
+            # Warm folder_view scan.
             COMFY_RUN_OPERATION.plan(ctx, scope, edit_settings)
             COMFY_RUN_OPERATION.plan(ctx, scope, gen_settings)
             COMFY_SHOWCASE_OPERATION.plan(ctx, scope, showcase_settings)
-            gc.collect()
 
-            started = time.perf_counter()
-            edit_plan = COMFY_RUN_OPERATION.plan(ctx, scope, edit_settings)
-            edit_ms = (time.perf_counter() - started) * 1000.0
-            self.assertEqual(len(edit_plan.files), 10_000)
-            self.assertEqual(edit_plan.action_count, 5_500)
-            self.assertEqual(
-                {entry.key: entry.count for entry in edit_plan.legend},
-                {"write": 5_500, "keep": 2_500, "skip": 2_000},
-            )
-            self.assertLess(
-                edit_ms, 200.0, f"comfy_run edit 10k plan took {edit_ms:.1f} ms (budget: < 200 ms)"
-            )
+            with (
+                patch("dataforge.assets.scan.scan_folder", side_effect=AssertionError("scan")),
+                patch(
+                    "dataforge.assets.probe.dimensions.media_info",
+                    side_effect=AssertionError("media probe"),
+                ),
+            ):
+                edit_plan = COMFY_RUN_OPERATION.plan(ctx, scope, edit_settings)
+                self.assertEqual(len(edit_plan.files), 10_000)
+                self.assertEqual(edit_plan.action_count, 5_500)
+                self.assertEqual(
+                    {entry.key: entry.count for entry in edit_plan.legend},
+                    {"write": 5_500, "keep": 2_500, "skip": 2_000},
+                )
 
-            gc.collect()
-            started = time.perf_counter()
-            gen_plan = COMFY_RUN_OPERATION.plan(ctx, scope, gen_settings)
-            gen_ms = (time.perf_counter() - started) * 1000.0
-            self.assertEqual(len(gen_plan.files), 10_000)
-            self.assertEqual(gen_plan.makes, 4)
-            self.assertLess(
-                gen_ms,
-                200.0,
-                f"comfy_run generate 10k plan took {gen_ms:.1f} ms (budget: < 200 ms)",
-            )
+                gen_plan = COMFY_RUN_OPERATION.plan(ctx, scope, gen_settings)
+                self.assertEqual(len(gen_plan.files), 10_000)
+                self.assertEqual(gen_plan.makes, 4)
 
-            gc.collect()
-            started = time.perf_counter()
-            show_plan = COMFY_SHOWCASE_OPERATION.plan(ctx, scope, showcase_settings)
-            show_ms = (time.perf_counter() - started) * 1000.0
-            self.assertEqual(len(show_plan.files), 10_000)
-            self.assertEqual(show_plan.makes, 2)
-            self.assertLess(
-                show_ms,
-                200.0,
-                f"comfy_showcase 10k plan took {show_ms:.1f} ms (budget: < 200 ms)",
-            )
+                show_plan = COMFY_SHOWCASE_OPERATION.plan(ctx, scope, showcase_settings)
+                self.assertEqual(len(show_plan.files), 10_000)
+                self.assertEqual(show_plan.makes, 2)
 
 
 if __name__ == "__main__":

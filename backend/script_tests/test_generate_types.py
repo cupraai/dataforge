@@ -69,7 +69,7 @@ class GenerateTypesSampleContractTests(unittest.TestCase):
         self.assertIn("  trim_video: never;", rendered)
         self.assertIn("  sample_mode: SampleMode;", rendered)
 
-        # Simulate T3.9 after legacy preview routes are deleted: model only in sample_models.
+        # Verify models referenced only via sample_models are still emitted.
         ids, settings_models, remembered_models, step_models, sample_models = (
             contract.operation_catalog_type_maps()
         )

@@ -14,12 +14,12 @@ from PIL import Image
 
 from dataforge.app.api._test_client import client
 from dataforge.assets.constants import EDIT_BACKUP_SUFFIX
-from dataforge.assets.probe.animation_frames import clear_animation_caches_for_tests
 from dataforge.assets.probe.audio_info import adts_duration
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
+    clear_animation_caches,
     private_trash,
     write_animated_webp,
     write_gif,
@@ -625,7 +625,7 @@ class ThumbnailEndpointTests(unittest.TestCase):
 
 class AnimationInfoEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_reports_the_frame_count(self) -> None:
         with TempMediaFolder() as root:
@@ -657,7 +657,7 @@ class AnimationInfoEndpointTests(unittest.TestCase):
 
 class AnimationFrameEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_animation_caches_for_tests()
+        clear_animation_caches()
 
     def test_serves_an_animated_webp_frame_and_refuses_a_still_one(self) -> None:
         with TempMediaFolder() as root:

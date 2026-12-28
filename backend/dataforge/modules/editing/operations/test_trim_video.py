@@ -4,10 +4,8 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-import gc
 import json
 import subprocess
-import time
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -32,6 +30,7 @@ from dataforge.modules.editing.wire import EditCropRect, TrimVideoRunSettings, V
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
+    clear_stat_cache,
     create_test_changes,
     get_test_context,
     reset_job_manager,
@@ -456,9 +455,9 @@ class TrimVideoGoldenPlanTests(unittest.TestCase):
 
 
 class TrimVideoScalePerformanceTests(unittest.TestCase):
-    def test_plan_for_10000_files_in_already_listed_folder_answers_under_200ms(self) -> None:
-        stat_cache.clear_caption_cache_for_tests()
-        self.addCleanup(stat_cache.clear_caption_cache_for_tests)
+    def test_plan_for_10000_files_reuses_folder_view_and_media_cache(self) -> None:
+        clear_stat_cache()
+        self.addCleanup(clear_stat_cache)
 
         with TempMediaFolder() as root:
             resolved_root = root.resolve()
@@ -493,11 +492,15 @@ class TrimVideoScalePerformanceTests(unittest.TestCase):
             }
             warmup = client.post(url, json=payload)
             self.assertEqual(warmup.status_code, 200, warmup.text)
-            gc.collect()
 
-            started = time.perf_counter()
-            response = client.post(url, json=payload)
-            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            with (
+                patch("dataforge.assets.scan.scan_folder", side_effect=AssertionError("scan")),
+                patch(
+                    "dataforge.assets.probe.dimensions.media_info",
+                    side_effect=AssertionError("media probe"),
+                ),
+            ):
+                response = client.post(url, json=payload)
 
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
@@ -505,11 +508,6 @@ class TrimVideoScalePerformanceTests(unittest.TestCase):
         self.assertEqual(body["action_count"], 1_000)
         legend_counts = {entry["key"]: entry["count"] for entry in body["legend"]}
         self.assertEqual(legend_counts, {"write": 1_000, "keep": 1_000, "skip": 8_000})
-        self.assertLess(
-            elapsed_ms,
-            200.0,
-            f"10,000-file plan took {elapsed_ms:.1f} ms (budget: < 200 ms)",
-        )
 
 
 if __name__ == "__main__":

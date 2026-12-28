@@ -9,19 +9,20 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from dataforge.platform import env_file
+from testing_fixtures import reset_env_file_state
 
 _TEST_KEY = "DATAFORGE_ENV_FILE_TEST"
 
 
 class EnvFileTests(unittest.TestCase):
     def setUp(self) -> None:
-        env_file.reset_env_file_state_for_tests()
+        reset_env_file_state()
         self._had_test_key = _TEST_KEY in os.environ
         self._previous_test_value = os.environ.get(_TEST_KEY)
         os.environ.pop(_TEST_KEY, None)
 
     def tearDown(self) -> None:
-        env_file.reset_env_file_state_for_tests()
+        reset_env_file_state()
         if self._had_test_key and self._previous_test_value is not None:
             os.environ[_TEST_KEY] = self._previous_test_value
         else:

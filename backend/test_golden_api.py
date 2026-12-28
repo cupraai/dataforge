@@ -57,6 +57,7 @@ from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.served_model import ServedModel
 from testing_fixtures import (
     FakeChatClient,
+    clear_direct_runs,
     create_test_context,
     forget_saved_settings,
     make_png_bytes,
@@ -886,7 +887,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             test_ctx.watch.clear()
             test_ctx.snapshots.clear()
             test_ctx.training.reset_snapshot()
-            test_ctx.engine.clear_direct_runs()
+            clear_direct_runs(test_ctx.engine)
 
             stack.enter_context(
                 patch("dataforge.platform.comfy.client.open_comfy_client", comfy_factory)
@@ -946,7 +947,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 test_ctx.watch.clear()
                 test_ctx.snapshots.clear()
                 test_ctx.training.reset_snapshot()
-                test_ctx.engine.clear_direct_runs()
+                clear_direct_runs(test_ctx.engine)
                 test_ctx.db.close_all_connections()
                 app.state.context = previous_ctx
 

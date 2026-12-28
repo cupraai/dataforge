@@ -737,10 +737,17 @@ def write_issue_sidecar(media: Path, *fixes: str, rules: tuple[str, ...] = ()) -
 
 
 def load_duplicate_finding(media: Path):
-    from dataforge.modules.review.duplicates import _finding_from_file, duplicate_file_path
+    from dataforge.modules.review.duplicates import (
+        duplicate_file_path,
+        duplicate_finding_from_sidecar,
+    )
 
     sidecar = duplicate_file_path(media)
-    return _finding_from_file(sidecar) if sidecar.is_file() else None
+    try:
+        stat = sidecar.stat()
+    except OSError:
+        return None
+    return duplicate_finding_from_sidecar(sidecar, stat.st_mtime_ns, stat.st_size)
 
 
 def write_sysprompt(folder: Path, text: str) -> Path:
@@ -887,3 +894,64 @@ def wait_for_job(
     raise TimeoutError(
         f"Job {job_id} did not finish in time (memory={status}, store={stored_status})"
     )
+
+
+def clear_direct_runs(engine: JobManager | None = None) -> None:
+    """Cancel active direct runs and drop remembered entries for test isolation."""
+    from dataforge.engine.model import ACTIVE_STATUSES
+
+    target = engine if engine is not None else get_test_context().engine
+    direct = target._direct
+    with direct._lock:
+        for state in direct._runs.values():
+            if state.run.status in ACTIVE_STATUSES:
+                state.cancel_event.set()
+        direct._runs.clear()
+        direct._evicted_for_wait.clear()
+
+
+def clear_stat_cache() -> None:
+    """Clear the pure path+mtime stat memo cache for test isolation."""
+    from dataforge.assets import stat_cache
+
+    with stat_cache._lock:
+        for store in stat_cache._buckets.values():
+            store.clear()
+
+
+def get_animation_frame_cache_bytes() -> int:
+    """Read resident byte usage of the animation frame strip cache."""
+    from dataforge.assets.probe import animation_frames
+
+    with animation_frames._frame_strips_lock:
+        return animation_frames._frame_strips_bytes
+
+
+def clear_animation_caches() -> None:
+    """Clear animation frame count, strip, and decode-lock caches for test isolation."""
+    from dataforge.assets.probe import animation_frames
+
+    with animation_frames._frame_count_cache_lock:
+        animation_frames._frame_count_cache.clear()
+    with animation_frames._frame_strips_lock:
+        animation_frames._frame_strips.clear()
+        animation_frames._uncacheable_strips.clear()
+        animation_frames._frame_strips_bytes = 0
+    with animation_frames._decode_locks_lock:
+        animation_frames._decode_locks.clear()
+
+
+def clear_comfy_workflow_cache() -> None:
+    """Clear the pure path+mtime ComfyUI workflow memo cache for test isolation."""
+    from dataforge.modules.generation.prompts import metadata
+
+    with metadata._comfy_workflow_cache_lock:
+        metadata._comfy_workflow_cache.clear()
+
+
+def reset_env_file_state() -> None:
+    """Reset lazy ``.env`` load state for test isolation."""
+    from dataforge.platform import env_file
+
+    env_file._loaded_path = None
+    env_file._load_attempted = False
