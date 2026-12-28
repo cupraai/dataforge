@@ -1,4 +1,4 @@
-"""Central operation catalog registering all 19 operations (pilot + adapted legacy jobs)."""
+"""Central operation catalog registering all 19 native operations plus direct operations."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import threading
 from collections.abc import Iterable
 from typing import Any
 
-from dataforge.app.legacy_operations import build_legacy_operations
 from dataforge.engine.model import JOB_TYPES, stored_literal
 from dataforge.engine.operation import Catalog, Operation, undo_note_for
 from dataforge.engine.outcome import OutcomeRules, OutcomeRulesMap
@@ -20,7 +19,12 @@ from dataforge.modules.captions.operations.replace_captions import REPLACE_CAPTI
 from dataforge.modules.captions.operations.restore_captions import RESTORE_CAPTIONS_OPERATION
 from dataforge.modules.captions.operations.set_captions import SET_CAPTIONS_OPERATION
 from dataforge.modules.captions.operations.verify_captions import VERIFY_CAPTIONS_OPERATION
+from dataforge.modules.editing.operations.auto_adjust import AUTO_ADJUST_OPERATION
+from dataforge.modules.editing.operations.resize import RESIZE_OPERATION
+from dataforge.modules.editing.operations.split_video import SPLIT_VIDEO_OPERATION
+from dataforge.modules.editing.operations.strip_metadata import STRIP_METADATA_OPERATION
 from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
+from dataforge.modules.editing.operations.watermark import WATERMARK_OPERATION
 from dataforge.modules.generation.operations.comfy_run import COMFY_RUN_OPERATION
 from dataforge.modules.generation.operations.comfy_showcase import COMFY_SHOWCASE_OPERATION
 from dataforge.modules.review.operations.check_quality import CHECK_QUALITY_OPERATION
@@ -85,25 +89,31 @@ class OperationCatalog:
 
 
 def create_catalog() -> OperationCatalog:
-    """Build a fresh catalog: 19 queued operations plus direct operations (e.g. export)."""
-    by_id: dict[str, Operation[Any]] = {op.id: op for op in build_legacy_operations()}
-    for native in (
-        AUTO_CAPTION_OPERATION,
-        SET_CAPTIONS_OPERATION,
-        REPLACE_CAPTIONS_OPERATION,
-        EDIT_CAPTIONS_OPERATION,
-        CHECK_CAPTION_RULES_OPERATION,
-        VERIFY_CAPTIONS_OPERATION,
-        FIND_DUPLICATES_OPERATION,
-        CHECK_QUALITY_OPERATION,
-        BACKUP_CAPTIONS_OPERATION,
-        RESTORE_CAPTIONS_OPERATION,
-        BATCH_RENAME_OPERATION,
-        TRIM_VIDEO_OPERATION,
-        COMFY_RUN_OPERATION,
-        COMFY_SHOWCASE_OPERATION,
-    ):
-        by_id[native.id] = native
+    """Build a fresh catalog: 19 native queued operations plus direct operations."""
+    by_id: dict[str, Operation[Any]] = {
+        op.id: op
+        for op in (
+            AUTO_CAPTION_OPERATION,
+            SET_CAPTIONS_OPERATION,
+            REPLACE_CAPTIONS_OPERATION,
+            EDIT_CAPTIONS_OPERATION,
+            CHECK_CAPTION_RULES_OPERATION,
+            VERIFY_CAPTIONS_OPERATION,
+            FIND_DUPLICATES_OPERATION,
+            CHECK_QUALITY_OPERATION,
+            AUTO_ADJUST_OPERATION,
+            RESIZE_OPERATION,
+            TRIM_VIDEO_OPERATION,
+            SPLIT_VIDEO_OPERATION,
+            WATERMARK_OPERATION,
+            BATCH_RENAME_OPERATION,
+            STRIP_METADATA_OPERATION,
+            BACKUP_CAPTIONS_OPERATION,
+            RESTORE_CAPTIONS_OPERATION,
+            COMFY_RUN_OPERATION,
+            COMFY_SHOWCASE_OPERATION,
+        )
+    }
     ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
     ordered.append(TIMELINE_EXPORT_OPERATION)
     return OperationCatalog(ordered)

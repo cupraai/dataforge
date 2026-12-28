@@ -60,7 +60,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
         for entry in entries:
             if entry["id"] == "edit_captions":
                 expected_mode = "manual"
-            elif entry["id"] in {"replace_captions", "restore_captions"}:
+            elif entry["id"] in {"replace_captions", "restore_captions", "resize"}:
                 expected_mode = "preview"
             else:
                 expected_mode = "none"

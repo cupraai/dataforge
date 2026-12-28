@@ -1269,11 +1269,11 @@
           "undo_note": "Originals are kept"
         },
         {
-          "has_sample": false,
+          "has_sample": true,
           "id": "resize",
           "label": "Resize",
           "needs": null,
-          "sample_mode": "none",
+          "sample_mode": "preview",
           "step_eligible": true,
           "step_last": false,
           "undo_kind": "originals",
