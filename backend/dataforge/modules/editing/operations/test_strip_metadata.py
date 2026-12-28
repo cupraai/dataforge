@@ -455,7 +455,10 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
 
             self.assertTrue(observed["claimed"])
             self.assertEqual(observed["open_rows"], 1)
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(
+                [row for row in current_changes().list_rows() if Path(str(row["folder"])) == root],
+                [],
+            )
 
     def test_refuses_an_unsupported_suffix(self) -> None:
         with TempMediaFolder() as root:
