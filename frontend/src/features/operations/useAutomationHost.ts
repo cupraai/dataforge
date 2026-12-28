@@ -459,12 +459,15 @@ export function useAutomationHost({
     onDismiss: cancelPendingJobStart,
   });
 
-  return {
-    actions,
-    openJobSheet,
-    requestStart,
-    openEmbeddedGenerate,
-  };
+  return useMemo(
+    () => ({
+      actions,
+      openJobSheet,
+      requestStart,
+      openEmbeddedGenerate,
+    }),
+    [actions, openEmbeddedGenerate, openJobSheet, requestStart],
+  );
 }
 
 /** What a job started now waits for: the active job, or how many jobs are ahead of it. */

@@ -13,7 +13,8 @@ import {
   StatusBarHost,
   TopBarHost,
 } from "@/app/components/ShellHosts";
-import { useFolderAutomationHost } from "@/app/hooks/useFolderAutomationHost";
+import { FolderAutomationSync } from "@/app/hooks/FolderAutomationSync";
+import { useFolderAutomationSnapshot } from "@/app/hooks/folderAutomationStore";
 import { useFolderShellDialogs } from "@/app/hooks/useFolderShellDialogs";
 import { usePendingGalleryOpen } from "@/app/hooks/usePendingGalleryOpen";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
@@ -22,7 +23,6 @@ import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
 import { ActivityPanel } from "@/features/activity/ActivityPanel";
-import { useJobOutcomeNotificationActions } from "@/features/activity/useJobOutcomeNotificationActions";
 import { useJobUndoNotifications } from "@/features/activity/useJobUndoNotifications";
 import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
@@ -75,19 +75,28 @@ function WorkspaceViewFrame({
   );
 }
 
-/** Isolates ActivityPanel overlay mode without subscribing `AppContent` to viewer state. */
+/** Isolates LibraryWorkspace from automation updates so AppContent stays unsubscribed. */
+function LibraryWorkspaceHost(
+  props: Omit<React.ComponentProps<typeof LibraryWorkspace>, "automationActions">,
+) {
+  const automation = useFolderAutomationSnapshot();
+  return <LibraryWorkspace {...props} automationActions={automation?.actions} />;
+}
+
+/** Isolates ActivityPanel overlay mode and automation actions from `AppContent`. */
 function ActivityPanelHost({
   activeTab,
   narrowActivity,
-  ...props
+  currentFolder,
+  onOpenFolder,
 }: {
   activeTab: string;
   narrowActivity: boolean;
   currentFolder: string | undefined;
   onOpenFolder: (path: string) => void;
-  currentActions: React.ComponentProps<typeof ActivityPanel>["currentActions"];
 }) {
   const session = useGallerySessionSnapshot();
+  const automation = useFolderAutomationSnapshot();
   const showInspector =
     activeTab === "files" &&
     Boolean(session?.itemDialog.selectedPath) &&
@@ -95,7 +104,9 @@ function ActivityPanelHost({
   const inspectorDocked = showInspector && !session?.focusView && !session?.editExpanded;
   return (
     <ActivityPanel
-      {...props}
+      currentFolder={currentFolder}
+      onOpenFolder={onOpenFolder}
+      currentActions={automation?.actions}
       onOpenSettingsPage={openSettingsDialog}
       inspectorOpen={inspectorDocked}
       overlay={narrowActivity || activeTab === "review" || showInspector}
@@ -152,16 +163,6 @@ export function AppContent() {
     openFolderTab: lib.openFolderTab,
   });
 
-  const { automation } = useFolderAutomationHost({
-    folder,
-    folderNotFound,
-    items,
-    folderAutomation: folderDialogs.folderAutomation,
-    requestTransition,
-    selectTab,
-    openReviewTab: review.openTab,
-  });
-
   const queryClient = useQueryClient();
   // Leaving the editor re-reads drafts so freshly saved or renamed projects appear promptly.
   const editor = useVideoEditorRoute(
@@ -210,10 +211,6 @@ export function AppContent() {
     },
     [navigateTo, requestPendingOpen],
   );
-  const autoCaptionSingle = useCallback(
-    (item: GalleryItem) => automation.requestStart("auto_caption", [item.file.path], "selected"),
-    [automation],
-  );
   const openCaptionRulesTab = useCallback(
     () => void selectTab("instructions", { doc: "caption_rules" }),
     [selectTab],
@@ -222,13 +219,7 @@ export function AppContent() {
 
   useExportNotifications(editorRequest === null ? openExport : null);
   useJobUndoNotifications();
-  const showJob = useActivityPanelStore((state) => state.showJob);
   const openActivity = useActivityPanelStore((state) => state.openActivity);
-  useJobOutcomeNotificationActions({
-    currentFolder: folder?.path,
-    actions: automation.actions,
-    showJob,
-  });
 
   const folderActions = useMemo(
     () => ({
@@ -270,6 +261,15 @@ export function AppContent() {
         syncBaseline={lib.syncBaseline}
         requestTransition={requestTransition}
       />
+      <FolderAutomationSync
+        folder={folder}
+        folderNotFound={folderNotFound}
+        items={items}
+        folderAutomation={folderDialogs.folderAutomation}
+        requestTransition={requestTransition}
+        selectTab={selectTab}
+        openReviewTab={review.openTab}
+      />
       <PaletteHost
         openRef={openPaletteRef}
         folder={folder}
@@ -285,7 +285,6 @@ export function AppContent() {
         onDeleteFolder={folderDialogs.deleteFolder.openDialog}
         onEditCaptionRules={openCaptionRulesTab}
         onOpenVideoEditor={openVideoEditor}
-        automationActions={automation.actions}
         onShowStats={openStatisticsTab}
         onToggleSidebar={toggleSidebar}
       />
@@ -331,7 +330,6 @@ export function AppContent() {
                   fileCount={items.length}
                   onNavigate={navigateTo}
                   onOpenQuickActions={openPalette}
-                  automation={automation.actions}
                   onImportFiles={
                     folder && !folderNotFound
                       ? (files) => void folderDialogs.fileDrop.importFiles(files)
@@ -345,7 +343,7 @@ export function AppContent() {
               <WorkspaceViewFrame activeTab={activeTab}>
                 <div className="app__work">
                   {activeTab === "files" && (
-                    <LibraryWorkspace
+                    <LibraryWorkspaceHost
                       folder={folder}
                       folderNotFound={folderNotFound}
                       folderIsEmpty={folderIsEmpty}
@@ -360,7 +358,6 @@ export function AppContent() {
                       onNavigate={navigateTo}
                       onOpenVideoProject={editorLauncher.openProject}
                       onOpenInVideoEditor={editorLauncher.open}
-                      automationActions={automation.actions}
                       reviewActions={reviewCardActions}
                       requestTransition={requestTransition}
                     />
@@ -379,7 +376,6 @@ export function AppContent() {
                       items={items}
                       doc={lib.instructionDoc ?? "sysprompt"}
                       onDocChange={(doc) => void selectTab("instructions", { doc, replace: true })}
-                      onRequestJob={automation.requestStart}
                       transitionRef={transitionRef}
                     />
                   )}
@@ -394,8 +390,6 @@ export function AppContent() {
                       selectTab={selectTab}
                       onEditItem={handleEditReviewItem}
                       onRefreshFolder={lib.refreshFolder}
-                      onRequestJob={automation.requestStart}
-                      onGenerateFromWorkflow={automation.openEmbeddedGenerate}
                       transitionRef={transitionRef}
                       editorOpen={editorRequest !== null}
                     />
@@ -413,13 +407,6 @@ export function AppContent() {
                   onReviewCandidate={review.reviewCandidate}
                   onResolveDuplicate={review.resolveDuplicate}
                   onReviewQuality={review.reviewQuality}
-                  onAutoCaptionItem={!starredView ? autoCaptionSingle : undefined}
-                  onGenerateFromWorkflow={automation.openEmbeddedGenerate}
-                  onShowcaseModel={
-                    starredView
-                      ? undefined
-                      : () => automation.actions.onOpenJobSheet?.("comfy_showcase")
-                  }
                   onShowInFolder={showInFolder}
                 />
 
@@ -429,7 +416,6 @@ export function AppContent() {
                     narrowActivity={narrowActivity}
                     currentFolder={folder?.path}
                     onOpenFolder={navigateTo}
-                    currentActions={automation.actions}
                   />
                 )}
               </WorkspaceViewFrame>

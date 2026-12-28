@@ -1,7 +1,7 @@
 import { useCallback, useInsertionEffect, useMemo, useRef } from "react";
 import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { countResolvableIssues } from "@/entities/asset/model/issues";
-import { useSelectionStore } from "@/entities/asset/selectionStore";
+import { useSelectedPaths } from "@/entities/asset/selectionStore";
 import { useComfyPresetsAvailable, useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { FolderTab, ReviewQueueId } from "@/entities/navigation/folderHistory";
@@ -13,7 +13,10 @@ import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { FolderResponse, GalleryItem, Job, JobType } from "@/shared/types";
-import { useGallerySessionStore } from "@/workspaces/library/gallerySessionStore";
+import {
+  useGallerySessionSnapshot,
+  useGallerySessionStore,
+} from "@/workspaces/library/gallerySessionStore";
 
 interface UseFolderAutomationHostOptions {
   folder: FolderResponse | null;
@@ -30,7 +33,7 @@ interface UseFolderAutomationHostOptions {
 
 /**
  * Connects folder automation jobs, ComfyUI preset availability, result navigation,
- * and retry/re-run callbacks without subscribing `AppContent` to selection or filters.
+ * and retry/re-run callbacks to the live gallery session and selection.
  */
 export function useFolderAutomationHost({
   folder,
@@ -44,6 +47,8 @@ export function useFolderAutomationHost({
   const notify = useNotify();
   const comfyPresets = useComfyPresetsAvailable();
   useLiveComfyPresets();
+  const session = useGallerySessionSnapshot();
+  const selectedPaths = useSelectedPaths();
 
   const openSyspromptTab = useCallback(
     () => void selectTab("instructions", { doc: "sysprompt" }),
@@ -57,8 +62,8 @@ export function useFolderAutomationHost({
   // A job's file may be gone or filtered out by now; say so instead of opening nothing.
   const openJobResultItem = useCallback(
     (path: string) => {
-      const session = useGallerySessionStore.getState().session;
-      const outcome = session ? session.openGalleryItem(path) : "missing";
+      const currentSession = useGallerySessionStore.getState().session;
+      const outcome = currentSession ? currentSession.openGalleryItem(path) : "missing";
       if (outcome !== "opened") {
         const name = pathBaseName(path);
         notify({
@@ -101,22 +106,31 @@ export function useFolderAutomationHost({
     [],
   );
 
-  const sessionForRender = useGallerySessionStore.getState().session;
-  const viewItems = sessionForRender?.query.filteredItems ?? items;
-  const selectedPathsSnapshot = useSelectionStore.getState().selectedPaths;
-  let activeSelectionPaths: Set<string> | null = null;
-  if (selectedPathsSnapshot.size > 0) {
+  const viewItems = session?.query.filteredItems ?? items;
+  const sort = session?.query.sort ?? "name-asc";
+  const isFiltered = Boolean(
+    session && (session.query.hasActiveSearch || session.query.hasActiveFilters),
+  );
+  const activeSelectionPaths = useMemo(() => {
+    if (selectedPaths.size === 0) return null;
     const visible = new Set<string>();
     for (const item of viewItems) {
-      if (selectedPathsSnapshot.has(item.file.path)) visible.add(item.file.path);
+      if (selectedPaths.has(item.file.path)) visible.add(item.file.path);
     }
-    if (visible.size > 0) activeSelectionPaths = visible;
-  }
-  const jobSelectedItems = activeSelectionPaths
-    ? viewItems.filter((item) => activeSelectionPaths.has(item.file.path))
-    : [];
+    return visible.size > 0 ? visible : null;
+  }, [selectedPaths, viewItems]);
+  const jobSelectedItems = useMemo(
+    () =>
+      activeSelectionPaths
+        ? viewItems.filter((item) => activeSelectionPaths.has(item.file.path))
+        : [],
+    [activeSelectionPaths, viewItems],
+  );
 
-  const reviewSummary = computeReviewSummary(items, items, "name-asc", false, activeSelectionPaths);
+  const reviewSummary = useMemo(
+    () => computeReviewSummary(items, viewItems, sort, isFiltered, activeSelectionPaths),
+    [activeSelectionPaths, isFiltered, items, sort, viewItems],
+  );
   const issueCount = useMemo(() => countResolvableIssues(items), [items]);
   const { counts } = reviewSummary;
 
@@ -133,7 +147,7 @@ export function useFolderAutomationHost({
     comfyShowcasePresetsAvailable: comfyPresets.showcase,
     getJobPaths,
     getScopeKind,
-    jobScopeKind: sessionForRender?.getJobScopeKind() ?? "visible",
+    jobScopeKind: activeSelectionPaths ? "selected" : "visible",
     requestTransition,
     automation: folderAutomation,
     onEditSysprompt: openSyspromptTab,
@@ -160,5 +174,5 @@ export function useFolderAutomationHost({
     requestJobStartRef.current = requestStart;
   });
 
-  return { automation };
+  return automation;
 }

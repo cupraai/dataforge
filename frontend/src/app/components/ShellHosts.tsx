@@ -5,6 +5,10 @@ import {
   type ComponentProps,
   type RefObject,
 } from "react";
+import {
+  useFolderAutomationSnapshot,
+  useFolderAutomationStore,
+} from "@/app/hooks/folderAutomationStore";
 import { usePaletteHost } from "@/app/commands/usePaletteHost";
 import { StatusBar } from "@/app/components/StatusBar";
 import { TopBar } from "@/app/components/TopBar";
@@ -33,7 +37,7 @@ import { openShortcutsDialog } from "@/features/shortcuts/openShortcutsDialog";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { parentFolderPath } from "@/shared/lib/folderPath";
 import { useHasOpenOverlay } from "@/shared/overlays/overlayStore";
-import type { FolderResponse, GalleryItem, JobType } from "@/shared/types";
+import type { FolderResponse, GalleryItem } from "@/shared/types";
 import { InstructionsWorkspace } from "@/workspaces/instructions/InstructionsWorkspace";
 import {
   useGallerySessionSnapshot,
@@ -94,9 +98,10 @@ export function SidebarHost({
 
 /** Subscribes to gallery session and selection strictly for TopBar's review counts. */
 export function TopBarHost(
-  props: Omit<ComponentProps<typeof TopBar>, "reviewCount" | "reviewTotal">,
+  props: Omit<ComponentProps<typeof TopBar>, "reviewCount" | "reviewTotal" | "automation">,
 ) {
   const session = useGallerySessionSnapshot();
+  const automation = useFolderAutomationSnapshot();
   const items = session?.items ?? EMPTY_ITEMS;
   const filteredItems = session?.query.filteredItems ?? EMPTY_ITEMS;
   const sort = session?.query.sort ?? "name-asc";
@@ -108,9 +113,11 @@ export function TopBarHost(
     () => computeReviewSummary(items, filteredItems, sort, isFiltered, activeSelectionPaths),
     [activeSelectionPaths, filteredItems, isFiltered, items, sort],
   );
+  if (!automation) return null;
   return (
     <TopBar
       {...props}
+      automation={automation.actions}
       reviewCount={reviewSummary.totalReviewCount}
       reviewTotal={reviewSummary.folderReviewCount}
     />
@@ -147,7 +154,6 @@ interface PaletteHostProps {
   onDeleteFolder?: () => void;
   onEditCaptionRules: () => void;
   onOpenVideoEditor: () => void;
-  automationActions: AutomationActions;
   onShowStats: () => void;
   onToggleSidebar: () => void;
 }
@@ -168,11 +174,11 @@ export function PaletteHost({
   onDeleteFolder,
   onEditCaptionRules,
   onOpenVideoEditor,
-  automationActions,
   onShowStats,
   onToggleSidebar,
 }: PaletteHostProps) {
   const session = useGallerySessionSnapshot();
+  const automation = useFolderAutomationSnapshot();
   const filteredItems = session?.query.filteredItems ?? EMPTY_ITEMS;
   const activeSelectionPaths = useActiveSelectionPaths(filteredItems);
   const selectedItems = useMemo(
@@ -191,6 +197,7 @@ export function PaletteHost({
     onDeleted: session?.onGalleryItemsDeleted ?? noopAsync,
     onMoved: session?.onGalleryItemsMoved ?? noopAsync,
     onCopied: session?.onGalleryItemsCopied ?? noopAsync,
+    overlayKey: "palette-selection-actions",
   });
 
   const issueCount = useMemo(() => countResolvableIssues([...items]), [items]);
@@ -244,6 +251,40 @@ export function PaletteHost({
     [noop, query],
   );
 
+  const fallbackAutomationActions = useMemo<AutomationActions>(
+    () => ({
+      job: null,
+      queuedJobs: [],
+      workflows: {
+        workflows: [],
+        startingWorkflow: null,
+        onRunWorkflow: noop,
+        onEditWorkflows: noop,
+      },
+      startContext: {
+        hasFolder: false,
+        starting: false,
+        itemCount: 0,
+        availability: {
+          syspromptApplies: false,
+          hasCaptionBackup: false,
+          comfyRunPresetsAvailable: false,
+          comfyShowcasePresetsAvailable: false,
+        },
+      },
+      onEditSysprompt: noop,
+      onRequestStart: noop,
+      cancellingJob: false,
+      onCancelJob: noop,
+      onShowJobs: noop,
+      issueCount: 0,
+      duplicateGroupCount: 0,
+      qualityCount: 0,
+      candidateCount: 0,
+    }),
+    [noop],
+  );
+
   const quickAction = usePaletteHost({
     folder,
     folderNotFound,
@@ -256,7 +297,7 @@ export function PaletteHost({
     onDeleteFolder,
     onEditCaptionRules,
     onOpenVideoEditor,
-    panel: automationActions,
+    panel: automation?.actions ?? fallbackAutomationActions,
     selection: selectionActions,
     selectedCount: activeSelectionPaths?.size ?? 0,
     selectionMode: activeSelectionPaths !== null,
@@ -349,8 +390,6 @@ interface ReviewWorkspaceHostProps {
   ) => Promise<void>;
   onEditItem: (item: GalleryItem) => void;
   onRefreshFolder: () => void;
-  onRequestJob: (jobType: JobType, paths?: string[], kind?: "selected" | "visible") => void;
-  onGenerateFromWorkflow: (workflow: EmbeddedGenerateWorkflow) => void;
   transitionRef: RefObject<WorkspaceTransition | null>;
   editorOpen: boolean;
 }
@@ -365,12 +404,11 @@ export function ReviewWorkspaceHost({
   selectTab,
   onEditItem,
   onRefreshFolder,
-  onRequestJob,
-  onGenerateFromWorkflow,
   transitionRef,
   editorOpen,
 }: ReviewWorkspaceHostProps) {
   const session = useGallerySessionSnapshot();
+  const automation = useFolderAutomationSnapshot();
   const hasOpenOverlay = useHasOpenOverlay();
   const filteredItems = session?.query.filteredItems ?? items;
   const sort = session?.query.sort ?? "name-asc";
@@ -383,7 +421,7 @@ export function ReviewWorkspaceHost({
     [activeSelectionPaths, filteredItems, isFiltered, items, sort],
   );
 
-  if (!session) return null;
+  if (!session || !automation) return null;
 
   return (
     <ReviewWorkspace
@@ -398,8 +436,8 @@ export function ReviewWorkspaceHost({
       onItemsDeleted={session.onGalleryItemsDeleted}
       onRefreshFolder={onRefreshFolder}
       onEditItem={onEditItem}
-      onRequestJob={onRequestJob}
-      onGenerateFromWorkflow={onGenerateFromWorkflow}
+      onRequestJob={automation.requestStart}
+      onGenerateFromWorkflow={automation.openEmbeddedGenerate}
       transitionRef={transitionRef}
       suspended={hasOpenOverlay || editorOpen}
     />
@@ -441,13 +479,17 @@ export function StatisticsWorkspaceHost({
 }
 
 export function InstructionsWorkspaceHost(
-  props: Omit<ComponentProps<typeof InstructionsWorkspace>, "onSaved">,
+  props: Omit<ComponentProps<typeof InstructionsWorkspace>, "onSaved" | "onRequestJob">,
 ) {
   const onSaved = useCallback<ComponentProps<typeof InstructionsWorkspace>["onSaved"]>(
     (kind, saved) => useGallerySessionStore.getState().session?.onInstructionsSaved(kind, saved),
     [],
   );
-  return <InstructionsWorkspace {...props} onSaved={onSaved} />;
+  const onRequestJob = useCallback<ComponentProps<typeof InstructionsWorkspace>["onRequestJob"]>(
+    (jobType) => useFolderAutomationStore.getState().snapshot?.requestStart(jobType),
+    [],
+  );
+  return <InstructionsWorkspace {...props} onSaved={onSaved} onRequestJob={onRequestJob} />;
 }
 
 interface LibraryInspectorHostProps {
@@ -461,9 +503,6 @@ interface LibraryInspectorHostProps {
   onReviewCandidate: (item: GalleryItem) => void;
   onResolveDuplicate: (item: GalleryItem) => void;
   onReviewQuality: (item: GalleryItem) => void;
-  onAutoCaptionItem: ((item: GalleryItem) => void) | undefined;
-  onGenerateFromWorkflow: (workflow: EmbeddedGenerateWorkflow) => void;
-  onShowcaseModel: (() => void) | undefined;
   onShowInFolder: (path: string, folder: string) => void;
 }
 
@@ -478,22 +517,37 @@ export function LibraryInspectorHost({
   onReviewCandidate,
   onResolveDuplicate,
   onReviewQuality,
-  onAutoCaptionItem,
-  onGenerateFromWorkflow,
-  onShowcaseModel,
   onShowInFolder,
 }: LibraryInspectorHostProps) {
   const session = useGallerySessionSnapshot();
+  const automation = useFolderAutomationSnapshot();
   const hasOpenOverlay = useHasOpenOverlay();
   const { toggleStar } = useStarActions({ starredView, selectedItems: EMPTY_ITEMS });
   const showInFolder = useCallback(
     (item: GalleryItem) => onShowInFolder(item.file.path, parentFolderPath(item.file.path)),
     [onShowInFolder],
   );
+  const autoCaptionSingle = useCallback(
+    (item: GalleryItem) =>
+      useFolderAutomationStore
+        .getState()
+        .snapshot?.requestStart("auto_caption", [item.file.path], "selected"),
+    [],
+  );
+  const generateFromWorkflow = useCallback(
+    (workflow: EmbeddedGenerateWorkflow) =>
+      useFolderAutomationStore.getState().snapshot?.openEmbeddedGenerate(workflow),
+    [],
+  );
+  const showcaseModel = useCallback(
+    () => useFolderAutomationStore.getState().snapshot?.actions.onOpenJobSheet?.("comfy_showcase"),
+    [],
+  );
 
   if (
     activeTab !== "files" ||
     !session ||
+    !automation ||
     !session.itemDialog.selectedPath ||
     session.itemDialog.index < 0
   ) {
@@ -513,9 +567,9 @@ export function LibraryInspectorHost({
       onReviewCandidate={onReviewCandidate}
       onResolveDuplicate={onResolveDuplicate}
       onReviewQuality={onReviewQuality}
-      onAutoCaptionItem={onAutoCaptionItem}
-      onGenerateFromWorkflow={onGenerateFromWorkflow}
-      onShowcaseModel={onShowcaseModel}
+      onAutoCaptionItem={!starredView ? autoCaptionSingle : undefined}
+      onGenerateFromWorkflow={generateFromWorkflow}
+      onShowcaseModel={starredView ? undefined : showcaseModel}
       onToggleStar={toggleStar}
       onShowInFolder={starredView ? showInFolder : undefined}
     />

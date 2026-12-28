@@ -35,6 +35,8 @@ interface UseGallerySelectionActionsOptions {
   onDeleted: (paths: string[]) => void | Promise<void>;
   onMoved: (paths: string[]) => void | Promise<void>;
   onCopied: () => void | Promise<void>;
+  /** Unique overlay slot key so simultaneous hook instances never collide. */
+  overlayKey?: string;
 }
 
 function visibleSelectedPathsFrom(visiblePaths: readonly string[]): string[] {
@@ -55,6 +57,7 @@ export function useGallerySelectionActions({
   onDeleted,
   onMoved,
   onCopied,
+  overlayKey = "selection-actions",
 }: UseGallerySelectionActionsOptions) {
   const notify = useNotify();
   const notifyDeleteLeftovers = useDeleteLeftoversNotice();
@@ -215,7 +218,7 @@ export function useGallerySelectionActions({
     cancelDeleteConfirm();
   }, [cancelDeleteConfirm, deleting, transfer, transferring]);
   useOverlaySlot(SelectionActionOverlaysSlot, overlayProps, {
-    key: "selection-actions",
+    key: overlayKey,
     onDismiss: dismissSelectionOverlays,
   });
 
