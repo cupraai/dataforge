@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from dataforge.assets.probe.video_frames import (
     validate_candidate_media,
 )
 from dataforge.assets.scan import get_media_type
+from dataforge.engine.operation import SlotAcquirer
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media
 from dataforge.modules.captions.files import read_caption
@@ -270,6 +272,7 @@ def _process_one(
     custom_values: dict[str, ComfyInputValue],
     client_id: str,
     should_cancel: ShouldCancel | None,
+    acquire_slot: SlotAcquirer | None = None,
 ) -> Path:
     media_type = get_media_type(media_path)
     upload_name = f"{job_tag}_{index:05d}{media_path.suffix.lower()}"
@@ -284,7 +287,12 @@ def _process_one(
         custom_values=custom_values,
     )
 
-    with gpu_slot(should_cancel):
+    with ExitStack() as stack:
+        if acquire_slot is not None:
+            stack.enter_context(acquire_slot("comfy"))
+            if should_cancel and should_cancel():
+                raise ComfyRunCancelled
+        stack.enter_context(gpu_slot(should_cancel))
         prompt_id = submit_prompt(client, prompt, client_id=client_id)
         ref = await_output(
             client,
@@ -351,6 +359,7 @@ def run_comfy_process_job(
     inputs: Mapping[str, object] | None = None,
     overwrite_candidates: bool = False,
     selected_paths: list[Path] | None = None,
+    acquire_slot: SlotAcquirer | None = None,
 ) -> dict[str, object]:
     validate_comfy_process_folder(
         folder,
@@ -396,6 +405,7 @@ def run_comfy_process_job(
                 custom_values=custom_values,
                 client_id=client_id,
                 should_cancel=should_cancel,
+                acquire_slot=acquire_slot,
             )
         except ComfyRunCancelled, ComfyDownloadCancelled:
             return FileOutcome.cancelled()

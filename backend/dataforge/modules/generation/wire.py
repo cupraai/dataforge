@@ -98,6 +98,22 @@ class ComfyRunPresetSettings(ComfyPresetSettings):
     start_path: str | None = None
 
 
+class ComfyRunRunSettings(ComfyRunJobSettings):
+    """Run ComfyUI workflow settings without ``paths``, for the generic operations contract."""
+
+    source: ComfyEmbeddedSource | None = None
+    start_path: str | None = None
+
+
+class ComfyRunSettingsResponse(ComfyGenerateOutputSettings):
+    """Prompt, seed and inputs per preset; the rest per folder."""
+
+    #: The preset of the most recent run, in any folder.
+    preset: str = ""
+    overwrite_candidates: bool = False
+    by_preset: dict[str, ComfyRunPresetSettings] = Field(default_factory=dict)
+
+
 class ComfyPresetInput(BaseModel):
     """A node titled ``DataForge <name>`` beyond the fixed roles, editable in the dialog."""
 

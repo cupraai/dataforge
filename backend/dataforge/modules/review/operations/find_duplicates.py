@@ -10,14 +10,29 @@ from PIL import Image
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import extract_video_keyframes, load_image_rgb, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
-from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
+from dataforge.engine.operation import (
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    SettingsMemory,
+    Verdict,
+    build_plan,
+)
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.review.duplicates import (
     DuplicateFinding,
     group_id_for,
     save_duplicate_finding,
 )
+from dataforge.modules.review.operation_settings import SETTINGS_STORES
+from dataforge.modules.review.wire import FindDuplicatesJobSettings
 from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 
 logger = logging.getLogger(__name__)
@@ -250,3 +265,83 @@ def find_duplicates_error_message(stats: dict[str, int]) -> str | None:
 
 
 OUTCOME_RULES = DEFAULT_OUTCOME_RULES
+
+_DUPLICATES_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Compare", active=True),
+)
+
+
+def plan_find_duplicates(
+    ctx: PlanContext, scope: Scope, _settings: FindDuplicatesJobSettings
+) -> OperationPlan:
+    """Every non-audio file in scope is hashed and compared for visual duplicates."""
+    items = ctx.folder_view.files(scope)
+    return build_plan(items, _DUPLICATES_OUTCOMES, lambda _item: "write")
+
+
+def _prepare_find_duplicates(
+    _ctx: RunContext, scope: Scope, settings: FindDuplicatesJobSettings
+) -> None:
+    validate_find_duplicates_folder(scope.folder, threshold=settings.threshold)
+
+
+def _run_find_duplicates(
+    ctx: RunContext,
+    scope: Scope,
+    settings: FindDuplicatesJobSettings,
+    _prepared: object,
+) -> RunResult:
+    raw = run_find_duplicates_job(
+        scope.folder,
+        threshold=settings.threshold,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+    )
+    raw_total = raw.get("total")
+    raw_processed = raw.get("processed")
+    raw_stats = raw.get("stats")
+    raw_results = raw.get("results")
+    return RunResult(
+        total=raw_total if isinstance(raw_total, int) else 0,
+        processed=raw_processed if isinstance(raw_processed, int) else 0,
+        stats=dict(raw_stats) if isinstance(raw_stats, dict) else {},
+        results=list(raw_results) if isinstance(raw_results, list) else [],
+    )
+
+
+def verdict_find_duplicates(stats: RunStats, _generates: bool) -> Verdict:
+    error = find_duplicates_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    rule_map = {"find_duplicates": OUTCOME_RULES}
+    clean = finished_cleanly("find_duplicates", "completed", stats, rules=rule_map)
+    warning = warning_message("find_duplicates", "completed", stats, rules=rule_map)
+    return Verdict(status="completed", warning=warning, lets_next_start=clean)
+
+
+FIND_DUPLICATES_MEMORY: SettingsMemory[FindDuplicatesJobSettings] = SettingsMemory(
+    response=FindDuplicatesJobSettings,
+    load=lambda folder_key: SETTINGS_STORES["find_duplicates"].get(folder_key),
+    save=lambda folder_key, settings: SETTINGS_STORES["find_duplicates"].save(folder_key, settings),
+    folder_keys=lambda: SETTINGS_STORES["find_duplicates"].folder_keys(),
+    forget_folders=lambda: SETTINGS_STORES["find_duplicates"].forget_folders(),
+)
+
+
+FIND_DUPLICATES_OPERATION: Operation[FindDuplicatesJobSettings] = Operation(
+    id="find_duplicates",
+    label="Find duplicates",
+    settings=FindDuplicatesJobSettings,
+    plan=plan_find_duplicates,
+    prepare=_prepare_find_duplicates,
+    run=_run_find_duplicates,
+    verdict=verdict_find_duplicates,
+    memory=FIND_DUPLICATES_MEMORY,
+    step_settings=FindDuplicatesJobSettings,
+    undo=None,
+    undo_kind="none",
+    slot="cpu",
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="find-duplicates",
+)

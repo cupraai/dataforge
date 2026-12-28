@@ -13,18 +13,35 @@ from typing import Any
 
 import httpx
 
+from dataforge.assets.constants import STAGING_DIR_NAME
 from dataforge.assets.numbered_files import NameConflict, sweep_temporary_files
 from dataforge.engine.messages import count_stats
-from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
+from dataforge.engine.operation import (
+    Operation,
+    PlanContext,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    SettingsMemory,
+    SlotAcquirer,
+    Verdict,
+)
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
+from dataforge.engine.wire import OperationPlan, PlanFileEntry
+from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
 from dataforge.modules.generation.generator import (
     PROCESSED_STAT_KEYS,
     SEED_LIMIT,
     GenerationRun,
     Generator,
     caption_text_for,
+    generation_result,
+    validate_plan_prefix,
 )
 from dataforge.modules.generation.loras import describe_lora
+from dataforge.modules.generation.operation_settings import SETTINGS_STORES
 from dataforge.modules.generation.operations.comfy_run import comfy_generate_error_message
 from dataforge.modules.generation.showcase_plan import (
     ShowcaseEntry,
@@ -33,6 +50,7 @@ from dataforge.modules.generation.showcase_plan import (
     showcase_grid,
 )
 from dataforge.modules.generation.showcase_sheet import make_showcase_sheet
+from dataforge.modules.generation.wire import ComfyShowcaseJobSettings
 from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyError,
@@ -106,6 +124,7 @@ class _ShowcaseRun:
         plan: ShowcasePlan,
         on_progress: ProgressCallback | None,
         should_cancel: ShouldCancel | None,
+        acquire_slot: SlotAcquirer | None = None,
     ) -> None:
         self.folder = folder
         self.plan = plan
@@ -113,7 +132,11 @@ class _ShowcaseRun:
         self.should_cancel = should_cancel
         self.workflow = replace(plan.workflow, seed_nodes=generation_seed_nodes(plan.workflow))
         self.generator = Generator(
-            folder, self.workflow, prefix=plan.prefix, should_cancel=should_cancel
+            folder,
+            self.workflow,
+            prefix=plan.prefix,
+            should_cancel=should_cancel,
+            acquire_slot=acquire_slot,
         )
         self.stats: dict[str, int] = {"total": plan.total}
         self.results: list[dict[str, object]] = []
@@ -304,6 +327,7 @@ def run_comfy_showcase_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    acquire_slot: SlotAcquirer | None = None,
     **params: object,
 ) -> dict[str, object]:
     del selected_paths
@@ -311,7 +335,7 @@ def run_comfy_showcase_job(
     plan = plan_showcase(folder, **params)
     sweep_temporary_files(folder)
 
-    showcase = _ShowcaseRun(folder, plan, on_progress, should_cancel)
+    showcase = _ShowcaseRun(folder, plan, on_progress, should_cancel, acquire_slot=acquire_slot)
     showcase.run()
     stats = showcase.stats
     return {
@@ -330,3 +354,120 @@ def comfy_showcase_error_message(stats: dict[str, int]) -> str | None:
 
 
 OUTCOME_RULES = DEFAULT_OUTCOME_RULES
+
+
+def _comfy_showcase_problem(
+    ctx: PlanContext,
+    scope: Scope,
+    settings: ComfyShowcaseJobSettings,
+    *,
+    enabled_count: int,
+    total: int,
+) -> str | None:
+    preset_name = settings.preset.strip()
+    preset_missing = bool(preset_name) and preset_name not in ctx.services.comfy_presets
+    if not scope.as_step and scope.folder.name.lower() == STAGING_DIR_NAME:
+        return f"Cannot run LoRA showcase inside a {STAGING_DIR_NAME} folder."
+    if not scope.as_step and not ctx.services.is_ready("comfy"):
+        return "ComfyUI is not reachable."
+    if preset_missing:
+        return "Choose an available preset."
+    if not preset_name:
+        return "Choose a preset."
+    if not settings.subject_loras:
+        return "Choose at least one LoRA."
+    if enabled_count == 0:
+        return "Turn on at least one item."
+    if total > MAX_SHOWCASE_GENERATIONS:
+        return f"At most {MAX_SHOWCASE_GENERATIONS} generations per showcase run."
+    if settings.make_sheet and total > MAX_SHEET_CELLS:
+        return f"A showcase sheet can hold at most {MAX_SHEET_CELLS} cells."
+    return validate_plan_prefix(settings.name_prefix)
+
+
+def plan_comfy_showcase(
+    ctx: PlanContext, scope: Scope, settings: ComfyShowcaseJobSettings
+) -> OperationPlan:
+    """Plan LoRA showcase generations without probing ComfyUI synchronously."""
+    enabled_count = sum(1 for item in settings.items if item.enabled)
+    total = enabled_count * len(settings.subject_loras)
+    problem = _comfy_showcase_problem(
+        ctx, scope, settings, enabled_count=enabled_count, total=total
+    )
+    items = ctx.folder_view.files(scope)
+    file_entries = [
+        PlanFileEntry.model_construct(name=item.name, effect="unused", text="Not used by this job")
+        for item in items
+    ]
+    return OperationPlan.model_construct(
+        problem=problem,
+        files=file_entries,
+        legend=[],
+        action_count=total,
+        makes=total,
+        generates=True,
+        verb=None,
+        note=None,
+    )
+
+
+def _prepare_comfy_showcase(
+    _ctx: RunContext, scope: Scope, settings: ComfyShowcaseJobSettings
+) -> ShowcasePlan:
+    return plan_showcase(scope.folder, **settings.model_dump())
+
+
+def _run_comfy_showcase(
+    ctx: RunContext,
+    scope: Scope,
+    settings: ComfyShowcaseJobSettings,
+    _prepared: object,
+) -> RunResult:
+    raw = run_comfy_showcase_job(
+        scope.folder,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        acquire_slot=ctx.slot,
+        **settings.model_dump(),
+    )
+    return generation_result(raw)
+
+
+def verdict_comfy_showcase(stats: RunStats, _generates: bool) -> Verdict:
+    error = comfy_showcase_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    rule_map = {"comfy_showcase": OUTCOME_RULES}
+    clean = finished_cleanly("comfy_showcase", "completed", stats, rules=rule_map)
+    warning = warning_message("comfy_showcase", "completed", stats, rules=rule_map)
+    return Verdict(status="completed", warning=warning, lets_next_start=clean)
+
+
+COMFY_SHOWCASE_MEMORY: SettingsMemory[ComfyShowcaseJobSettings] = SettingsMemory(
+    response=ComfyShowcaseJobSettings,
+    load=lambda folder_key: SETTINGS_STORES["comfy_showcase"].get(folder_key),
+    save=lambda folder_key, settings: SETTINGS_STORES["comfy_showcase"].save(folder_key, settings),
+    folder_keys=lambda: SETTINGS_STORES["comfy_showcase"].folder_keys(),
+    forget_folders=lambda: SETTINGS_STORES["comfy_showcase"].forget_folders(),
+)
+
+
+COMFY_SHOWCASE_OPERATION: Operation[ComfyShowcaseJobSettings] = Operation(
+    id="comfy_showcase",
+    label="LoRA showcase",
+    settings=ComfyShowcaseJobSettings,
+    plan=plan_comfy_showcase,
+    prepare=_prepare_comfy_showcase,
+    run=_run_comfy_showcase,
+    verdict=verdict_comfy_showcase,
+    memory=COMFY_SHOWCASE_MEMORY,
+    step_settings=None,
+    undo=None,
+    undo_kind="none",
+    needs="comfy",
+    slot=None,
+    generates=lambda _settings: True,
+    run_label=lambda settings: settings.preset.strip() or None,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="comfy-showcase",
+)

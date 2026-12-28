@@ -6,6 +6,7 @@ import json
 import re
 import uuid
 from collections.abc import Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from dataforge.assets.numbered_files import (
     temporary_file,
 )
 from dataforge.assets.probe.video_frames import validate_candidate_media
+from dataforge.engine.operation import RunResult, SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ShouldCancel
 from dataforge.modules.captions.files import CaptionConflictError, save_caption
 from dataforge.modules.captions.wire import CaptionSidecarExtension
@@ -58,10 +60,38 @@ START_FILE_EXTENSIONS = {"image": IMAGE_EXTENSIONS, "video": MOTION_EXTENSIONS}
 
 #: Characters Windows refuses in a name.
 _UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+#: Characters forbidden in the job-sheet prefix validator (control chars include DEL 0x7f).
+_UNSAFE_PLAN_PREFIX = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 
 
 def name_prefix_for(preset: str, name_prefix: str) -> str:
     return name_prefix.strip() or preset
+
+
+def validate_plan_prefix(prefix: str) -> str | None:
+    """Job-sheet prefix validation shared by ``comfy_run`` and ``comfy_showcase`` plans."""
+    trimmed = prefix.strip()
+    if not trimmed:
+        return None
+    if len(trimmed) > MAX_COMFY_GENERATE_PREFIX_LENGTH:
+        return f"The prefix can be at most {MAX_COMFY_GENERATE_PREFIX_LENGTH} characters."
+    if _UNSAFE_PLAN_PREFIX.search(trimmed) or trimmed.startswith(".") or trimmed.endswith("."):
+        return 'The prefix cannot contain < > : " / \\ | ? * or start/end with a dot.'
+    return None
+
+
+def generation_result(raw: dict[str, object]) -> RunResult:
+    """Convert a generation job dict into a :class:`RunResult`."""
+    raw_total = raw.get("total")
+    raw_processed = raw.get("processed")
+    raw_stats = raw.get("stats")
+    raw_results = raw.get("results")
+    return RunResult(
+        total=raw_total if isinstance(raw_total, int) else 0,
+        processed=raw_processed if isinstance(raw_processed, int) else 0,
+        stats=dict(raw_stats) if isinstance(raw_stats, dict) else {},
+        results=list(raw_results) if isinstance(raw_results, list) else [],
+    )
 
 
 def validate_name_prefix(prefix: str) -> None:
@@ -140,11 +170,13 @@ class Generator:
         *,
         prefix: str,
         should_cancel: ShouldCancel | None,
+        acquire_slot: SlotAcquirer | None = None,
     ) -> None:
         self.folder = folder
         self.workflow = workflow
         self.prefix = prefix
         self.should_cancel = should_cancel
+        self.acquire_slot = acquire_slot
         self.job_tag = uuid.uuid4().hex[:8]
         self.client_id = uuid.uuid4().hex
         self.next_number = next_number(folder, prefix)
@@ -174,7 +206,12 @@ class Generator:
         """Files land in ``written`` as published, so a later failure still reports them."""
         prompt = self.build_prompt(index, run)
 
-        with gpu_slot(self.should_cancel):
+        with ExitStack() as stack:
+            if self.acquire_slot is not None:
+                stack.enter_context(self.acquire_slot("comfy"))
+                if self.should_cancel and self.should_cancel():
+                    raise ComfyRunCancelled
+            stack.enter_context(gpu_slot(self.should_cancel))
             prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
             refs = await_outputs(
                 client,
