@@ -55,7 +55,7 @@ from dataforge.modules.generation.candidates import read_candidate_sidecar, writ
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from dataforge.platform.context import use_context
 from dataforge.platform.db import Database
-from testing_fixtures import TempMediaFolder, claimed_elsewhere, write_image
+from testing_fixtures import TempMediaFolder, write_image
 
 
 def _isolated_changes(
@@ -1304,10 +1304,25 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             changes, db = _isolated_changes(root / "fresh_db")
             self.addCleanup(db.close_all_connections)
 
-            # While a journal file is claimed elsewhere, sweep skips the journal without failing.
-            with claimed_elsewhere(target_a):
+            # While another thread holds a claim in Changes' own registry (not the global one),
+            # sweep skips the journal without failing.
+            held = threading.Event()
+            release = threading.Event()
+
+            def _hold_in_isolated_registry() -> None:
+                with changes._claim_registry().claim([target_a], "render"):
+                    held.set()
+                    release.wait(timeout=5.0)
+
+            holder = threading.Thread(target=_hold_in_isolated_registry, daemon=True)
+            holder.start()
+            self.assertTrue(held.wait(timeout=5.0))
+            try:
                 changes.sweep(dataset)
                 self.assertTrue((dataset / RENAME_JOURNAL_NAME).is_file())
+            finally:
+                release.set()
+                holder.join(timeout=5.0)
 
             # Once idle, sweep restores all original names + sidecars and discards stray temps.
             changes.sweep(dataset)
@@ -1529,6 +1544,122 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                     assert rec_case is not None
                     self.assertEqual(rec_case.source_name, "Sunset.jpg")
                     self.assertEqual(ctx.changes.list_rows(), [])
+
+    def test_case_only_rename_crash_mid_hop2_rolls_back_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            warnings: list[str] = []
+            changes, db = _isolated_changes(
+                root, volume_id_of=lambda _p: "vol-1", on_warning=warnings.append
+            )
+            self.addCleanup(db.close_all_connections)
+
+            media = write_image(dataset, "sunset.jpg", width=16, height=16, color=(10, 20, 30))
+            caption = dataset / "sunset.txt"
+            caption.write_text("Golden hour.", encoding="utf-8")
+            media_bytes = media.read_bytes()
+
+            if (dataset / "SUNSET.jpg").exists():
+                # Native case-insensitive path: drive real rename_media_file() through
+                # _rename_by_case_only and crash right after Sunset.jpg lands, before Sunset.txt.
+                ctx = create_context(db_path=root / "case_only.db")
+                self.addCleanup(ctx.db.close_all_connections)
+                ctx.init_storage()
+                from dataforge.assets.changes import FileChange
+
+                real_move = FileChange.move
+
+                def crash_before_hop2_txt(self_change, source, target, **kwargs):
+                    if Path(target).name == "Sunset.txt":
+                        raise SystemExit("crash mid-hop2 before sidecar moves")
+                    return real_move(self_change, source, target, **kwargs)
+
+                with (
+                    use_context(ctx),
+                    patch.object(FileChange, "move", crash_before_hop2_txt),
+                    self.assertRaises(SystemExit),
+                ):
+                    rename_media_file(media, "Sunset")
+
+                # Disk is half-renamed: Sunset.jpg landed while caption is still at hop name.
+                self.assertIn("Sunset.jpg", os.listdir(dataset))
+                self.assertIn(f"{RENAME_TEMP_PREFIX}sunset.txt", os.listdir(dataset))
+                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+
+                with use_context(ctx):
+                    self.assertEqual(ctx.changes.settle_folder(dataset), 1)
+                    self.assertEqual(ctx.changes.list_rows(), [])
+                self.assertEqual(sorted(os.listdir(dataset)), ["sunset.jpg", "sunset.txt"])
+                self.assertEqual((dataset / "sunset.jpg").read_bytes(), media_bytes)
+                self.assertEqual(
+                    (dataset / "sunset.txt").read_text(encoding="utf-8"), "Golden hour."
+                )
+            else:
+                # Case-sensitive POSIX: exercise the same normalized slot merging via _norm_key.
+                hop_jpg = dataset / f"{RENAME_TEMP_PREFIX}sunset.jpg"
+                hop_txt = dataset / f"{RENAME_TEMP_PREFIX}sunset.txt"
+                target_jpg = dataset / "Sunset.jpg"
+                with (
+                    patch("dataforge.assets.changes.os.path.normcase", side_effect=str.lower),
+                    self.assertRaises(SystemExit),
+                ):
+                    with changes.begin(
+                        [media, caption, target_jpg], "rename", direction="undo"
+                    ) as change:
+                        change.move(media, hop_jpg, overwrite=False)
+                        change.move(caption, hop_txt, overwrite=False)
+                        change.move(hop_jpg, target_jpg, overwrite=False)
+                        raise SystemExit("crash mid-hop2 before sidecar moves")
+
+                with patch("dataforge.assets.changes.os.path.normcase", side_effect=str.lower):
+                    self.assertEqual(changes.settle_folder(dataset), 1)
+                self.assertEqual(warnings, [])
+                self.assertEqual(changes.list_rows(), [])
+                self.assertEqual(sorted(os.listdir(dataset)), ["sunset.jpg", "sunset.txt"])
+
+    def test_post_commit_planned_writes_replay_forward_in_undo_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            warnings: list[str] = []
+            changes, db = _isolated_changes(
+                root, volume_id_of=lambda _p: "vol-1", on_warning=warnings.append
+            )
+            self.addCleanup(db.close_all_connections)
+
+            src = dataset / "photo.jpg"
+            dst = dataset / "sunset.jpg"
+            sidecar_a = dataset / "a.meta.json"
+            sidecar_b = dataset / "b.meta.json"
+            src.write_bytes(b"PHOTO")
+            sidecar_a.write_bytes(b'{"source": "photo.jpg"}')
+            sidecar_b.write_bytes(b'{"owner": "photo.jpg"}')
+            updated_a = b'{"source": "sunset.jpg"}'
+            updated_b = b'{"owner": "sunset.jpg"}'
+
+            with self.assertRaises(SystemExit):
+                with changes.begin(
+                    [src, dst, sidecar_a, sidecar_b], "rename", direction="undo"
+                ) as change:
+                    change.move(src, dst, overwrite=False)
+                    change.plan_write(sidecar_a, updated_a, commit_point=True)
+                    change.plan_write(sidecar_b, updated_b, commit_point=True)
+                    change.write(sidecar_a, updated_a, commit_point=True)
+                    raise SystemExit("crash between write_1 and write_2")
+
+            self.assertEqual(sidecar_a.read_bytes(), updated_a)
+            self.assertEqual(sidecar_b.read_bytes(), b'{"owner": "photo.jpg"}')
+
+            self.assertEqual(changes.settle_folder(dataset), 1)
+            self.assertEqual(warnings, [])
+            self.assertEqual(changes.list_rows(), [])
+            self.assertTrue(dst.is_file())
+            self.assertFalse(src.exists())
+            self.assertEqual(sidecar_a.read_bytes(), updated_a)
+            self.assertEqual(sidecar_b.read_bytes(), updated_b)
 
 
 if __name__ == "__main__":

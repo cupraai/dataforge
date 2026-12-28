@@ -20,7 +20,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ValidationError
 
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.claims import claim
+from dataforge.assets.claims import ClaimRegistry, current_claim_registry
 from dataforge.assets.companions import (
     group_target,
     media_group_paths,
@@ -248,6 +248,7 @@ def restore_interrupted_rename(
     *,
     rename_group: RenameGroupFn = rename_media_group,
     log: logging.Logger = logger,
+    claims: ClaimRegistry | None = None,
 ) -> bool:
     """Put back every name an interrupted rename moved; returns True if a journal was present."""
     path = folder / RENAME_JOURNAL_NAME
@@ -271,7 +272,8 @@ def restore_interrupted_rename(
         )
         for original, temp, target in journal.entries
     ]
-    with claim([entry_path for entry in entries for entry_path in entry], "rename"):
+    registry = claims if claims is not None else current_claim_registry()
+    with registry.claim([entry_path for entry in entries for entry_path in entry], "rename"):
         log.warning("Restoring the names an interrupted rename in %s changed", folder)
         phase2_undone = (
             True
