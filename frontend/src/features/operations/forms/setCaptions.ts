@@ -13,7 +13,6 @@ export const setCaptionsOperation = defineOperation({
   group: "captions",
   description: "Gives every file the same caption.",
   Form: SetCaptionsForm,
-  usesServerPlan: true,
 
   toDraft(saved): SetCaptionsRunSettings {
     return { ...DEFAULT_SET_CAPTIONS, ...saved, overwrite: false };

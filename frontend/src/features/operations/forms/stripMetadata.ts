@@ -10,7 +10,6 @@ export const stripMetadataOperation = defineOperation({
   description:
     "Removes EXIF, XMP, text and workflow metadata, video tags and chapters. The picture is not re-encoded.",
   Form: StripMetadataForm,
-  usesServerPlan: true,
 
   toDraft: () => ({}),
   fromRun: () => ({}),

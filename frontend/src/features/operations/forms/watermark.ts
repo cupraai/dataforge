@@ -24,7 +24,6 @@ export const watermarkOperation = defineOperation({
   description: "Writes marked copies into watermarked/. The sources stay as they are.",
   Form: WatermarkForm,
   Sample: WatermarkSample,
-  usesServerPlan: true,
 
   toDraft(saved): WatermarkJobSettings {
     return { ...DEFAULT_WATERMARK, ...saved };

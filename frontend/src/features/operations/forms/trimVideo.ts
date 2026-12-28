@@ -22,7 +22,6 @@ export const trimVideoOperation = defineOperation({
   description: "Shortens videos that play longer than a length.",
   Form: TrimVideoForm,
   Sample: TrimVideoSample,
-  usesServerPlan: true,
 
   toDraft(saved): TrimVideoRunSettings {
     return {

@@ -160,6 +160,18 @@ describe("ported native review, editing, and generation forms", () => {
     invalid.unmount();
 
     const editedSunset = { ...SUNSET, width: 960, height: 544, has_backup: true };
+    const uneditedOnly = renderNativeSheet("resize", {
+      folderItems: [editedSunset, ITEMS[1]],
+      viewItems: [editedSunset, ITEMS[1]],
+      selectedItems: [ITEMS[1]],
+    });
+    const uneditedDialog = screen.getByRole("dialog", { name: "Resize" });
+    expect(
+      await within(uneditedDialog).findByRole("button", { name: "Run on 1 file" }),
+    ).toBeEnabled();
+    expect(requestsTo(sampleUrl, "POST")).toHaveLength(0);
+    uneditedOnly.unmount();
+
     renderNativeSheet("resize", {
       folderItems: [editedSunset],
       viewItems: [editedSunset],

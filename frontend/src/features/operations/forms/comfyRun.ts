@@ -66,7 +66,6 @@ export const comfyRunOperation = defineOperation({
   description: "Runs a preset on each file, or makes new files from it.",
   Form: ComfyRunForm,
   Sample: ComfyRunSample,
-  usesServerPlan: true,
 
   toDraft(saved, context): ComfyRunSheetDraft {
     return comfyDraftFromSaved(saved, undefined, context.folderItems);

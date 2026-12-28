@@ -30,7 +30,6 @@ export const resizeOperation = defineOperation({
   description: "Fits pictures and videos to a megapixel size on a pixel grid.",
   Form: ResizeForm,
   Sample: ResizeSample,
-  usesServerPlan: true,
 
   toDraft(saved): ResizeRunSettings {
     return {

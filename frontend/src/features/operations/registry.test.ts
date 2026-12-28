@@ -52,7 +52,6 @@ describe("Operation UI registry and contract", () => {
     expect(isOperationId("not_an_operation")).toBe(false);
     expect(OPERATIONS.trim_video).toBe(trimVideoOperation);
     for (const id of JOB_TYPES) {
-      expect(OPERATIONS[id].usesServerPlan).toBe(true);
       expect(undoKindNote(operationUndoKind(id)).length).toBeGreaterThan(0);
     }
     expect(operationNeeds("auto_caption")).toBe("vision");

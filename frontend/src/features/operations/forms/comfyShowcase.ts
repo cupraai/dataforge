@@ -36,7 +36,6 @@ export const comfyShowcaseOperation = defineOperation({
     "Renders several prompts with a LoRA you trained, or compares its saves on one sheet.",
   Form: ComfyShowcaseForm,
   Sample: ComfyShowcaseSample,
-  usesServerPlan: true,
 
   toDraft(saved): ComfyShowcaseJobSettings {
     return cloneShowcaseSettings({ ...DEFAULT_COMFY_SHOWCASE, ...saved });

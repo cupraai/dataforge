@@ -20,7 +20,6 @@ export const checkQualityOperation = defineOperation({
   description:
     "Judges each picture and video at the size and frame rate AI-Toolkit will train it at. Files are not changed.",
   Form: CheckQualityForm,
-  usesServerPlan: true,
 
   toDraft(saved): CheckQualityJobSettings {
     return { ...DEFAULT_CHECK_QUALITY, ...saved };

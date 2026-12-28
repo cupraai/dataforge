@@ -14,7 +14,6 @@ import {
 import { createBlankShowcaseItem } from "@/features/operations/forms/comfyShowcaseHelpers";
 import { operationPlanToOutcomePlan, type LegendTone } from "@/features/operations/operationPlan";
 import {
-  OPERATIONS,
   blocksServerPlan,
   createInitialJobDrafts,
   operationProblem,
@@ -2459,6 +2458,8 @@ describe("golden job plans", () => {
         mismatches.push(
           `${spec.id}: expected local problem "${recorded[0].message}", got "${localActual}"`,
         );
+      } else if (recorded[0].source === "server" && localActual !== null) {
+        mismatches.push(`${spec.id}: expected server-only problem, got local "${localActual}"`);
       }
     }
     expect(mismatches).toEqual([]);
@@ -2480,28 +2481,24 @@ describe("golden job plans", () => {
       if (!scenario) throw new Error(`Missing scenario ${scenarioId}`);
       const { fetchMock } = installMockBackend();
       let planCalls = 0;
-      const usesServerPlan = Boolean(OPERATIONS[scenario.job_type].usesServerPlan);
-      if (usesServerPlan) {
-        const baseFetch = fetchMock.getMockImplementation();
-        const serverPlan = goldenServerPlan(scenario.expected);
-        vi.stubGlobal(
-          "fetch",
-          vi.fn<typeof fetch>(async (input, init) => {
-            const url = new URL(
-              typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
-              "http://localhost",
-            );
-            if (url.pathname === `/api/operations/${scenario.job_type}/plan`) {
-              planCalls += 1;
-              return new Response(JSON.stringify(serverPlan), {
-                status: 200,
-                headers: { "Content-Type": "application/json" },
-              });
-            }
-            return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
-          }),
-        );
-      }
+      const serverPlan = goldenServerPlan(scenario.expected);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async (input, init) => {
+          const url = new URL(
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+            "http://localhost",
+          );
+          if (url.pathname === `/api/operations/${scenario.job_type}/plan`) {
+            planCalls += 1;
+            return new Response(JSON.stringify(serverPlan), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return fetchMock(input, init);
+        }),
+      );
 
       const folderPath = virtualFolderPath(scenario.input.context.folder_name);
       const items = FILE_SETS[scenario.input.file_set].map((id) =>
@@ -2548,8 +2545,7 @@ describe("golden job plans", () => {
         );
         expect(within(dialog).getByText(expectedFooterText)).toBeInTheDocument();
       });
-      const expectedPlanCalls =
-        usesServerPlan && !blocksServerPlan(scenario.job_type, drafts) ? 1 : 0;
+      const expectedPlanCalls = blocksServerPlan(scenario.job_type, drafts) ? 0 : 1;
       expect(planCalls).toBe(expectedPlanCalls);
       unmount();
     };

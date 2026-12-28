@@ -11,7 +11,6 @@ export const autoAdjustOperation = defineOperation({
     "Applies the Auto wand to each picture and video: exposure, contrast, color intensity and casts.",
   Form: AutoAdjustForm,
   Sample: AutoAdjustSample,
-  usesServerPlan: true,
 
   toDraft(): AutoAdjustRunSettings {
     return { replace_adjustments: false, reset_adjustments: false };

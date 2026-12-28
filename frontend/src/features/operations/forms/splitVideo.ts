@@ -21,7 +21,6 @@ export const splitVideoOperation = defineOperation({
   group: "media",
   description: `Cuts each video into MP4 clips in a ${CLIPS_DIR_NAME}/ subfolder. The videos stay as they are.`,
   Form: SplitVideoForm,
-  usesServerPlan: true,
 
   toDraft(saved): SplitVideoJobSettings {
     return { ...DEFAULT_SPLIT_VIDEO, ...saved, frame_rate: saved.frame_rate ?? null };

@@ -16,7 +16,6 @@ export const autoCaptionOperation = defineOperation({
     "Writes missing captions and expands short drafts, using the picture and this folder's system prompt.",
   Form: AutoCaptionForm,
   Sample: AutoCaptionSample,
-  usesServerPlan: true,
 
   toDraft(saved): AutoCaptionJobSettings {
     return { ...DEFAULT_AUTO_CAPTION, ...saved };

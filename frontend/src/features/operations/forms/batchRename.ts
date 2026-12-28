@@ -16,7 +16,6 @@ export const batchRenameOperation = defineOperation({
     "Gives files sequential names, together with their captions and other related files.",
   Form: BatchRenameForm,
   Sample: BatchRenameSample,
-  usesServerPlan: true,
 
   toDraft(saved): BatchRenameJobSettings {
     return { ...DEFAULT_BATCH_RENAME, ...saved };

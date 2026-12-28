@@ -10,7 +10,6 @@ export const backupCaptionsOperation = defineOperation({
   group: "files",
   description: `Copies every caption file into ${CAPTION_BACKUP_DIR_NAME}/, replacing older copies.`,
   Form: BackupCaptionsForm,
-  usesServerPlan: true,
 
   toDraft: () => ({}),
   fromRun: () => ({}),

@@ -159,8 +159,7 @@ export function ResizeSample({
 }: OperationSampleProps<"resize">) {
   const hasEdited =
     activeItems.some((item) => item.has_backup) ||
-    (context.scopedItems?.some((item) => item.has_backup) ?? false) ||
-    context.folderItems.some((item) => item.has_backup);
+    (context.scopedItems ?? context.folderItems).some((item) => item.has_backup);
   const sampleQuery = useQuery({
     ...operationSampleQueryOptions(
       "resize",

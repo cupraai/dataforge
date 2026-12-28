@@ -20,7 +20,6 @@ export const editCaptionsOperation = defineOperation({
   description: "A model rewrites each caption to your instruction.",
   Form: EditCaptionsForm,
   Sample: EditCaptionsSample,
-  usesServerPlan: true,
 
   toDraft(saved): EditCaptionsRunSettings {
     return { ...DEFAULT_EDIT_CAPTIONS, ...saved, backup: true };

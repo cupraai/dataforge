@@ -147,8 +147,6 @@ export interface OperationUi<Id extends OperationId> {
   summary(settings: StepSettings[Id], context: SummaryContext): string;
   /** Optional right-column sample view shown beside the outcome strip; returns `null` when empty. */
   Sample?: ComponentType<OperationSampleProps<Id>>;
-  /** True once the operation's outcome plan comes from `POST /api/operations/{id}/plan`. */
-  usesServerPlan?: boolean;
 }
 
 export type OperationRegistry = {

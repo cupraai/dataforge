@@ -12,7 +12,6 @@ export const findDuplicatesOperation = defineOperation({
   group: "check",
   description: "Groups pictures that look alike. Nothing is deleted until you decide in Review.",
   Form: FindDuplicatesForm,
-  usesServerPlan: true,
 
   toDraft(saved): FindDuplicatesJobSettings {
     return { ...DEFAULT_FIND_DUPLICATES, ...saved };
