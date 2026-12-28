@@ -1,7 +1,17 @@
+import { useMemo } from "react";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
-import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { iconFiles, iconFolderInput, iconPlay, iconStar, iconTrash2, iconX } from "@/shared/icons";
+import {
+  CLEAR_SELECTION_COMMAND,
+  DELETE_SELECTED_COMMAND,
+  INVERT_SELECTION_COMMAND,
+  SELECT_ALL_COMMAND,
+  SELECTION_BAR_ACTION_COMMANDS,
+  type SelectionCommandContext,
+} from "@/features/gallery/galleryCommands";
+import { resolveCommand, resolveCommands } from "@/shared/commands/command";
+import { useCommandShortcuts } from "@/shared/commands/useCommandShortcuts";
+import { iconPlay } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
@@ -32,38 +42,72 @@ export function GallerySelectionControls({
 
   const { busy, deleting, transferring, openDeleteConfirm, startTransfer } = actions;
 
-  useGlobalShortcut(
-    SHORTCUTS.clearSelection,
-    (event) => {
-      if (event.target instanceof Element && event.target.closest(".gallery-item-dialog")) {
-        return false;
-      }
-      clearSelectedPaths();
-    },
-    { enabled: selectionMode, inEditable: true },
+  const commandContext = useMemo<SelectionCommandContext>(
+    () => ({
+      hasFolder: true,
+      selectionMode,
+      selectedCount: visibleSelectedCount,
+      visibleCount: totalCount,
+      busy,
+      onSelectAll: selectAllPaths,
+      onInvertSelection: invertSelectedPaths,
+      onClearSelection: clearSelectedPaths,
+      onMove: () => startTransfer("move"),
+      onCopy: () => startTransfer("copy"),
+      onDelete: openDeleteConfirm,
+      selectionStarred,
+      onStarSelection: onStarSelection ? () => onStarSelection() : undefined,
+    }),
+    [
+      busy,
+      clearSelectedPaths,
+      invertSelectedPaths,
+      onStarSelection,
+      openDeleteConfirm,
+      selectAllPaths,
+      selectionMode,
+      selectionStarred,
+      startTransfer,
+      totalCount,
+      visibleSelectedCount,
+    ],
   );
 
-  useGlobalShortcut(SHORTCUTS.selectAll, () => {
-    if (!busy && totalCount > 0) selectAllPaths();
+  const selectAllCommand = resolveCommand(SELECT_ALL_COMMAND, commandContext);
+  const invertCommand = resolveCommand(INVERT_SELECTION_COMMAND, commandContext);
+  const clearCommand = resolveCommand(CLEAR_SELECTION_COMMAND, commandContext);
+  const deleteCommand = resolveCommand(DELETE_SELECTED_COMMAND, commandContext);
+  const barActions = resolveCommands(SELECTION_BAR_ACTION_COMMANDS, commandContext);
+
+  // Delete and Escape only claim keys while selection mode is active, never inside the inspector.
+  const localShortcutCommands = useMemo(
+    () => [
+      ...(selectAllCommand ? [selectAllCommand] : []),
+      ...(selectionMode && deleteCommand ? [deleteCommand] : []),
+      ...(selectionMode && clearCommand ? [clearCommand] : []),
+    ],
+    [clearCommand, deleteCommand, selectAllCommand, selectionMode],
+  );
+
+  useCommandShortcuts(localShortcutCommands, {
+    scope: "local",
+    ignoreEvent: (event, command) =>
+      command.shortcut !== "selectAll" &&
+      event.target instanceof Element &&
+      Boolean(event.target.closest(".gallery-item-dialog")),
   });
-
-  // Backspace for Mac keyboards; the confirm refuses while busy or empty.
-  useGlobalShortcut(
-    SHORTCUTS.deleteSelection,
-    (event) => {
-      if (event.target instanceof Element && event.target.closest(".gallery-item-dialog")) {
-        return false;
-      }
-      openDeleteConfirm();
-    },
-    { enabled: selectionMode },
-  );
 
   const totalSelected = selectedPaths.size;
   const hiddenCount = Math.max(0, totalSelected - visibleSelectedCount);
   if (!selectionMode && totalSelected === 0) return null;
 
   const allSelected = totalCount > 0 && visibleSelectedCount === totalCount;
+  const actionBusyFor = (id: string): boolean => {
+    if (id === "cmd:copy-selected") return transferring === "copy";
+    if (id === "cmd:move-selected") return transferring === "move";
+    if (id === "cmd:delete-selected") return deleting;
+    return false;
+  };
 
   return (
     <div className="selection-bar" role="toolbar" aria-label="Selection">
@@ -77,58 +121,38 @@ export function GallerySelectionControls({
         variant="text"
         size="sm"
         shortcut={SHORTCUTS.selectAll}
-        onClick={allSelected ? clearSelectedPaths : selectAllPaths}
+        onClick={allSelected ? clearCommand?.run : selectAllCommand?.run}
         disabled={busy || totalCount === 0}
       >
         {allSelected ? "None" : "All"}
       </Button>
-      <Button
-        variant="text"
-        size="sm"
-        onClick={invertSelectedPaths}
-        disabled={busy || totalCount === 0}
-      >
-        Invert
-      </Button>
+      {invertCommand && (
+        <Button
+          variant="text"
+          size="sm"
+          onClick={invertCommand.run}
+          disabled={invertCommand.disabled}
+        >
+          Invert
+        </Button>
+      )}
 
       <span className="selection-bar__vr" aria-hidden="true" />
 
-      {onStarSelection && (
+      {barActions.map((action) => (
         <IconButton
-          icon={iconStar}
-          label={selectionStarred ? "Unstar selected files" : "Star selected files"}
+          key={action.id}
+          icon={action.icon}
+          label={action.label}
+          shortcut={action.shortcut ? SHORTCUTS[action.shortcut] : undefined}
           variant="ghost"
-          pressed={selectionStarred}
-          onClick={onStarSelection}
-          disabled={visibleSelectedCount === 0 || busy}
+          tone={action.danger ? "danger" : undefined}
+          pressed={action.id === "cmd:star-selected" ? selectionStarred : undefined}
+          busy={actionBusyFor(action.id)}
+          onClick={action.run}
+          disabled={action.disabled}
         />
-      )}
-      <IconButton
-        icon={iconFiles}
-        label="Copy selected files"
-        variant="ghost"
-        busy={transferring === "copy"}
-        onClick={() => startTransfer("copy")}
-        disabled={visibleSelectedCount === 0 || busy}
-      />
-      <IconButton
-        icon={iconFolderInput}
-        label="Move selected files"
-        variant="ghost"
-        busy={transferring === "move"}
-        onClick={() => startTransfer("move")}
-        disabled={visibleSelectedCount === 0 || busy}
-      />
-      <IconButton
-        icon={iconTrash2}
-        label="Delete selected files"
-        shortcut={SHORTCUTS.deleteSelection}
-        variant="ghost"
-        tone="danger"
-        busy={deleting}
-        onClick={openDeleteConfirm}
-        disabled={visibleSelectedCount === 0 || busy}
-      />
+      ))}
 
       {automation && (
         <div className="selection-bar__run">
@@ -143,14 +167,16 @@ export function GallerySelectionControls({
         </div>
       )}
 
-      <IconButton
-        icon={iconX}
-        label="Clear selection"
-        shortcut={SHORTCUTS.clearSelection}
-        variant="ghost"
-        onClick={clearSelectedPaths}
-        disabled={busy}
-      />
+      {clearCommand && (
+        <IconButton
+          icon={clearCommand.icon}
+          label={clearCommand.label}
+          shortcut={clearCommand.shortcut ? SHORTCUTS[clearCommand.shortcut] : undefined}
+          variant="ghost"
+          onClick={clearCommand.run}
+          disabled={clearCommand.disabled}
+        />
+      )}
     </div>
   );
 }

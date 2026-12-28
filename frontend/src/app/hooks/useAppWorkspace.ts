@@ -37,16 +37,14 @@ import {
 import { countQualityFindings, hasQualityFindings } from "@/entities/asset/model/quality";
 import { countCandidates, isCandidateItem } from "@/entities/asset/model/candidateReview";
 import { countResolvableIssues, isResolvableIssueItem } from "@/entities/asset/model/issues";
-import { useQuickActionHost } from "@/features/command-palette/useQuickActionHost";
+import { usePaletteHost } from "@/app/commands/usePaletteHost";
 import { useSettingsDialogState } from "@/features/settings/useSettingsDialogState";
 import { openShortcutsDialog } from "@/features/shortcuts/openShortcutsDialog";
 import { sortGalleryItems } from "@/entities/folder/query";
 import { reviewScopeFor } from "@/entities/folder/reviewScope";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
-import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { pathBaseName } from "@/entities/asset/mediaActionMessages";
-import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
+import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem, Job, JobType } from "@/shared/types";
 import { jobDialogSettings } from "@/entities/operation/jobSettings";
 import { useWorkspaceTransitions } from "@/shared/hooks/useWorkspaceTransitions";
@@ -253,7 +251,6 @@ export function useAppWorkspace() {
   );
   const openStatisticsTab = useCallback(() => void selectTab("statistics"), [selectTab]);
   const settings = useSettingsDialogState();
-  useGlobalShortcut(SHORTCUTS.settings, settings.show, { inEditable: true });
   const notify = useNotify();
 
   // A job's file may be gone or filtered out by now; say so instead of opening nothing.
@@ -278,10 +275,6 @@ export function useAppWorkspace() {
   const openShortcuts = useCallback(() => {
     openShortcutsDialog();
   }, []);
-  useGlobalShortcut(SHORTCUTS.shortcuts, openShortcuts);
-  // Dialogs and editors hold the scroll lock, so their own Ctrl+Z wins.
-  const undoLast = useUndoLast();
-  useGlobalShortcut(SHORTCUTS.undoLast, () => undoLast());
 
   const selectedPaths =
     selection.selectionMode && gallery.visibleSelectedCount > 0
@@ -502,7 +495,7 @@ export function useAppWorkspace() {
     ],
   );
 
-  const quickAction = useQuickActionHost({
+  const quickAction = usePaletteHost({
     folder,
     folderNotFound,
     starredView,

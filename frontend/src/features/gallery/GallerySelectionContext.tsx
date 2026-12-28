@@ -1,6 +1,19 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
+import type { MediaTransferMode } from "@/entities/asset/api/media";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
+
+/** Batch file operations the gallery selection bar and cards trigger; overlays stay above. */
+export interface GallerySelectionBatchActions {
+  busy: boolean;
+  deleting: boolean;
+  transferring: MediaTransferMode | null;
+  canAct: boolean;
+  openDeleteConfirm: () => void;
+  openDeleteConfirmFor: (path: string) => void;
+  notifyCopyCaptionFailed: () => void;
+  startTransfer: (mode: MediaTransferMode) => void;
+  startTransferFor: (path: string, mode: MediaTransferMode) => void;
+}
 
 /** GalleryCard must not subscribe: selectedPaths changes identity and re-renders the grid. */
 export interface GallerySelectionValue {
@@ -21,7 +34,7 @@ export interface GallerySelectionValue {
   /** Every visible selected file is starred, so the selection's button unstars. */
   selectionStarred?: boolean;
   onStarSelection?: () => void;
-  actions: GallerySelectionActions;
+  actions: GallerySelectionBatchActions;
 }
 
 const GallerySelectionContext = createContext<GallerySelectionValue | null>(null);

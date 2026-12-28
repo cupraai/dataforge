@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { resolveCommands } from "@/shared/commands/command";
+import { iconCheck, iconCopy } from "@/shared/icons";
 import { makeItem } from "@/test/galleryItemDialog";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
-import { CARD_ACTION_IDS, cardActionsFor, withCardAction } from "./cardActions";
+import {
+  CARD_ACTION_COMMANDS,
+  CARD_ACTION_IDS,
+  cardActionsFor,
+  withCardAction,
+} from "./cardActions";
 
 const IMAGE = makeItem("photo.png", { media_type: "image" });
 const VIDEO = makeItem("clip.mp4", { media_type: "video" });
@@ -85,5 +92,68 @@ describe("withCardAction", () => {
 
     expect(added).toEqual(["open", "rename_file", "delete"]);
     expect(withCardAction(added, "open", false)).toEqual(["rename_file", "delete"]);
+  });
+});
+
+describe("CARD_ACTION_COMMANDS", () => {
+  it("resolves actions in catalog order with dynamic star, copy feedback, and danger flags", () => {
+    const onOpen = vi.fn<(path: string) => void>();
+    const onCopyCaption = vi.fn<(text: string) => void>();
+    const onAction = vi.fn<(action: GalleryCardAction, item: GalleryItem) => void>();
+    const starredItem = makeItem("photo.png", {
+      description: "Golden hour",
+      starred_at: "2026-01-01T00:00:00Z",
+    });
+
+    const resolved = resolveCommands(CARD_ACTION_COMMANDS, {
+      item: starredItem,
+      enabledActions: ["delete", "copy_caption", "star", "open"],
+      selectionMode: false,
+      copied: true,
+      copiedLabel: "Copied!",
+      onOpen,
+      onCopyCaption,
+      onAction,
+    });
+
+    expect(resolved.map((cmd) => cmd.id)).toEqual([
+      "card:star",
+      "card:open",
+      "card:copy_caption",
+      "card:delete",
+    ]);
+    expect(resolved[0].label).toBe("Unstar");
+    expect(resolved[2].label).toBe("Copied!");
+    expect(resolved[2].icon).toBe(iconCheck);
+    expect(resolved[3].danger).toBe(true);
+
+    resolved.forEach((cmd) => cmd.run());
+    expect(onAction).toHaveBeenNthCalledWith(1, "star", starredItem);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(starredItem.path);
+    expect(onCopyCaption).toHaveBeenCalledExactlyOnceWith("Golden hour");
+    expect(onAction).toHaveBeenNthCalledWith(2, "delete", starredItem);
+
+    const idleCopy = resolveCommands(CARD_ACTION_COMMANDS, {
+      item: starredItem,
+      enabledActions: ["copy_caption"],
+      selectionMode: false,
+      copied: false,
+      copiedLabel: "Copied!",
+      onOpen,
+      onCopyCaption,
+    });
+    expect(idleCopy[0].icon).toBe(iconCopy);
+
+    const selecting = resolveCommands(CARD_ACTION_COMMANDS, {
+      item: starredItem,
+      enabledActions: ["delete", "star"],
+      selectionMode: true,
+      copied: false,
+      copiedLabel: "Copied!",
+      onOpen,
+      onCopyCaption,
+      onAction,
+    });
+    expect(selecting.map((cmd) => cmd.id)).toEqual(["card:open"]);
   });
 });

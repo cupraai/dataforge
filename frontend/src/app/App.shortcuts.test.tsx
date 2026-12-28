@@ -150,4 +150,16 @@ describe("App: keyboard shortcuts", () => {
 
     expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
   });
+
+  it("opens Settings with Ctrl+, from search while leaving Ctrl+Z to the input", async () => {
+    const user = await renderAt();
+
+    await user.keyboard("{Control>}f{/Control}");
+    await user.type(screen.getByRole("searchbox"), "sunset");
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
+
+    await user.keyboard("{Control>},{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+  });
 });

@@ -4,7 +4,8 @@ import {
   PICTURE_SIZE_MAX,
   PICTURE_SIZE_MIN,
 } from "@/features/gallery/hooks/usePictureSize";
-import { DISPLAY_MODE_OPTIONS } from "@/entities/folder/displayMode";
+import { DISPLAY_MODE_COMMANDS } from "@/features/gallery/galleryCommands";
+import { resolveCommand } from "@/shared/commands/command";
 import {
   searchRegexError,
   type FileFilter,
@@ -168,6 +169,8 @@ function ToolbarSearch({
   );
 }
 
+const noop = () => {};
+
 function ViewSegmented({
   value,
   onChange,
@@ -175,28 +178,39 @@ function ViewSegmented({
   value: GalleryDisplayMode;
   onChange: (value: GalleryDisplayMode) => void;
 }) {
+  const context = {
+    hasGallery: true,
+    displayMode: value,
+    onDisplayModeChange: onChange,
+    onToggleSidebar: noop,
+  };
+  const entries = DISPLAY_MODE_COMMANDS.flatMap((command) => {
+    const resolved = resolveCommand(command, context);
+    return resolved ? [{ command, resolved }] : [];
+  });
+
   return (
     <div className="toolbar__view" role="radiogroup" aria-label="View">
-      {DISPLAY_MODE_OPTIONS.map((option) => {
-        const checked = option.value === value;
-        const shortcut = SHORTCUTS[option.shortcut];
+      {entries.map(({ command, resolved }) => {
+        const checked = resolved.disabled;
+        const shortcut = SHORTCUTS[command.shortcut];
         return (
           <Tooltip
-            key={option.value}
-            content={<ShortcutHint shortcut={shortcut}>{option.label}</ShortcutHint>}
+            key={command.id}
+            content={<ShortcutHint shortcut={shortcut}>{command.menuLabel}</ShortcutHint>}
             placement="bottom"
           >
             <button
               type="button"
               role="radio"
               aria-checked={checked}
-              aria-label={option.ariaLabel}
+              aria-label={command.ariaLabel}
               aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
               tabIndex={checked ? 0 : -1}
               className="toolbar__view-btn"
               onClick={(event) => {
                 if (event.detail > 0) event.currentTarget.blur();
-                if (!checked) onChange(option.value);
+                resolved.run();
               }}
               onKeyDown={(event) => {
                 const delta =
@@ -208,19 +222,16 @@ function ViewSegmented({
                 if (!delta) return;
                 event.preventDefault();
                 event.stopPropagation();
-                const current = DISPLAY_MODE_OPTIONS.findIndex((o) => o.value === value);
-                const next =
-                  DISPLAY_MODE_OPTIONS[
-                    (current + delta + DISPLAY_MODE_OPTIONS.length) % DISPLAY_MODE_OPTIONS.length
-                  ];
-                onChange(next.value);
+                const current = entries.findIndex((entry) => entry.command.mode === value);
+                const next = entries[(current + delta + entries.length) % entries.length];
+                next.resolved.run();
                 const group = event.currentTarget.closest('[role="radiogroup"]');
                 requestAnimationFrame(() =>
                   group?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus(),
                 );
               }}
             >
-              <Icon icon={option.icon} className="toolbar__view-icon" />
+              <Icon icon={resolved.icon} className="toolbar__view-icon" />
             </button>
           </Tooltip>
         );
