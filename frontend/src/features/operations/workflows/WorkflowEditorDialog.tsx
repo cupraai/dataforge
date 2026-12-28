@@ -42,7 +42,7 @@ import { iconPlay, iconPlus, iconWorkflow, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type {
   ComfyPresetSummary,
-  JobType,
+  OperationId,
   Workflow,
   WorkflowsResponse,
   WorkflowStep,
@@ -80,7 +80,7 @@ interface WorkflowEditorDialogProps {
 const NEW_WORKFLOW: Workflow = { name: "", steps: [] };
 const EMPTY_LORAS = { options: [], loading: false, note: null, refresh: () => {} };
 
-const ALLOWED_STEP_TYPES: ReadonlySet<JobType> = new Set(
+const ALLOWED_STEP_TYPES: ReadonlySet<OperationId> = new Set(
   WORKFLOW_STEP_GROUPS.flatMap((group) => group.types),
 );
 
@@ -227,7 +227,7 @@ export function WorkflowEditorDialog({
 
   const { reset: resetSave } = save;
   const handlePatchStepDraft = useCallback(
-    <K extends JobType>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
+    <K extends OperationId>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
       if (!activeStep || activeStep.job_type !== jobType) return;
       resetSave();
       const nextDrafts: OperationDrafts = {
@@ -312,7 +312,7 @@ export function WorkflowEditorDialog({
     void discard.request(() => openWorkflow(name));
   };
 
-  const handleAddStep = (type: JobType) => {
+  const handleAddStep = (type: OperationId) => {
     if (!ALLOWED_STEP_TYPES.has(type) || addBlock !== null) return;
     const step = defaultStepFor(type as WorkflowJobType, editPresets);
     save.reset();

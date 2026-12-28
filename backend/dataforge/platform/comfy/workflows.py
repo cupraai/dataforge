@@ -7,10 +7,12 @@ import math
 import re
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from dataforge.platform.comfy.graph import graph_nodes, node_inputs, node_title
+from dataforge.platform.comfy.reference_tags import reference_tags
 from dataforge.platform.comfy.settings import get_comfy_workflows_dir
 from dataforge.platform.files.paths import sanitize_entry_name
 from dataforge.platform.wire import (
@@ -145,6 +147,8 @@ class ComfyReference:
     node: str
     key: str
     kind: ComfyMediaKind
+    #: What the model's prompt calls it, as in ``<Picture 1>``; None where it has no such tags.
+    tag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -212,32 +216,6 @@ def _model_nodes(prompt: dict[str, Any]) -> tuple[str, ...]:
         if node["class_type"] in MODEL_LOADER_CLASSES
     )
     return loaders if len(loaders) == 1 else ()
-
-
-def node_title(node: dict[str, Any]) -> str:
-    meta = node.get("_meta")
-    title = meta.get("title") if isinstance(meta, dict) else None
-    return title.strip() if isinstance(title, str) else ""
-
-
-def graph_nodes(prompt: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    return [
-        (node_id, node)
-        for node_id, node in prompt.items()
-        if isinstance(node, dict) and isinstance(node.get("class_type"), str)
-    ]
-
-
-def node_inputs(node: dict[str, Any]) -> dict[str, Any]:
-    inputs = node.get("inputs")
-    return inputs if isinstance(inputs, dict) else {}
-
-
-def link_of(value: object) -> tuple[str, int] | None:
-    """The node and output an input is linked to; None for a literal."""
-    if isinstance(value, list) and len(value) == 2 and isinstance(value[1], int):
-        return str(value[0]), value[1]
-    return None
 
 
 def _is_editor_format(payload: object) -> bool:
@@ -441,7 +419,9 @@ def _references(payload: dict[str, Any], source: str) -> tuple[ComfyReference, .
                 "connection. Choose a file on the loader itself and re-export it."
             )
         found[name] = ComfyReference(name=name, node=node_id, key=loaded[0], kind=loaded[1])
-    return tuple(sorted(found.values(), key=_reference_order))
+    tags = reference_tags(payload, {entry.node: entry.kind for entry in found.values()})
+    tagged = [replace(entry, tag=tags.get(entry.node)) for entry in found.values()]
+    return tuple(sorted(tagged, key=_reference_order))
 
 
 def resolve_custom_inputs(

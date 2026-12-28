@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
 import { iconRedo2, iconUndo2 } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { IconButton } from "@/shared/ui/IconButton";
-import { Strip, type StripTick } from "@/shared/ui/Strip";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { Strip, type StripTick, type StripTone } from "@/shared/ui/Strip";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
+import {
+  passesFilter,
+  type PromptFilter,
+  type PromptStates,
+  type Standing,
+} from "@/workspaces/studio/lib/standing";
 import {
   countOf,
   isPrompt,
@@ -19,6 +27,7 @@ import { reveal } from "@/workspaces/studio/lib/storyActions";
 
 interface StoryStripProps {
   story: Story;
+  states: PromptStates;
   scrollerRef: RefObject<HTMLDivElement | null>;
   /** The numbers of the prompts that use each reference, by its id. */
   uses: ReadonlyMap<string, readonly number[]>;
@@ -26,8 +35,35 @@ interface StoryStripProps {
   canRedo: boolean;
 }
 
-/** The whole story as one tick per prompt, with gaps between its parts, and undo beside it. */
-export function StoryStrip({ story, scrollerRef, uses, canUndo, canRedo }: StoryStripProps) {
+const TONES: Record<Standing, StripTone> = {
+  unwritten: "none",
+  new: "none",
+  changed: "attn",
+  ready: "ok",
+  failed: "bad",
+  waiting: "dim",
+  rendering: "run",
+};
+
+const WORDS: Record<Standing, string> = {
+  unwritten: "No text yet",
+  new: "Not rendered yet",
+  changed: "Changed since its take",
+  ready: "Rendered",
+  failed: "Failed",
+  waiting: "Waiting",
+  rendering: "Rendering",
+};
+
+/** The whole story as one tick per prompt, with gaps between its parts; and what the list shows. */
+export function StoryStrip({
+  story,
+  states,
+  scrollerRef,
+  uses,
+  canUndo,
+  canRedo,
+}: StoryStripProps) {
   const studio = useStudio();
   const current = useStudioView((view) => view.current);
   const lit = useStudioView((view) => view.lit);
@@ -51,20 +87,24 @@ export function StoryStrip({ story, scrollerRef, uses, canUndo, canRedo }: Story
         return { height: 0, tone: "none", name: partLabel(item), detail: countOf(count, "prompt") };
       }
       const number = numbers.get(item.id) ?? 0;
-      const written = item.text.trim() !== "";
       const users = lit === null ? null : (uses.get(lit) ?? []);
+      const state = states.get(item.id);
+      const standing = state?.standing ?? "unwritten";
+      const file = state?.take?.item.file;
       return {
-        height: written ? 0.8 : 0.3,
-        tone: users ? (users.includes(number) ? "cand" : "dim") : written ? "ok" : "none",
+        height: standing === "unwritten" ? 0.3 : 0.8,
+        tone: users ? (users.includes(number) ? "cand" : "dim") : TONES[standing],
         name: `${number}. ${promptLabel(item)}`,
-        detail: written ? undefined : "No text yet",
+        detail: WORDS[standing],
+        thumbnailUrl: file && galleryThumbnailPreviewUrl(file.path, file.modified_at, file.size),
       };
     },
-    [lit, numbers, story, uses],
+    [lit, numbers, states, story, uses],
   );
 
   return (
     <div className="studio__tools">
+      <FilterChoice states={states} />
       <Strip
         className="studio__strip"
         label="Prompts of the story"
@@ -100,6 +140,27 @@ export function StoryStrip({ story, scrollerRef, uses, canUndo, canRedo }: Story
   );
 }
 
+function FilterChoice({ states }: { states: PromptStates }) {
+  const { view } = useStudio();
+  const filter = useStudioView((shown) => shown.filter);
+  const count = (by: PromptFilter) =>
+    [...states.values()].filter((state) => passesFilter(by, state)).length;
+  return (
+    <SegmentedControl<PromptFilter>
+      label="Prompts to show"
+      size="sm"
+      value={filter}
+      options={[
+        { value: "all", label: "All", count: count("all") },
+        { value: "open", label: "To render", count: count("open") },
+        { value: "ready", label: "Rendered", count: count("ready") },
+      ]}
+      // The current prompt always shows, which would keep one the choice leaves out.
+      onChange={(next) => view.setState({ filter: next, current: null })}
+    />
+  );
+}
+
 /** A row counts as in view once this much of it shows. */
 const SHOWS_PX = 30;
 
@@ -110,6 +171,7 @@ function useShownCells(
 ): readonly [number, number] {
   const [range, setRange] = useState<readonly [number, number]>([0, 0]);
   const folded = useStudioView((view) => view.folded);
+  const filter = useStudioView((view) => view.filter);
   useEffect(() => {
     const list = scrollerRef.current;
     if (!list) return;
@@ -135,6 +197,6 @@ function useShownCells(
       list.removeEventListener("scroll", read);
       observer.disconnect();
     };
-  }, [cellIds, folded, scrollerRef]);
+  }, [cellIds, filter, folded, scrollerRef]);
   return range;
 }

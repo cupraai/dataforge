@@ -21,6 +21,7 @@ CONSTANTS_OUTPUT = SHARED / "constants.ts"
 GUARDS_OUTPUT = SHARED / "wireGuards.ts"
 COLOR_CASES_OUTPUT = ROOT / "frontend" / "src" / "test" / "colorAdjustCases.ts"
 PARITY_CASES_OUTPUT = ROOT / "frontend" / "src" / "test" / "parityCases.ts"
+STUDIO_CASES_OUTPUT = ROOT / "frontend" / "src" / "test" / "studioRecipeCases.ts"
 
 #: FastAPI validation shapes and multipart bodies named after the route.
 SKIP_EXACT = frozenset({"HTTPValidationError", "ValidationError"})
@@ -81,7 +82,7 @@ def _load_backend() -> tuple[dict[str, Any], Any]:
         components.setdefault(model.__name__, rendered)
 
     if catalog_ids:
-        components["JobType"] = {"enum": list(catalog_ids)}
+        components["JobType"] = {"enum": list(contract.JOB_TYPES)}
         components["OperationId"] = {"enum": list(catalog_ids)}
         job_type_ref = {"$ref": "#/components/schemas/JobType"}
         op_id_ref = {"$ref": "#/components/schemas/OperationId"}
@@ -966,6 +967,256 @@ def render_parity_cases() -> str:
     )
 
 
+#: References of a story as (id, name, file, description, in every prompt).
+STUDIO_CASE_REFERENCES: tuple[tuple[str, str, str, str, bool], ...] = (
+    ("mara", "Mara", "mara.png", " a young woman in a yellow raincoat ", False),
+    ("harbor", "Harbor", "harbor.png", "", False),
+    ("room", "Lamp room", "room.png", "a round room of glass", False),
+    ("lamp", "Lamp", "lamp.png", "a great glass lens", False),
+    ("style", "Gouache", "style.png", "", True),
+    ("push", "Push in", "push.mp4", "a slow push in", False),
+    ("bell", "Bell", "bell.wav", "", False),
+)
+
+STUDIO_CASE_TEXT = (
+    "@Mara waits in the @lamp room by the @Lamp. @mara waves, @Bell-like, at @Lampion and "
+    "@Harbor. Camera as in @Push in."
+)
+
+
+def _studio_story() -> dict[str, Any]:
+    kinds = {"png": "image", "mp4": "video", "wav": "audio"}
+    return {
+        "id": "story",
+        "name": "The keeper's light",
+        "created_at": "2026-01-01T12:00:00+00:00",
+        "updated_at": "2026-01-01T12:00:00+00:00",
+        "workflows": [
+            {
+                "id": "clips",
+                "preset": "clips",
+                "inputs": {"Steps": 20, "Gone": 1},
+                "per_prompt": ["Length", "Seed"],
+            }
+        ],
+        "references": [
+            {
+                "id": reference_id,
+                "name": name,
+                "kind": kinds[file.rsplit(".", 1)[1]],
+                "file": file,
+                "description": description,
+                "in_every_prompt": every,
+            }
+            for reference_id, name, file, description, every in STUDIO_CASE_REFERENCES
+        ],
+        "items": [
+            {"type": "prompt", "id": "first", "workflow_id": "clips", "text": "A quay."},
+            {"type": "part", "id": "night", "name": "The long night"},
+            {
+                "type": "prompt",
+                "id": "shown",
+                "workflow_id": "clips",
+                "title": "In the room",
+                "text": STUDIO_CASE_TEXT,
+                "references": {"Image 1": "mara", "Image 3": "lamp", "Video 1": "push"},
+                "inputs": {"Length": 7, "Steps": 99},
+            },
+        ],
+        "shared_text": " Flat gouache. ",
+    }
+
+
+def _studio_edits() -> list[tuple[str, Any]]:
+    """Each changes a story in place; the first one leaves it as its take was made."""
+
+    def prompt(**changes: Any) -> Any:
+        return lambda story: story["items"][2].update(changes)
+
+    def workflow(**changes: Any) -> Any:
+        return lambda story: story["workflows"][0].update(changes)
+
+    def reference(index: int, **changes: Any) -> Any:
+        return lambda story: story["references"][index].update(changes)
+
+    def renamed(story: dict[str, Any]) -> None:
+        story["references"][0]["name"] = "Marla"
+        story["items"][2]["text"] = STUDIO_CASE_TEXT.replace("@Mara", "@Marla").replace(
+            "@mara", "@Marla"
+        )
+
+    def role_story(story: dict[str, Any]) -> None:
+        workflow(preset="frames")(story)
+        prompt(references={"Input": "mara", "Last frame": "lamp"})(story)
+
+    full = {"Image 1": "mara", "Image 3": "lamp", "Image 4": "room"}
+    return [
+        ("nothing", lambda _story: None),
+        ("a reference that is sent as a tag has another name", renamed),
+        ("a reference that is sent as a tag has another description", reference(0, description="")),
+        ("a reference that is sent in words has another description", reference(2, description="")),
+        ("mentions are sent in words", workflow(mentions="description")),
+        ("the text", prompt(text=STUDIO_CASE_TEXT + " Rain.")),
+        ("spaces around the text", prompt(text=f"  {STUDIO_CASE_TEXT}\n")),
+        ("the added text", lambda story: story.update(shared_text="Oil.")),
+        ("a reference in the gap", prompt(references={**full, "Image 2": "room"})),
+        ("a reference for every prompt fills the gap", prompt(references=full)),
+        ("no reference joins every prompt", reference(4, in_every_prompt=False)),
+        ("another file for a reference", reference(0, file="harbor.png")),
+        ("a file that is gone", reference(0, file="gone.png")),
+        ("a shared value", workflow(inputs={"Steps": 30})),
+        ("a shared value that is the preset's own", workflow(inputs={})),
+        ("an own value", prompt(inputs={"Length": 4})),
+        ("an own value of an input that is shared", prompt(inputs={"Length": 7, "Steps": 5})),
+        ("the seed that made the take", prompt(inputs={"Length": 7, "Seed": 42})),
+        ("another seed", prompt(inputs={"Length": 7, "Seed": 43})),
+        ("another workflow", role_story),
+        ("a workflow without its preset's name", workflow(preset="missing")),
+        ("names of parts", lambda story: story.update(output={"file_name": "{part}_{title}"})),
+        ("an empty name", lambda story: story.update(output={"file_name": "{none}"})),
+    ]
+
+
+def render_studio_cases() -> str:
+    import os  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    from dataforge.modules.generation.wire import (  # noqa: PLC0415
+        ComfyPresetInput,
+        ComfyPresetReference,
+        ComfyPresetSummary,
+    )
+    from dataforge.modules.studio.recipe import (  # noqa: PLC0415
+        changed_since,
+        preset_shape,
+        recipe_of,
+    )
+    from dataforge.modules.studio.takes import file_stem  # noqa: PLC0415
+    from dataforge.modules.studio.wire import StudioProject, StudioTakeRecord  # noqa: PLC0415
+    from dataforge.platform.comfy.workflows import (  # noqa: PLC0415
+        ComfyCustomInput,
+        ComfyPreset,
+        ComfyReference,
+    )
+
+    def preset(name: str, loaders: list[tuple[str, Any, str | None]], source: Any) -> ComfyPreset:
+        return ComfyPreset(
+            name=name,
+            modified_at=0,
+            accepts_prompt=True,
+            accepts_generation_seed=True,
+            source_kind=source,
+            custom_inputs=(
+                ComfyCustomInput("Length", "1", "value", "number", 5),
+                ComfyCustomInput("Steps", "2", "value", "integer", 20),
+            ),
+            references=tuple(
+                ComfyReference(loader, loader, "file", kind, tag) for loader, kind, tag in loaders
+            ),
+        )
+
+    images = [(f"Image {number}", "image", "Picture") for number in range(1, 5)]
+    presets = {
+        entry.name: entry
+        for entry in (
+            preset("clips", [*images, ("Video 1", "video", "Video")], None),
+            preset("frames", [("Last frame", "image", None)], "image"),
+            preset("missing", [], None),
+        )
+    }
+    summaries = {
+        name: ComfyPresetSummary(
+            name=name,
+            accepts_prompt=True,
+            accepts_generation_seed=True,
+            source_kind=entry.source_kind,
+            inputs=[
+                ComfyPresetInput(name=item.name, kind=item.kind, default=item.default)
+                for item in entry.custom_inputs
+            ],
+            references=[
+                ComfyPresetReference(name=item.name, kind=item.kind, tag=item.tag)
+                for item in entry.references
+            ],
+        ).model_dump(mode="json")
+        for name, entry in presets.items()
+    }
+
+    rows: list[dict[str, Any]] = []
+    files: dict[str, dict[str, Any]] = {}
+    take: StudioTakeRecord | None = None
+    with tempfile.TemporaryDirectory() as raw:
+        folder = Path(raw)
+        for index, (_, _, file, _, _) in enumerate(STUDIO_CASE_REFERENCES, start=1):
+            (folder / file).write_bytes(b"x" * index)
+            os.utime(folder / file, (1_700_000_000 + index, 1_700_000_000 + index))
+        for label, edit in _studio_edits():
+            story = _studio_story()
+            edit(story)
+            project = StudioProject.model_validate(story)
+            shown = next(item for item in project.items if item.id == "shown")
+            assert shown.type == "prompt"
+            name = project.workflows[0].preset
+            recipe = recipe_of(project, shown, preset_shape(presets[name]), folder)
+            if take is None:
+                take = StudioTakeRecord(
+                    id="take",
+                    project_id="story",
+                    prompt_id="shown",
+                    number=1,
+                    created_at=project.created_at,
+                    seed=42,
+                    text=shown.text,
+                    recipe=recipe,
+                )
+            for made in recipe.references.values():
+                if made.size is not None:
+                    files[made.file] = {"size": made.size, "modified_at": made.modified_at}
+            rows.append(
+                {
+                    "edit": label,
+                    "project": project.model_dump(mode="json"),
+                    "preset": name,
+                    "recipe": recipe.model_dump(mode="json"),
+                    "stem": file_stem(project, shown),
+                    "changed": changed_since(recipe, take),
+                }
+            )
+    assert take is not None
+
+    def constant(name: str, kind: str, value: Any) -> str:
+        return f"export const {name}: {kind} = {json.dumps(value, indent=2, ensure_ascii=False)};"
+
+    return "\n\n".join(
+        [
+            _banner(
+                "backend/dataforge/modules/studio/recipe.py and takes.py",
+                "Python's answers for the prompt \"shown\", which recipe.ts must reproduce.",
+            ),
+            'import type { ComfyPresetSummary, StudioProject, StudioRecipe } from "@/shared/types";',
+            "export interface StudioRecipeCase {\n"
+            "  /** What was edited since the take. */\n"
+            "  edit: string;\n"
+            "  project: StudioProject;\n"
+            "  preset: string;\n"
+            "  recipe: StudioRecipe;\n"
+            "  stem: string;\n"
+            "  changed: boolean;\n"
+            "}",
+            constant("STUDIO_CASE_PRESETS", "Record<string, ComfyPresetSummary>", summaries),
+            constant(
+                "STUDIO_CASE_FILES", "Record<string, { size: number; modified_at: string }>", files
+            ),
+            constant(
+                "STUDIO_CASE_TAKE",
+                "{ seed: number; recipe: StudioRecipe }",
+                {"seed": take.seed, "recipe": take.recipe.model_dump(mode="json")},
+            ),
+            constant("STUDIO_RECIPE_CASES", "readonly StudioRecipeCase[]", rows),
+        ]
+    ) + "\n"
+
+
 def _render_operation_maps(contract: Any) -> list[str]:
     """Emit catalog-derived TS maps for settings, remembered, step, and sample payloads."""
     if not hasattr(contract, "operation_catalog_type_maps"):
@@ -1040,6 +1291,7 @@ def main() -> int:
         GUARDS_OUTPUT: render_guards(spec, contract),
         COLOR_CASES_OUTPUT: render_color_cases(),
         PARITY_CASES_OUTPUT: render_parity_cases(),
+        STUDIO_CASES_OUTPUT: render_studio_cases(),
     }
 
     for path, generated in outputs.items():

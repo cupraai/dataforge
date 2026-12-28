@@ -996,7 +996,10 @@ class ComfyPresetMapRunValuesTests(unittest.TestCase):
 
         self.assertEqual(
             listed["presets"][0]["references"],
-            [{"name": "Image 1", "kind": "image"}, {"name": "Video 1", "kind": "video"}],
+            [
+                {"name": "Image 1", "kind": "image", "tag": None},
+                {"name": "Video 1", "kind": "video", "tag": None},
+            ],
         )
         inputs = [box for box in response.json()["branch"]["map"] if box["kind"] == "input"]
         self.assertEqual(

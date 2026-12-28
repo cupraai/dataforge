@@ -2,3 +2,4 @@
 *.json
 !example_lanczos_2x.json
 !example_solid_color.json
+!example_storyboard.json

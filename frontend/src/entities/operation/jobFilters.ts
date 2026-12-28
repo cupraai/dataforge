@@ -1,11 +1,11 @@
-import { JOB_TYPES, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { isActiveJobStatus } from "@/entities/operation/jobs";
-import type { JobFilters } from "@/entities/preferences/jobFilterPreferences";
+import { JOB_TYPE_ORDER, type JobFilters } from "@/entities/preferences/jobFilterPreferences";
 import { foldersMatch } from "@/shared/lib/folderPath";
 import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
 
 export const JOB_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: JobType; title: string }> =
-  JOB_TYPES.map((type) => ({ value: type, title: jobTypeLabelFor(type) }));
+  JOB_TYPE_ORDER.map((type) => ({ value: type, title: jobTypeLabelFor(type) }));
 
 /** Adds or removes ``type``, keeping option order so equal selections compare equal. */
 export function toggleJobType(selected: readonly JobType[], type: JobType): JobType[] {

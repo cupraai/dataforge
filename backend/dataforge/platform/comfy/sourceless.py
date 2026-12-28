@@ -7,15 +7,15 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
-from dataforge.platform.comfy.switches import is_switch_side
-from dataforge.platform.comfy.workflows import (
-    ComfyWorkflow,
-    ComfyWorkflowError,
+from dataforge.platform.comfy.graph import (
     graph_nodes,
     link_of,
     node_inputs,
     node_title,
+    reaching,
 )
+from dataforge.platform.comfy.switches import is_switch_side
+from dataforge.platform.comfy.workflows import ComfyWorkflow, ComfyWorkflowError
 
 
 class LoaderNeededError(ComfyWorkflowError):
@@ -114,21 +114,6 @@ def _bypass_one_sided_switches(graph: dict[str, Any], original: dict[str, Any]) 
                     consumer["inputs"][key] = list(kept)
 
 
-def _reaching(graph: dict[str, Any], target: str) -> set[str]:
-    """``target`` and every node it draws on."""
-    reached: set[str] = set()
-    queue = [target]
-    while queue:
-        node_id = queue.pop()
-        if node_id in reached or node_id not in graph:
-            continue
-        reached.add(node_id)
-        queue += [
-            link[0] for value in node_inputs(graph[node_id]).values() if (link := link_of(value))
-        ]
-    return reached
-
-
 def _node_label(node: dict[str, Any]) -> str:
     return f'"{node_title(node) or node["class_type"]}" ({node["class_type"]})'
 
@@ -149,7 +134,7 @@ def without_loaders(
     names = {entry.node: entry.name for entry in workflow.references}
     if workflow.input_node is not None:
         names[workflow.input_node] = "its source file"
-    used = _reaching(graph, workflow.output_node)
+    used = reaching(graph, workflow.output_node)
     kept = [node_id for node_id in names if node_id not in loaders and node_id in used]
     removed: set[str] = set()
 
@@ -168,7 +153,7 @@ def without_loaders(
                 loader,
                 f"{refusal} runs no model without one, so there is nothing to add LoRAs to.",
             )
-        still_used = _reaching(graph, workflow.output_node)
+        still_used = reaching(graph, workflow.output_node)
         dropped = next((node_id for node_id in kept if node_id not in still_used), None)
         if dropped is not None:
             raise LoaderNeededError(

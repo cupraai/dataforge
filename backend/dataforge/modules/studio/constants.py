@@ -21,3 +21,12 @@ MAX_STUDIO_NAME_LENGTH = 60
 MAX_STUDIO_TITLE_LENGTH = 120
 
 MAX_STUDIO_TEXT_LENGTH = 20_000
+
+# What a prompt's files can be named after, each written in braces.
+STUDIO_FILE_NAME_FIELDS = ("number", "title", "part", "project")
+
+STUDIO_DEFAULT_FILE_NAME = "{number}_{title}"
+
+MAX_STUDIO_FILE_NAME_LENGTH = 100
+
+MAX_STUDIO_TAKES_PER_RENDER = 8

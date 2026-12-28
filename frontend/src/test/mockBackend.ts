@@ -56,6 +56,9 @@ import type {
   StarUpdateRequest,
   StudioProjectDocument,
   StudioProjectSaveRequest,
+  StudioRender,
+  StudioRenderRequest,
+  StudioTakesResponse,
   Thinking,
   VideoProjectSummary,
   Workflow,
@@ -109,6 +112,8 @@ export interface MockBackendOptions {
   videoProjects?: Record<string, VideoProjectSummary[]>;
   /** Studio projects on disk; saving and deleting change what is listed after. */
   studioProjects?: StudioProjectDocument[];
+  /** What their prompts were rendered to, by the project's path; nothing yet when absent. */
+  studioTakes?: Record<string, Partial<StudioTakesResponse>>;
   /** Paths of related files a delete of the keyed media path reports as left behind. */
   retainedOnDelete?: Record<string, string[]>;
   /** Deletes go to a trash, as on Windows: they report what they recycled and can be restored. */
@@ -641,6 +646,15 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   let workflows: Workflow[] = options.workflows ?? [];
   let watermarkImageAvailable = Boolean(options.watermarkImageAvailable);
   const stories = new Map((options.studioProjects ?? []).map((entry) => [entry.path, entry]));
+  const renderedByPath = new Map<string, StudioTakesResponse>();
+  const rendered = (path: string): StudioTakesResponse =>
+    renderedByPath.get(path) ?? {
+      folder: path.replace(/\.studio-project\.json$/, ""),
+      takes: [],
+      failures: [],
+      renders: [],
+      ...options.studioTakes?.[path],
+    };
   let thumbnailCache = {
     directory: "C:/DataForge/thumbnails",
     file_count: 1200,
@@ -1035,6 +1049,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           updated_at: project.updated_at,
           thumbnail_path: null,
           prompt_count: project.items.filter((item) => item.type === "prompt").length,
+          to_render_count: 0,
         })),
       });
     }
@@ -1057,6 +1072,29 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       if (!found) return jsonResponse({ detail: "Project not found" }, 404);
       if (method === "DELETE") stories.delete(path);
       return method === "DELETE" ? new Response(null, { status: 204 }) : jsonResponse(found);
+    }
+
+    if (url.pathname === "/api/studio-projects/takes") {
+      return jsonResponse(rendered(url.searchParams.get("path") ?? ""));
+    }
+
+    if (url.pathname === "/api/studio-projects/renders") {
+      const body =
+        method === "POST" ? (JSON.parse(init?.body as string) as StudioRenderRequest) : null;
+      const path = body?.path ?? url.searchParams.get("path") ?? "";
+      const known = rendered(path);
+      const added = (body?.prompt_ids ?? []).map((id): StudioRender => ({
+        project_path: path,
+        prompt_id: id,
+        run_id: "render-1",
+        running: false,
+        started_at: null,
+        step: null,
+        steps: null,
+      }));
+      const renders = body ? [...known.renders, ...added] : [];
+      renderedByPath.set(path, { ...known, renders });
+      return jsonResponse({ renders });
     }
 
     if (url.pathname === "/api/video-projects/all") {
@@ -2796,5 +2834,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   /** A Studio project as it was last saved. */
   const savedStory = (path: string) => stories.get(path)?.project;
 
-  return { fetchMock, requestsTo, removeFolder, renameItem, savedStory };
+  /** Replaces what a project's prompts have been rendered to. */
+  const setStudioTakes = (path: string, found: Partial<StudioTakesResponse>) =>
+    renderedByPath.set(path, { ...rendered(path), ...found });
+
+  return { fetchMock, requestsTo, removeFolder, renameItem, savedStory, setStudioTakes };
 }

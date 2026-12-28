@@ -254,6 +254,8 @@ class Operation[S: BaseModel]:
     generates: Callable[[S], bool] = never
     run_label: Callable[[S], str | None] = no_label
     direct: DirectLimits | None = None
+    #: False for a queued operation that its own workspace starts, such as Studio's renders.
+    in_menus: bool = True
     #: Outcome rules for derived ``JobResponse`` fields.
     outcome_rules: OutcomeRules = DEFAULT_OUTCOME_RULES
     thread_prefix: str = ""
@@ -278,6 +280,8 @@ class Catalog(Protocol):
     def all(self) -> tuple[Operation[Any], ...]: ...
 
     def queued_operations(self) -> tuple[Operation[Any], ...]: ...
+
+    def menu_operations(self) -> tuple[Operation[Any], ...]: ...
 
     def register(self, operation: Operation[Any]) -> None: ...
 

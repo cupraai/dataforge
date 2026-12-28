@@ -10,11 +10,11 @@ import {
 import type { Command } from "@/shared/commands/command";
 import { quickActionRunJobId, quickActionRunWorkflowId } from "@/shared/commands/commandIds";
 import { iconWorkflow } from "@/shared/icons";
-import type { JobType, Workflow } from "@/shared/types";
+import type { OperationId, Workflow } from "@/shared/types";
 
 export interface RunJobCommandContext {
   startContext: JobStartContext;
-  onRequestStart: (jobType: JobType) => void;
+  onRequestStart: (jobType: OperationId) => void;
 }
 
 export interface WorkflowRunCommandContext {

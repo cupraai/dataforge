@@ -1,18 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { LOADABLE_KINDS } from "@/entities/asset/model/loadableKind";
 import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import { MAX_STUDIO_TEXT_LENGTH } from "@/shared/constants";
+import {
+  MAX_STUDIO_FILE_NAME_LENGTH,
+  MAX_STUDIO_TAKES_PER_RENDER,
+  MAX_STUDIO_TEXT_LENGTH,
+  STUDIO_FILE_NAME_FIELDS,
+} from "@/shared/constants";
 import { iconNetwork } from "@/shared/icons";
+import type { StudioMentions, StudioOutput } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { Field, TextArea } from "@/shared/ui/Field";
+import { Field, TextArea, TextInput } from "@/shared/ui/Field";
 import { IconButton } from "@/shared/ui/IconButton";
+import { NumberField } from "@/shared/ui/NumberField";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Select } from "@/shared/ui/Select";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { useStudio, type OpenWorkflow } from "@/workspaces/studio/hooks/studioContext";
+import { useStudio } from "@/workspaces/studio/hooks/studioContext";
+import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
 import { studioPresets } from "@/workspaces/studio/lib/presets";
 import {
   presetSettings,
+  setMentions,
   setPerPrompt,
   setPreset,
   setShared,
@@ -23,6 +33,9 @@ import { SettingField } from "./SettingField";
 interface RenderSettingsProps {
   promptCount: number;
   sharedText: string;
+  output: StudioOutput;
+  /** Where the next take goes; unset until there is a prompt. */
+  nextFile: string | undefined;
   /** The presets were read, so a workflow without one has lost it. */
   presetsRead: boolean;
   /** Shows the workflow of the settings as a map. */
@@ -33,6 +46,8 @@ interface RenderSettingsProps {
 export function RenderSettings({
   promptCount,
   sharedText,
+  output,
+  nextFile,
   presetsRead,
   onMap,
 }: RenderSettingsProps) {
@@ -92,6 +107,7 @@ export function RenderSettings({
             <h3>References</h3>
           </div>
           <p className="studio-settings__hint">{takes(groups)}</p>
+          <MentionChoice open={open} />
         </section>
         <Field
           label="Added to every prompt"
@@ -111,8 +127,94 @@ export function RenderSettings({
             />
           )}
         </Field>
+        <OutputChoices output={output} nextFile={nextFile} />
       </div>
     </aside>
+  );
+}
+
+/** How a reference's name in a prompt reaches the model. */
+function MentionChoice({ open }: { open: OpenWorkflow }) {
+  const { editor, references } = useStudio();
+  const { workflow, preset } = open;
+  const tag = preset?.references.find((entry) => entry.tag)?.tag;
+  const name = references[0]?.name ?? "Name";
+  if (!tag) {
+    return (
+      <p className="studio-settings__hint">
+        A prompt sends @{name} as its description the first time, then as its name.
+      </p>
+    );
+  }
+  return (
+    <div className="studio-settings__mentions">
+      <span aria-hidden="true">Send @{name} as</span>
+      <SegmentedControl<StudioMentions>
+        label={`Send @${name} as`}
+        size="sm"
+        value={workflow.mentions}
+        options={[
+          { value: "tag", label: "Tag", hint: `Such as <${tag} 1>, which this model knows it by` },
+          {
+            value: "description",
+            label: "Description",
+            hint: "Its description the first time, its name after that",
+          },
+        ]}
+        onChange={(mentions) => editor.edit(setMentions(workflow.id, mentions))}
+      />
+    </div>
+  );
+}
+
+const FILE_NAME_HINT = `Can use ${STUDIO_FILE_NAME_FIELDS.map((field) => `{${field}}`).join(", ")}`;
+
+/** What a render writes, and where. */
+function OutputChoices({ output, nextFile }: { output: StudioOutput; nextFile?: string }) {
+  const { editor } = useStudio();
+  const set = (patch: Partial<StudioOutput>, typing?: string) =>
+    editor.edit((story) => ({ ...story, output: { ...story.output, ...patch } }), { typing });
+  return (
+    <section className="studio-settings__section">
+      <div className="studio-settings__head">
+        <h3>Output</h3>
+      </div>
+      <div className="studio-settings__output">
+        <span aria-hidden="true">Takes per render</span>
+        <NumberField
+          size="sm"
+          name="Takes per render"
+          value={output.takes}
+          min={1}
+          max={MAX_STUDIO_TAKES_PER_RENDER}
+          step={1}
+          onChange={(takesPerRender) => set({ takes: takesPerRender ?? 1 })}
+        />
+      </div>
+      <Field label="File names" hint={FILE_NAME_HINT}>
+        {(control) => (
+          <TextInput
+            {...control}
+            {...STORY_FIELD}
+            size="sm"
+            maxLength={MAX_STUDIO_FILE_NAME_LENGTH}
+            spellCheck={false}
+            value={output.file_name}
+            onChange={(event) => set({ file_name: event.target.value }, "file names")}
+          />
+        )}
+      </Field>
+      <Checkbox
+        label="Save the prompt as caption"
+        checked={output.caption}
+        onChange={(caption) => set({ caption })}
+      />
+      {nextFile && (
+        <Tooltip content={nextFile} whenTruncated>
+          <p className="studio-settings__file">Next: {nextFile}</p>
+        </Tooltip>
+      )}
+    </section>
   );
 }
 

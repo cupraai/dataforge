@@ -7,7 +7,7 @@ import type { ReviewQueueId } from "@/entities/navigation/folderHistory";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import type { ReviewSummary } from "@/features/review/reviewSummary";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
-import type { CaptionSaveResponse, GalleryItem, JobType } from "@/shared/types";
+import type { CaptionSaveResponse, GalleryItem, OperationId } from "@/shared/types";
 import { FolderReviewView } from "@/workspaces/review/FolderReviewView";
 
 interface ReviewWorkspaceProps {
@@ -22,7 +22,7 @@ interface ReviewWorkspaceProps {
   onItemsDeleted: (paths: string[]) => void | Promise<void>;
   onRefreshFolder: () => void;
   onEditItem: (item: GalleryItem) => void;
-  onRequestJob: (jobType: JobType, paths?: string[], kind?: "selected" | "visible") => void;
+  onRequestJob: (jobType: OperationId, paths?: string[], kind?: "selected" | "visible") => void;
   onGenerateFromWorkflow: (workflow: EmbeddedGenerateWorkflow) => void;
   transitionRef: RefObject<WorkspaceTransition | null>;
   suspended: boolean;

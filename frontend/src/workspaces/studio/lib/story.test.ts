@@ -79,7 +79,13 @@ describe("a story's order", () => {
 
   it("starts a prompt with the workflow of the one above it", () => {
     const mixed = makeStory({
-      workflows: ["w1", "w2"].map((id) => ({ id, preset: id, inputs: {}, per_prompt: [] })),
+      workflows: ["w1", "w2"].map((id) => ({
+        id,
+        preset: id,
+        inputs: {},
+        per_prompt: [],
+        mentions: "tag",
+      })),
       items: [makePrompt("p1"), makePrompt("p2", { workflow_id: "w2" })],
     });
 

@@ -505,12 +505,12 @@ def _write_two_scene_video(executable: str, destination: Path) -> Path:
 
 
 def _copy_sample_video_project(root: Path) -> VideoProject:
-    """Copy sample.video-project.json and its sources into ``root`` with backdated times."""
-    for name in ("mountains.mp4", "beach_rays.mp4", "test.wav", "sample.video-project.json"):
+    """Copy video_project.video-project.json and its sources into ``root`` with backdated times."""
+    for name in ("mountains.mp4", "beach_rays.mp4", "test.wav", "video_project.video-project.json"):
         target = root / name
         shutil.copy2(SAMPLE_MEDIA_DIR / name, target)
         _set_file_times(target, SOURCE_TIME)
-    project = read_project_file(root / "sample.video-project.json")
+    project = read_project_file(root / "video_project.video-project.json")
     synced = []
     for source in project.sources:
         stat = (root / source.name).stat()
@@ -1966,7 +1966,7 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             engine = _CTX.engine
             with _capture_ffmpeg(root, self.cache_dir) as export_commands:
                 started = video_project_export.start_export(
-                    root, project, root / "sample.video-project.json", engine=engine
+                    root, project, root / "video_project.video-project.json", engine=engine
                 )
                 state = _wait_for_export(engine, started.id)
             self.assertEqual(state.status, "completed", state.error)

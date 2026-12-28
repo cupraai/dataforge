@@ -26,7 +26,7 @@ import { formatCount } from "@/shared/lib/format";
 import { INSTRUCTION_STATUS_LABELS } from "@/entities/caption/instructionFileState";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
-import type { GalleryItem, InstructionFileResponse, JobType } from "@/shared/types";
+import type { GalleryItem, InstructionFileResponse, OperationId } from "@/shared/types";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { CodeMirrorEditor } from "@/entities/caption/editor/CodeMirrorEditor";
@@ -44,8 +44,8 @@ interface InstructionDocument {
   filename: string;
   placeholder: string;
   formatLabel: string;
-  readBy: JobType;
-  usedBy: ReadonlyArray<{ jobType: JobType; when: string }>;
+  readBy: OperationId;
+  usedBy: ReadonlyArray<{ jobType: OperationId; when: string }>;
 }
 
 const DOCUMENTS: Record<InstructionKind, InstructionDocument> = {
@@ -139,7 +139,7 @@ interface FolderInstructionsViewProps {
   doc: InstructionKind;
   onDocChange: (doc: InstructionKind) => void;
   onSaved: (kind: InstructionKind, saved: InstructionFileResponse) => void;
-  onRequestJob: (jobType: JobType) => void;
+  onRequestJob: (jobType: OperationId) => void;
   transitionRef?: RefObject<WorkspaceTransition | null>;
 }
 

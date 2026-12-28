@@ -16,10 +16,12 @@ from dataforge.engine.wire import (
 from dataforge.library.wire import (
     FolderEvent,
     GalleryDisplayMode,
+    GalleryItem,
     GalleryRanges,
 )
 from dataforge.modules.editing.wire import ImageFillOperationResponse
 from dataforge.modules.generation.wire import ComfyPresetsEvent
+from dataforge.modules.studio.wire import StudioFailure, StudioRender, StudioTakeRecord
 from dataforge.modules.timeline.wire import VideoProjectExportState
 from dataforge.modules.training.wire import ExternalJobsEvent
 from dataforge.platform.wire import FfmpegSource, HeartbeatEvent, ResyncEvent, _FiniteModel
@@ -192,8 +194,28 @@ class GalleryDisplaySettingsUpdate(BaseModel):
     folder_path: str
 
 
+class StudioTake(StudioTakeRecord):
+    item: GalleryItem
+
+
+class StudioTakesResponse(BaseModel):
+    """What a story's prompts have been rendered to, and what is still being rendered."""
+
+    #: Where the files are; it is made with the first render.
+    folder: str
+    #: By number, so a prompt's newest comes last.
+    takes: list[StudioTake] = Field(default_factory=list)
+    failures: list[StudioFailure] = Field(default_factory=list)
+    #: In line order.
+    renders: list[StudioRender] = Field(default_factory=list)
+
+
+class StudioRendersResponse(BaseModel):
+    renders: list[StudioRender] = Field(default_factory=list)
+
+
 class RunProgressEvent(_FiniteModel):
-    """Unified full-snapshot progress event for queued jobs, exports, edits, and fills."""
+    """Full-snapshot progress of queued jobs, exports, edits, fills, and Studio's renders."""
 
     type: Literal["run_progress"] = "run_progress"
     kind: RunProgressKind
@@ -210,6 +232,7 @@ class RunProgressEvent(_FiniteModel):
     job: JobResponse | None = None
     export: VideoProjectExportState | None = None
     fill: ImageFillOperationResponse | None = None
+    render: StudioRender | None = None
 
 
 type ServerEvent = Annotated[

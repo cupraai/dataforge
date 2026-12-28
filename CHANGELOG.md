@@ -11,7 +11,7 @@ version heading when a minor or major version is cut.
 ### Added
 
 - ComfyUI presets can take image, video, and audio references. Title a loader `DataForge Image 1`, `DataForge Video 1`, `DataForge Audio 1`, or any name of your own, and **Run ComfyUI workflow** shows a slot to choose its file; empty slots keep their place and are left out of the run. ComfyUI's own `LoadVideo` now also works as the source loader.
-- **Studio** in the sidebar is a new workspace for stories made of many prompts. Images, videos, and sounds from the folder stand along the top as references; drag them onto a prompt or name them with `@`. Prompts are sorted into parts, share the settings of a ComfyUI workflow, and get fields of their own for the settings you choose. Projects save themselves and are listed on the gallery's shelf. Studio cannot render its prompts yet. See the [Studio guide](docs/studio.md).
+- **Studio** in the sidebar is a new workspace for stories made of many prompts, rendered with ComfyUI. Images, videos, and sounds from the folder stand along the top as references; drag them onto a prompt or name them with `@`. Prompts are sorted into parts, share the settings of a ComfyUI workflow, and get fields of their own for the settings you choose. **Render** renders only what is new, changed, or failed. Every render adds a take without replacing one, and a prompt says what has changed since its take. Projects save themselves and are listed on the gallery's shelf. See the [Studio guide](docs/studio.md), or open `studio_project` in `sample_media/`.
 
 ### Changed
 

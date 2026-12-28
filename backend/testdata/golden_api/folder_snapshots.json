@@ -25,13 +25,14 @@
       "mountains.mp4.bak",
       "mountains.mp4.edit.json",
       "no_caption.jpg",
-      "sample.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -51,10 +52,11 @@
       "forest_path.jpg.issue.json": "f182f03ae9ae961958fc28e50a0e157e54676e31ee592d5ccde2325d7da2ec66",
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "01_captions_and_instructions": {
@@ -84,13 +86,14 @@
       "mountains.mp4.edit.json",
       "no_caption.jpg",
       "no_caption.txt",
-      "sample.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -111,10 +114,11 @@
       "forest_path.txt": "12bb8626ac5b0a455ef0ea174dc6793a1d6241627fe7a28823681aac7ac8b23b",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
       "no_caption.txt": "499d0df20040b421032a76efb3adc8b2e833080ccf4a7b2bfaae72729304981b",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "02_caption_jobs_and_undo": {
@@ -149,13 +153,14 @@
       "no_caption.jpg",
       "no_caption.jpg.issue.json",
       "no_caption.txt",
-      "sample.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "ae08d089a1a11d1b7adf3355921f85a80ec0457f1be3dd6b9e553bcedaedc057",
@@ -181,10 +186,11 @@
       "mountains.txt": "b3adc132345da8f7e0d06ca8b077ee7b2bd0779b1e773df9b4b6d379843cc125",
       "no_caption.jpg.issue.json": "ccda088ebe5c4262c97fcdc7b72a8818790aeb305fcf0c2b955a33d622e87694",
       "no_caption.txt": "9c65d1ed99162edc4f3d50c9867c1c9967de2a3a2b97c6a97933bff0c3b1b875",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "03_review_findings_and_sidecars": {
@@ -205,13 +211,14 @@
       "mountains.mp4.bak",
       "mountains.mp4.edit.json",
       "no_caption.jpg",
-      "sample.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -224,10 +231,11 @@
       "city_night.txt": "5bdc8582efd2687bedc952e0fcd8f11c3517a114802114f6a9040b640531f17f",
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "04_media_edits_and_candidates": {
@@ -258,11 +266,12 @@
       "forest_path.txt",
       "mountains.mp4",
       "no_caption.jpg",
-      "sample.video-project.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -283,9 +292,10 @@
       "forest_path.jpg.edit.json": "530f33a05da749aaa27c9988bdd23ab20fe3a6e639f8d1ab3f149c6c539a474c",
       "forest_path.jpg.issue.json": "f182f03ae9ae961958fc28e50a0e157e54676e31ee592d5ccde2325d7da2ec66",
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "05_files_folders_stars_and_rename": {
@@ -310,9 +320,9 @@
       "mountains.mp4",
       "mountains.mp4.bak",
       "mountains.mp4.edit.json",
-      "sample.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sub_beta/.backup/item_001.txt",
       "sub_beta/item_001.jpg",
       "sub_beta/item_001.jpg.issue.json",
@@ -321,7 +331,8 @@
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -338,13 +349,14 @@
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "imported_scene.txt": "3c5148bda4d9e3a9c2d35ddaf76ddaff440c7cd225aefc69ff356cb34094ed62",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sub_beta/.backup/item_001.txt": "5e829f2f5edfe58804562787bdecf448beb39d0db6891ecd975d466af277cf10",
       "sub_beta/item_001.jpg.issue.json": "f182f03ae9ae961958fc28e50a0e157e54676e31ee592d5ccde2325d7da2ec66",
       "sub_beta/item_001.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "06_editing_and_comfy_jobs": {
@@ -382,15 +394,16 @@
       "no_caption.jpg",
       "no_caption.jpg.bak",
       "no_caption.jpg.edit.json",
-      "sample.video-project.json",
       "staging/no_caption.png",
       "staging/no_caption.png.comfy.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
       "test.wav",
+      "video_project.video-project.json",
       "watermarked/city_night.jpg"
     ],
     "sidecars": {
@@ -414,11 +427,12 @@
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
       "no_caption.jpg.edit.json": "e0a49bfae426194801e6202f13676f8499cf6bee4829c36ce2080ec234699aae",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
       "staging/no_caption.png.comfy.json": "fc034282d17ee55e429615767b14df71ab96be6cfcd796ee4343e8732604bf18",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "07_video_projects_and_export": {
@@ -448,15 +462,16 @@
       "mountains.mp4.bak",
       "mountains.mp4.edit.json",
       "no_caption.jpg",
-      "sample.video-project.json",
-      "sample_project.mp4",
-      "sample_project.mp4.video-project.json",
       "staging/sunset.jpg",
       "staging/sunset.jpg.comfy.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.mp4",
+      "video_project.mp4.video-project.json",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -476,11 +491,12 @@
       "forest_path.jpg.issue.json": "f182f03ae9ae961958fc28e50a0e157e54676e31ee592d5ccde2325d7da2ec66",
       "forest_path.txt": "86396eaad5c83f3915b5c617ff93da4f127edc73819c57146d200405ae16dc6e",
       "mountains.mp4.edit.json": "f9b786d50bbe421dc99a029903f1e61d11dcdf518aeefd0c57679de1e932d327",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
-      "sample_project.mp4.video-project.json": "e01efd912d86c7519ae42109150e53163e938d1be3c0ce23ced1d4491cff05ce",
       "staging/sunset.jpg.comfy.json": "609c9f2b12b56a1105f560e45279de30a48f013a36660d88d04316f588bed66a",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.mp4.video-project.json": "58866d60444b998fb236bfd56723654e1c9ccd1d7d6b685a0ec6b8b346d18b44",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   },
   "08_preferences_workflows_and_misc": {
@@ -515,11 +531,12 @@
       "no_caption.jpg",
       "no_caption.jpg.issue.json",
       "no_caption.txt",
-      "sample.video-project.json",
+      "studio_project.studio-project.json",
       "sunset.jpg",
       "sunset.json",
       "test.txt",
-      "test.wav"
+      "test.wav",
+      "video_project.video-project.json"
     ],
     "sidecars": {
       ".backup/beach_rays.txt": "83fba5b1610aeb1aaa94b9585a577d61a4c95fc3e547a0f727b0737cfd79cfc8",
@@ -545,9 +562,10 @@
       "mountains.txt": "e15f759f6a477fd228dbf03e51ed596d0784ad69053e500c4d61973139098a76",
       "no_caption.jpg.issue.json": "e6bb4be6a0bf31ea3ebcf8ab6928c03e5a762917072ac518397546e8e4dd652f",
       "no_caption.txt": "e15f759f6a477fd228dbf03e51ed596d0784ad69053e500c4d61973139098a76",
-      "sample.video-project.json": "eb7cf13760049f2fccd94eae29699697e090abed102efa67cb0b24bc83e16d18",
+      "studio_project.studio-project.json": "78063b46be2e12f748162b05e9cebbd7e42ae7350690c216a4f2d6b29f85570c",
       "sunset.json": "d1b5349411a6b64d7460f4cc842554e39a57e079d570bdca74d2bc3e5cf474a6",
-      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d"
+      "test.txt": "ef5eb2fa264d76b0f8036d2128829e609da8e6305beb717d9700ae0b92efea0d",
+      "video_project.video-project.json": "675189613d813cb9dce6bc77e16f2dd671e240f826c18a618c1b8dd2d2d98b7c"
     }
   }
 }

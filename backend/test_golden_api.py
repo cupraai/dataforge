@@ -80,7 +80,7 @@ SAMPLE_MEDIA_DIR = REPO_ROOT / "sample_media"
 GOLDEN_DIR = Path(__file__).resolve().parent / "testdata" / "golden_api"
 UPDATE_GOLDEN = os.environ.get("UPDATE_GOLDEN", "").strip() in {"1", "true", "yes"}
 
-#: Fixed mtimes matching ``sample.video-project.json`` and ``mountains.mp4.edit.json``.
+#: Fixed mtimes matching ``video_project.video-project.json`` and ``mountains.mp4.edit.json``.
 SAMPLE_MTIME_US: dict[str, int] = {
     "mountains.mp4": 1797327033465973,
     "test.wav": 1791802063047373,
@@ -109,7 +109,7 @@ STUDIO_STORY: dict[str, Any] = {
     ],
 }
 
-#: Committed fixture IDs in ``sample.video-project.json`` that stay verbatim.
+#: Committed fixture IDs in ``video_project.video-project.json`` that stay verbatim.
 STATIC_VIDEO_PROJECT_IDS = frozenset(
     {
         "dce7c8a6a5a6",
@@ -1517,7 +1517,7 @@ class GoldenApiTests(unittest.TestCase):
                 "/api/video-projects/project",
                 _query(
                     "/api/video-projects/project",
-                    path=dataset / "sample.video-project.json",
+                    path=dataset / "video_project.video-project.json",
                 ),
             )
             sample_project = project_resp.json()["project"]
@@ -1617,6 +1617,13 @@ class GoldenApiTests(unittest.TestCase):
                 get(
                     "/api/studio-projects/project",
                     _query("/api/studio-projects/project", path=story_path),
+                ),
+                norm,
+            )
+            results["GET /api/studio-projects/takes"] = self._json_entry(
+                get(
+                    "/api/studio-projects/takes",
+                    _query("/api/studio-projects/takes", path=story_path),
                 ),
                 norm,
             )
@@ -2406,7 +2413,7 @@ class GoldenApiTests(unittest.TestCase):
             sample_project = client.get(
                 _query(
                     "/api/video-projects/project",
-                    path=dataset / "sample.video-project.json",
+                    path=dataset / "video_project.video-project.json",
                 )
             ).json()["project"]
             export_start = client.post(
@@ -2414,7 +2421,7 @@ class GoldenApiTests(unittest.TestCase):
                 json={
                     "folder": str(dataset),
                     "project": sample_project,
-                    "project_path": str(dataset / "sample.video-project.json"),
+                    "project_path": str(dataset / "video_project.video-project.json"),
                 },
             )
             self.assertEqual(export_start.status_code, 200, export_start.text)

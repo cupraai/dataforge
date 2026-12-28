@@ -1,8 +1,7 @@
 import type { AppIcon } from "@/shared/icons";
 import type { Job, JobStatus, JobType } from "@/shared/types";
 import { foldersMatch } from "@/shared/lib/folderPath";
-import { OPERATION_DEFINITIONS } from "./definitions/registry";
-import type { OperationDefinition } from "./definitions/types";
+import { JOB_DEFINITIONS } from "./definitions/registry";
 import { jobTypeIconFor, jobTypeLabelFor } from "./jobMeta";
 
 export function jobTypeLabel(job: Job): string {
@@ -207,7 +206,7 @@ export function updateJobTimingTracker(
 }
 
 function timingSplitFor(type: JobType) {
-  return (OPERATION_DEFINITIONS[type] as OperationDefinition).timingSplit;
+  return JOB_DEFINITIONS[type].timingSplit;
 }
 
 export function jobTimingCounts(job: Job): { fast: number; slow: number } {
@@ -328,7 +327,7 @@ export function jobRemainingSeconds(
 
   const elapsedSeconds = Math.max(1, (nowMs - startedMs) / 1000);
   const steadyRateSeconds = Math.ceil(remainingItems * (elapsedSeconds / job.processed));
-  if ((OPERATION_DEFINITIONS[job.job_type] as OperationDefinition).steadyRate) {
+  if (JOB_DEFINITIONS[job.job_type].steadyRate) {
     return steadyRateSeconds;
   }
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 
 from dataforge.assets.changes import Changes
+from dataforge.assets.numbered_files import NumberedNames
 from dataforge.engine.operation import SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
@@ -207,7 +208,9 @@ def run_comfy_generate_job(
     generator = Generator(
         folder,
         workflow,
-        prefix=name_prefix_for(_default_prefix(preset, workflow, source), name_prefix),
+        names=NumberedNames(
+            name_prefix_for(_default_prefix(preset, workflow, source), name_prefix)
+        ),
         should_cancel=should_cancel,
         acquire_slot=acquire_slot,
         changes=changes,

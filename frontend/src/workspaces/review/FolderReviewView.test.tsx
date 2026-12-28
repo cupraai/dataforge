@@ -16,7 +16,7 @@ import type {
   ComfyCandidateStateResponse,
   DuplicateGroup,
   GalleryItem,
-  JobType,
+  OperationId,
 } from "@/shared/types";
 import { HOME_PATH, homeFolder, mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
@@ -68,7 +68,7 @@ function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = 
   });
   const onSelectQueue = props.onSelectQueue ?? vi.fn<(queue: ReviewQueueId) => void>();
   const onEditItem = props.onEditItem ?? vi.fn<(item: GalleryItem) => void>();
-  const onRequestJob = props.onRequestJob ?? vi.fn<(jobType: JobType) => void>();
+  const onRequestJob = props.onRequestJob ?? vi.fn<(jobType: OperationId) => void>();
   const onItemsDeleted = props.onItemsDeleted ?? vi.fn<(paths: string[]) => void>();
   const onRefreshFolder = props.onRefreshFolder ?? vi.fn<() => void>();
   /** Stands in for a changed folder listing. */
@@ -192,7 +192,7 @@ describe("FolderReviewView", () => {
           has_issue_file: false,
         }));
 
-      const onRequestJob = vi.fn<(jobType: JobType) => void>();
+      const onRequestJob = vi.fn<(jobType: OperationId) => void>();
       renderReview({
         items: [first, second],
         queue: "issues",

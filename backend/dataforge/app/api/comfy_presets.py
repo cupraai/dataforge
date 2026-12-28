@@ -98,7 +98,7 @@ def list_comfy_process_presets(
                 accepts_generation_seed=preset.accepts_generation_seed,
                 saved_seed=preset.saved_seed,
                 references=[
-                    ComfyPresetReference(name=entry.name, kind=entry.kind)
+                    ComfyPresetReference(name=entry.name, kind=entry.kind, tag=entry.tag)
                     for entry in preset.references
                 ],
             )

@@ -1,0 +1,115 @@
+{
+  "format_version": 1,
+  "id": "5a1c7e90b3d2",
+  "name": "studio_project",
+  "revision": 1,
+  "created_at": "2026-01-01T12:00:00+00:00",
+  "updated_at": "2026-01-01T12:00:00+00:00",
+  "workflows": [
+    {
+      "id": "8f27d0c4a615",
+      "preset": "example_storyboard",
+      "inputs": {},
+      "per_prompt": [
+        "Seed"
+      ],
+      "mentions": "tag"
+    }
+  ],
+  "references": [
+    {
+      "id": "3b9e64f1d870",
+      "name": "Forest",
+      "kind": "image",
+      "file": "forest_path.jpg",
+      "description": "a path of fallen leaves through a beech forest in autumn",
+      "in_every_prompt": false
+    },
+    {
+      "id": "c05a8d2e7f46",
+      "name": "Lake",
+      "kind": "image",
+      "file": "sunset.jpg",
+      "description": "a calm lake in front of low mountains",
+      "in_every_prompt": false
+    },
+    {
+      "id": "e7140b6c92da",
+      "name": "City",
+      "kind": "image",
+      "file": "city_night.jpg",
+      "description": "a skyline of lit towers above dark rooftops",
+      "in_every_prompt": false
+    }
+  ],
+  "items": [
+    {
+      "type": "part",
+      "id": "a4d81f3b06ce",
+      "name": "The way out"
+    },
+    {
+      "type": "prompt",
+      "id": "61fc2a9e5d07",
+      "workflow_id": "8f27d0c4a615",
+      "title": "First steps",
+      "text": "@Forest on a bright morning, leaves drifting down between the trunks.",
+      "references": {
+        "Image 1": "3b9e64f1d870"
+      },
+      "inputs": {},
+      "chosen_take": null
+    },
+    {
+      "type": "prompt",
+      "id": "b2907ed41c8f",
+      "workflow_id": "8f27d0c4a615",
+      "title": "The clearing",
+      "text": "@Forest ends, and below it lies @Lake with the sun low over the mountains.",
+      "references": {
+        "Image 1": "3b9e64f1d870",
+        "Image 2": "c05a8d2e7f46"
+      },
+      "inputs": {},
+      "chosen_take": null
+    },
+    {
+      "type": "part",
+      "id": "0e5b73a8f91d",
+      "name": "Nightfall"
+    },
+    {
+      "type": "prompt",
+      "id": "d98c41075be6",
+      "workflow_id": "8f27d0c4a615",
+      "title": "Across the water",
+      "text": "@Lake just after sunset, the first lights of @City on the far shore.",
+      "references": {
+        "Image 1": "c05a8d2e7f46",
+        "Image 2": "e7140b6c92da"
+      },
+      "inputs": {},
+      "chosen_take": null
+    },
+    {
+      "type": "prompt",
+      "id": "27ae5f0c8d3b",
+      "workflow_id": "8f27d0c4a615",
+      "title": "Arrival",
+      "text": "@City at night, seen from the last hill, a deep blue sky.",
+      "references": {
+        "Image 1": "e7140b6c92da"
+      },
+      "inputs": {
+        "Seed": 1122867
+      },
+      "chosen_take": null
+    }
+  ],
+  "shared_text": "Wide shot at eye level, soft natural light, fine film grain.",
+  "output": {
+    "takes": 1,
+    "file_name": "{number}_{title}",
+    "caption": false
+  }
+}

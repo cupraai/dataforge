@@ -1,15 +1,8 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
-from dataforge.assets.numbered_files import (
-    name_is_free,
-    next_number,
-    number_of,
-    numbered_stem,
-    temporary_file,
-)
+from dataforge.assets.numbered_files import NumberedNames, temporary_file
 from testing_fixtures import TempMediaFolder
 
 
@@ -18,19 +11,24 @@ class NumberedFileTests(unittest.TestCase):
         with TempMediaFolder() as folder:
             (folder / "shot_0007.txt").write_text("a caption", encoding="utf-8")
 
-            self.assertEqual(next_number(folder, "shot"), 8)
+            self.assertEqual(NumberedNames("shot").next(folder), 8)
+            self.assertEqual(NumberedNames("sho").next(folder), 1)
 
-    def test_numbered_stem_and_number_of_round_trip(self) -> None:
-        stem = numbered_stem("shot", 12)
-        self.assertEqual(stem, "shot_0012")
-        self.assertEqual(number_of(Path(f"{stem}.png")), 12)
-
-    def test_name_is_free_rejects_any_extension_sharing_the_stem(self) -> None:
+    def test_a_series_can_number_its_files_its_own_way(self) -> None:
+        takes = NumberedNames("harbor_take", separator="", width=1)
+        self.assertEqual(NumberedNames("shot").stem(12), "shot_0012")
+        self.assertEqual(takes.stem(12), "harbor_take12")
         with TempMediaFolder() as folder:
-            self.assertTrue(name_is_free(folder, "shot", 1))
+            (folder / "Harbor_Take9.mp4").write_bytes(b"clip")
+            self.assertEqual(takes.next(folder), 10)
+
+    def test_a_name_is_taken_by_any_file_sharing_its_stem(self) -> None:
+        names = NumberedNames("shot")
+        with TempMediaFolder() as folder:
+            self.assertTrue(names.is_free(folder, 1))
             (folder / "shot_0001.txt").write_text("leftover", encoding="utf-8")
-            self.assertFalse(name_is_free(folder, "shot", 1))
-            self.assertTrue(name_is_free(folder, "shot", 2))
+            self.assertFalse(names.is_free(folder, 1))
+            self.assertTrue(names.is_free(folder, 2))
 
     def test_temporary_file_lives_in_folder_and_is_cleaned_up(self) -> None:
         with TempMediaFolder() as folder:

@@ -1,0 +1,108 @@
+{
+  "1": {
+    "class_type": "EmptyImage",
+    "inputs": {
+      "width": ["2", 0],
+      "height": ["3", 0],
+      "batch_size": 1,
+      "color": ["4", 0]
+    },
+    "_meta": {
+      "title": "Color card"
+    }
+  },
+  "2": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 640
+    },
+    "_meta": {
+      "title": "DataForge Width"
+    }
+  },
+  "3": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 480
+    },
+    "_meta": {
+      "title": "DataForge Height"
+    }
+  },
+  "4": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 3381759
+    },
+    "_meta": {
+      "title": "DataForge Seed"
+    }
+  },
+  "5": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "Nothing here reads the prompt. A real workflow feeds it to its text encoder."
+    },
+    "_meta": {
+      "title": "DataForge Prompt"
+    }
+  },
+  "6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example.png",
+      "upload": "image"
+    },
+    "_meta": {
+      "title": "DataForge Image 1"
+    }
+  },
+  "7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example.png",
+      "upload": "image"
+    },
+    "_meta": {
+      "title": "DataForge Image 2"
+    }
+  },
+  "8": {
+    "class_type": "ImageStitch",
+    "inputs": {
+      "direction": "right",
+      "match_image_size": true,
+      "spacing_width": 0,
+      "spacing_color": "white",
+      "image1": ["1", 0],
+      "image2": ["6", 0]
+    },
+    "_meta": {
+      "title": "Add the first reference"
+    }
+  },
+  "9": {
+    "class_type": "ImageStitch",
+    "inputs": {
+      "direction": "right",
+      "match_image_size": true,
+      "spacing_width": 0,
+      "spacing_color": "white",
+      "image1": ["8", 0],
+      "image2": ["7", 0]
+    },
+    "_meta": {
+      "title": "Add the second reference"
+    }
+  },
+  "10": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "DataForge/example",
+      "images": ["9", 0]
+    },
+    "_meta": {
+      "title": "DataForge Output"
+    }
+  }
+}

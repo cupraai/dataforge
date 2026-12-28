@@ -1,7 +1,6 @@
 import { formatCount, formatModifiedAt, formatRelativeTime } from "@/shared/lib/format";
 import type { Job } from "@/shared/types";
-import { OPERATION_DEFINITIONS } from "./definitions/registry";
-import type { OperationDefinition } from "./definitions/types";
+import { JOB_DEFINITIONS } from "./definitions/registry";
 import { cancelledCountFromStats, failedCountFromStats, SKIPPED_STATUSES } from "./jobFileResults";
 import { isUnseenJob, jobFinishedMs } from "./jobSeen";
 import {
@@ -30,8 +29,9 @@ function plural(count: number, one: string, many = `${one}s`): string {
 }
 
 export function jobUnitWord(job: Job, count: number): string {
-  const [one, many] = job.generates ? ["generation", "generations"] : ["file", "files"];
-  return count === 1 ? one : many;
+  const [noun] = JOB_DEFINITIONS[job.job_type].doneWords;
+  const one = noun === "prompt" ? noun : job.generates ? "generation" : "file";
+  return count === 1 ? one : `${one}s`;
 }
 
 /** Per-file outcome from counters; `done` is the remainder, as sub-stats would double count. */
@@ -85,18 +85,21 @@ export function jobState(job: Job): { label: string; tone: JobStateTone } {
 /** "19 files resized, 9 skipped", or what a check found. */
 export function jobOutcomeSentence(job: Job): string {
   const mix = jobOutcomeMix(job);
-  const [noun, verb] = OPERATION_DEFINITIONS[job.job_type].doneWords;
+  const [noun, verb] = JOB_DEFINITIONS[job.job_type].doneWords;
+  const prompts = noun === "prompt";
   const headline = jobHeadline(job);
   const parts: string[] = [];
   if (headline) parts.push(headline);
   else if (mix && mix.done > 0) {
-    parts.push(`${plural(mix.done, noun)} ${job.generates ? "made" : verb}`);
+    parts.push(`${plural(mix.done, noun)} ${job.generates && !prompts ? "made" : verb}`);
   }
   if (mix) {
     // The first count names what it counts.
     const add = (count: number, word: string) => {
       if (count > 0) {
-        parts.push(`${parts.length > 0 ? formatCount(count) : plural(count, "file")} ${word}`);
+        parts.push(
+          `${parts.length > 0 ? formatCount(count) : plural(count, prompts ? noun : "file")} ${word}`,
+        );
       }
     };
     add(mix.skipped, "skipped");
@@ -109,7 +112,7 @@ export function jobOutcomeSentence(job: Job): string {
 /** The one fact beyond the file mix; a clean result only for a completed scan. */
 export function jobHeadline(job: Job): string | null {
   if (!isTerminalJobStatus(job.status)) return null;
-  const def = OPERATION_DEFINITIONS[job.job_type] as OperationDefinition;
+  const def = JOB_DEFINITIONS[job.job_type];
   return def.headline ? def.headline(job, job.status === "completed") : null;
 }
 

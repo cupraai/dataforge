@@ -1,5 +1,5 @@
 import { GENERATING_JOBS } from "@/entities/operation/generatingJobs";
-import { JOB_GROUPS } from "@/entities/operation/jobMeta";
+import { isOperation, JOB_GROUPS } from "@/entities/operation/jobMeta";
 import {
   emptyAutomationSettings,
   type AutomationSettings,
@@ -11,10 +11,8 @@ export type WorkflowJobType = WorkflowStep["job_type"];
 
 /** A showcase makes files outside the scope. A generating preset cannot be a ComfyUI step
  * either, which the step dialog and the server enforce. */
-const NOT_A_STEP: ReadonlySet<JobType> = GENERATING_JOBS;
-
 export function isWorkflowJobType(type: JobType): type is WorkflowJobType {
-  return !NOT_A_STEP.has(type);
+  return isOperation(type) && !GENERATING_JOBS.has(type);
 }
 
 /** The step picker's sections, in Tools menu order. */

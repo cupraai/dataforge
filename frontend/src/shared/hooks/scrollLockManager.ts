@@ -6,7 +6,7 @@ const CODE_MIRROR_SCROLLER_CLASS = "cm-scroller";
 const SCROLL_LOCK_CLASSES = [
   "gallery-item-dialog-open",
   "dialog-open",
-  "training-sample-dialog-open",
+  "media-pager-dialog-open",
   "quick-action-open",
   "editor-open",
 ] as const;

@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand";
+import type { PromptFilter } from "./standing";
 
 /** What is being dragged through the project. */
 export interface Dragged {
@@ -14,9 +15,13 @@ export interface StudioView {
   /** A part just made, whose name is being asked for. */
   naming: string | null;
   folded: readonly string[];
+  /** Which prompts the list shows. */
+  filter: PromptFilter;
   dragged: Dragged | null;
   /** The reference pointed at, whose prompts light up. */
   lit: string | null;
+  /** The prompt whose takes are looked at in full size. */
+  opened: string | null;
 }
 
 export type StudioViewStore = StoreApi<StudioView>;
@@ -28,7 +33,9 @@ export function createStudioView(): StudioViewStore {
     wanted: null,
     naming: null,
     folded: [],
+    filter: "all",
     dragged: null,
     lit: null,
+    opened: null,
   }));
 }

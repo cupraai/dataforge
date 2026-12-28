@@ -103,10 +103,21 @@ export function jobStat(job: Job, key: string): number {
   return job.stats?.[key] ?? 0;
 }
 
-export interface OperationDefinition<Id extends OperationId = OperationId> {
+/** How a job reads in Activity, whether it was started from the menus or by its workspace. */
+export interface JobDefinition {
+  icon: AppIcon;
+  /** What a job did to the files it finished: the noun it counts, and the verb. */
+  doneWords: readonly ["file" | "caption" | "prompt", string];
+  /** The one fact beyond the file mix; a clean result only for a completed scan. */
+  headline?: (job: Job, completed: boolean) => string | null;
+  /** True when every file costs about the same, so elapsed/processed predicts the rest. */
+  steadyRate?: boolean;
+  timingSplit?: TimingSplit;
+}
+
+export interface OperationDefinition<Id extends OperationId = OperationId> extends JobDefinition {
   id: Id;
   group: JobGroup;
-  icon: AppIcon;
   startUi: JobStartUi;
   menuDescription: string;
   /** Replaces menuDescription in the workflow step library. */
@@ -120,13 +131,6 @@ export interface OperationDefinition<Id extends OperationId = OperationId> {
   /** Frame-0 metadata fallback before `GET /api/operations/catalog` resolves. */
   needs?: ServiceNeed;
   undoKind: UndoKind;
-  /** What a job did to the files it finished: the noun it counts, and the verb. */
-  doneWords: readonly ["file" | "caption", string];
-  /** The one fact beyond the file mix; a clean result only for a completed scan. */
-  headline?: (job: Job, completed: boolean) => string | null;
-  /** True when every file costs about the same, so elapsed/processed predicts the rest. */
-  steadyRate?: boolean;
-  timingSplit?: TimingSplit;
   /** Default remembered settings for this job, when it persists folder preferences. */
   defaultRemembered?: Id extends keyof RememberedSettings ? RememberedSettings[Id] : never;
   /** One-line workflow step summary; shared by Activity and workflow step cards. */

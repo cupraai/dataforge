@@ -212,6 +212,7 @@ export const STUDIO_SHORTCUT_LIST: readonly ShortcutListGroup[] = [
       own("Add the first prompt", { key: "Enter", mod: true }),
     ],
   },
+  { title: "Rendering", rows: [from("studioRender"), from("studioRenderOpen")] },
   {
     title: "While writing",
     rows: [

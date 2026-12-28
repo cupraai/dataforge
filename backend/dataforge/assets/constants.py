@@ -40,6 +40,9 @@ VIDEO_PROJECT_SUFFIX = ".video-project.json"
 
 STUDIO_PROJECT_SUFFIX = ".studio-project.json"
 
+# On the whole filename: what a file rendered by a story was made with.
+STUDIO_TAKE_SUFFIX = ".take.json"
+
 # On the whole filename, so `clip.mp4` and `clip.mov` keep distinct backups.
 EDIT_BACKUP_SUFFIX = ".bak"
 
@@ -130,6 +133,7 @@ NON_CAPTION_JSON_SUFFIXES = (
     COMFY_CANDIDATE_SIDECAR_SUFFIX,
     VIDEO_PROJECT_SUFFIX,
     STUDIO_PROJECT_SUFFIX,
+    STUDIO_TAKE_SUFFIX,
 )
 
 COMFY_STALE_SUFFIX = ".comfy-stale"

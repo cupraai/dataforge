@@ -1,4 +1,4 @@
-"""Central operation catalog registering all 19 native operations plus direct operations."""
+"""Central operation catalog: the 19 in the menus, Studio's render job, and direct operations."""
 
 from __future__ import annotations
 
@@ -34,11 +34,12 @@ from dataforge.modules.generation.operations.comfy_run import COMFY_RUN_OPERATIO
 from dataforge.modules.generation.operations.comfy_showcase import COMFY_SHOWCASE_OPERATION
 from dataforge.modules.review.operations.check_quality import CHECK_QUALITY_OPERATION
 from dataforge.modules.review.operations.find_duplicates import FIND_DUPLICATES_OPERATION
+from dataforge.modules.studio.render import STUDIO_PROMPT_OPERATION, STUDIO_RENDER_OPERATION
 from dataforge.modules.timeline.compatible_copy import COMPATIBLE_COPY_OPERATION
 from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
-#: Canonical display and generation order for the 19 queued operations.
-_QUEUED_OPERATIONS: tuple[Operation[Any], ...] = (
+#: Canonical display and generation order for the 19 operations in the menus.
+_MENU_OPERATIONS: tuple[Operation[Any], ...] = (
     AUTO_CAPTION_OPERATION,
     SET_CAPTIONS_OPERATION,
     REPLACE_CAPTIONS_OPERATION,
@@ -59,7 +60,7 @@ _QUEUED_OPERATIONS: tuple[Operation[Any], ...] = (
     COMFY_RUN_OPERATION,
     COMFY_SHOWCASE_OPERATION,
 )
-OPERATION_ORDER: tuple[str, ...] = tuple(op.id for op in _QUEUED_OPERATIONS)
+OPERATION_ORDER: tuple[str, ...] = tuple(op.id for op in _MENU_OPERATIONS)
 
 
 class OperationCatalog:
@@ -91,6 +92,10 @@ class OperationCatalog:
     def queued_operations(self) -> tuple[Operation[Any], ...]:
         return tuple(op for op in self._operations.values() if op.direct is None)
 
+    def menu_operations(self) -> tuple[Operation[Any], ...]:
+        """The queued operations a user picks from Tools, a dialog, or a workflow."""
+        return tuple(op for op in self.queued_operations() if op.in_menus)
+
     def outcome_rules(self) -> OutcomeRulesMap:
         rules: dict[str, OutcomeRules] = {}
         for op in self._operations.values():
@@ -99,10 +104,11 @@ class OperationCatalog:
 
 
 def create_catalog() -> OperationCatalog:
-    """Build a fresh catalog: 19 native queued operations plus direct operations."""
+    """Build a fresh catalog: every queued operation, then the direct ones."""
     return OperationCatalog(
         (
-            *_QUEUED_OPERATIONS,
+            *_MENU_OPERATIONS,
+            STUDIO_RENDER_OPERATION,
             TIMELINE_EXPORT_OPERATION,
             COMPATIBLE_COPY_OPERATION,
             IMAGE_FILL_OPERATION,
@@ -110,6 +116,7 @@ def create_catalog() -> OperationCatalog:
             VIDEO_EDIT_DIRECT_OPERATION,
             AUDIO_EDIT_DIRECT_OPERATION,
             ANIMATION_TO_MP4_DIRECT_OPERATION,
+            STUDIO_PROMPT_OPERATION,
         )
     )
 
@@ -128,7 +135,7 @@ def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse
                 step_last=op.step_last,
                 sample_mode=op.sample_mode,
             )
-            for op in resolved.queued_operations()
+            for op in resolved.menu_operations()
         ]
     )
 
@@ -137,7 +144,7 @@ def build_automation_settings_model(catalog: Catalog | None = None) -> type[Base
     """Build ``AutomationSettingsResponse`` dynamically from registered ``Operation.memory``."""
     resolved: Catalog = catalog if catalog is not None else create_catalog()
     fields: dict[str, Any] = {"folder_path": (str, ...)}
-    for op in resolved.queued_operations():
+    for op in resolved.menu_operations():
         if op.memory is not None:
             response_model = op.memory.response
             fields[op.id] = (response_model, Field(default_factory=response_model))

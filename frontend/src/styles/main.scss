@@ -90,7 +90,7 @@
 @use "components/folder-review";
 @use "components/toolbar";
 @use "components/tooltip";
-@use "components/training-sample-dialog";
+@use "components/media-pager-dialog";
 @use "components/training-samples";
 @use "components/loss-graph";
 @use "components/video-edit-timeline";
@@ -105,6 +105,7 @@
 @use "components/video-editor-dialogs";
 @use "components/video-timeline";
 @use "components/studio";
+@use "components/studio-output";
 @use "components/studio-references";
 @use "components/zoomable-image";
 @use "components/zoom-badge";

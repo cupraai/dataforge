@@ -18,19 +18,24 @@ interface EditOptions {
 export interface StoryEditor {
   read: () => Story;
   edit: (change: Change, options?: EditOptions) => void;
+  /** Changes something that is not part of the writing, so undo leaves it alone. */
+  amend: (change: Change) => void;
   undo: () => void;
   redo: () => void;
   /** Forgets typing in progress, before another story takes this one's place. */
   letGo: () => void;
 }
 
-type History = Pick<StoredProjectState<Story>, "project" | "commit" | "preview" | "undo" | "redo">;
+type History = Pick<
+  StoredProjectState<Story>,
+  "project" | "commit" | "preview" | "amend" | "undo" | "redo"
+>;
 
 export function useStoryEdits(
   state: History,
   say: (message: EditorNotice | null) => void,
 ): StoryEditor {
-  const { commit, preview, undo, redo } = state;
+  const { commit, preview, amend, undo, redo } = state;
   // Ahead of the render: several edits can follow each other in one event.
   const presentRef = useLatestRef(state.project);
   const typingRef = useRef<{ field: string; timer: number } | null>(null);
@@ -68,9 +73,13 @@ export function useStoryEdits(
         preview(next);
         typingRef.current = { field: typing, timer: window.setTimeout(settle, TYPING_REST_MS) };
       },
+      amend: (change) => {
+        settle();
+        presentRef.current = amend(change);
+      },
       undo: step(undo),
       redo: step(redo),
       letGo,
     };
-  }, [commit, letGo, presentRef, preview, redo, say, undo]);
+  }, [amend, commit, letGo, presentRef, preview, redo, say, undo]);
 }

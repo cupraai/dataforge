@@ -1,6 +1,7 @@
 import { normalizeFolderPath } from "@/shared/lib/folderPath";
 import type {
   AutomationSettingsResponse,
+  JobType,
   OperationId,
   Thinking,
   WorkflowStep,
@@ -21,8 +22,9 @@ import { restoreCaptionsDefinition } from "./restoreCaptions";
 import { setCaptionsDefinition } from "./setCaptions";
 import { splitVideoDefinition } from "./splitVideo";
 import { stripMetadataDefinition } from "./stripMetadata";
+import { studioRenderDefinition } from "./studioRender";
 import { trimVideoDefinition } from "./trimVideo";
-import { NO_STEP_SETTINGS, type OperationDefinition } from "./types";
+import { NO_STEP_SETTINGS, type JobDefinition, type OperationDefinition } from "./types";
 import { verifyCaptionsDefinition } from "./verifyCaptions";
 import { watermarkDefinition } from "./watermark";
 
@@ -50,6 +52,12 @@ export const OPERATION_DEFINITIONS = {
 } satisfies { [Id in OperationId]: OperationDefinition<Id> };
 
 export const OPERATION_IDS = Object.keys(OPERATION_DEFINITIONS) as OperationId[];
+
+/** Every job Activity can show: the operations, and those a workspace starts itself. */
+export const JOB_DEFINITIONS: Record<JobType, JobDefinition> = {
+  ...OPERATION_DEFINITIONS,
+  studio_render: studioRenderDefinition,
+};
 
 /**
  * One line saying what a step will do with its settings, for step cards and the run dialog.

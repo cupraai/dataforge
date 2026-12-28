@@ -71,7 +71,8 @@ def _generation(workflow: ComfyWorkflow | None) -> ComfyEmbeddedGeneration | Non
         prompt_text=workflow.saved_prompt_text,
         source_kind=workflow.source_kind,
         references=[
-            ComfyPresetReference(name=entry.name, kind=entry.kind) for entry in workflow.references
+            ComfyPresetReference(name=entry.name, kind=entry.kind, tag=entry.tag)
+            for entry in workflow.references
         ],
     )
 

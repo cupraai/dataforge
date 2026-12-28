@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmableJobType } from "@/entities/operation/jobMeta";
-import type { Breadcrumb, JobType } from "@/shared/types";
+import type { Breadcrumb, OperationId } from "@/shared/types";
 import { useChanged } from "@/shared/hooks/useChanged";
 
 export type StartJob = (
-  jobType: JobType,
+  jobType: OperationId,
   folder: string,
   body?: undefined,
   paths?: string[],

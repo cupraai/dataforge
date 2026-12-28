@@ -1,5 +1,5 @@
 /** Projects, references and prompts as they start out. */
-import { MAX_STUDIO_TEXT_LENGTH } from "@/shared/constants";
+import { MAX_STUDIO_TEXT_LENGTH, STUDIO_DEFAULT_FILE_NAME } from "@/shared/constants";
 import { newId } from "@/shared/lib/newId";
 import { loadableKind } from "@/entities/asset/model/loadableKind";
 import type { ComfyPresetSummary, GalleryItem, StudioReference } from "@/shared/types";
@@ -47,11 +47,13 @@ export function newStory({
         preset: preset.name,
         inputs: {},
         per_prompt: usuallyPerPrompt(presetSettings(preset)),
+        mentions: "tag",
       },
     ],
     references: referencesFor(files),
     items: [],
     shared_text: "",
+    output: { takes: 1, file_name: STUDIO_DEFAULT_FILE_NAME, caption: false },
   };
 }
 

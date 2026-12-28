@@ -10,7 +10,13 @@ describe("mapRequest", () => {
   const story = makeStory({
     shared_text: "Flat gouache.",
     workflows: [
-      { id: "w1", preset: "story_refs", inputs: { Steps: 30, Seed: 1 }, per_prompt: ["Seed"] },
+      {
+        id: "w1",
+        preset: "story_refs",
+        inputs: { Steps: 30, Seed: 1 },
+        per_prompt: ["Seed"],
+        mentions: "tag",
+      },
     ],
     references: [
       makeReference("mara", "Mara"),

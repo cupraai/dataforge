@@ -3,7 +3,8 @@ import { editorHasKeys } from "@/entities/project/editorKeys";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { isTextEntryTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
-import { stepCurrent, type Studio } from "@/workspaces/studio/lib/storyActions";
+import type { StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
+import { stepCurrent } from "@/workspaces/studio/lib/storyActions";
 
 /** On fields that write into the story with every key: undo there is the story's. */
 export const STORY_FIELD = { "data-story-field": "" } as const;
@@ -11,7 +12,7 @@ export const STORY_FIELD = { "data-story-field": "" } as const;
 interface StudioKeysOptions {
   /** An element of Studio, to tell whether a dialog lies over it. */
   frameRef: RefObject<HTMLElement | null>;
-  studio: Studio;
+  studio: StudioContextValue;
   onShortcuts: () => void;
 }
 
@@ -27,6 +28,14 @@ export function useStudioKeys({ frameRef, studio, onShortcuts }: StudioKeysOptio
     }
     if (matchesShortcut(event, SHORTCUTS.studioNextPrompt)) {
       return run(() => stepCurrent(studio, 1));
+    }
+    if (matchesShortcut(event, SHORTCUTS.studioRenderOpen)) {
+      return run(() => studio.renders.start("open"));
+    }
+    if (matchesShortcut(event, SHORTCUTS.studioRender)) {
+      const { current } = studio.view.getState();
+      if (current !== null) run(() => studio.renders.start({ prompt: current }));
+      return undefined;
     }
     const { target } = event;
     const typing = isTextEntryTarget(target);

@@ -1,7 +1,7 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-.training-sample-dialog {
+.media-pager-dialog {
   @include dialog-shell($z-index-lightbox);
 
   &__backdrop {

@@ -7,12 +7,15 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from dataforge.assets.constants import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, MOTION_EXTENSIONS
 from dataforge.assets.wire import ProjectId, ProjectRecord, ProjectSummary
 from dataforge.modules.studio.constants import (
+    MAX_STUDIO_FILE_NAME_LENGTH,
     MAX_STUDIO_ITEMS,
     MAX_STUDIO_NAME_LENGTH,
     MAX_STUDIO_REFERENCES,
+    MAX_STUDIO_TAKES_PER_RENDER,
     MAX_STUDIO_TEXT_LENGTH,
     MAX_STUDIO_TITLE_LENGTH,
     MAX_STUDIO_WORKFLOWS,
+    STUDIO_DEFAULT_FILE_NAME,
 )
 from dataforge.platform.files.paths import is_plain_filename
 from dataforge.platform.wire import ComfyInputValue, ComfyMediaKind, _FiniteModel
@@ -26,6 +29,10 @@ _REFERENCE_EXTENSIONS: dict[ComfyMediaKind, set[str]] = {
 type StudioTitle = Annotated[str, StringConstraints(max_length=MAX_STUDIO_TITLE_LENGTH)]
 
 type StudioText = Annotated[str, StringConstraints(max_length=MAX_STUDIO_TEXT_LENGTH)]
+
+#: How a prompt's ``@name`` reaches the model: as the tag it numbers its references by, or as
+#: words. A workflow without tags always gets words.
+type StudioMentions = Literal["tag", "description"]
 
 
 class StudioReference(_FiniteModel):
@@ -66,6 +73,7 @@ class StudioWorkflow(_FiniteModel):
     inputs: dict[str, ComfyInputValue] = Field(default_factory=dict)
     #: The inputs that get a field on every prompt, which may override the shared value.
     per_prompt: list[str] = Field(default_factory=list)
+    mentions: StudioMentions = "tag"
 
 
 class StudioPart(_FiniteModel):
@@ -74,6 +82,14 @@ class StudioPart(_FiniteModel):
     type: Literal["part"] = "part"
     id: ProjectId
     name: StudioTitle = ""
+
+
+class StudioTakeChoice(_FiniteModel):
+    """A take picked to stand for its prompt, until one newer than all there were is rendered."""
+
+    take_id: ProjectId
+    #: The number of the newest take when it was picked.
+    newest: int = Field(ge=1)
 
 
 class StudioPrompt(_FiniteModel):
@@ -86,6 +102,8 @@ class StudioPrompt(_FiniteModel):
     references: dict[str, ProjectId] = Field(default_factory=dict)
     #: By input name; a name left out takes the workflow's value.
     inputs: dict[str, ComfyInputValue] = Field(default_factory=dict)
+    #: None shows the newest take.
+    chosen_take: StudioTakeChoice | None = None
 
 
 type StudioItem = Annotated[StudioPrompt | StudioPart, Field(discriminator="type")]
@@ -99,6 +117,18 @@ def _require_distinct(values: Iterable[str], what: str) -> None:
         seen.add(value)
 
 
+class StudioOutput(_FiniteModel):
+    """What a render writes into the folder named like the project."""
+
+    takes: int = Field(1, ge=1, le=MAX_STUDIO_TAKES_PER_RENDER)
+    #: With the fields of ``STUDIO_FILE_NAME_FIELDS``; the take's number follows it.
+    file_name: Annotated[str, StringConstraints(max_length=MAX_STUDIO_FILE_NAME_LENGTH)] = (
+        STUDIO_DEFAULT_FILE_NAME
+    )
+    #: Writes the prompt beside each take as its caption.
+    caption: bool = False
+
+
 class StudioProject(ProjectRecord):
     """A story: references, prompts in parts, and the workflows that render them."""
 
@@ -110,6 +140,7 @@ class StudioProject(ProjectRecord):
     items: list[StudioItem] = Field(default_factory=list, max_length=MAX_STUDIO_ITEMS)
     #: Added to every prompt, such as a style.
     shared_text: StudioText = ""
+    output: StudioOutput = Field(default_factory=StudioOutput)
 
     @model_validator(mode="after")
     def _check(self) -> StudioProject:
@@ -138,6 +169,8 @@ class StudioProjectDocument(BaseModel):
 
 class StudioProjectSummary(ProjectSummary):
     prompt_count: int
+    #: Prompts that are new, changed since their take, or failed.
+    to_render_count: int = 0
 
 
 class StudioProjectListResponse(BaseModel):
@@ -151,3 +184,82 @@ class StudioProjectSaveRequest(BaseModel):
     #: The revision the client last read or saved; a newer one on disk refuses the save.
     base_revision: int | None = None
     project: StudioProject
+
+
+class StudioTakeReference(_FiniteModel):
+    """A reference as a take was made with it."""
+
+    id: ProjectId
+    name: str
+    file: str
+    #: Null for a file that was not there.
+    size: int | None = None
+    modified_at: str | None = None
+
+
+class StudioRecipe(_FiniteModel):
+    """What a prompt runs with. A take with another one has changed since."""
+
+    preset: str
+    #: A reference sent as a tag is written ``@<id>``: its name and number do not matter then.
+    text: str
+    shared_text: str = ""
+    #: By the preset's loader names, without the empty ones.
+    references: dict[str, StudioTakeReference] = Field(default_factory=dict)
+    #: Every input of the preset, with the value it was saved with where none was entered.
+    inputs: dict[str, ComfyInputValue] = Field(default_factory=dict)
+    #: The one entered; null runs a new seed each time.
+    seed: int | None = None
+
+
+class StudioTakeRecord(_FiniteModel):
+    """Saved beside a rendered file, as ``<file name>.take.json``."""
+
+    format_version: Literal[1] = 1
+    id: ProjectId
+    project_id: ProjectId
+    prompt_id: ProjectId
+    #: Counts up per prompt.
+    number: int = Field(ge=1)
+    created_at: str
+    #: How long ComfyUI took.
+    seconds: float | None = None
+    seed: int | None = None
+    #: The prompt as it was sent.
+    text: str
+    recipe: StudioRecipe
+
+
+class StudioRenderRequest(BaseModel):
+    """One prompt starts after the one ComfyUI is on; several wait in line as a job."""
+
+    path: str
+    prompt_ids: list[ProjectId] = Field(min_length=1, max_length=MAX_STUDIO_ITEMS)
+
+
+class StudioRenderSettings(BaseModel):
+    project_path: str
+    prompt_ids: list[ProjectId] = Field(min_length=1, max_length=MAX_STUDIO_ITEMS)
+
+
+class StudioRender(BaseModel):
+    """A prompt that is waiting to be rendered, or being rendered."""
+
+    project_path: str
+    prompt_id: ProjectId
+    #: The job or single run it belongs to.
+    run_id: str
+    #: False while it waits its turn.
+    running: bool = False
+    started_at: str | None = None
+    #: What ComfyUI's progress stands at; null until it samples.
+    step: int | None = None
+    steps: int | None = None
+
+
+class StudioFailure(BaseModel):
+    """Why a prompt's last render made nothing."""
+
+    prompt_id: ProjectId
+    message: str
+    failed_at: str

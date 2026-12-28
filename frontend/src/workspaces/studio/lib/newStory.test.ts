@@ -96,6 +96,7 @@ describe("settings", () => {
       preset: "other",
       inputs: { Steps: 30 },
       per_prompt: ["Seed", "Length"],
+      mentions: "tag",
     });
   });
 });

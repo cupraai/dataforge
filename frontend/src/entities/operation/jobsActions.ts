@@ -15,11 +15,11 @@ import { jobKeys, removeOptimistically } from "@/entities/operation/jobQueries";
 import { EMPTY_LIVE_JOBS, upsertByRevision, type LiveJobs } from "@/entities/operation/jobsCache";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
-import type { ExternalJob, ExternalJobsResponse, Job, JobType } from "@/shared/types";
+import type { ExternalJob, ExternalJobsResponse, Job, OperationId } from "@/shared/types";
 
 export interface JobsActions {
   startJob: (
-    jobType: JobType,
+    jobType: OperationId,
     folderPath: string,
     body?: OperationStartSettings,
     paths?: string[],
@@ -55,7 +55,7 @@ export function useJobsActions(): JobsActions {
 
   const startJob = useCallback(
     async (
-      jobType: JobType,
+      jobType: OperationId,
       folderPath: string,
       body?: OperationStartSettings,
       paths?: string[],

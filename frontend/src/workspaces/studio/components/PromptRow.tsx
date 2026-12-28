@@ -8,21 +8,23 @@ import {
   iconCopy,
   iconEllipsis,
   iconFlag,
+  iconPlay,
   iconPlus,
+  iconRefresh,
   iconTrash2,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
-import {
-  useStudio,
-  useStudioView,
-  type OpenWorkflow,
-} from "@/workspaces/studio/hooks/studioContext";
+import { Tooltip } from "@/shared/ui/Tooltip";
+import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
+import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { halfOf, useDragHandle, useDropTarget } from "@/workspaces/studio/hooks/useDragAndDrop";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
 import { setOwn, sharedFallback } from "@/workspaces/studio/lib/settings";
 import { filledSlots, plugAnywhere, whyNotPlugged } from "@/workspaces/studio/lib/slots";
+import type { PromptState } from "@/workspaces/studio/lib/standing";
 import {
   editPrompt,
   moveBeside,
@@ -41,6 +43,7 @@ import {
   sendToPart,
 } from "@/workspaces/studio/lib/storyActions";
 import { InsertLine } from "./InsertLine";
+import { PromptOutput } from "./PromptOutput";
 import { PromptSlots } from "./PromptSlots";
 import { PromptText } from "./PromptText";
 import { SettingField } from "./SettingField";
@@ -50,11 +53,23 @@ interface PromptRowProps {
   /** Its place in the story, counted from 1. */
   number: number;
   workflow: OpenWorkflow;
+  state: PromptState;
+  /** The takes are listed, so what is missing is really missing. */
+  listed: boolean;
+  /** How long a render of it usually takes, in seconds; null when nothing says so. */
+  estimate: number | null;
 }
 
-/** One prompt: its title, what is plugged in, its text, and the settings of its own. */
-export const PromptRow = memo(function PromptRow({ prompt, number, workflow }: PromptRowProps) {
-  const { editor, references, say, view } = useStudio();
+/** One prompt: its title, what is plugged in, its text, its own settings, and its takes. */
+export const PromptRow = memo(function PromptRow({
+  prompt,
+  number,
+  workflow,
+  state,
+  listed,
+  estimate,
+}: PromptRowProps) {
+  const { editor, references, renders, say, view } = useStudio();
   const { id } = prompt;
   const { groups, settings } = workflow;
   const rowRef = useRef<HTMLElement>(null);
@@ -100,6 +115,9 @@ export const PromptRow = memo(function PromptRow({ prompt, number, workflow }: P
     },
   });
 
+  const { standing } = state;
+  const canRender = listed && workflow.preset !== null;
+  const isInLine = standing === "waiting" || standing === "rendering";
   const ownSettings = settings.filter(({ name }) => workflow.workflow.per_prompt.includes(name));
   const makeCurrent = () => view.setState({ current: id });
   return (
@@ -138,7 +156,8 @@ export const PromptRow = memo(function PromptRow({ prompt, number, workflow }: P
               );
             }}
           />
-          <PromptMenu prompt={prompt} number={number} />
+          {standing === "changed" && <ChangedMark changed={state.changed} />}
+          <PromptMenu prompt={prompt} number={number} wasRendered={state.takes.length > 0} />
         </div>
         <PromptSlots prompt={prompt} groups={groups} rows={rows} />
         <PromptText
@@ -150,27 +169,64 @@ export const PromptRow = memo(function PromptRow({ prompt, number, workflow }: P
           placeholder="Describe the picture. Type @ to name a reference."
           onType={(change) => editor.edit(editPrompt(id, change), { typing: `text ${id}` })}
         />
-        {ownSettings.length > 0 && (
-          <div className="studio-row__settings">
-            {ownSettings.map((setting) => (
-              <SettingField
-                key={setting.name}
-                named
-                setting={setting}
-                value={prompt.inputs[setting.name]}
-                fallback={sharedFallback(setting, workflow.workflow)}
-                onChange={(value) => editor.edit(setOwn(id, setting.name, value))}
-              />
-            ))}
-          </div>
-        )}
+        <div className="studio-row__foot">
+          {ownSettings.map((setting) => (
+            <SettingField
+              key={setting.name}
+              named
+              setting={setting}
+              value={prompt.inputs[setting.name]}
+              fallback={sharedFallback(setting, workflow.workflow)}
+              onChange={(value) => editor.edit(setOwn(id, setting.name, value))}
+            />
+          ))}
+          <Button
+            size="xs"
+            className="studio-row__render"
+            icon={standing === "ready" ? iconRefresh : iconPlay}
+            busy={standing === "rendering"}
+            busyLabel="Rendering"
+            disabled={!canRender || isInLine || standing === "unwritten"}
+            aria-label={`Render prompt ${number}`}
+            onClick={() => renders.start({ prompt: id })}
+          >
+            {standing === "waiting" ? "Waiting" : "Render"}
+          </Button>
+        </div>
       </div>
+      <PromptOutput
+        prompt={prompt}
+        number={number}
+        state={state}
+        canRender={canRender}
+        estimate={estimate}
+      />
       <InsertLine afterId={id} />
     </article>
   );
 });
 
-function PromptMenu({ prompt, number }: { prompt: Prompt; number: number }) {
+/** Says what a rendering would do differently from the take on show. */
+function ChangedMark({ changed }: { changed: readonly string[] }) {
+  const text =
+    changed.length > 2
+      ? `${changed.slice(0, 2).join(", ")} and ${changed.length - 2} more`
+      : changed.join(" and ");
+  return (
+    <Tooltip content={`Different from the take on show: ${changed.join(", ")}`}>
+      <span className="studio-row__changed">{text} changed</span>
+    </Tooltip>
+  );
+}
+
+interface PromptMenuProps {
+  prompt: Prompt;
+  number: number;
+  wasRendered: boolean;
+}
+
+function PromptMenu(props: PromptMenuProps) {
+  const { number } = props;
   const menu = usePopupMenu();
   return (
     <div ref={menu.rootRef}>
@@ -183,7 +239,7 @@ function PromptMenu({ prompt, number }: { prompt: Prompt; number: number }) {
         {...menu.triggerProps}
       />
       <Menu menu={menu} label={`Prompt ${number}`} placement="bottom-end">
-        <PromptMenuItems prompt={prompt} number={number} onClose={menu.close} />
+        <PromptMenuItems {...props} onClose={menu.close} />
       </Menu>
     </div>
   );
@@ -193,12 +249,9 @@ function PromptMenu({ prompt, number }: { prompt: Prompt; number: number }) {
 function PromptMenuItems({
   prompt,
   number,
+  wasRendered,
   onClose,
-}: {
-  prompt: Prompt;
-  number: number;
-  onClose: () => void;
-}) {
+}: PromptMenuProps & { onClose: () => void }) {
   const studio = useStudio();
   const { editor } = studio;
   const { id } = prompt;
@@ -258,7 +311,7 @@ function PromptMenuItems({
         icon={iconTrash2}
         tone="danger"
         label="Delete prompt"
-        onSelect={pick(() => deletePrompt(studio, prompt, number))}
+        onSelect={pick(() => deletePrompt(studio, prompt, number, wasRendered))}
       />
     </>
   );

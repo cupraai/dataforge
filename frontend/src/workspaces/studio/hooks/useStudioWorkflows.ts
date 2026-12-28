@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
 import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import type { OpenWorkflow } from "@/workspaces/studio/hooks/studioContext";
+import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { presetSettings } from "@/workspaces/studio/lib/settings";
 import { presetSlots, usedSlots } from "@/workspaces/studio/lib/slots";
 import type { Story } from "@/workspaces/studio/lib/story";

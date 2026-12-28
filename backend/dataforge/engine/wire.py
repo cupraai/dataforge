@@ -135,7 +135,7 @@ class JobDeleteResponse(BaseModel):
     deleted_count: int
 
 
-type RunProgressKind = Literal["job", "export", "edit", "fill"]
+type RunProgressKind = Literal["job", "export", "edit", "fill", "render"]
 
 
 def run_progress_payload(
@@ -154,6 +154,7 @@ def run_progress_payload(
     job: dict[str, object] | None = None,
     export: dict[str, object] | None = None,
     fill: dict[str, object] | None = None,
+    render: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Build a ``RunProgressEvent`` payload matching ``dataforge.app.wire.RunProgressEvent``."""
     return {
@@ -172,6 +173,7 @@ def run_progress_payload(
         "job": job,
         "export": export,
         "fill": fill,
+        "render": render,
     }
 
 

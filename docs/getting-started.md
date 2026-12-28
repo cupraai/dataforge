@@ -90,7 +90,7 @@ To change the port, set `DATAFORGE_UI_PORT` in `.env` and restart; see [server s
 
 ## Open your first dataset
 
-Open [`sample_media/`](../sample_media/) to try DataForge on an example dataset: captioned and uncaptioned images, videos, and audio, flagged captions, a duplicate pair, quality findings, folder instructions, caption rules, and a ComfyUI result ready for review.
+Open [`sample_media/`](../sample_media/) to try DataForge on an example dataset: captioned and uncaptioned images, videos, and audio, flagged captions, a duplicate pair, quality findings, folder instructions, caption rules, a ComfyUI result ready for review, a [video editor](video-editor.md) project, and a [Studio](studio.md) story.
 
 - Captions autosave as a `.txt` file beside the media.
 - **Lint captions** checks [caption rules](user-guide.md#caption-rules) locally, with no model.

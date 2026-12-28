@@ -1,9 +1,11 @@
-import { putJson, requestJson } from "@/shared/api/http";
+import { postJson, putJson, requestJson } from "@/shared/api/http";
 import type {
   ProjectSaveResponse,
   StudioProject,
   StudioProjectDocument,
   StudioProjectListResponse,
+  StudioRendersResponse,
+  StudioTakesResponse,
 } from "@/shared/types";
 
 const BASE = "/api/studio-projects";
@@ -32,6 +34,25 @@ export function saveStudioProject(
 
 export async function deleteStudioProject(projectPath: string): Promise<void> {
   await requestJson<unknown>(`${BASE}/project?${new URLSearchParams({ path: projectPath })}`, {
+    method: "DELETE",
+  });
+}
+
+/** What the project's prompts were rendered to, and what is still being rendered. */
+export function listStudioTakes(projectPath: string): Promise<StudioTakesResponse> {
+  return requestJson(`${BASE}/takes?${new URLSearchParams({ path: projectPath })}`);
+}
+
+/** Renders prompts of the project as it is saved; answers everything that is in line then. */
+export function startStudioRenders(
+  projectPath: string,
+  promptIds: readonly string[],
+): Promise<StudioRendersResponse> {
+  return postJson(`${BASE}/renders`, { path: projectPath, prompt_ids: promptIds });
+}
+
+export function stopStudioRenders(projectPath: string): Promise<StudioRendersResponse> {
+  return requestJson(`${BASE}/renders?${new URLSearchParams({ path: projectPath })}`, {
     method: "DELETE",
   });
 }

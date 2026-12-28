@@ -35,7 +35,7 @@ import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
 import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
-import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
+import type { Breadcrumb, GalleryItem, Job, OperationId } from "@/shared/types";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
@@ -214,7 +214,7 @@ export function useAutomationHost({
   const folderRef = useLatestRef(folder);
   const sheetRevisionRef = useRef(0);
   const [sheetSession, setSheetSession] = useState<{
-    initialJob: JobType | null;
+    initialJob: OperationId | null;
     pinnedPaths?: readonly string[];
     initialSettings?: unknown;
     embedded?: EmbeddedGenerateWorkflow;
@@ -235,7 +235,7 @@ export function useAutomationHost({
 
   const launchJobSheet = useCallback(
     (options: {
-      initialJob: JobType | null;
+      initialJob: OperationId | null;
       pinnedPaths?: readonly string[];
       initialSettings?: unknown;
       embedded?: EmbeddedGenerateWorkflow;
@@ -262,7 +262,7 @@ export function useAutomationHost({
   );
 
   const openJobSheet = useCallback(
-    (jobType?: JobType) => {
+    (jobType?: OperationId) => {
       if (!folder || automation.startingJobType !== null) return;
       const open = () => {
         if (jobType) touchRecentAction(quickActionRunJobId(jobType));
@@ -276,7 +276,7 @@ export function useAutomationHost({
 
   const requestStart = useCallback(
     (
-      jobType: JobType,
+      jobType: OperationId,
       explicitPaths?: string[],
       _explicitKind?: BulkScopeKind,
       // A finished job's own settings, opened instead of the folder's remembered ones.
@@ -315,7 +315,7 @@ export function useAutomationHost({
 
   const startJobFromSheet = useCallback(
     async (
-      jobType: JobType,
+      jobType: OperationId,
       body: OperationStartSettings,
       paths: string[] | undefined,
     ): Promise<boolean> => {

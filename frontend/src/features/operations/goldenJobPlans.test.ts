@@ -32,7 +32,7 @@ import type {
   ComfyPresetSummary,
   ComfyShowcaseItem,
   GalleryItem,
-  JobType,
+  OperationId,
   OperationPlan,
   QualityFinding,
   ResizeSource,
@@ -213,7 +213,7 @@ interface GoldenScenarioExpected {
 
 interface GoldenScenario {
   id: string;
-  job_type: JobType;
+  job_type: OperationId;
   description: string;
   input: GoldenScenarioInput;
   expected: GoldenScenarioExpected;
@@ -228,7 +228,7 @@ interface GoldenJobPlansDocument {
   scenarios: GoldenScenario[];
 }
 
-interface ScenarioSpec<K extends JobType = JobType> {
+interface ScenarioSpec<K extends OperationId = OperationId> {
   id: string;
   job_type: K;
   description: string;
@@ -955,7 +955,7 @@ const RESTORE_MIXED_PREVIEW: GoldenRestorePreview = {
   ],
 };
 
-function defineScenario<K extends JobType>(spec: ScenarioSpec<K>): ScenarioSpec<K> {
+function defineScenario<K extends OperationId>(spec: ScenarioSpec<K>): ScenarioSpec<K> {
   return spec;
 }
 
@@ -2151,7 +2151,7 @@ function toGalleryItem(spec: GoldenFileSpec, folderName: string): GalleryItem {
 }
 
 function buildDrafts(
-  jobType: JobType,
+  jobType: OperationId,
   folderPath: string,
   items: readonly GalleryItem[],
   patch?: Record<string, unknown>,

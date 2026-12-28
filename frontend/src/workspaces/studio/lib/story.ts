@@ -113,7 +113,7 @@ export const duplicatePrompt =
     const at = story.items.findIndex((item) => item.id === id);
     const original = story.items[at];
     if (!original || !isPrompt(original)) return story;
-    return insertItems(at + 1, { ...original, id: copyId })(story);
+    return insertItems(at + 1, { ...original, id: copyId, chosen_take: null })(story);
   };
 
 /** Puts a prompt before or after another item. */

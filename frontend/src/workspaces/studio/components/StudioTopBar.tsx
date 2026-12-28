@@ -18,6 +18,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import type { Story } from "@/workspaces/studio/lib/story";
+import { RenderButton, type RenderCounts } from "./RenderButton";
 
 export interface StudioProjectActions {
   onOpenProject: () => void;
@@ -34,6 +35,7 @@ interface StudioTopBarProps {
   panelOpen: boolean;
   onToggleShelf: () => void;
   onTogglePanel: () => void;
+  counts: RenderCounts;
   /** The app's Activity button. */
   activity?: ReactNode;
   project: StudioProjectActions;
@@ -47,6 +49,7 @@ export function StudioTopBar({
   panelOpen,
   onToggleShelf,
   onTogglePanel,
+  counts,
   activity,
   project,
 }: StudioTopBarProps) {
@@ -77,6 +80,7 @@ export function StudioTopBar({
           />
         </div>
         {activity}
+        <RenderButton counts={counts} />
       </div>
     </header>
   );

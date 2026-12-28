@@ -5,6 +5,7 @@ import { useSelectedPaths } from "@/entities/asset/selectionStore";
 import { useComfyPresetsAvailable, useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { FolderTab, ReviewQueueId } from "@/entities/navigation/folderHistory";
+import { isOperation } from "@/entities/operation/jobMeta";
 import { jobDialogSettings } from "@/entities/operation/jobSettings";
 import { useAutomationHost } from "@/features/operations/useAutomationHost";
 import type { useFolderAutomation } from "@/features/operations/useFolderAutomation";
@@ -12,7 +13,7 @@ import { computeReviewSummary } from "@/features/review/reviewSummary";
 import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useNotify } from "@/shared/notifications/notifications";
-import type { FolderResponse, GalleryItem, Job, JobType } from "@/shared/types";
+import type { FolderResponse, GalleryItem, Job, OperationId } from "@/shared/types";
 import {
   useGallerySessionSnapshot,
   useGallerySessionStore,
@@ -82,7 +83,7 @@ export function useFolderAutomationHost({
   // Set from useAutomationHost's return below, which in turn needs these handlers.
   const requestJobStartRef = useRef<
     (
-      jobType: JobType,
+      jobType: OperationId,
       paths?: string[],
       kind?: "selected" | "visible",
       initialSettings?: unknown,
@@ -90,10 +91,12 @@ export function useFolderAutomationHost({
   >(() => {});
 
   const retryFailedFiles = useCallback((job: Job, paths: string[]) => {
+    if (!isOperation(job.job_type)) return;
     useGallerySessionStore.getState().session?.selectOnlyPaths(paths);
     requestJobStartRef.current(job.job_type, paths, "selected", jobDialogSettings(job));
   }, []);
   const runJobAgain = useCallback((job: Job) => {
+    if (!isOperation(job.job_type)) return;
     requestJobStartRef.current(job.job_type, undefined, undefined, jobDialogSettings(job));
   }, []);
 

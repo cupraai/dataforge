@@ -11,7 +11,7 @@ import { NotificationsProvider } from "@/shared/notifications/NotificationsProvi
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { queryWrapper, renderWithQueryClient } from "@/test/queryClient";
-import type { ComfyPresetSummary, GalleryItem, JobType, Workflow } from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, OperationId, Workflow } from "@/shared/types";
 
 const FOLDER = HOME_PATH;
 const ITEMS = homeFolder.items;
@@ -54,7 +54,7 @@ const REFERENCE_PRESET: ComfyPresetSummary = {
   ],
 };
 
-function renderNativeSheet(initialJob: JobType, overrides: Partial<JobSheetProps> = {}) {
+function renderNativeSheet(initialJob: OperationId, overrides: Partial<JobSheetProps> = {}) {
   const onClose = vi.fn<() => void>();
   function StartHarness() {
     const { startJob } = useJobsActions();

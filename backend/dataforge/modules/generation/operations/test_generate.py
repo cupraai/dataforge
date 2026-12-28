@@ -355,7 +355,7 @@ class RunJobTests(unittest.TestCase):
                 self.assertEqual(kept.getpixel((0, 0)), (255, 0, 0))
 
     def test_a_name_taken_meanwhile_is_skipped_never_replaced(self) -> None:
-        from dataforge.assets.numbered_files import name_is_free as real_name_is_free
+        from dataforge.assets.numbered_files import NumberedNames
         from dataforge.modules.generation.generator import open_numbered_change
         from testing_fixtures import get_test_context
 
@@ -365,24 +365,27 @@ class RunJobTests(unittest.TestCase):
             temp = workspace.folder / "result.tmp"
             temp.write_bytes(png_bytes())
             raced = False
+            really_free = NumberedNames.is_free
 
-            def name_is_free_with_race(folder: Path, prefix: str, number: int) -> bool:
+            def is_free_with_race(names: NumberedNames, folder: Path, number: int) -> bool:
                 nonlocal raced
                 if number == 1 and not raced:
                     raced = True
                     # Simulate another writer creating txt2img_0001.png after the outer check.
                     taken.write_bytes(png_bytes("red"))
                     return True
-                return real_name_is_free(folder, prefix, number)
+                return really_free(names, folder, number)
 
             with (
-                patch(
-                    "dataforge.modules.generation.generator.name_is_free",
-                    side_effect=name_is_free_with_race,
-                ),
+                patch.object(NumberedNames, "is_free", is_free_with_race),
                 open_numbered_change(
-                    workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
-                ) as (destination, _caption, change),
+                    workspace.folder,
+                    NumberedNames("txt2img"),
+                    ".png",
+                    1,
+                    "generate",
+                    changes=ctx.changes,
+                ) as (destination, _number, change),
             ):
                 change.create(destination, temp)
 
@@ -395,6 +398,7 @@ class RunJobTests(unittest.TestCase):
     def test_open_numbered_change_skips_name_held_by_another_writer(self) -> None:
         import threading
 
+        from dataforge.assets.numbered_files import NumberedNames
         from dataforge.modules.generation.generator import open_numbered_change
         from testing_fixtures import get_test_context
 
@@ -413,8 +417,13 @@ class RunJobTests(unittest.TestCase):
             try:
                 held.wait(5)
                 with open_numbered_change(
-                    workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
-                ) as (destination, _caption, _change):
+                    workspace.folder,
+                    NumberedNames("txt2img"),
+                    ".png",
+                    1,
+                    "generate",
+                    changes=ctx.changes,
+                ) as (destination, _number, _change):
                     self.assertEqual(destination.name, "txt2img_0002.png")
             finally:
                 release.set()

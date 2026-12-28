@@ -1,6 +1,6 @@
 import type { ReviewScope } from "@/entities/folder/reviewScope";
 import type { JobStartContext } from "@/entities/operation/jobMeta";
-import type { Job, JobType, Workflow } from "@/shared/types";
+import type { Job, OperationId, Workflow } from "@/shared/types";
 
 /** Whether opening a gallery item path succeeded or why it could not. */
 export type GalleryItemOpenOutcome = "opened" | "hidden" | "missing";
@@ -27,8 +27,8 @@ export interface AutomationActions {
   startContext: JobStartContext;
   onEditSysprompt: () => void;
   /** Opens the unified Job sheet (picker mode when omitted, focused mode for a specific job). */
-  onOpenJobSheet?: (jobType?: JobType) => void;
-  onRequestStart: (jobType: JobType) => void;
+  onOpenJobSheet?: (jobType?: OperationId) => void;
+  onRequestStart: (jobType: OperationId) => void;
   /** Says why nothing opened, so the caller can tell the user. */
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;
   onRetryFailed?: (job: Job, paths: string[]) => void;

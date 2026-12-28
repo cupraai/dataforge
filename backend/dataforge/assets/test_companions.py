@@ -52,6 +52,7 @@ class CompanionRulesTableTests(unittest.TestCase):
             "edit_record",
             "edit_fills",
             "video_project_snapshot",
+            "studio_take",
             "comfy_candidate",
             "comfy_candidate_record",
             "watermarked_copy",

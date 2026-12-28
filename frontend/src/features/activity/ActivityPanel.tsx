@@ -44,7 +44,7 @@ import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBud
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { useTicker } from "@/shared/hooks/useTicker";
-import { iconFilterX, iconPlay, iconX } from "@/shared/icons";
+import { iconBookImage, iconFilterX, iconPlay, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import { NotificationsPanel } from "@/shared/notifications/NotificationsPanel";
@@ -79,6 +79,8 @@ interface ActivityPanelProps {
   currentActions?: Partial<CurrentJobActions>;
   currentFolder?: string;
   onOpenFolder: (folderPath: string) => void;
+  /** Opens the story a finished render belongs to; not offered inside Studio itself. */
+  onOpenStudioProject?: (projectPath: string) => void;
   onOpenSettingsPage?: (target: SettingsPageTarget) => void;
   /** Whether the inspector is currently docked beside the work area. */
   inspectorOpen?: boolean;
@@ -116,6 +118,7 @@ function IdleAnvilBuddy({
 export function ActivityPanel({
   currentFolder,
   onOpenFolder,
+  onOpenStudioProject,
   onOpenSettingsPage,
   currentActions,
   inspectorOpen = false,
@@ -303,6 +306,22 @@ export function ActivityPanel({
     ];
   };
 
+  const studioFollowUp = (job: Job): JobFollowUp[] => {
+    const projectPath = job.settings?.project_path;
+    if (job.job_type !== "studio_render" || typeof projectPath !== "string") return [];
+    if (!onOpenStudioProject) return [];
+    return [
+      {
+        label: "Open in Studio",
+        icon: iconBookImage,
+        onClick: () => {
+          closeIfOverlay();
+          onOpenStudioProject(projectPath);
+        },
+      },
+    ];
+  };
+
   const renderJobCard = (job: Job) => {
     const inCurrentFolder = foldersMatch(job.folder, currentFolder);
     const actions = inCurrentFolder ? currentActions : undefined;
@@ -347,6 +366,7 @@ export function ActivityPanel({
             },
           })),
           ...resumeFollowUp(job),
+          ...studioFollowUp(job),
         ]}
         cancelling={cancellingJobId === job.id}
         onCancel={() => setCancelTarget(job)}

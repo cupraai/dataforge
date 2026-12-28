@@ -98,6 +98,7 @@ describe("GalleryShelf", () => {
         name,
         updated_at: "2026-10-12T10:00:00Z",
         prompt_count: name === "Summit" ? 1 : 22,
+        to_render_count: name === "Summit" ? 0 : 3,
       })),
     });
     const onOpen = vi.fn<(path: string) => void>();
@@ -116,7 +117,7 @@ describe("GalleryShelf", () => {
 
     const stories = await screen.findByRole("region", { name: "Studio projects" });
     expect(within(stories).getAllByRole("button")).toHaveLength(1);
-    expect(within(stories).getByText("22 prompts")).toBeInTheDocument();
+    expect(within(stories).getByText("22 prompts · 3 to render")).toBeInTheDocument();
     await userEvent.click(
       within(stories).getByRole("button", { name: "Open the story Harbor nights in Studio" }),
     );

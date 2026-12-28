@@ -6,7 +6,8 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.assets.project_files import now_iso
-from testing_fixtures import TempMediaFolder, write_media
+from dataforge.modules.studio.test_render import prompt, save_story, story_id, studio_folder
+from testing_fixtures import TempMediaFolder, get_test_context, wait_for_job, write_media
 
 BASE = "/api/studio-projects"
 
@@ -92,6 +93,80 @@ class StudioProjectEndpointTests(unittest.TestCase):
             response = client.delete(f"{BASE}/project?path={quote(str(media))}")
             self.assertEqual(response.status_code, 400)
             self.assertTrue(media.exists())
+
+
+class StudioRenderEndpointTests(unittest.TestCase):
+    def takes(self, path: Path) -> dict:
+        return client.get(f"{BASE}/takes?path={quote(str(path))}").json()
+
+    def test_a_project_without_a_render_has_neither_takes_nor_a_folder(self) -> None:
+        with studio_folder() as (folder, _comfy):
+            path = save_story(folder, [prompt("p1", "A quay.")])
+
+            self.assertEqual(
+                self.takes(path),
+                {
+                    "folder": str(folder / "Harbor nights"),
+                    "takes": [],
+                    "failures": [],
+                    "renders": [],
+                },
+            )
+            self.assertFalse((folder / "Harbor nights").exists())
+
+    def test_renders_are_listed_while_they_wait_and_as_takes_once_done(self) -> None:
+        with studio_folder() as (folder, comfy):
+            path = save_story(folder, [prompt("p1", "A quay."), prompt("p2", "A storm.")])
+            comfy.failing = "storm"
+            comfy.hold.clear()
+            body = {"path": str(path), "prompt_ids": ["p1", "p2"]}
+            renders = client.post(f"{BASE}/renders", json=body).json()["renders"]
+            self.assertEqual([render["prompt_id"] for render in renders], ["p1", "p2"])
+            self.assertEqual(self.takes(path)["renders"][1], renders[1])
+            comfy.hold.set()
+            wait_for_job(renders[0]["run_id"])
+
+            result = self.takes(path)
+
+            self.assertEqual(result["renders"], [])
+            (failure,) = result["failures"]
+            self.assertEqual(failure["message"], "KSampler: out of memory")
+            (take,) = result["takes"]
+            self.assertEqual((take["prompt_id"], take["text"]), ("p1", "A quay."))
+            self.assertEqual(take["project_id"], story_id(folder))
+            self.assertEqual(take["item"]["file"]["name"], "01_take1.png")
+            self.assertEqual(
+                (take["item"]["file"]["width"], take["recipe"]["preset"]), (16, "refs")
+            )
+
+    def test_stop_leaves_nothing_in_line(self) -> None:
+        with studio_folder() as (folder, comfy):
+            path = save_story(folder, [prompt("p1", "A quay."), prompt("p2", "A storm.")])
+            comfy.hold.clear()
+            body = {"path": str(path), "prompt_ids": ["p1", "p2"]}
+            run_id = client.post(f"{BASE}/renders", json=body).json()["renders"][0]["run_id"]
+            self.assertTrue(comfy.asked.wait(10))
+
+            client.delete(f"{BASE}/renders?path={quote(str(path))}")
+
+            self.assertEqual(wait_for_job(run_id).status, "cancelled")
+            self.assertEqual(self.takes(path)["renders"], [])
+
+    def test_the_render_job_is_in_the_history_and_not_in_the_menus(self) -> None:
+        with studio_folder() as (folder, _comfy):
+            path = save_story(folder, [prompt("p1", "A quay."), prompt("p2", "A storm.")])
+            body = {"path": str(path), "prompt_ids": ["p1", "p2"]}
+            run_id = client.post(f"{BASE}/renders", json=body).json()["renders"][0]["run_id"]
+            wait_for_job(run_id)
+
+            job = client.get(f"/api/jobs/{run_id}").json()
+            self.assertEqual(
+                (job["job_type"], job["folder_name"]), ("studio_render", "Harbor nights")
+            )
+            self.assertTrue(job["finished_cleanly"])
+            menus = client.get("/api/operations/catalog").json()["operations"]
+            self.assertNotIn("studio_render", [entry["id"] for entry in menus])
+            self.assertIsNotNone(get_test_context().catalog.maybe_get("studio_render"))
 
 
 if __name__ == "__main__":

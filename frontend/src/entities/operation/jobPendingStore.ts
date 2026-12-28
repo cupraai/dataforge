@@ -2,11 +2,11 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { isActiveJobStatus } from "@/entities/operation/jobs";
 import { registerStoreReset } from "@/shared/stores/storeRegistry";
-import type { Job, JobType } from "@/shared/types";
+import type { Job, OperationId } from "@/shared/types";
 
 export interface StartingJob {
   folder: string;
-  jobType: JobType;
+  jobType: OperationId;
 }
 
 export interface StartingWorkflow {

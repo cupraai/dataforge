@@ -5,7 +5,7 @@ configurable whole-folder job benchmark folder (default 1,000 files):
   - Opening cold and warm (API + Chromium UI)
   - Scrolling the gallery in Chromium (frame times across 20 scroll steps)
   - Starting a job (whole folder, explicit 10k selection, and 10k preview/plan)
-  - Exporting ``sample.video-project.json`` on the ``sample_media/`` copy
+  - Exporting ``video_project.video-project.json`` on the ``sample_media/`` copy
   - Whole-folder execution time for 6 representative jobs (including ``auto_caption`` via
     an in-process stand-in OpenAI-compatible HTTP server)
 
@@ -415,7 +415,7 @@ def _measure_whole_folder_jobs(base: str, folder: Path, count: int) -> dict[str,
 
 
 def _measure_export(base: str, sample_dir: Path) -> dict[str, Any]:
-    project_path = sample_dir / "sample.video-project.json"
+    project_path = sample_dir / "video_project.video-project.json"
     project = json.loads(project_path.read_text(encoding="utf-8"))
     for source in project["sources"]:
         src_file = sample_dir / source["name"]

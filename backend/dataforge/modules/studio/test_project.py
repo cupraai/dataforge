@@ -106,7 +106,7 @@ class StudioProjectFileTests(unittest.TestCase):
             self.save(root, story(references=references, items=items))
             (root / "broken.studio-project.json").write_text("{", encoding="utf-8")
 
-            (summary,) = list_projects(root)
+            (summary,) = list_projects(root, get_test_context().db)
 
             self.assertEqual(summary.name, "Harbor nights")
             self.assertEqual(summary.prompt_count, 2)
@@ -169,7 +169,7 @@ class StudioProjectCheckTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "cannot be read"):
                 open_project(path)
-            self.assertEqual(list_projects(root), [])
+            self.assertEqual(list_projects(root, get_test_context().db), [])
 
 
 if __name__ == "__main__":

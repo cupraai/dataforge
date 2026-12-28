@@ -14,7 +14,7 @@ import httpx
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.constants import STAGING_DIR_NAME
-from dataforge.assets.numbered_files import NameConflict
+from dataforge.assets.numbered_files import NameConflict, NumberedNames
 from dataforge.engine.messages import count_stats
 from dataforge.engine.operation import (
     Operation,
@@ -138,7 +138,7 @@ class _ShowcaseRun:
         self.generator = Generator(
             folder,
             self.workflow,
-            prefix=plan.prefix,
+            names=NumberedNames(plan.prefix),
             should_cancel=should_cancel,
             acquire_slot=acquire_slot,
             changes=changes,

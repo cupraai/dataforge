@@ -2,17 +2,17 @@ import { type KeyboardEvent, type Ref, useMemo } from "react";
 import { JOB_GROUPS, jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { OPERATIONS } from "@/features/operations/registry";
 import { classNames } from "@/shared/lib/classNames";
-import type { JobType, OperationCatalogEntry, OperationId } from "@/shared/types";
+import type { OperationId, OperationCatalogEntry } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 import { SearchInput } from "@/shared/ui/SearchInput";
 
 interface JobListProps {
-  value?: JobType | null;
+  value?: OperationId | null;
   filter: string;
   onFilterChange: (value: string) => void;
-  onPick: (jobType: JobType) => void;
+  onPick: (jobType: OperationId) => void;
   /** Restricts the list (e.g. workflow editor omits generating-only jobs). */
-  allowedTypes?: ReadonlySet<JobType>;
+  allowedTypes?: ReadonlySet<OperationId>;
   /** Server catalog entries keyed by operation id, when loaded. */
   catalogById?: Partial<Record<OperationId, OperationCatalogEntry>>;
   className?: string;

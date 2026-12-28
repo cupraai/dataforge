@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as studioProjectsApi from "@/entities/project/api/studioProjects";
 import { ApiError } from "@/shared/api/http";
 import type { StudioProjectDocument } from "@/shared/types";
-import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
+import { HOME_PATH, job, VACATION_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 import { makePreset, makePrompt, makeStory } from "@/test/studio";
@@ -90,6 +90,33 @@ describe("App Studio projects", () => {
     expect(await projectName()).toHaveValue("Summit");
     await user.click(screen.getByRole("button", { name: "Back to gallery" }));
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: VACATION_PATH }));
+  });
+
+  it("opens the story a finished render belongs to from Activity", async () => {
+    const user = userEvent.setup();
+    const path = pathOf(VACATION_PATH, "Summit");
+    installMockBackend({
+      comfyPresets: [makePreset()],
+      studioProjects: [storyIn(VACATION_PATH, "Summit")],
+      jobs: [
+        job({
+          job_type: "studio_render",
+          status: "completed",
+          folder: `${VACATION_PATH}\\Summit`,
+          folder_name: "Summit",
+          settings: { project_path: path, prompt_ids: ["p1", "p2"] },
+        }),
+      ],
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
+    const card = await screen.findByRole("article", { name: "Render prompts job for Summit" });
+    expect(within(card).queryByRole("button", { name: /again/ })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Open in Studio" }));
+
+    expect(await projectName()).toHaveValue("Summit");
+    expect(at()).toEqual({ pathname: "/studio", path });
   });
 
   it("asks before leaving a story that could not be saved", async () => {

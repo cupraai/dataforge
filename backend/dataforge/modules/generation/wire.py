@@ -127,6 +127,8 @@ class ComfyPresetReference(BaseModel):
 
     name: str
     kind: ComfyMediaKind
+    #: What the model's prompt calls it, as in ``<Picture 1>``; null where it has no such tags.
+    tag: str | None = None
 
 
 class ComfyEmbeddedGeneration(BaseModel):

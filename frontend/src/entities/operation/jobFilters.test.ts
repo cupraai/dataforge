@@ -49,7 +49,7 @@ describe("toggleJobType", () => {
   });
 
   it("keeps JOB_TYPE_ORDER in exact menu order and normalizes wire filters to it", () => {
-    expect(JOB_TYPE_ORDER).toEqual(JOB_TYPES);
+    expect(JOB_TYPE_ORDER).toEqual([...JOB_TYPES, "studio_render"]);
 
     const parsed = jobFiltersFromWire({
       job_types: ["watermark", "verify_captions", "replace_captions"],

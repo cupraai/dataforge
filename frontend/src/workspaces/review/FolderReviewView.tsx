@@ -12,7 +12,7 @@ import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWor
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import type { CaptionSaveResponse, GalleryItem, JobType } from "@/shared/types";
+import type { CaptionSaveResponse, GalleryItem, OperationId } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Icon } from "@/shared/ui/Icon";
@@ -51,7 +51,7 @@ interface FolderReviewViewProps {
   onRefreshFolder: () => void | Promise<void>;
   /** `next` is the finding to go on with once this one is settled. */
   onEditItem: (item: GalleryItem, next?: GalleryItem) => void;
-  onRequestJob: (jobType: JobType) => void;
+  onRequestJob: (jobType: OperationId) => void;
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
   transitionRef?: RefObject<WorkspaceTransition | null>;
   /** True when a higher-layer app overlay (Job sheet, Quick actions, Settings) covers Review. */

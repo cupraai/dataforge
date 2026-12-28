@@ -52,7 +52,7 @@ import type {
   FolderFavorite,
   FolderResponse,
   Job,
-  JobType,
+  OperationId,
   Subfolder,
 } from "@/shared/types";
 
@@ -77,7 +77,7 @@ export interface PaletteCommandOptions {
   onOpenVideoEditor?: () => void;
   onNewStudioProject?: () => void;
   startContext: JobStartContext;
-  onRequestStart: (jobType: JobType) => void;
+  onRequestStart: (jobType: OperationId) => void;
   workflows: ManageWorkflowsCommandContext & { onRunWorkflow?: (name: string) => void };
   review: ReviewCommandContext;
   settleAllCandidates: Omit<SettleAllCandidatesCommandContext, "hasFolder">;

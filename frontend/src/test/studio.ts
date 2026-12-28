@@ -3,8 +3,11 @@ import type {
   StudioPart,
   StudioProject,
   StudioPrompt,
+  StudioRecipe,
   StudioReference,
+  StudioTake,
 } from "@/shared/types";
+import { makeItem } from "@/test/galleryItemDialog";
 
 export function makeReference(
   id: string,
@@ -47,10 +50,13 @@ export function makeStory(patch: Partial<StudioProject> = {}): StudioProject {
     revision: 1,
     created_at: "2026-01-02T10:00:00Z",
     updated_at: "2026-01-02T10:00:00Z",
-    workflows: [{ id: "w1", preset: "story_refs", inputs: {}, per_prompt: ["Seed"] }],
+    workflows: [
+      { id: "w1", preset: "story_refs", inputs: {}, per_prompt: ["Seed"], mentions: "tag" },
+    ],
     references: [],
     items: [],
     shared_text: "",
+    output: { takes: 1, file_name: "{number}_{title}", caption: false },
     ...patch,
   };
 }
@@ -69,12 +75,45 @@ export function makePreset(patch: Partial<ComfyPresetSummary> = {}): ComfyPreset
       { name: "Steps", kind: "integer", default: 20 },
     ],
     references: [
-      { name: "Image 1", kind: "image" },
-      { name: "Image 2", kind: "image" },
-      { name: "Image 3", kind: "image" },
-      { name: "Video 1", kind: "video" },
-      { name: "Audio 1", kind: "audio" },
+      { name: "Image 1", kind: "image", tag: "Picture" },
+      { name: "Image 2", kind: "image", tag: "Picture" },
+      { name: "Image 3", kind: "image", tag: "Picture" },
+      { name: "Video 1", kind: "video", tag: "Video" },
+      { name: "Audio 1", kind: "audio", tag: "Audio" },
     ],
+    ...patch,
+  };
+}
+
+/** A take that was made with the prompt as it stands, unless its recipe says otherwise. */
+export function makeTake(
+  prompt: StudioPrompt,
+  number: number,
+  {
+    recipe,
+    ...patch
+  }: Partial<Omit<StudioTake, "recipe">> & { recipe?: Partial<StudioRecipe> } = {},
+): StudioTake {
+  return {
+    format_version: 1,
+    id: `${prompt.id}-take${number}`,
+    project_id: "story",
+    prompt_id: prompt.id,
+    number,
+    created_at: `2026-01-02T1${number}:00:00Z`,
+    seconds: 60,
+    seed: 100 + number,
+    text: prompt.text,
+    recipe: {
+      preset: "story_refs",
+      text: prompt.text,
+      shared_text: "",
+      references: {},
+      inputs: { Length: 5, Steps: 20 },
+      seed: null,
+      ...recipe,
+    },
+    item: makeItem(`${prompt.id}_take${number}.png`),
     ...patch,
   };
 }

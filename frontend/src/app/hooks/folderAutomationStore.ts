@@ -2,13 +2,13 @@ import { create } from "zustand";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import { registerStoreReset } from "@/shared/stores/storeRegistry";
-import type { JobType } from "@/shared/types";
+import type { OperationId } from "@/shared/types";
 
 export interface FolderAutomationSnapshot {
   actions: AutomationActions;
-  openJobSheet: (jobType?: JobType) => void;
+  openJobSheet: (jobType?: OperationId) => void;
   requestStart: (
-    jobType: JobType,
+    jobType: OperationId,
     explicitPaths?: string[],
     explicitKind?: "selected" | "visible",
     initialSettings?: unknown,

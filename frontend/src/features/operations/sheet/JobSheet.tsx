@@ -66,7 +66,7 @@ import { iconFolder, iconInfo, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS, matchesShortcut } from "@/shared/lib/shortcuts";
-import type { ComfyLora, GalleryItem, JobType, OperationSettings } from "@/shared/types";
+import type { ComfyLora, GalleryItem, OperationId, OperationSettings } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
@@ -78,7 +78,7 @@ type ScopeChoice = "selected" | "view" | "folder";
 
 const LAST_JOB_KEY = "last-job";
 
-function lastUsedJob(): JobType {
+function lastUsedJob(): OperationId {
   const stored = readStored(LAST_JOB_KEY);
   return stored !== null && isOperationId(stored) ? stored : "auto_caption";
 }
@@ -98,7 +98,7 @@ export interface JobSheetProps {
   /** Explicit paths pinned by Retry failed; locks the scope until closed. */
   pinnedPaths?: readonly string[];
   /** Null opens in picker mode (`Run a job`); a job type opens focused with `All jobs`. */
-  initialJob: JobType | null;
+  initialJob: OperationId | null;
   /** Optional settings from a finished job (Run again / Retry failed). */
   initialSettings?: unknown;
   /** File-embedded workflow for `comfy_run` generation. */
@@ -107,10 +107,10 @@ export interface JobSheetProps {
   syspromptApplies: boolean;
   hasCaptionBackup: boolean;
   queuedAfter?: string;
-  startingJobType: JobType | null;
+  startingJobType: OperationId | null;
   estimate?: JobEstimator;
   onStartJob: (
-    jobType: JobType,
+    jobType: OperationId,
     body: OperationStartSettings,
     paths: string[] | undefined,
   ) => Promise<boolean>;
@@ -155,7 +155,7 @@ export function JobSheet({
   const jobSearchRef = useRef<HTMLInputElement>(null);
 
   const [picking, setPicking] = useState(initialJob === null);
-  const [activeJob, setActiveJob] = useState<JobType>(() => initialJob ?? lastUsedJob());
+  const [activeJob, setActiveJob] = useState<OperationId>(() => initialJob ?? lastUsedJob());
   const [filter, setFilter] = useState("");
   const [scope, setScope] = useState<ScopeChoice>(() => {
     if (selectedItems.length > 0) return "selected";
@@ -194,7 +194,7 @@ export function JobSheet({
   }, []);
 
   const patchDraft = useCallback(
-    <K extends JobType>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
+    <K extends OperationId>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
       setSubmitError(null);
       setDrafts((current) => ({ ...current, [jobType]: { ...current[jobType], ...patch } }));
     },

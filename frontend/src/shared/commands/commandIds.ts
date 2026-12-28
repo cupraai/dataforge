@@ -1,7 +1,7 @@
 import { normalizeFolderPath } from "@/shared/lib/folderPath";
-import type { JobType } from "@/shared/types";
+import type { OperationId } from "@/shared/types";
 
-export function quickActionRunJobId(type: JobType): string {
+export function quickActionRunJobId(type: OperationId): string {
   return `run:${type}`;
 }
 

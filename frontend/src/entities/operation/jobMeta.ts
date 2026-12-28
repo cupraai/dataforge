@@ -1,8 +1,8 @@
 import { MAY_GENERATE_JOBS } from "@/entities/operation/generatingJobs";
 import { JOB_TYPE_LABELS } from "@/shared/constants";
 import type { AppIcon } from "@/shared/icons";
-import type { JobType } from "@/shared/types";
-import { OPERATION_DEFINITIONS, OPERATION_IDS } from "./definitions/registry";
+import type { JobType, OperationId } from "@/shared/types";
+import { JOB_DEFINITIONS, OPERATION_DEFINITIONS, OPERATION_IDS } from "./definitions/registry";
 import {
   JOB_GROUP_DEFINITIONS,
   type JobAvailability,
@@ -16,29 +16,34 @@ export type { JobAvailability, JobGroup };
 export const JOB_TYPE_META = OPERATION_DEFINITIONS;
 
 type JobTypeWithStartUi<Ui extends "dialog" | "confirm"> = {
-  [K in JobType]: (typeof OPERATION_DEFINITIONS)[K]["startUi"] extends Ui ? K : never;
-}[JobType];
+  [K in OperationId]: (typeof OPERATION_DEFINITIONS)[K]["startUi"] extends Ui ? K : never;
+}[OperationId];
 
 export type ConfirmableJobType = JobTypeWithStartUi<"confirm">;
 
 export const JOB_TYPES = OPERATION_IDS;
 
-function jobTypeMeta(type: JobType): OperationDefinition {
+function jobTypeMeta(type: OperationId): OperationDefinition {
   return OPERATION_DEFINITIONS[type];
 }
 
 export const JOB_GROUPS: Array<{
   id: JobGroup;
   label: string;
-  types: JobType[];
+  types: OperationId[];
 }> = JOB_GROUP_DEFINITIONS.map((group) => ({
   id: group.id,
   label: group.label,
   types: JOB_TYPES.filter((type) => jobTypeMeta(type).group === group.id),
 })).filter((group) => group.types.length > 0);
 
+/** False for a job that a workspace starts itself, which no menu, dialog or workflow can. */
+export function isOperation(type: JobType): type is OperationId {
+  return Object.hasOwn(OPERATION_DEFINITIONS, type);
+}
+
 /** The heading a job stands under, such as "Captions". */
-export function jobGroupLabelFor(type: JobType): string {
+export function jobGroupLabelFor(type: OperationId): string {
   return JOB_GROUPS.find((group) => group.types.includes(type))?.label ?? "";
 }
 
@@ -62,7 +67,7 @@ export interface JobStartBlock {
 }
 
 /** Whether a job can start now. Shared by Tools and Quick actions. */
-export function jobStartBlock(type: JobType, context: JobStartContext): JobStartBlock {
+export function jobStartBlock(type: OperationId, context: JobStartContext): JobStartBlock {
   const requirement = jobTypeMeta(type).requires;
   const reason = requirement && !context.availability[requirement.flag] ? requirement.reason : null;
   // Even an empty folder can take new files.
@@ -74,7 +79,7 @@ export function jobStartBlock(type: JobType, context: JobStartContext): JobStart
 }
 
 export function jobTypeIconFor(type: JobType): AppIcon {
-  return OPERATION_DEFINITIONS[type].icon;
+  return JOB_DEFINITIONS[type].icon;
 }
 
 export const JOB_START_CONFIRM = Object.fromEntries(

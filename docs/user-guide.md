@@ -489,7 +489,8 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `<name>.fills` | The pixels of [generative fills](#generative-fill) | Applying an edit with fills | **Revert original**, or accepting a ComfyUI result |
 | `<stem>-edit.video-project.json` | A video editor draft, beside its first video | The video editor | **Delete project**; its media and exports stay |
 | `<name>.video-project.json` | The edit an export came from, beside the exported video | Exporting from the video editor | It moves, copies, and deletes with the video |
-| `<name>.studio-project.json` | A [Studio](studio.md) project | Studio | **Delete project**; the files it refers to stay |
+| `<name>.studio-project.json` | A [Studio](studio.md) project | Studio | **Delete project**; its references and takes stay |
+| `<name>.take.json` | What a [take](studio.md#takes) was made with, beside it in the folder named like its project | Rendering in Studio | It moves, copies, and deletes with the take |
 
 **In the dataset folder**
 
@@ -501,6 +502,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `watermarked/` | Watermarked media | Watermark | You delete it |
 | `clips/<stem>_001.mp4`, ... | Video clips | Split into clips | You delete it, or split the same video again |
 | `staging/` | Results and their `<result-name>.comfy.json` records | Run ComfyUI workflow, Edit | It is accepted, rejected, or deleted |
+| `<project>/` | [Takes](studio.md#takes) of the Studio project of that name | Rendering in Studio | You delete it |
 | `<prefix>_0001.png`, ... | Generated media, in the folder itself | Run ComfyUI workflow, Generate; LoRA showcase | You delete it |
 
 **App data in `backend/data/`**

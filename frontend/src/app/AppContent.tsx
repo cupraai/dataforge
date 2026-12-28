@@ -100,11 +100,13 @@ function ActivityPanelHost({
   narrowActivity,
   currentFolder,
   onOpenFolder,
+  onOpenStudioProject,
 }: {
   activeTab: string;
   narrowActivity: boolean;
   currentFolder: string | undefined;
   onOpenFolder: (path: string) => void;
+  onOpenStudioProject: (path: string) => void;
 }) {
   const session = useGallerySessionSnapshot();
   const automation = useFolderAutomationSnapshot();
@@ -117,6 +119,7 @@ function ActivityPanelHost({
     <ActivityPanel
       currentFolder={currentFolder}
       onOpenFolder={onOpenFolder}
+      onOpenStudioProject={onOpenStudioProject}
       currentActions={automation?.actions}
       onOpenSettingsPage={openSettingsDialog}
       inspectorOpen={inspectorDocked}
@@ -462,6 +465,7 @@ export function AppContent() {
                     narrowActivity={narrowActivity}
                     currentFolder={folder?.path}
                     onOpenFolder={navigateTo}
+                    onOpenStudioProject={openStudio}
                   />
                 )}
               </WorkspaceViewFrame>

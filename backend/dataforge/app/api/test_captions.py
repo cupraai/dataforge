@@ -85,7 +85,8 @@ class ComfyWorkflowEndpointTests(unittest.TestCase):
         self.assertEqual(branches["4"]["generation"]["source_kind"], "image")
         self.assertIsNone(branches["6"]["generation"]["source_kind"])
         self.assertEqual(
-            branches["6"]["generation"]["references"], [{"name": "Style", "kind": "image"}]
+            branches["6"]["generation"]["references"],
+            [{"name": "Style", "kind": "image", "tag": None}],
         )
 
     def test_editor_workflow_is_trimmed_to_the_requested_output(self) -> None:

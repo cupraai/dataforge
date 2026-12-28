@@ -37,7 +37,6 @@ import { verifyCaptionsOperation } from "@/features/operations/forms/VerifyCapti
 import { watermarkOperation } from "@/features/operations/forms/WatermarkForm";
 import type {
   GalleryItem,
-  JobType,
   OperationId,
   OperationSettings,
   RememberedSettings,
@@ -99,7 +98,7 @@ export function isOperationId(value: string): value is OperationId {
 export function createInitialJobDrafts(
   rawSettings: AutomationSettings,
   folderItems?: readonly GalleryItem[],
-  override?: { jobType: JobType; initialSettings?: unknown },
+  override?: { jobType: OperationId; initialSettings?: unknown },
 ): OperationDrafts {
   const defaults = emptyAutomationSettings(rawSettings.folder_path ?? "");
   const settingsRecord: Record<string, unknown> = { ...defaults, ...rawSettings };

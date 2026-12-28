@@ -8,7 +8,7 @@ import {
 } from "@/entities/operation/jobPendingStore";
 import { useFolderJob, useJobTransitions, useLiveJobs } from "@/entities/operation/jobQueries";
 import { useJobsActions } from "@/entities/operation/jobsActions";
-import type { JobType } from "@/shared/types";
+import type { OperationId } from "@/shared/types";
 
 export function useFolderAutomation(
   folder: string | undefined,
@@ -41,7 +41,7 @@ export function useFolderAutomation(
     });
   }, [cancelJob, folderJob]);
 
-  const startingJobType = useMemo((): JobType | null => {
+  const startingJobType = useMemo((): OperationId | null => {
     if (!startingJob || !folder) return null;
     if (!foldersMatch(startingJob.folder, folder)) return null;
     return startingJob.jobType;

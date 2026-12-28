@@ -8,6 +8,8 @@ starlette==1.11.2
 # media_file_response imports anyio directly (to_thread, CancelScope).
 anyio==4.16.0
 uvicorn[standard]==0.58.0
+# ComfyUI's step counts, which only its WebSocket has; uvicorn installs it anyway.
+websockets==17.4
 python-multipart==0.0.37
 python-dotenv==1.2.4
 httpx==0.29.0

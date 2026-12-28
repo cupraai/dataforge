@@ -7,14 +7,14 @@ import {
   iconSquareSplitHorizontal,
   type AppIcon,
 } from "@/shared/icons";
-import type { DuplicateGroup, GalleryItem, JobType } from "@/shared/types";
+import type { DuplicateGroup, GalleryItem, OperationId } from "@/shared/types";
 
 export interface QueueMeta {
   id: ReviewQueueId;
   label: string;
   emptyTitle: string;
   icon: AppIcon;
-  startJobType: JobType;
+  startJobType: OperationId;
   startJobLabel: string;
 }
 

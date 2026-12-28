@@ -135,6 +135,17 @@ describe("jobOutcomeSentence", () => {
     ).toBe("1 caption copied");
   });
 
+  it("counts prompts for Studio, whose job makes files", () => {
+    const render = { job_type: "studio_render" as const, generates: true, total: 5, processed: 5 };
+    expect(jobOutcomeSentence(finished({ ...render, stats: { success: 4, comfy_error: 1 } }))).toBe(
+      "4 prompts rendered, 1 failed",
+    );
+    expect(jobOutcomeSentence(finished({ ...render, stats: { comfy_error: 5 } }))).toBe(
+      "5 prompts failed",
+    );
+    expect(jobThroughputLabel(finished(render))).toBe("20 s/prompt");
+  });
+
   it("leads with what a check found", () => {
     expect(
       jobOutcomeSentence(

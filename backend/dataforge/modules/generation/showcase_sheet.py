@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MOTION_EXTENSIONS
-from dataforge.assets.numbered_files import next_number, temporary_file
+from dataforge.assets.numbered_files import NumberedNames, temporary_file
 from dataforge.assets.probe.video import probe_source
 from dataforge.engine.runner import ShouldCancel
 from dataforge.modules.generation.constants import (
@@ -389,6 +389,7 @@ def make_showcase_sheet(
     run_id: str | None = None,
 ) -> Path:
     """Writes the next free ``<prefix>_0001`` in ``folder``. Raises ``FfmpegCancelled``."""
+    names = NumberedNames(prefix)
     font_path = resolve_watermark_font()
     layout = plan_sheet_layout(
         grid,
@@ -400,14 +401,14 @@ def make_showcase_sheet(
     with (
         open_numbered_change(
             folder,
-            prefix,
+            names,
             suffix,
-            next_number(folder, prefix),
+            names.next(folder),
             "sheet",
             direction="create",
             changes=changes,
             run_id=run_id,
-        ) as (destination, _caption_path, change),
+        ) as (destination, _number, change),
         temporary_file(folder) as temp_path,
     ):
         if grid.moving:

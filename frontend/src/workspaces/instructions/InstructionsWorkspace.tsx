@@ -1,7 +1,7 @@
 import { lazy, Suspense, type RefObject } from "react";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
-import type { GalleryItem, InstructionFileResponse, JobType } from "@/shared/types";
+import type { GalleryItem, InstructionFileResponse, OperationId } from "@/shared/types";
 
 const FolderInstructionsView = lazy(() =>
   import("@/workspaces/instructions/FolderInstructionsView").then((module) => ({
@@ -15,7 +15,7 @@ interface InstructionsWorkspaceProps {
   doc: InstructionKind;
   onDocChange: (doc: InstructionKind) => void;
   onSaved: (kind: InstructionKind, saved: InstructionFileResponse) => void;
-  onRequestJob: (jobType: JobType) => void;
+  onRequestJob: (jobType: OperationId) => void;
   transitionRef: RefObject<WorkspaceTransition | null>;
 }
 

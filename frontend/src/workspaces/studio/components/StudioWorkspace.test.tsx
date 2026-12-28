@@ -1,12 +1,24 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { ComfyPresetSummary, StudioProject } from "@/shared/types";
+import type {
+  ComfyPresetSummary,
+  StudioProject,
+  StudioRenderRequest,
+  StudioTakesResponse,
+} from "@/shared/types";
 import { HOME_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import { makePart, makePreset, makePrompt, makeReference, makeStory } from "@/test/studio";
+import {
+  makePart,
+  makePreset,
+  makePrompt,
+  makeReference,
+  makeStory,
+  makeTake,
+} from "@/test/studio";
 import { StudioWorkspace } from "./StudioWorkspace";
 
 const PATH = `${HOME_PATH}\\story.studio-project.json`;
@@ -24,16 +36,18 @@ const FILES = ["mara.png", "tomas.png", "harbor.png", "wind.wav", "lantern.png"]
 async function openStudio(
   story: Partial<StudioProject> = {},
   presets: ComfyPresetSummary[] = [makePreset()],
+  found: Partial<StudioTakesResponse> = {},
 ) {
   const project = makeStory({ references: REFERENCES, ...story });
   const backend = installMockBackend({
     studioProjects: [{ path: PATH, folder: HOME_PATH, project }],
+    studioTakes: { [PATH]: found },
     comfyPresets: presets,
   });
   const onExit = vi.fn<() => void>();
   renderWithProviders(<StudioWorkspace path={PATH} items={FILES} onExit={onExit} />);
   // What its workflow takes is known once the presets are read.
-  await screen.findByText(/^Takes |not in the presets folder/);
+  await screen.findByText(/^Takes .*\.$|not in the presets folder/);
   const user = userEvent.setup();
   /** Leaves, which saves everything first, and reads what is in the file then. */
   const saved = async () => {
@@ -422,5 +436,127 @@ describe("the project", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Back to gallery" }));
     expect(onExit).toHaveBeenCalled();
+  });
+});
+
+describe("rendering", () => {
+  const renderUrl = "/api/studio-projects/renders";
+  const done = makePrompt("done", { title: "The quay", text: "A quay." });
+  const items = [
+    done,
+    makePrompt("new", { text: "A storm." }),
+    makePrompt("failed", { text: "A lamp." }),
+    makePrompt("empty"),
+  ];
+  const takes = [makeTake(done, 1), makeTake(done, 2)];
+  const failures = [
+    { prompt_id: "failed", message: "Out of memory", failed_at: "2026-01-02T10:00:00Z" },
+  ];
+  const sentIn = (backend: ReturnType<typeof installMockBackend>) =>
+    backend
+      .requestsTo(renderUrl, "POST")
+      .map(([, init]) => (JSON.parse(init?.body as string) as StudioRenderRequest).prompt_ids);
+
+  it("sends what is new, changed or failed, and shows its place in line", async () => {
+    const { user, saved, backend } = await openStudio({ items }, undefined, { takes, failures });
+
+    expect(within(row(3)).getByText("Out of memory")).toBeInTheDocument();
+    expect(within(row(4)).getByText("Waits for its text")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Render 2" }));
+
+    expect(await within(row(2)).findByText("Next in line")).toBeInTheDocument();
+    expect(within(row(3)).getByText("Number 2 in line")).toBeInTheDocument();
+    expect(sentIn(backend)).toEqual([["new", "failed"]]);
+    expect(within(status()).getByText("2 in line, about 2 min left")).toBeInTheDocument();
+
+    await user.click(within(status()).getByRole("button", { name: "Stop" }));
+    expect(await within(row(2)).findByText("Not rendered yet")).toBeInTheDocument();
+    await saved();
+  });
+
+  it("saves what was just typed before it renders the prompt", async () => {
+    const { user, saved, backend } = await openStudio({ items }, undefined, { takes });
+
+    await user.click(text(1));
+    await user.keyboard(" Fog.");
+    expect(within(row(1)).getByText("Prompt changed")).toBeInTheDocument();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(sentIn(backend)).toEqual([["done"]]));
+    expect(promptsIn(backend.savedStory(PATH)!)[0].text).toBe("A quay. Fog.");
+    await saved();
+  });
+
+  it("lets another take stand for its prompt, which undo leaves alone", async () => {
+    const { user, saved } = await openStudio({ items }, undefined, { takes });
+
+    const take = (number: number) => within(row(1)).getByRole("button", { name: `Take ${number}` });
+    await waitFor(() => expect(take(2)).toHaveAttribute("aria-pressed", "true"));
+    await user.click(take(1));
+    expect(take(1)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+
+    await user.click(within(row(1)).getByRole("button", { name: "Open take 1 of prompt 1" }));
+    const dialog = screen.getByRole("dialog", { name: "Takes of prompt 1" });
+    expect(within(dialog).getByRole("button", { name: "In use" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Next take" }));
+    expect(within(dialog).getByText("The quay, take 2")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    expect(promptsIn(await saved())[0].chosen_take).toEqual({ take_id: "done-take1", newest: 2 });
+  });
+
+  it("shows only what is left to render, and all of it again for a new prompt", async () => {
+    const { user, saved } = await openStudio(
+      { items: [makePart("a", "Arrival"), items[0], makePart("b", "Night"), items[1]] },
+      undefined,
+      { takes },
+    );
+
+    await within(row(1)).findByRole("button", { name: "Take 2" });
+    await user.click(screen.getByRole("radio", { name: /^To render/ }));
+    expect(prompts()).toEqual([text(2)]);
+    expect(screen.queryByRole("textbox", { name: "Part name" })).toHaveValue("Night");
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(text(2)).toHaveFocus();
+    await user.click(screen.getByRole("radio", { name: /^Rendered/ }));
+    expect(prompts()).toEqual([text(1)]);
+    expect(screen.getByRole("banner", { name: "Part Arrival" })).toBeInTheDocument();
+
+    await user.click(within(row(1)).getByRole("button", { name: "Add a prompt here" }));
+    expect(prompts()).toHaveLength(3);
+    await saved();
+  });
+
+  it("sends a part's prompts, or every one from the menu", async () => {
+    const { user, saved, backend } = await openStudio(
+      { items: [makePart("a", "Arrival"), items[0], makePart("b", "Night"), items[1], items[2]] },
+      undefined,
+      { takes },
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Render 2 prompts of Night" }));
+    await waitFor(() => expect(sentIn(backend)).toEqual([["new", "failed"]]));
+    await within(row(2)).findByText("Next in line");
+    await user.click(screen.getByRole("button", { name: "More to render" }));
+    await user.click(screen.getByRole("menuitem", { name: /^All prompts \(1\)/ }));
+
+    await waitFor(() => expect(sentIn(backend)).toEqual([["new", "failed"], ["done"]]));
+    await saved();
+  });
+
+  it("keeps how names are sent, and what is written", async () => {
+    const { user, saved } = await openStudio({ items }, undefined, { takes });
+
+    await user.click(screen.getByRole("radio", { name: "Description" }));
+    await user.click(screen.getByRole("checkbox", { name: "Save the prompt as caption" }));
+    const names = screen.getByRole("textbox", { name: "File names" });
+    await user.clear(names);
+    await user.type(names, "shot_{{number}");
+    expect(screen.getByText("Next: story/shot_01_take3.png")).toBeInTheDocument();
+
+    const story = await saved();
+    expect(story.workflows[0].mentions).toBe("description");
+    expect(story.output).toEqual({ takes: 1, file_name: "shot_{number}", caption: true });
   });
 });

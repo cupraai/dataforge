@@ -29,8 +29,9 @@ export const JOB_FOLDER_FILTER_OPTIONS: ReadonlyArray<{ value: JobFolderFilter; 
   { value: "current", title: "Current folder" },
 ];
 
-// Canonical menu order from the generated catalog; parity is checked in jobFilters.test.ts.
-export const JOB_TYPE_ORDER: readonly JobType[] = OPERATION_ORDER;
+// Canonical menu order from the generated catalog, then the jobs a workspace starts itself;
+// parity is checked in jobFilters.test.ts.
+export const JOB_TYPE_ORDER: readonly JobType[] = [...OPERATION_ORDER, "studio_render"];
 
 // Local mirror of the saved UI setting, so the drawer opens filtered before the server answers.
 const JOB_FILTERS_CACHE_KEY = "jobs-drawer-filters";

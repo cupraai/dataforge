@@ -34,6 +34,7 @@ BACKEND_LEVELS: dict[str, int] = {
 
 BACKEND_MODULE_LINKS: dict[str, frozenset[str]] = {
     "generation": frozenset({"captions", "editing"}),
+    "studio": frozenset({"generation"}),
     "timeline": frozenset({"captions", "editing"}),
 }
 

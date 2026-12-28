@@ -106,7 +106,7 @@ Packages under `backend/dataforge/` import strictly downward:
 | 1 | `assets` | Folder scanning, `CompanionRegistry`, journaled file writes (`Changes`), `FacetRegistry`, claims, probes, thumbnails, stars |
 | 0 | `platform` | SQLite (`Database`), SSE (`EventHub`), settings (`SettingsStore`), `ComputePool`, FFmpeg, imaging, ComfyUI/model-server clients, trash, revisions |
 
-- **Module links.** Sibling modules cannot import each other except `generation` and `timeline`, which may each import `captions` and `editing`.
+- **Module links.** Sibling modules cannot import each other, except that `generation` and `timeline` may import `captions` and `editing`, and `studio` may import `generation`.
 - **HTTP isolation.** Only `app` imports FastAPI; lower layers raise `DomainError` subclasses mapped in `app/errors.py`.
 - **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `compute`, `service_status`, `system`, `training`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; lower layers take required services explicitly with no env fallbacks; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. `Database` reuses one SQLite connection per thread (closed on shutdown and `close_all_connections()`) and startup verifies the `jobs` schema without mutating legacy databases. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
 - **Crash-safe file changes (`Changes`).** All file-mutating writers (including timeline draft deletion) go through `assets/changes.py` (with stamping and recovery helpers in `assets/change_stamps.py` and `assets/change_recovery.py`), which claims affected paths, journals steps in `file_changes` before touching disk, settles open rows before new work on a folder, runs non-blocking per-volume startup recovery, and prunes resolved or expired (30-day) `needs_attention` rows (with explicit `dismiss_attention(...)`).
@@ -168,6 +168,7 @@ Package `wire.py` modules under `backend/dataforge/` define the wire format and 
 | `frontend/src/shared/wireGuards.ts` | Runtime guards for `contract.GUARDED_WIRE_MODELS` |
 | `frontend/src/test/colorAdjustCases.ts` | Python Adjust outputs used to verify the TypeScript pipeline |
 | `frontend/src/test/parityCases.ts` | Python size-fit, crop-rounding, placement, fade, keyframe, and ducking cases for timeline parity tests |
+| `frontend/src/test/studioRecipeCases.ts` | What Python says a Studio prompt runs with, for the parity test of `recipe.ts` |
 
 - **Never edit by hand.** These files are gitignored; a fresh clone needs generation before the frontend can build.
 - **Regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content. If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.

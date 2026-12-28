@@ -4534,7 +4534,7 @@
             "+faststart",
             "-f",
             "mp4",
-            "<ROOT>/sample_project.mp4.export-tmp"
+            "<ROOT>/video_project.mp4.export-tmp"
           ],
           "filtergraph": "color=c=0x000000:s=1920x1080:r=24.000000:d=2.918333,format=yuv420p[base];\n[0:v]setpts=PTS-STARTPTS,fps=24.000000,trim=duration=1.500000,setpts=PTS-STARTPTS,scale=1383:1080:flags=lanczos,format=rgba,setpts=PTS+round(0.000000/TB)[layer0];\n[base][layer0]overlay=x='(W-w)/2+W*0.000000':y='(H-h)/2+H*0.000000':eof_action=pass[stack0];\n[1:v]setpts=PTS-STARTPTS,fps=24.000000,trim=duration=1.625000,setpts=PTS-STARTPTS,scale=1383:1080:flags=lanczos,format=rgba,fade=t=in:st=0:d=0.206667:alpha=1,setpts=PTS+round(1.293333/TB)[layer1];\n[stack0][layer1]overlay=x='(W-w)/2+W*0.000000':y='(H-h)/2+H*0.000000':eof_action=pass[stack1];\n[2:v]setpts=PTS-STARTPTS,trim=duration=2.918333,setpts=PTS-STARTPTS,scale=1920:1080:flags=lanczos,format=rgba,colorchannelmixer=aa=0.700000,setpts=PTS+round(0.000000/TB)[layer2];\n[stack1][layer2]overlay=x='(W-w)/2+W*0.000000':y='(H-h)/2+H*0.000000':eof_action=pass[stack2];\n[stack2]setsar=1,format=yuv420p[vout];\nanullsrc=r=48000:cl=stereo,atrim=duration=2.918333[silence];\n[3:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=duration=1.480000,asetpts=PTS-STARTPTS[aud0];\n[aud0]anull[track1];\n[silence][track1]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,atrim=duration=2.918333[mix];\n[mix]aresample=192000,alimiter=limit=0.891251:level=disabled:latency=1,aresample=48000,atrim=duration=2.918333[aout]",
           "kind": "run"
@@ -4548,7 +4548,7 @@
             "-loglevel",
             "info",
             "-i",
-            "<ROOT>/sample_project.mp4.export-tmp",
+            "<ROOT>/video_project.mp4.export-tmp",
             "-map",
             "0:a:0",
             "-af",
@@ -4561,7 +4561,7 @@
         }
       ],
       "outputs": {
-        "sample_project.mp4": {
+        "video_project.mp4": {
           "media": {
             "audio": {
               "channels": 2,

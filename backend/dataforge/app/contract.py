@@ -85,11 +85,15 @@ from dataforge.modules.review.constants import (
     QUALITY_CHECK_LABELS,
 )
 from dataforge.modules.studio.constants import (
+    MAX_STUDIO_FILE_NAME_LENGTH,
     MAX_STUDIO_ITEMS,
     MAX_STUDIO_NAME_LENGTH,
     MAX_STUDIO_REFERENCES,
+    MAX_STUDIO_TAKES_PER_RENDER,
     MAX_STUDIO_TEXT_LENGTH,
     MAX_STUDIO_TITLE_LENGTH,
+    STUDIO_DEFAULT_FILE_NAME,
+    STUDIO_FILE_NAME_FIELDS,
     STUDIO_PER_PROMPT_INPUTS,
     STUDIO_PROJECT_UNTITLED_NAME,
     STUDIO_SEED_INPUT,
@@ -126,7 +130,7 @@ from dataforge.workflows.constants import (
 )
 
 _CATALOG = create_catalog()
-_QUEUED_OPERATIONS = _CATALOG.queued_operations()
+_MENU_OPERATIONS = _CATALOG.menu_operations()
 
 #: Emitted into ``frontend/src/shared/constants.ts``.
 SHARED_CONSTANTS: dict[str, object] = {
@@ -177,6 +181,10 @@ SHARED_CONSTANTS: dict[str, object] = {
     "MAX_STUDIO_NAME_LENGTH": MAX_STUDIO_NAME_LENGTH,
     "MAX_STUDIO_TITLE_LENGTH": MAX_STUDIO_TITLE_LENGTH,
     "MAX_STUDIO_TEXT_LENGTH": MAX_STUDIO_TEXT_LENGTH,
+    "MAX_STUDIO_FILE_NAME_LENGTH": MAX_STUDIO_FILE_NAME_LENGTH,
+    "MAX_STUDIO_TAKES_PER_RENDER": MAX_STUDIO_TAKES_PER_RENDER,
+    "STUDIO_FILE_NAME_FIELDS": list(STUDIO_FILE_NAME_FIELDS),
+    "STUDIO_DEFAULT_FILE_NAME": STUDIO_DEFAULT_FILE_NAME,
     "IMAGE_EDIT_EXTENSIONS": sorted(IMAGE_EDIT_EXTENSIONS),
     "MAX_IMAGE_FILLS": MAX_IMAGE_FILLS,
     "MAX_FILL_INSTRUCTION_LENGTH": MAX_FILL_INSTRUCTION_LENGTH,
@@ -188,8 +196,9 @@ SHARED_CONSTANTS: dict[str, object] = {
     "POSIX_VOLUME_PARENTS": sorted(
         {path for paths in POSIX_VOLUME_PARENTS.values() for path in paths}
     ),
-    "OPERATION_ORDER": [op.id for op in _QUEUED_OPERATIONS],
-    "JOB_TYPE_LABELS": {op.id: op.label for op in _QUEUED_OPERATIONS},
+    "OPERATION_ORDER": [op.id for op in _MENU_OPERATIONS],
+    #: With the jobs a workspace starts, which the menus leave out.
+    "JOB_TYPE_LABELS": {op.id: op.label for op in _CATALOG.queued_operations()},
     "ADJUST_MAX_HUE": ADJUST_MAX_HUE,
     "COLOR_ADJUST": COLOR_ADJUST,
     "STYLE_PRESETS": STYLE_PRESETS,
@@ -236,6 +245,9 @@ SHARED_CONSTANTS: dict[str, object] = {
     "MAX_WORKFLOW_NAME_LENGTH": MAX_WORKFLOW_NAME_LENGTH,
 }
 
+#: Every job there can be, with the ones a workspace starts.
+JOB_TYPES = tuple(op.id for op in _CATALOG.queued_operations())
+
 #: Types no route mentions, so generate_types.py merges them in by hand.
 EXTRA_WIRE_MODELS = (
     ServerEvent,
@@ -256,7 +268,7 @@ def operation_catalog_type_maps() -> tuple[
     dict[str, type[BaseModel] | None],
 ]:
     """Return ``(ids, settings, remembered, step, sample)`` model maps for TS generation."""
-    ops = _QUEUED_OPERATIONS
+    ops = _MENU_OPERATIONS
     ids = tuple(op.id for op in ops)
     settings_models: dict[str, type[BaseModel]] = {op.id: op.settings for op in ops}
     remembered_models: dict[str, type[BaseModel] | None] = {

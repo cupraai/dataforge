@@ -6,14 +6,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from dataforge.platform.comfy.graph import graph_nodes, link_of, node_inputs
 from dataforge.platform.comfy.workflows import (
     MODEL_LOADER_CLASSES,
     MODEL_NODE_TITLE,
     ComfyWorkflow,
     ComfyWorkflowError,
-    graph_nodes,
-    link_of,
-    node_inputs,
 )
 
 #: Core nodes whose model is output 0; any other titled class asks ComfyUI.

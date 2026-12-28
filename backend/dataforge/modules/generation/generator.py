@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Generator as AbstractGenerator
-from collections.abc import Mapping
-from contextlib import contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,14 +23,7 @@ from dataforge.assets.constants import (
     MOTION_EXTENSIONS,
     STAGING_DIR_NAME,
 )
-from dataforge.assets.numbered_files import (
-    NameConflict,
-    name_is_free,
-    next_number,
-    number_of,
-    numbered_stem,
-    temporary_file,
-)
+from dataforge.assets.numbered_files import NameConflict, NumberedNames, temporary_file
 from dataforge.assets.probe.video_frames import validate_candidate_media
 from dataforge.engine.operation import RunResult, SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ShouldCancel
@@ -143,6 +136,16 @@ def _check_output(temp_path: Path, suffix: str) -> None:
 
 
 @dataclass(frozen=True)
+class RunRecord:
+    """How a file was made, in a sidecar published together with it."""
+
+    #: Follows the file's whole name.
+    suffix: str
+    #: Given the number the file got.
+    content: Callable[[int], bytes]
+
+
+@dataclass(frozen=True)
 class GenerationRun:
     """What one submission writes into the graph."""
 
@@ -160,6 +163,7 @@ class GenerationRun:
     model_outputs: Mapping[str, int] = field(default_factory=dict)
     #: Runs instead of the generator's own, with the same output node.
     workflow: ComfyWorkflow | None = None
+    record: RunRecord | None = None
 
 
 @dataclass
@@ -174,37 +178,35 @@ class RunOutcome:
 @contextmanager
 def open_numbered_change(
     folder: Path,
-    prefix: str,
+    names: NumberedNames,
     suffix: str,
     first: int,
     activity: ClaimActivity,
     *,
     direction: Direction = "create",
-    caption_ext: CaptionSidecarExtension | None = None,
+    sidecars: Sequence[str] = (),
     changes: Changes,
     run_id: str | None = None,
-) -> AbstractGenerator[tuple[Path, Path | None, FileChange]]:
-    """Reserve the first free numbered filename and open a :class:`FileChange` covering it."""
+) -> AbstractGenerator[tuple[Path, int, FileChange]]:
+    """Reserve the first free numbered filename, and what follows its stem in ``sidecars``."""
     number = first
     for _ in range(1000):
-        if name_is_free(folder, prefix, number):
-            stem = numbered_stem(prefix, number)
-            destination = folder / f"{stem}{suffix}"
-            caption_path = folder / f"{stem}{caption_ext}" if caption_ext is not None else None
-            claim_paths = [destination, caption_path] if caption_path is not None else [destination]
+        if names.is_free(folder, number):
+            stem = names.stem(number)
+            claim_paths = [folder / f"{stem}{ending}" for ending in (suffix, *sidecars)]
             try:
                 with changes.begin(
                     claim_paths, activity, run_id=run_id, direction=direction
                 ) as change:
-                    if not name_is_free(folder, prefix, number):
+                    if not names.is_free(folder, number):
                         number += 1
                         continue
-                    yield destination, caption_path, change
+                    yield claim_paths[0], number, change
                     return
             except MediaBusyError:
                 pass
         number += 1
-    raise NameConflict(f'No free file name was found after "{numbered_stem(prefix, first)}".')
+    raise NameConflict(f'No free file name was found after "{names.stem(first)}".')
 
 
 class Generator:
@@ -215,22 +217,28 @@ class Generator:
         folder: Path,
         workflow: ComfyWorkflow,
         *,
-        prefix: str,
+        names: NumberedNames,
         should_cancel: ShouldCancel | None,
         acquire_slot: SlotAcquirer | None = None,
         changes: Changes,
         run_id: str | None = None,
+        on_running: Callable[[], None] | None = None,
+        listen: Callable[[str], AbstractContextManager[None]] | None = None,
     ) -> None:
+        """``on_running`` says that ComfyUI has started a run; ``listen`` is entered with the
+        client id while one is submitted and waited for."""
         self.folder = folder
         self.workflow = workflow
-        self.prefix = prefix
+        self.names = names
         self.should_cancel = should_cancel
         self.acquire_slot = acquire_slot
         self.changes = changes
         self.run_id = run_id
+        self.on_running = on_running
+        self.listen = listen
         self.job_tag = uuid.uuid4().hex[:8]
         self.client_id = uuid.uuid4().hex
-        self.next_number = next_number(folder, prefix)
+        self.next_number = names.next(folder)
         #: Why a published file got no caption, by path.
         self.caption_failures: dict[Path, str] = {}
         output_class = workflow.prompt[workflow.output_node]["class_type"]
@@ -243,7 +251,7 @@ class Generator:
         prompt = build_comfy_prompt(
             workflow,
             media_ref=run.media_ref,
-            filename_prefix=f"DataForge/{self.job_tag}/{self.prefix}_{index:05d}",
+            filename_prefix=f"DataForge/{self.job_tag}/{self.names.prefix}_{index:05d}",
             seed=run.seed,
             # Empty means run the graph as saved.
             prompt_text=run.prompt_text or None,
@@ -261,14 +269,16 @@ class Generator:
         with self.acquire_slot("comfy") if self.acquire_slot is not None else nullcontext():
             if self.should_cancel and self.should_cancel():
                 raise ComfyRunCancelled
-            prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
-            refs = await_outputs(
-                client,
-                prompt_id,
-                output_node=self.workflow.output_node,
-                timeout=self.timeout,
-                should_cancel=self.should_cancel,
-            )
+            with self.listen(self.client_id) if self.listen is not None else nullcontext():
+                prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
+                refs = await_outputs(
+                    client,
+                    prompt_id,
+                    output_node=self.workflow.output_node,
+                    timeout=self.timeout,
+                    should_cancel=self.should_cancel,
+                    on_running=self.on_running,
+                )
 
         # Checked for the whole batch first, so a bad format writes none of it.
         suffixes = [Path(ref["filename"]).suffix.lower() for ref in refs]
@@ -281,41 +291,48 @@ class Generator:
                 )
 
         for ref, suffix in zip(refs, suffixes, strict=True):
-            written.append(self._save(client, ref, suffix, run.caption_text))
+            written.append(self._save(client, ref, suffix, run))
 
     def _save(
-        self, client: httpx.Client, ref: dict[str, str], suffix: str, caption_text: str | None
+        self, client: httpx.Client, ref: dict[str, str], suffix: str, run: GenerationRun
     ) -> Path:
+        caption_text, record = run.caption_text, run.record
         caption_ext = _caption_extension(caption_text) if caption_text else None
-        direction: Direction = "replace" if caption_text else "create"
+        record_ending = f"{suffix}{record.suffix}" if record is not None else None
+        sidecars = [ending for ending in (record_ending, caption_ext) if ending is not None]
         with open_numbered_change(
             self.folder,
-            self.prefix,
+            self.names,
             suffix,
             self.next_number,
             "generate",
-            direction=direction,
-            caption_ext=caption_ext,
+            direction="replace" if sidecars else "create",
+            sidecars=sidecars,
             changes=self.changes,
             run_id=self.run_id,
-        ) as (destination, caption_path, change):
+        ) as (destination, number, change):
             with temporary_file(self.folder) as temp_path:
                 download_view_to(client, ref, temp_path, should_cancel=self.should_cancel)
                 _check_output(temp_path, suffix)
-                change.create(
-                    destination,
-                    temp_path,
-                    rollback_on_abort=caption_path is not None,
+                change.create(destination, temp_path, rollback_on_abort=bool(sidecars))
+
+            if record is not None:
+                change.write(
+                    destination.with_name(f"{destination.name}{record.suffix}"),
+                    record.content(number),
+                    commit_point=caption_ext is None,
                 )
 
-            if caption_path is not None and caption_text:
+            if caption_ext is not None and caption_text:
                 caption_bytes = encode_caption_bytes(caption_text, trailing_newline=True)
                 try:
-                    change.write(caption_path, caption_bytes, commit_point=True)
+                    change.write(
+                        destination.with_suffix(caption_ext), caption_bytes, commit_point=True
+                    )
                 except OSError as exc:
                     self.caption_failures[destination] = f"No caption written: {exc}"
 
-        self.next_number = number_of(destination) + 1
+        self.next_number = number + 1
         return destination
 
     def attempt(self, client: httpx.Client, index: int, run: GenerationRun) -> RunOutcome:

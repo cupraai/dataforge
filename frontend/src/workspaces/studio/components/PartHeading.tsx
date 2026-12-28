@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { MAX_STUDIO_TITLE_LENGTH } from "@/shared/constants";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
@@ -16,6 +16,7 @@ import {
   iconUnfoldVertical,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { formatClockDuration } from "@/shared/lib/format";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -49,12 +50,25 @@ interface PartHeadingProps {
   part: Part;
   /** How many prompts it has. */
   count: number;
+  /** How many of them the main button would render. */
+  toRender: number;
+  /** How long its clips run together; 0 for stills and before the first is rendered. */
+  seconds: number;
   folded: boolean;
+  /** What is in it, while it is folded. */
+  children?: ReactNode;
 }
 
 /** The heading of a part: its name, how much is in it, and what can be done with all of it. */
-export const PartHeading = memo(function PartHeading({ part, count, folded }: PartHeadingProps) {
-  const { editor, view } = useStudio();
+export const PartHeading = memo(function PartHeading({
+  part,
+  count,
+  toRender,
+  seconds,
+  folded,
+  children,
+}: PartHeadingProps) {
+  const { editor, renders, view } = useStudio();
   const { id } = part;
   const headingRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -135,13 +149,29 @@ export const PartHeading = memo(function PartHeading({ part, count, folded }: Pa
           if (naming) view.setState({ naming: null });
         }}
       />
-      <span className="studio-part__count">{countOf(count, "prompt")}</span>
+      <span className="studio-part__count">
+        {countOf(count, "prompt")}
+        {seconds > 0 && `, ${formatClockDuration(seconds)}`}
+      </span>
+      {children}
       {drop.place === "into" && (
         <span className="studio-part__drop">
           Move to the {folded ? "end" : "start"} of this part
         </span>
       )}
-      <PartMenu part={part} />
+      <div className="studio-part__end">
+        {toRender > 0 && drop.place === null && (
+          <Button
+            size="xs"
+            variant="text"
+            aria-label={`Render ${countOf(toRender, "prompt")} of ${partLabel(part)}`}
+            onClick={() => renders.start({ part: id })}
+          >
+            Render {toRender}
+          </Button>
+        )}
+        <PartMenu part={part} />
+      </div>
       {!folded && count > 0 && <InsertLine afterId={id} underHeading />}
     </header>
   );
@@ -150,7 +180,7 @@ export const PartHeading = memo(function PartHeading({ part, count, folded }: Pa
 function PartMenu({ part }: { part: Part }) {
   const menu = usePopupMenu();
   return (
-    <div ref={menu.rootRef} className="studio-part__more">
+    <div ref={menu.rootRef}>
       <IconButton
         icon={iconEllipsis}
         label={`More for ${partLabel(part)}`}

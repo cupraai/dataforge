@@ -4,6 +4,7 @@ import type {
   ComfyInputValue,
   ComfyPresetInput,
   ComfyPresetSummary,
+  StudioMentions,
   StudioWorkflow,
 } from "@/shared/types";
 import { editPrompt, type Change } from "./story";
@@ -73,6 +74,9 @@ export const setPerPrompt = (workflowId: string, name: string, on: boolean) =>
     const others = workflow.per_prompt.filter((entry) => entry !== name);
     return { ...workflow, per_prompt: on ? [...others, name] : others };
   });
+
+export const setMentions = (workflowId: string, mentions: StudioMentions) =>
+  editWorkflow(workflowId, (workflow) => ({ ...workflow, mentions }));
 
 /** Settings of the same name keep their values. */
 export const setPreset = (workflowId: string, preset: string, settings: readonly Setting[]) =>

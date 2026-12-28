@@ -163,6 +163,12 @@ def _refuse_real_requests() -> None:
     _refuse_transports(httpx)
     _refuse_transports(httpx2)
 
+    def refuse_socket(_uri: str, **_options: object) -> Any:
+        # Not noted: a render goes on without ComfyUI's step counts.
+        raise ConnectionRefusedError("Tests must not reach a real server")
+
+    patch("dataforge.platform.comfy.progress.connect", refuse_socket).start()
+
 
 def stub_served_model() -> None:
     """For ``setUpModule`` where jobs run with their model call patched: the job's look at the

@@ -8,7 +8,7 @@ import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { modelSummary } from "@/entities/asset/model/modelInfo";
 import { modelKindLabel } from "@/entities/asset/model/modelKind";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
-import type { ProjectSummary } from "@/entities/project/projectSummary";
+import { studioProjectDetail, type ProjectSummary } from "@/entities/project/projectSummary";
 import { useStudioProjectList } from "@/entities/project/useStudioProjectList";
 import { useVideoProjectList } from "@/entities/project/useVideoProjectList";
 import {
@@ -260,7 +260,7 @@ export function GalleryShelf({
               project={project}
               icon={iconBookImage}
               what={`the story ${project.name} in Studio`}
-              detail={`${formatCount(project.prompt_count)} ${project.prompt_count === 1 ? "prompt" : "prompts"}`}
+              detail={studioProjectDetail(project)}
               onOpen={onOpenStudioProject}
             />
           ))}

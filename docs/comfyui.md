@@ -43,6 +43,7 @@ Environment changes need a restart, and a value saved in Settings wins; see [How
 
 - **Edit preset.** The bundled [`example_lanczos_2x.json`](../comfy_workflows/example_lanczos_2x.json) resizes images 2× with core nodes and needs no model downloads.
 - **Generation preset.** The bundled [`example_solid_color.json`](../comfy_workflows/example_solid_color.json) writes a 512 × 512 solid-color image, with **Color** and **Batch size** fields.
+- **References and prompts.** The bundled [`example_storyboard.json`](../comfy_workflows/example_storyboard.json) takes a prompt, a seed, and two images without a model. The `studio_project` in [`sample_media/`](../sample_media/) uses it in [Studio](studio.md).
 - **Review without a run.** Open [`sample_media/`](../sample_media/) and choose **Review candidates**.
 
 ## Run a folder

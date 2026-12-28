@@ -477,6 +477,16 @@ export const SHORTCUTS = {
     label: "Next prompt",
     chords: [{ key: "ArrowDown", alt: true }],
   },
+  studioRender: {
+    group: "studio",
+    label: "Render this prompt",
+    chords: [{ key: "Enter", mod: true }],
+  },
+  studioRenderOpen: {
+    group: "studio",
+    label: "Render what is new, changed or failed",
+    chords: [{ key: "Enter", mod: true, shift: true }],
+  },
   studioUndo: { group: "studio", label: "Undo", chords: [{ key: "z", mod: true }] },
   studioRedo: {
     group: "studio",

@@ -11,13 +11,13 @@ import { NotificationsProvider } from "@/shared/notifications/NotificationsProvi
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend, MOCK_CAPTION_RULES_TEMPLATE } from "@/test/mockBackend";
 import { queryWrapper, renderWithQueryClient } from "@/test/queryClient";
-import type { JobType, Workflow } from "@/shared/types";
+import type { OperationId, Workflow } from "@/shared/types";
 
 const FOLDER = HOME_PATH;
 const ITEMS = homeFolder.items;
 const SUNSET = ITEMS[0];
 
-function renderNativeSheet(initialJob: JobType, overrides: Partial<JobSheetProps> = {}) {
+function renderNativeSheet(initialJob: OperationId, overrides: Partial<JobSheetProps> = {}) {
   const onClose = vi.fn<() => void>();
   function StartHarness() {
     const { startJob } = useJobsActions();

@@ -2,15 +2,16 @@
 
 [Documentation](README.md)
 
-Write a story of many prompts for ComfyUI in one project: images, videos, and sounds along the top as references, a row per prompt, and render settings that all of them share.
+Write a story of many prompts and render it with ComfyUI in one project: images, videos, and sounds along the top as references, a row per prompt with its takes beside it, and render settings that all of them share.
 
-> [!NOTE]
-> Studio writes and arranges stories. It cannot render them yet; until then, [Run ComfyUI workflow](comfyui.md#generate-media) runs a single prompt.
+To try it, open `studio_project` in [`sample_media/`](../sample_media/). Its workflow, [`example_storyboard.json`](../comfy_workflows/example_storyboard.json), needs no model: it puts the references beside a card in the color of the seed, and ignores the text.
 
 - [Start a project](#start-a-project)
 - [References](#references)
   - [Slots](#slots) · [Names in prompts](#names-in-prompts)
 - [Prompts and parts](#prompts-and-parts)
+- [Rendering](#rendering)
+  - [Takes](#takes) · [What changed](#what-changed)
 - [Render settings](#render-settings)
 - [Save and manage projects](#save-and-manage-projects)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -46,13 +47,38 @@ Drag a reference onto a prompt, or click **+ Image**, **+ Video**, or **+ Audio*
 
 Type `@` in a prompt for a list of the references. A reference that is named is plugged in where there is room, also in pasted text. A name marked in amber is not plugged in.
 
+The model does not read `@Mara`. **Send @Mara as** in the render settings decides what it gets:
+
+- **Tag**, where the workflow's model numbers its references. MiniMax H3 gets `<Picture 1>`, `<Video 1>`, or `<Audio 1>`. The model counts what it is given, so empty slots are left out, and a video's own sound counts before the audio files.
+- **Description**: the reference's description the first time a prompt names it, and its name after that. References without a tag, or not plugged in, are always sent this way.
+
 ## Prompts and parts
 
 - **Add.** Use the buttons at the end, or point between two prompts to add one right there. **Start a part here** puts a heading there; the prompts below it, up to the next heading, belong to the part.
 - **Arrange.** Drag a prompt by its number and a part by the grip before its name, or use **...** on either. Dropping a prompt on a folded part moves it to the end.
 - **Remove a part.** **Join with** and **Remove the heading** keep its prompts, **Delete part and N prompts** does not.
 - **Overview.** The strip above the prompts has one tick per prompt. Click it to jump.
+- **Show.** **To render** and **Rendered** beside the strip leave out the other prompts.
 - **Undo.** Every change can be undone, also from inside a text. What was moved or deleted last can be taken back from the bar at the bottom.
+
+## Rendering
+
+**Render** at the top renders every prompt that is new, changed, or failed, and says how many there are. Its menu renders only the failed ones, the current one, or all of them. A part's heading and each prompt have a **Render** button of their own.
+
+- **Several prompts** run one after another as one job in [Activity](user-guide.md#activity), also while Studio is closed. **Stop** in the bar at the bottom ends the one being rendered and drops the rest.
+- **A single prompt** goes next, right after the one ComfyUI is working on.
+- **Edits count until a prompt's turn comes.** A waiting prompt is rendered as it is saved then.
+- **A failed prompt** shows ComfyUI's reason and **Try again**. The prompts behind it still run.
+
+### Takes
+
+Every render adds a take and never replaces one. The newest stands for its prompt; click another one below the picture to pick it instead, until the next take is rendered. Click the picture for its full size, its seed, and the prompt as it was sent.
+
+Takes are saved in a folder named like the project file, beside it. What each was made with lies next to it in a `.take.json` file, which moves, copies, and goes with it. A take that is moved to another folder leaves the project.
+
+### What changed
+
+A prompt that would render differently now than its take did says so, such as **Prompt changed** or **Images and Steps changed**. Taking the change back clears it. A reference counts as changed when its file was edited, a seed only when a fixed one was entered.
 
 ## Render settings
 
@@ -60,14 +86,17 @@ The panel on the right holds what all prompts share. An empty field runs the val
 
 - **Per prompt** gives a setting a field on every prompt. Left empty there, the shared value applies. Length and seed start out ticked.
 - **Added to every prompt** is sent after each prompt, such as a style.
+- **Takes per render** makes up to eight takes at once. A fixed seed counts up from take to take.
+- **File names** can use `{number}`, `{title}`, `{part}`, and `{project}`; the take's number follows. Files that are already there keep their names.
+- **Save the prompt as caption** writes each take's prompt beside it, with plain names in place of tags.
 - **Workflow** can be changed at any time. References and settings the new preset has too are kept. The button beside it draws the [workflow map](comfyui.md#the-workflow-map) with what the current prompt puts into it.
 
 ## Save and manage projects
 
-Changes autosave to `<name>.studio-project.json` in the project's folder. References are named in it, not copied, so keep the project and its files together.
+Changes autosave to `<name>.studio-project.json` in the project's folder. References are named in it, not copied, so keep the project, its files, and the folder of its takes together.
 
 - **Save conflicts.** **Not saved** offers **Try again**; **Changed in another window** offers **Save as a new project**.
-- **Duplicate project** saves a copy and continues in it. **Delete project...** deletes the project file; the files it uses as references remain.
+- **Duplicate project** saves a copy and continues in it. **Delete project...** deletes the project file; its references and takes remain.
 
 ## Keyboard shortcuts
 
@@ -76,7 +105,8 @@ On macOS, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 | Key | Action |
 | --- | --- |
 | `Alt+↑` / `Alt+↓` | Previous / next prompt |
+| `Ctrl+Enter` | Render this prompt; in an empty project, add the first one |
+| `Ctrl+Shift+Enter` | Render what is new, changed, or failed |
 | `Ctrl+Z` / `Ctrl+Shift+Z`, `Ctrl+Y` | Undo / redo |
-| `Ctrl+Enter` | Add the first prompt |
 | `@` | Name a reference; `↑` and `↓` choose, `Enter` or `Tab` takes it |
 | `?` | List the shortcuts |

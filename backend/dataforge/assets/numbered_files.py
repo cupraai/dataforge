@@ -7,6 +7,7 @@ import re
 import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from pathlib import Path
 
 from dataforge.platform.files.publish import unlink_quietly
@@ -21,35 +22,38 @@ class NameConflict(Exception):
     """Every number tried was taken meanwhile."""
 
 
-def _numbered_name(prefix: str) -> re.Pattern[str]:
-    """``<prefix>_<digits>`` plus any extension, so sidecars count too."""
-    return re.compile(rf"^{re.escape(prefix)}_(\d+)(?:\.|$)", re.IGNORECASE)
+@dataclass(frozen=True)
+class NumberedNames:
+    """One series of names; ``separator`` stands between the prefix and the number."""
 
+    prefix: str
+    separator: str = "_"
+    width: int = NUMBER_WIDTH
 
-def next_number(folder: Path, prefix: str) -> int:
-    """One past the highest number used, so a re-run continues the series."""
-    pattern = _numbered_name(prefix)
-    highest = 0
-    with suppress(OSError):
-        for entry in folder.iterdir():
-            match = pattern.match(entry.name)
-            if match:
-                highest = max(highest, int(match.group(1)))
-    return highest + 1
+    def stem(self, number: int) -> str:
+        return f"{self.prefix}{self.separator}{number:0{self.width}d}"
 
+    def next(self, folder: Path) -> int:
+        """One past the highest number used, by a sidecar too, so a re-run continues the series."""
+        used = re.compile(
+            rf"^{re.escape(self.prefix + self.separator)}(\d+)(?:\.|$)", re.IGNORECASE
+        )
+        highest = 0
+        with suppress(OSError):
+            for entry in folder.iterdir():
+                match = used.match(entry.name)
+                if match:
+                    highest = max(highest, int(match.group(1)))
+        return highest + 1
 
-def numbered_stem(prefix: str, number: int) -> str:
-    return f"{prefix}_{number:0{NUMBER_WIDTH}d}"
-
-
-def name_is_free(folder: Path, prefix: str, number: int) -> bool:
-    """A leftover caption would pair with new pixels."""
-    stem = numbered_stem(prefix, number).lower()
-    with suppress(OSError):
-        for entry in folder.iterdir():
-            if entry.name.lower() == stem or entry.name.lower().startswith(f"{stem}."):
-                return False
-    return True
+    def is_free(self, folder: Path, number: int) -> bool:
+        """A leftover caption would pair with new pixels."""
+        stem = self.stem(number).lower()
+        with suppress(OSError):
+            for entry in folder.iterdir():
+                if entry.name.lower() == stem or entry.name.lower().startswith(f"{stem}."):
+                    return False
+        return True
 
 
 @contextmanager
@@ -62,8 +66,3 @@ def temporary_file(folder: Path) -> Generator[Path]:
         yield path
     finally:
         unlink_quietly(path)
-
-
-def number_of(path: Path) -> int:
-    """The number a published file carries."""
-    return int(path.stem.rsplit("_", 1)[1])

@@ -62,6 +62,41 @@
           "references": [],
           "saved_seed": null,
           "source_kind": null
+        },
+        {
+          "accepts_generation_seed": true,
+          "accepts_loras": false,
+          "accepts_prompt": true,
+          "accepts_seed": true,
+          "generates": true,
+          "inputs": [
+            {
+              "default": 480,
+              "kind": "integer",
+              "name": "Height"
+            },
+            {
+              "default": 640,
+              "kind": "integer",
+              "name": "Width"
+            }
+          ],
+          "modified_at": "<timestamp>",
+          "name": "example_storyboard",
+          "references": [
+            {
+              "kind": "image",
+              "name": "Image 1",
+              "tag": null
+            },
+            {
+              "kind": "image",
+              "name": "Image 2",
+              "tag": null
+            }
+          ],
+          "saved_seed": 3381759,
+          "source_kind": null
         }
       ]
     },
@@ -1918,6 +1953,15 @@
           "path": "<dataset>/golden_story.studio-project.json",
           "prompt_count": 1,
           "thumbnail_path": "<dataset>/beach_rays.mp4",
+          "to_render_count": 1,
+          "updated_at": "<timestamp>"
+        },
+        {
+          "name": "studio_project",
+          "path": "<dataset>/studio_project.studio-project.json",
+          "prompt_count": 4,
+          "thumbnail_path": "<dataset>/forest_path.jpg",
+          "to_render_count": 4,
           "updated_at": "<timestamp>"
         }
       ]
@@ -1932,6 +1976,15 @@
           "path": "<dataset>/golden_story.studio-project.json",
           "prompt_count": 1,
           "thumbnail_path": "<dataset>/beach_rays.mp4",
+          "to_render_count": 1,
+          "updated_at": "<timestamp>"
+        },
+        {
+          "name": "studio_project",
+          "path": "<dataset>/studio_project.studio-project.json",
+          "prompt_count": 4,
+          "thumbnail_path": "<dataset>/forest_path.jpg",
+          "to_render_count": 4,
           "updated_at": "<timestamp>"
         }
       ]
@@ -1953,6 +2006,7 @@
             "type": "part"
           },
           {
+            "chosen_take": null,
             "id": "p1",
             "inputs": {
               "Length": 4.5,
@@ -1968,6 +2022,11 @@
           }
         ],
         "name": "golden_story",
+        "output": {
+          "caption": false,
+          "file_name": "{number}_{title}",
+          "takes": 1
+        },
         "references": [
           {
             "description": "",
@@ -1985,6 +2044,7 @@
           {
             "id": "w1",
             "inputs": {},
+            "mentions": "tag",
             "per_prompt": [
               "Seed"
             ],
@@ -1992,6 +2052,15 @@
           }
         ]
       }
+    },
+    "status": 200
+  },
+  "GET /api/studio-projects/takes": {
+    "body": {
+      "failures": [],
+      "folder": "<dataset>/golden_story",
+      "renders": [],
+      "takes": []
     },
     "status": 200
   },
@@ -2121,8 +2190,8 @@
           "duration": 2.918333333333333,
           "frame_rate": 24.0,
           "initial_source_name": "mountains.mp4",
-          "name": "sample_project",
-          "path": "<dataset>/sample.video-project.json",
+          "name": "video_project",
+          "path": "<dataset>/video_project.video-project.json",
           "thumbnail_path": "<dataset>/mountains.mp4",
           "updated_at": "<timestamp>"
         }
@@ -2138,8 +2207,8 @@
           "duration": 2.918333333333333,
           "frame_rate": 24.0,
           "initial_source_name": "mountains.mp4",
-          "name": "sample_project",
-          "path": "<dataset>/sample.video-project.json",
+          "name": "video_project",
+          "path": "<dataset>/video_project.video-project.json",
           "thumbnail_path": "<dataset>/mountains.mp4",
           "updated_at": "<timestamp>"
         }
@@ -2270,7 +2339,7 @@
     "body": {
       "folder": "<dataset>",
       "opened_from_export": null,
-      "path": "<dataset>/sample.video-project.json",
+      "path": "<dataset>/video_project.video-project.json",
       "project": {
         "background": "#000000",
         "clips": [
@@ -2556,7 +2625,7 @@
           "duck_gain": 0.25,
           "master_gain": 1.0
         },
-        "name": "sample_project",
+        "name": "video_project",
         "revision": 1,
         "sources": [
           {
