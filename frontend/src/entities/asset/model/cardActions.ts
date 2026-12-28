@@ -32,6 +32,7 @@ import {
   iconTrash2,
   type AppIcon,
 } from "@/shared/icons";
+import { CARD_ACTION_IDS } from "@/entities/preferences/cardOptions";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 
 export interface CardActionSpec {
@@ -202,10 +203,6 @@ export const CARD_ACTION_COMMANDS: readonly CardActionCommand[] = [
     applies: anyItem,
   }),
 ];
-
-export const CARD_ACTION_IDS: readonly GalleryCardAction[] = CARD_ACTION_COMMANDS.map(
-  (command) => command.action,
-);
 
 /** Catalog metadata indexed by action id, derived directly from `CARD_ACTION_COMMANDS`. */
 export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = Object.fromEntries(

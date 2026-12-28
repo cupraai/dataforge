@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FrameCapture } from "@/entities/asset/frameCapture";
-import { importFrame } from "@/entities/asset/frameCapture";
+import { importFrame } from "@/features/viewer/importFrame";
 import {
   clampFrameIndex,
   animationFrameTargetName,

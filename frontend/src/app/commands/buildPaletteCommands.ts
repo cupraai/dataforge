@@ -44,7 +44,7 @@ import {
   type AppCommandContext,
 } from "@/features/settings/settingsCommands";
 import type { JobStartContext } from "@/entities/operation/jobMeta";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { folderPathsEqual } from "@/shared/lib/folderPath";
 import type {
   ExternalJob,

@@ -8,7 +8,9 @@ import {
 import type { GalleryItem } from "@/shared/types";
 
 /** Only a visible item opens: the dialog pages through the visible ones. */
-export type GalleryItemOpenOutcome = "opened" | "hidden" | "missing";
+import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
+
+export type { GalleryItemOpenOutcome };
 
 export function galleryItemOpenOutcome(
   images: readonly GalleryItem[],

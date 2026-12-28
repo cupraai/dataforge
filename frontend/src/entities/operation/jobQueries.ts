@@ -18,7 +18,7 @@ import {
   type LiveJobs,
 } from "@/entities/operation/jobsCache";
 import { isUnseenJob } from "@/entities/operation/jobSeen";
-import type { JobsQuery } from "@/entities/preferences/jobFilters";
+import type { JobsQuery } from "@/entities/operation/jobFilters";
 import { folderKey } from "@/shared/lib/folderPath";
 import { mergedRead } from "@/shared/query/queryClient";
 import type { ExternalTrainer, Job } from "@/shared/types";

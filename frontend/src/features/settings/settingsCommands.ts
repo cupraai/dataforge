@@ -1,8 +1,5 @@
-import {
-  pageTerms,
-  SETTINGS_SECTIONS,
-  type SettingsPageTarget,
-} from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
+import { pageTerms, SETTINGS_SECTIONS } from "@/features/settings/settingsSections";
 import type { ResolvedTheme } from "@/entities/preferences/theme";
 import type { Command } from "@/shared/commands/command";
 import {

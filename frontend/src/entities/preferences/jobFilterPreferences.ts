@@ -1,12 +1,35 @@
+import { JOB_TYPE_LABELS } from "@/shared/constants";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
-import type { JobsDialogFilters } from "@/shared/types";
-import {
-  DEFAULT_JOB_FILTERS,
-  JOB_FOLDER_FILTER_OPTIONS,
-  JOB_STATUS_FILTER_OPTIONS,
-  JOB_TYPE_FILTER_OPTIONS,
-  type JobFilters,
-} from "./jobFilters";
+import type { JobHistoryStatus, JobsDialogFilters, JobType } from "@/shared/types";
+
+export type JobFolderFilter = "all" | "current";
+
+export interface JobFilters {
+  /** Empty means every type. Kept in `JOB_TYPE_FILTER_OPTIONS` order. */
+  jobTypes: JobType[];
+  status: JobHistoryStatus | "all";
+  folder: JobFolderFilter;
+}
+
+export const DEFAULT_JOB_FILTERS: JobFilters = { jobTypes: [], status: "all", folder: "all" };
+
+export const JOB_STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  value: JobHistoryStatus | "all";
+  title: string;
+}> = [
+  { value: "all", title: "Any status" },
+  { value: "active", title: "Active" },
+  { value: "completed", title: "Completed" },
+  { value: "failed", title: "Failed" },
+  { value: "stopped", title: "Cancelled" },
+];
+
+export const JOB_FOLDER_FILTER_OPTIONS: ReadonlyArray<{ value: JobFolderFilter; title: string }> = [
+  { value: "all", title: "All folders" },
+  { value: "current", title: "Current folder" },
+];
+
+const KNOWN_JOB_TYPES = Object.keys(JOB_TYPE_LABELS) as JobType[];
 
 // Local mirror of the saved UI setting, so the drawer opens filtered before the server answers.
 const JOB_FILTERS_CACHE_KEY = "jobs-drawer-filters";
@@ -25,9 +48,7 @@ function parseStoredJobFilters(value: unknown): JobFilters | null {
   const parsed = value as Record<string, unknown>;
   const storedTypes: unknown[] = Array.isArray(parsed.jobTypes) ? parsed.jobTypes : [];
   return {
-    jobTypes: JOB_TYPE_FILTER_OPTIONS.map((option) => option.value).filter((type) =>
-      storedTypes.includes(type),
-    ),
+    jobTypes: KNOWN_JOB_TYPES.filter((type) => storedTypes.includes(type)),
     status: oneOf(JOB_STATUS_FILTER_OPTIONS, parsed.status, DEFAULT_JOB_FILTERS.status),
     folder: oneOf(JOB_FOLDER_FILTER_OPTIONS, parsed.folder, DEFAULT_JOB_FILTERS.folder),
   };

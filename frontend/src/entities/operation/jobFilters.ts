@@ -1,18 +1,22 @@
-import { foldersMatch } from "@/shared/lib/folderPath";
-import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
 import { JOB_TYPES, jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { isActiveJobStatus } from "@/entities/operation/jobs";
+import {
+  DEFAULT_JOB_FILTERS,
+  JOB_FOLDER_FILTER_OPTIONS,
+  JOB_STATUS_FILTER_OPTIONS,
+  type JobFilters,
+  type JobFolderFilter,
+} from "@/entities/preferences/jobFilterPreferences";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
 
-export type JobFolderFilter = "all" | "current";
-
-export interface JobFilters {
-  /** Empty means every type. Kept in `JOB_TYPE_FILTER_OPTIONS` order. */
-  jobTypes: JobType[];
-  status: JobHistoryStatus | "all";
-  folder: JobFolderFilter;
-}
-
-export const DEFAULT_JOB_FILTERS: JobFilters = { jobTypes: [], status: "all", folder: "all" };
+export {
+  DEFAULT_JOB_FILTERS,
+  JOB_FOLDER_FILTER_OPTIONS,
+  JOB_STATUS_FILTER_OPTIONS,
+  type JobFilters,
+  type JobFolderFilter,
+};
 
 export const JOB_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: JobType; title: string }> =
   JOB_TYPES.map((type) => ({ value: type, title: jobTypeLabelFor(type) }));
@@ -23,22 +27,6 @@ export function toggleJobType(selected: readonly JobType[], type: JobType): JobT
   if (!next.delete(type)) next.add(type);
   return JOB_TYPE_FILTER_OPTIONS.map((option) => option.value).filter((value) => next.has(value));
 }
-
-export const JOB_STATUS_FILTER_OPTIONS: ReadonlyArray<{
-  value: JobHistoryStatus | "all";
-  title: string;
-}> = [
-  { value: "all", title: "Any status" },
-  { value: "active", title: "Active" },
-  { value: "completed", title: "Completed" },
-  { value: "failed", title: "Failed" },
-  { value: "stopped", title: "Cancelled" },
-];
-
-export const JOB_FOLDER_FILTER_OPTIONS: ReadonlyArray<{ value: JobFolderFilter; title: string }> = [
-  { value: "all", title: "All folders" },
-  { value: "current", title: "Current folder" },
-];
 
 export interface JobsQuery {
   jobTypes?: JobType[];

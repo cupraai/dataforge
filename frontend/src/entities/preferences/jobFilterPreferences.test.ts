@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { DEFAULT_JOB_FILTERS, type JobFilters } from "./jobFilters";
+import { DEFAULT_JOB_FILTERS, type JobFilters } from "./jobFilterPreferences";
 import {
   cacheJobFilters,
   jobFiltersFromWire,

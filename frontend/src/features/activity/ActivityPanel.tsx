@@ -26,7 +26,7 @@ import {
   matchesJobFilters,
   mergeJobLists,
   type JobFilters,
-} from "@/entities/preferences/jobFilters";
+} from "@/entities/operation/jobFilters";
 import {
   jobReviewFollowUps,
   type CurrentJobActions,
@@ -36,7 +36,7 @@ import { groupJobsForDrawer } from "@/entities/operation/jobInsights";
 import { jobDialogSettings } from "@/entities/operation/jobSettings";
 import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/entities/operation/jobs";
 import { stoppedWorkflowSteps } from "@/entities/operation/workflowResume";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { ANVIL_BUDDY_SCENES, NAPS, type AnvilBuddyScene } from "@/shared/anvilBuddy/scenes";
 import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";

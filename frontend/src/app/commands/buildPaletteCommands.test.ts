@@ -45,10 +45,8 @@ import {
   type MediaTypeFilter,
   type SortOption,
 } from "@/entities/folder/query";
-import {
-  SETTINGS_SECTIONS,
-  type SettingsPageTarget,
-} from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
+import { SETTINGS_SECTIONS } from "@/features/settings/settingsSections";
 import { quickActionJobFolderId } from "@/shared/commands/commandIds";
 import {
   iconFilterX,

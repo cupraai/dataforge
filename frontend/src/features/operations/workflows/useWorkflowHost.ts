@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { BulkScopeKind } from "@/shared/lib/bulkScope";
+import type { WorkflowActions } from "@/entities/operation/automationActions";
 import { workflowsQueryOptions } from "@/entities/operation/api/workflows";
 import type { WorkflowStepDialogContext } from "@/features/operations/workflows/WorkflowEditorDialog";
 import { foldersMatch } from "@/shared/lib/folderPath";
@@ -28,15 +29,7 @@ interface UseWorkflowHostOptions {
   startingWorkflow: { folder: string; name: string } | null;
 }
 
-/** Saved workflows for the toolbar menu and Quick actions. */
-export interface WorkflowActions {
-  workflows: readonly Workflow[];
-  /** The workflow whose run is being queued in this folder. */
-  startingWorkflow: string | null;
-  onRunWorkflow: (name: string) => void;
-  /** Opens the editor on `name`, or on a new workflow when null. */
-  onEditWorkflows: (name: string | null) => void;
-}
+export type { WorkflowActions };
 
 export interface WorkflowOverlaysState {
   run: {

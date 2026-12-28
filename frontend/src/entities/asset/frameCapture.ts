@@ -1,8 +1,7 @@
-import { importFiles } from "@/entities/folder/api/files";
 import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import type { FileImportResponse, NotificationVariant } from "@/shared/types";
 
-type FrameNotice = { variant: NotificationVariant; message: string };
+export type FrameNotice = { variant: NotificationVariant; message: string };
 
 export const JPEG_QUALITY = 0.95;
 
@@ -43,17 +42,4 @@ export function frameSaveOutcome(result: FileImportResponse, targetName: string)
     variant: "danger",
     message: `Could not save ${targetName}: the server saved nothing.`,
   };
-}
-
-/** Saves the frame as a JPEG in `destination` and reports how that went; true once it landed. */
-export async function importFrame(
-  destination: string,
-  blob: Blob,
-  targetName: string,
-  notify: (notice: FrameNotice) => void,
-): Promise<boolean> {
-  const file = new File([blob], targetName, { type: "image/jpeg" });
-  const outcome = frameSaveOutcome(await importFiles(destination, [file], true), targetName);
-  notify(outcome);
-  return outcome.variant === "success";
 }

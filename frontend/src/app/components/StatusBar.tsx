@@ -18,7 +18,7 @@ import type { ActivityTab } from "@/entities/operation/activityPanelStore";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { externalJobProgressPercent } from "@/entities/operation/externalJobs";
 import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/entities/operation/jobs";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

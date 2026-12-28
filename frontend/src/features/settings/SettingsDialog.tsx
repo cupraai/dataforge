@@ -21,16 +21,16 @@ import { SearchInput } from "@/shared/ui/SearchInput";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { TabList } from "@/shared/ui/TabList";
 import { probeService } from "@/entities/service/settings";
-import { useAppSettings } from "@/entities/service/useAppSettings";
+import { useAppSettings } from "@/features/settings/useAppSettings";
 import { savedText } from "@/entities/service/settingsForm";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import {
   findSettings,
   SETTINGS_SECTIONS,
   type Group,
   type Page,
   type SettingHit,
-  type SettingsPageTarget,
-} from "@/entities/preferences/settingsSections";
+} from "@/features/settings/settingsSections";
 import { AboutSection } from "./AboutSection";
 import { ConnectionStatus, type ProbeState } from "./ConnectionStatus";
 import { DeleteAllJobsRow } from "./DeleteAllJobsRow";
