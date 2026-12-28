@@ -7,22 +7,44 @@ import textwrap
 from pathlib import Path
 
 from dataforge.assets.claims import MediaBusyError
-from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    Scope,
+    build_plan,
+)
 from dataforge.engine.outcome import NO_CAPTION_WARNING, OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
-from dataforge.modules.captions.batch import run_caption_job
+from dataforge.engine.wire import OperationPlan
+from dataforge.modules.captions.backup_dir import back_up_caption, ensure_backup_dir
+from dataforge.modules.captions.batch import (
+    caption_memory,
+    caption_result,
+    caption_run_context,
+    caption_verdict,
+    run_caption_job,
+    vision_plan_problem,
+)
 from dataforge.modules.captions.constants import CAPTION_EDIT_PREVIEW_LIMIT
 from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
+    NO_CAPTION_FILE,
     NO_CAPTION_STATUS,
     CaptionConflictError,
     CaptionTarget,
     caption_targets,
     load_reference_caption,
+    read_folder_captions,
     save_caption_undoably,
+    stem_key_for_name,
 )
 from dataforge.modules.captions.ideogram import (
     JsonString,
@@ -40,14 +62,13 @@ from dataforge.modules.captions.model_media import (
     load_media_images,
     request_vision_text,
 )
-from dataforge.modules.captions.operations.backup_captions import (
-    back_up_caption,
-    ensure_backup_dir,
-)
 from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.modules.captions.undo import undo_caption_writes
 from dataforge.modules.captions.wire import (
     CaptionEditPreviewSample,
+    EditCaptionsJobSettings,
     EditCaptionsPreviewResponse,
+    EditCaptionsRunSettings,
     SyspromptPlacement,
 )
 from dataforge.platform.model_server.client import (
@@ -648,4 +669,106 @@ def _rejected_warning(count: int) -> str | None:
 
 OUTCOME_RULES = OutcomeRules(
     warning_rules=(NO_CAPTION_WARNING, ("rejected", _rejected_warning)),
+)
+
+_NON_MEDIA_TYPES = frozenset({"audio", "model"})
+
+_EDIT_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Rewrite", active=True),
+    PlanOutcome(key="keep", tone="dim", label="Skip, no caption"),
+)
+
+
+def _edit_captions_problem(
+    ctx: PlanContext, scope: Scope, settings: EditCaptionsRunSettings
+) -> str | None:
+    if not settings.instruction.strip():
+        return "Enter an instruction."
+    return vision_plan_problem(ctx, scope)
+
+
+def plan_edit_captions(
+    ctx: PlanContext, scope: Scope, settings: EditCaptionsRunSettings
+) -> OperationPlan:
+    """Classify scoped captions for rewriting, counting shared stems once."""
+    problem = _edit_captions_problem(ctx, scope, settings)
+    items = ctx.folder_view.files(scope)
+    stems = {
+        stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
+    }
+    captions = read_folder_captions(scope.folder, stems, normalized=True)
+
+    def classify(item: FolderFile) -> str:
+        read = captions.get(stem_key_for_name(item.name), NO_CAPTION_FILE)
+        return "write" if read.status == "text" else "keep"
+
+    return build_plan(items, _EDIT_OUTCOMES, classify, problem=problem, shared_stem=True)
+
+
+def sample_edit_captions(
+    ctx: RunContext, scope: Scope, settings: EditCaptionsRunSettings
+) -> EditCaptionsPreviewResponse:
+    with caption_run_context(ctx, thinking=True):
+        return preview_caption_edits(
+            scope.folder,
+            instruction=settings.instruction,
+            thinking=settings.thinking,
+            preserve_thinking=settings.preserve_thinking,
+            vision=settings.vision,
+            sysprompt_placement=settings.sysprompt_placement,
+            selected_paths=scope.files,
+        )
+
+
+def _prepare_edit_captions(
+    _ctx: RunContext, scope: Scope, settings: EditCaptionsRunSettings
+) -> None:
+    validate_edit_captions_folder(scope.folder, instruction=settings.instruction)
+
+
+def _run_edit_captions(
+    ctx: RunContext,
+    scope: Scope,
+    settings: EditCaptionsRunSettings,
+    _prepared: object,
+) -> RunResult:
+    with caption_run_context(ctx, undo=True, thinking=True):
+        raw = run_edit_captions_job(
+            scope.folder,
+            instruction=settings.instruction,
+            backup=settings.backup,
+            thinking=settings.thinking,
+            preserve_thinking=settings.preserve_thinking,
+            vision=settings.vision,
+            sysprompt_placement=settings.sysprompt_placement,
+            on_progress=ctx.on_progress,
+            should_cancel=ctx.should_cancel,
+            selected_paths=scope.files,
+        )
+    return caption_result(raw)
+
+
+def _edit_instruction_files(settings: EditCaptionsRunSettings) -> frozenset[str]:
+    return frozenset() if settings.sysprompt_placement == "off" else frozenset({SYSPROMPT_FILENAME})
+
+
+EDIT_CAPTIONS_OPERATION: Operation[EditCaptionsRunSettings] = Operation(
+    id="edit_captions",
+    label="Edit captions",
+    settings=EditCaptionsRunSettings,
+    plan=plan_edit_captions,
+    prepare=_prepare_edit_captions,
+    run=_run_edit_captions,
+    verdict=caption_verdict("edit_captions", edit_captions_failure_message, OUTCOME_RULES),
+    sample=sample_edit_captions,
+    sample_response=EditCaptionsPreviewResponse,
+    sample_mode="manual",
+    memory=caption_memory("edit_captions", EditCaptionsJobSettings),
+    step_settings=EditCaptionsRunSettings,
+    undo=undo_caption_writes,
+    undo_kind="undo",
+    needs="vision",
+    instruction_files=_edit_instruction_files,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="edit-captions",
 )

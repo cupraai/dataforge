@@ -127,6 +127,100 @@ def caption_from_sidecar(sidecar_path: Path, mtime_ns: int, size: int) -> Captio
     )
 
 
+_IS_WINDOWS = os.name == "nt"
+
+_SIDECAR_PRIORITY: dict[str, int] = {
+    ext: index for index, ext in enumerate(CAPTION_SIDECAR_EXTENSIONS)
+}
+
+
+def stem_key_for_name(name: str) -> str:
+    """Case-normalized stem of a filename without ``Path.stem`` overhead."""
+    dot = name.rfind(".")
+    stem = name[:dot] if dot > 0 else name
+    return stem.lower() if _IS_WINDOWS else stem
+
+
+def _scan_caption_entries(
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
+) -> dict[str, os.DirEntry[str]]:
+    """Highest-precedence caption sidecar entry per ``normcase(stem)`` in one scandir."""
+    if stems is None:
+        wanted: set[str] | frozenset[str] | None = None
+    elif normalized and isinstance(stems, (set, frozenset)):
+        wanted = stems
+    elif _IS_WINDOWS:
+        wanted = {stem.lower() for stem in stems}
+    else:
+        wanted = set(stems)
+    if wanted is not None and not wanted:
+        return {}
+
+    chosen: dict[str, tuple[int, os.DirEntry[str]]] = {}
+    priority_get = _SIDECAR_PRIORITY.get
+    is_windows = _IS_WINDOWS
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                name = entry.name
+                dot = name.rfind(".")
+                if dot <= 0:
+                    continue
+                priority = priority_get(name[dot:].lower())
+                if priority is None:
+                    continue
+                if priority != 0 and name.lower().endswith(NON_CAPTION_JSON_SUFFIXES):
+                    continue
+                stem = name[:dot]
+                stem_key = stem.lower() if is_windows else stem
+                if wanted is not None and stem_key not in wanted:
+                    continue
+                existing = chosen.get(stem_key)
+                if existing is not None and existing[0] <= priority:
+                    continue
+                try:
+                    if not entry.is_file():
+                        continue
+                except OSError:
+                    continue
+                chosen[stem_key] = (priority, entry)
+    except OSError:
+        return {}
+
+    return {stem_key: entry for stem_key, (_priority, entry) in chosen.items()}
+
+
+def caption_sidecar_stems(
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
+) -> set[str]:
+    """``normcase(stem)`` keys that have any caption sidecar in ``folder``."""
+    return set(_scan_caption_entries(folder, stems, normalized=normalized))
+
+
+def read_folder_captions(
+    folder: Path,
+    stems: Iterable[str] | None = None,
+    *,
+    normalized: bool = False,
+) -> dict[str, CaptionRead]:
+    """Read caption sidecars in ``folder`` in one scandir, keyed by ``normcase(stem)``."""
+    reads: dict[str, CaptionRead] = {}
+    for stem_key, entry in _scan_caption_entries(folder, stems, normalized=normalized).items():
+        try:
+            stat = entry.stat()
+        except OSError:
+            reads[stem_key] = _INACCESSIBLE
+            continue
+        reads[stem_key] = caption_from_sidecar(Path(entry.path), stat.st_mtime_ns, stat.st_size)
+    return reads
+
+
 def is_blank_caption_file(path: Path) -> bool:
     """An unreadable file is not blank."""
     return read_caption_file(path).status == "empty"
@@ -214,13 +308,16 @@ class ReferenceCaption(NamedTuple):
     revision: str | None
 
 
-def load_reference_caption(media_path: Path) -> ReferenceCaption:
-    read = read_caption(media_path)
+def reference_from_read(read: CaptionRead) -> ReferenceCaption:
     if read.status == "unreadable":
         return ReferenceCaption(None, CAPTION_READ_ERROR, read.revision)
     if read.status == "text":
         return ReferenceCaption(read.text, "ok", read.revision)
     return ReferenceCaption(None, NO_CAPTION_STATUS, read.revision)
+
+
+def load_reference_caption(media_path: Path) -> ReferenceCaption:
+    return reference_from_read(read_caption(media_path))
 
 
 def build_caption_response(media_path: Path) -> dict[str, object]:

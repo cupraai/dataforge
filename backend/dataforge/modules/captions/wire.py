@@ -217,6 +217,10 @@ class ReplaceCaptionsPreviewResponse(BaseModel):
     error: str | None = None
 
 
+class CheckCaptionRulesJobSettings(BaseModel):
+    """Lint captions takes no per-run settings; rules live in ``.captionrules``."""
+
+
 class CheckCaptionRulesStartRequest(JobSelectionRequest):
     pass
 
@@ -227,6 +231,10 @@ class BackupCaptionsJobSettings(BaseModel):
 
 class BackupCaptionsStartRequest(JobSelectionRequest, BackupCaptionsJobSettings):
     pass
+
+
+class RestoreCaptionsJobSettings(BaseModel):
+    """Restore captions takes no per-run settings; backups live in ``.backup``."""
 
 
 class RestoreCaptionsStartRequest(JobSelectionRequest):

@@ -6,19 +6,40 @@ import textwrap
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    Scope,
+    build_plan,
+)
 from dataforge.engine.outcome import OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.engine.wire import OperationPlan
+from dataforge.modules.captions.batch import (
+    caption_memory,
+    caption_result,
+    caption_run_context,
+    caption_verdict,
+    vision_plan_problem,
+)
 from dataforge.modules.captions.constants import MAX_ISSUE_FIXES
 from dataforge.modules.captions.files import (
+    NO_CAPTION_FILE,
     NO_CAPTION_STATUS,
     load_reference_caption,
     normalize_issue_fixes,
     normalize_issue_text,
+    read_folder_captions,
     save_issue_findings,
+    stem_key_for_name,
 )
 from dataforge.modules.captions.ideogram import ideogram_outline, is_ideogram_caption
 from dataforge.modules.captions.messages import model_server_hint
@@ -29,7 +50,7 @@ from dataforge.modules.captions.model_media import (
     request_vision_text,
 )
 from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
-from dataforge.modules.captions.wire import SyspromptPlacement
+from dataforge.modules.captions.wire import SyspromptPlacement, VerifyCaptionsJobSettings
 from dataforge.platform.model_server.client import (
     DEFAULT_MODEL_SETTINGS,
     ModelOutcome,
@@ -551,4 +572,78 @@ def verify_captions_failure_message(stats: dict[str, int]) -> str | None:
 
 OUTCOME_RULES = OutcomeRules(
     failure_keys=("api_error", "parse_error", "read_error", "frame_error"),
+)
+
+_NON_MEDIA_TYPES = frozenset({"audio", "model"})
+
+_VERIFY_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Verify", active=True),
+    PlanOutcome(key="keep", tone="dim", label="Skip, no caption"),
+)
+
+
+def plan_verify_captions(
+    ctx: PlanContext, scope: Scope, _settings: VerifyCaptionsJobSettings
+) -> OperationPlan:
+    """Classify scoped files per file, since each media file is checked against its caption."""
+    problem = vision_plan_problem(ctx, scope)
+    items = ctx.folder_view.files(scope)
+    stems = {
+        stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
+    }
+    captions = read_folder_captions(scope.folder, stems, normalized=True)
+
+    def classify(item: FolderFile) -> str:
+        read = captions.get(stem_key_for_name(item.name), NO_CAPTION_FILE)
+        return "write" if read.status == "text" else "keep"
+
+    return build_plan(items, _VERIFY_OUTCOMES, classify, problem=problem, shared_stem=False)
+
+
+def _prepare_verify_captions(
+    _ctx: RunContext, scope: Scope, _settings: VerifyCaptionsJobSettings
+) -> None:
+    validate_verify_captions_folder(scope.folder)
+
+
+def _run_verify_captions(
+    ctx: RunContext,
+    scope: Scope,
+    settings: VerifyCaptionsJobSettings,
+    _prepared: object,
+) -> RunResult:
+    with caption_run_context(ctx, thinking=True):
+        raw = run_verify_captions_job(
+            scope.folder,
+            thinking=settings.thinking,
+            preserve_thinking=settings.preserve_thinking,
+            instruction=settings.instruction,
+            sysprompt_placement=settings.sysprompt_placement,
+            on_progress=ctx.on_progress,
+            should_cancel=ctx.should_cancel,
+            selected_paths=scope.files,
+        )
+    return caption_result(raw)
+
+
+def _verify_instruction_files(settings: VerifyCaptionsJobSettings) -> frozenset[str]:
+    return frozenset() if settings.sysprompt_placement == "off" else frozenset({SYSPROMPT_FILENAME})
+
+
+VERIFY_CAPTIONS_OPERATION: Operation[VerifyCaptionsJobSettings] = Operation(
+    id="verify_captions",
+    label="Verify captions",
+    settings=VerifyCaptionsJobSettings,
+    plan=plan_verify_captions,
+    prepare=_prepare_verify_captions,
+    run=_run_verify_captions,
+    verdict=caption_verdict("verify_captions", verify_captions_failure_message, OUTCOME_RULES),
+    memory=caption_memory("verify_captions", VerifyCaptionsJobSettings),
+    step_settings=VerifyCaptionsJobSettings,
+    undo=None,
+    undo_kind="none",
+    needs="vision",
+    instruction_files=_verify_instruction_files,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="verify-captions",
 )
