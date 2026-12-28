@@ -39,15 +39,15 @@ The lead asks for the open one in time and records the answer here.
 | 3 | May the frontend add Zustand for UI state? | Yes. The alternative is a small in-house store with the same shape | **Approved** 2026-12-27 |
 | 4 | Vision jobs in different folders run at the same time today. Should they stay unlimited? | Yes, unchanged. The engine makes a limit possible later | **Yes, unlimited** 2026-12-27 |
 | 5 | May other work land on `main` meanwhile? | Urgent fixes only. The lead merges `main` in at each gate | **Urgent fixes only** 2026-12-27 |
-| 6 | CI tests Linux only for `main` and pull requests into it, and nothing is pushed. How is Linux tested? | A local run in WSL or a container at gates 2 to 5, which the user installs first. Without one, a draft pull request, approved each time | **Draft PR #4** (user pushes at gates; agents never push) 2026-12-27 |
+| 6 | CI tests Linux only for `main` and pull requests into it, and nothing is pushed. How is Linux tested? | A local run in WSL or a container at gates 2 to 5, which the user installs first. Without one, a draft pull request, approved each time | **Draft PR #4** (lead may push `refactor/target-architecture` automatically and watch CI; `main` and tags stay untouched) 2026-12-28 |
 | 7 | The video editor's preview and export differ in two known ways, described in T2.6. Which side is right? | The preview for overlapping fades, the export for the size limit | **As recommended** 2026-12-27 |
 | 8 | Keep any legacy compatibility code, runtime schema migrations, dual wire fields, or downgrade-to-old-version support? | No — leave zero legacy code behind; record any one-time local data migration in `migrations.md` to run once by hand on this machine | **Approved (zero legacy code)** 2026-12-28 |
 
 **What the Git approval covers.** It is an exception to the staging rule in `AGENTS.md`, for this plan only:
 
 - Agents may stage and commit on local `arch/<task id>` branches, with the commit hooks skipped.
-- The lead may create the local branch `refactor/target-architecture`, commit to it and merge task branches and `main` into it, also with the hooks skipped.
-- Nobody pushes, tags, or commits to or merges into `main`. Bringing the result into `main` needs a new approval from the user.
+- The lead may create the local branch `refactor/target-architecture`, commit to it, merge task branches and `main` into it (with hooks skipped), and push `refactor/target-architecture` to `origin` to run PR #4 CI checks.
+- Nobody tags, pushes to, commits to, or merges into `main`. Bringing the result into `main` needs a new approval from the user.
 
 **Real data.** No agent runs the branch against the user's datasets or `backend/data`. The user's first run comes after the final gate, on a copy of the database and one copied folder.
 
