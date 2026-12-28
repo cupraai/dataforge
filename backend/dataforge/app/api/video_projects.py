@@ -375,7 +375,10 @@ def list_video_project_fonts() -> VideoProjectFontsResponse:
 
 
 @router.post("/video-projects/auto-adjust", response_model=AutoAdjustResponse)
-def auto_adjust_video_project_clip(body: VideoProjectAutoAdjustRequest) -> AutoAdjustResponse:
+def auto_adjust_video_project_clip(
+    context: ContextDep,
+    body: VideoProjectAutoAdjustRequest,
+) -> AutoAdjustResponse:
     """Reads the current file, not an edit backup: that is what the project composites."""
     media = _editor_source(body.path)
     kind = source_kind_for(media)
@@ -383,10 +386,16 @@ def auto_adjust_video_project_clip(body: VideoProjectAutoAdjustRequest) -> AutoA
         raise HTTPException(status_code=400, detail="Sound has no colors to adjust")
     try:
         if kind == "image":
-            suggestion = suggest_image_adjust(media, [], body.crop)
+            suggestion = suggest_image_adjust(media, [], body.crop, pool=context.compute)
         else:
             suggestion = suggest_video_adjust(
-                media, [], body.crop, start=body.start, end=body.end, duration=None
+                media,
+                [],
+                body.crop,
+                start=body.start,
+                end=body.end,
+                duration=None,
+                pool=context.compute,
             )
         return AutoAdjustResponse(suggestion=suggestion)
     except (ValueError, ImageReadError, OSError) as exc:

@@ -10,14 +10,6 @@ from dataforge.platform.files.paths import resolve_path
 MediaOrder = Literal["mtime", "name"]
 
 
-def _mtime_key(path: Path) -> tuple[float, str]:
-    return (os.path.getmtime(path), path.name.lower())
-
-
-def _name_key(path: Path) -> tuple[float, str]:
-    return (0.0, path.name.lower())
-
-
 def require_folder(folder: Path) -> None:
     if not folder.is_dir():
         raise ValueError("Folder not found")
@@ -30,23 +22,25 @@ def list_folder_media(
     order: MediaOrder = "name",
 ) -> list[Path]:
     """In a stable processing order."""
+    items: list[tuple[float, str, Path]] = []
     try:
-        entries = sorted(folder.iterdir(), key=_mtime_key if order == "mtime" else _name_key)
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                suffix = os.path.splitext(entry.name)[1].lower()
+                if suffix not in extensions:
+                    continue
+                try:
+                    if not entry.is_file():
+                        continue
+                    mtime = entry.stat().st_mtime if order == "mtime" else 0.0
+                except OSError:
+                    continue
+                items.append((mtime, entry.name.lower(), Path(entry.path)))
     except OSError:
         return []
 
-    media: list[Path] = []
-    for entry in entries:
-        try:
-            if not entry.is_file():
-                continue
-        except OSError:
-            continue
-
-        if entry.suffix.lower() in extensions:
-            media.append(entry)
-
-    return media
+    items.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in items]
 
 
 def resolve_selected_media(folder: Path, paths: list[str] | None) -> list[Path] | None:

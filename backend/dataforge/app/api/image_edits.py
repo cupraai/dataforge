@@ -59,6 +59,7 @@ def edit_image(
 
 @router.post("/media/image-edit/auto", response_model=AutoAdjustResponse)
 def auto_adjust_image(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an image file"),
     body: ImageEditSpec = ...,
 ) -> AutoAdjustResponse:
@@ -66,7 +67,9 @@ def auto_adjust_image(
     source = original_path_for(resolve_editable_image(path))
 
     try:
-        return AutoAdjustResponse(suggestion=suggest_image_adjust(source, body.masks, body.crop))
+        return AutoAdjustResponse(
+            suggestion=suggest_image_adjust(source, body.masks, body.crop, pool=context.compute)
+        )
     except (ValueError, ImageReadError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc
 

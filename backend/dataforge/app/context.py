@@ -190,6 +190,7 @@ class AppContext:
     async def shutdown(self) -> None:
         await self.feeds.stop()
         await asyncio.to_thread(self.compute.shutdown)
+        self.db.close_all_connections()
 
 
 def create_context(

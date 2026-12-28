@@ -461,6 +461,25 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 self.assertIn("photo.png", names)
             get_default_context().service_status.wait("comfy", timeout=2.0)
 
+    def test_whole_folder_start_skips_snapshot_folder_view(self) -> None:
+        ctx = get_default_context()
+        with (
+            TempMediaFolder() as root,
+            patch.object(
+                ctx.snapshots,
+                "folder_view",
+                side_effect=AssertionError("whole-folder start must not scan snapshot"),
+            ),
+        ):
+            write_media(root, "photo.png")
+            resp = client.post(
+                f"/api/operations/set_captions/start?path={quote(str(root))}",
+                json={"settings": {"caption": "Hi.", "overwrite": True}},
+            )
+
+        self.assertEqual(resp.status_code, 200, resp.text)
+        wait_for_job(resp.json()["id"])
+
 
 if __name__ == "__main__":
     unittest.main()

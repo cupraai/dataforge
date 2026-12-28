@@ -13,6 +13,7 @@ from dataforge.modules.editing.wire import VideoEditSpec
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_edit_backup,
     write_edit_spec,
     write_gif,
@@ -402,7 +403,10 @@ class AutoAdjustVideoTests(unittest.TestCase):
             self.assertEqual(source, edit_sidecars.backup_path_for(media))
             self.assertEqual(masks, [])
             self.assertEqual(crop.width, 0.5)
-            self.assertEqual(read.call_args.kwargs, {"start": 1.0, "end": 3.0, "duration": 8.0})
+            self.assertEqual(
+                read.call_args.kwargs,
+                {"start": 1.0, "end": 3.0, "duration": 8.0, "pool": get_test_context().compute},
+            )
 
     def test_a_suggestion_comes_back_for_the_sampled_pixels(self) -> None:
         import numpy as np
