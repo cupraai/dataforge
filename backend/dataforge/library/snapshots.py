@@ -30,6 +30,7 @@ from dataforge.assets.constants import (
     STAGING_DIR_NAME,
     SYSPROMPT_FILENAME,
     VIDEO_EXTENSIONS,
+    VIDEO_PROJECT_SUFFIX,
     WATERMARK_DIR_NAME,
 )
 from dataforge.assets.facets import Facet, FacetContext, FacetRegistry, current_facets
@@ -43,6 +44,7 @@ from dataforge.library.colors import ColorRow, folder_color_rows, forget_media_c
 from dataforge.modules.captions.instructions import find_instruction_file
 from dataforge.modules.captions.operations.backup_captions import has_caption_backup
 from dataforge.modules.captions.sysprompt import load_sysprompt
+from dataforge.modules.timeline.project import is_draft_file
 from dataforge.platform.context import current_service
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.revisions import next_revision
@@ -123,6 +125,12 @@ def _shell_from_scan(scan: FolderScan) -> tuple[_ShellEntry, ...]:
         )
     if scan.note is not None:
         shell.append(("note", scan.note.name, scan.note.mtime_ns, scan.note.size))
+    # Drafts added, edited, or deleted outside the app must refresh the drafts shelf.
+    for name in sorted(scan.files):
+        if name.lower().endswith(VIDEO_PROJECT_SUFFIX):
+            entry = scan.files[name]
+            if is_draft_file(entry.path):
+                shell.append(("video_project", name, entry.mtime_ns, entry.size))
     return tuple(shell)
 
 

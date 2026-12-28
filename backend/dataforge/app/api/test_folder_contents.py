@@ -223,10 +223,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
 
-            with (
-                patch("dataforge.library.contents.scan_folder", return_value=None),
-                patch("dataforge.library.snapshots.scan_folder", return_value=None),
-            ):
+            with patch("dataforge.library.snapshots.scan_folder", return_value=None):
                 for route in ("contents", "changes"):
                     with self.subTest(route=route):
                         response = client.get(
@@ -323,7 +320,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
                     object.__setattr__(item, "ctime", -1e12)
                 return scanned
 
-            with patch("dataforge.library.contents.scan_folder", side_effect=scan_with_pre_1970):
+            with patch("dataforge.library.snapshots.scan_folder", side_effect=scan_with_pre_1970):
                 response = client.get("/api/folders/contents", params={"path": str(root)})
 
             self.assertEqual(response.status_code, 200)

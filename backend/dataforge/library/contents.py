@@ -7,7 +7,6 @@ from time import perf_counter
 from dataforge.assets.changes import current_changes
 from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.folders import build_breadcrumbs, get_home_folder
-from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.folders import count_folders, list_subfolders
 from dataforge.library.snapshots import current_snapshots
@@ -52,18 +51,17 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
     parent = folder.parent
     parent_path = None if parent == folder else str(resolve_path(parent))
 
-    scan = scan_folder(folder)
-    if scan is None:
+    # Refresh inside SnapshotService's per-folder lock so concurrent writes cannot be overwritten.
+    snapshot = current_snapshots().refresh(folder)
+    if snapshot is None:
         raise _unreadable_folder()
+    scan = snapshot.scan
     scanned = perf_counter()
 
     # Counts come from /api/folders/subfolder-stats.
     subfolders = [
         {"name": entry.name, "path": str(entry.path), "hidden": entry.hidden} for entry in scan.dirs
     ]
-    snapshot = current_snapshots().refresh(folder, scan=scan)
-    if snapshot is None:
-        raise _unreadable_folder()
     items = list(snapshot.items)
     listed = perf_counter()
 

@@ -14,7 +14,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from dataforge.assets.constants import STAGING_DIR_NAME
+from dataforge.assets.constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.facets import Facet, FacetRegistry, current_facets
 from dataforge.assets.stars import set_star_times
 from dataforge.engine.folder_view import ScanFolderView
@@ -342,6 +342,66 @@ class SnapshotMetadataTests(unittest.TestCase):
             self.assertEqual(warm.revision, cold.revision)
             self.assertEqual(builder.call_count, 0)
             self.assertLess(elapsed_ms, 2000.0)
+
+    def test_video_project_draft_changes_bump_revision_and_ignore_export_snapshots(self) -> None:
+        service = SnapshotService()
+        with TempMediaFolder() as root:
+            write_media(root, "alpha.png")
+            s0 = service.refresh(root)
+            assert s0 is not None
+
+            # Export snapshots named after a media file are not drafts.
+            (root / f"clip.mp4{VIDEO_PROJECT_SUFFIX}").write_text("{}", encoding="utf-8")
+            s_export = service.refresh(root)
+            assert s_export is not None
+            self.assertEqual(s_export.revision, s0.revision)
+
+            # Adding a draft bumps revision and forces full resync for older revisions.
+            draft = root / f"edit{VIDEO_PROJECT_SUFFIX}"
+            draft.write_text("{}", encoding="utf-8")
+            s1 = service.refresh(root)
+            assert s1 is not None
+            self.assertGreater(s1.revision, s0.revision)
+            self.assertIsNone(service.changes_since(root, s0.revision))
+
+            # Editing the draft bumps revision and invalidates shell again.
+            draft.write_text('{"clips": []}', encoding="utf-8")
+            s2 = service.refresh(root)
+            assert s2 is not None
+            self.assertGreater(s2.revision, s1.revision)
+            self.assertIsNone(service.changes_since(root, s1.revision))
+
+            # Deleting the draft bumps revision and invalidates shell again.
+            draft.unlink()
+            s3 = service.refresh(root)
+            assert s3 is not None
+            self.assertGreater(s3.revision, s2.revision)
+            self.assertIsNone(service.changes_since(root, s2.revision))
+
+    def test_subfolder_gaining_or_losing_a_file_bumps_revision(self) -> None:
+        service = SnapshotService()
+        with TempMediaFolder() as root:
+            album = root / "Album"
+            album.mkdir()
+            # Backdated so a change landing within the same clock tick still moves mtime.
+            os.utime(album, (1_000_000_000, 1_000_000_000))
+            s0 = service.refresh(root)
+            assert s0 is not None
+
+            added = write_media(album, "alpha.png")
+            s1 = service.refresh(root)
+            assert s1 is not None
+            self.assertGreater(s1.revision, s0.revision)
+            self.assertIsNone(service.changes_since(root, s0.revision))
+
+            os.utime(album, (1_000_000_000, 1_000_000_000))
+            s2 = service.refresh(root)
+            assert s2 is not None
+            added.unlink()
+            s3 = service.refresh(root)
+            assert s3 is not None
+            self.assertGreater(s3.revision, s2.revision)
+            self.assertIsNone(service.changes_since(root, s2.revision))
 
 
 if __name__ == "__main__":
