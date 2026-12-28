@@ -1,5 +1,8 @@
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
 import { appendSnippet } from "@/features/operations/appendSnippet";
-import type { OperationFormProps } from "@/features/operations/defineOperation";
+import { defineOperation, type OperationFormProps } from "@/features/operations/defineOperation";
+import type { VerifyCaptionsJobSettings } from "@/shared/types";
 import { ThinkingControls } from "@/features/operations/forms/CaptionFormControls";
 import { SavedSnippetMenu } from "@/features/operations/SavedSnippetMenu";
 import { SyspromptPlacementMenu } from "@/features/operations/SyspromptPlacementMenu";
@@ -59,3 +62,38 @@ export function VerifyCaptionsForm({
     </>
   );
 }
+
+const DEFAULT_VERIFY_CAPTIONS = emptyAutomationSettings("").verify_captions;
+
+export const verifyCaptionsOperation = defineOperation({
+  id: "verify_captions",
+  description:
+    "A model compares each caption with its picture and reports what does not match. Captions stay as they are.",
+  Form: VerifyCaptionsForm,
+
+  toDraft(saved): VerifyCaptionsJobSettings {
+    return { ...DEFAULT_VERIFY_CAPTIONS, ...saved };
+  },
+
+  fromRun(settings): VerifyCaptionsJobSettings {
+    return { ...DEFAULT_VERIFY_CAPTIONS, ...settings };
+  },
+
+  problem(): string | null {
+    return null;
+  },
+
+  toSettings(draft, context): VerifyCaptionsJobSettings {
+    return {
+      ...draft,
+      thinking: supportedThinking(
+        draft.thinking,
+        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
+      ),
+    };
+  },
+
+  toStep(draft): VerifyCaptionsJobSettings {
+    return { ...draft };
+  },
+});

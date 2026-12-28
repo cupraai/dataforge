@@ -1,11 +1,12 @@
 import { useId } from "react";
-import { DEFAULT_TRIM_LENGTH_SECONDS } from "@/entities/operation/automationPreferences";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import { DEFAULT_TRIM_LENGTH_SECONDS } from "@/entities/operation/definitions/trimVideo";
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
 import { MAX_TRIM_LENGTH_SECONDS, MIN_TRIM_LENGTH_SECONDS } from "@/shared/constants";
-import type { TrimVideoKeep } from "@/shared/types";
+import type { TrimVideoKeep, TrimVideoRunSettings } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
@@ -88,3 +89,70 @@ export function TrimVideoSample({ activeItems, value, plan }: OperationSamplePro
     </div>
   );
 }
+
+function validTrimSeconds(value: number): boolean {
+  return (
+    Number.isFinite(value) && value >= MIN_TRIM_LENGTH_SECONDS && value <= MAX_TRIM_LENGTH_SECONDS
+  );
+}
+
+function trimVideoProblem(draft: TrimVideoRunSettings): string | null {
+  if (draft.reset_trim) return null;
+  if (!validTrimSeconds(draft.max_seconds)) {
+    return `Longest length must be ${MIN_TRIM_LENGTH_SECONDS} to ${MAX_TRIM_LENGTH_SECONDS} s.`;
+  }
+  return null;
+}
+
+export const trimVideoOperation = defineOperation({
+  id: "trim_video",
+  description: "Shortens videos that play longer than a length.",
+  Form: TrimVideoForm,
+  Sample: TrimVideoSample,
+
+  toDraft(saved): TrimVideoRunSettings {
+    return {
+      max_seconds: saved.max_seconds ?? DEFAULT_TRIM_LENGTH_SECONDS,
+      keep: saved.keep ?? "start",
+      reset_trim: false,
+    };
+  },
+
+  fromRun(settings): TrimVideoRunSettings {
+    return {
+      max_seconds: settings.max_seconds ?? DEFAULT_TRIM_LENGTH_SECONDS,
+      keep: settings.keep ?? "start",
+      reset_trim: Boolean(settings.reset_trim),
+    };
+  },
+
+  problem: trimVideoProblem,
+  blocksPlan: (draft) => !draft.reset_trim && trimVideoProblem(draft) !== null,
+
+  toSettings(draft, context): TrimVideoRunSettings {
+    if (draft.reset_trim) {
+      const remembered = context.saved?.trim_video;
+      const fallbackMax = validTrimSeconds(draft.max_seconds)
+        ? draft.max_seconds
+        : DEFAULT_TRIM_LENGTH_SECONDS;
+      return {
+        max_seconds: remembered?.max_seconds ?? fallbackMax,
+        keep: remembered?.keep ?? draft.keep,
+        reset_trim: true,
+      };
+    }
+    return {
+      max_seconds: draft.max_seconds,
+      keep: draft.keep,
+      reset_trim: false,
+    };
+  },
+
+  toStep(draft): TrimVideoRunSettings {
+    return {
+      max_seconds: draft.max_seconds,
+      keep: draft.keep,
+      reset_trim: Boolean(draft.reset_trim),
+    };
+  },
+});

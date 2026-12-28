@@ -28,7 +28,7 @@ interface SerializedScenario {
   browseGroups: Array<{ id: string; label: string; itemIds: string[] }>;
 }
 
-const SNAPSHOT_PATH = path.resolve(import.meta.dirname, "paletteBeforeSnapshot.json");
+const SNAPSHOT_PATH = path.resolve(import.meta.dirname, "../../test/paletteBeforeSnapshot.json");
 
 function serializeRow(item: QuickActionItem): SerializedRow {
   const row: SerializedRow = {

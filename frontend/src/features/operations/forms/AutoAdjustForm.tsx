@@ -1,9 +1,11 @@
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
+import type { AutoAdjustRunSettings } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
 
 export function AutoAdjustForm({ value, onChange, disabled }: OperationFormProps<"auto_adjust">) {
@@ -65,3 +67,39 @@ export function AutoAdjustSample({
     </>
   );
 }
+
+export const autoAdjustOperation = defineOperation({
+  id: "auto_adjust",
+  description:
+    "Applies the Auto wand to each picture and video: exposure, contrast, color intensity and casts.",
+  Form: AutoAdjustForm,
+  Sample: AutoAdjustSample,
+
+  toDraft(): AutoAdjustRunSettings {
+    return { replace_adjustments: false, reset_adjustments: false };
+  },
+
+  fromRun(settings): AutoAdjustRunSettings {
+    return {
+      replace_adjustments: false,
+      reset_adjustments: false,
+      ...settings,
+    };
+  },
+
+  problem: () => null,
+
+  toSettings(draft): AutoAdjustRunSettings {
+    return {
+      replace_adjustments: !draft.reset_adjustments && draft.replace_adjustments,
+      reset_adjustments: draft.reset_adjustments,
+    };
+  },
+
+  toStep(draft): AutoAdjustRunSettings {
+    return {
+      replace_adjustments: !draft.reset_adjustments && draft.replace_adjustments,
+      reset_adjustments: draft.reset_adjustments,
+    };
+  },
+});

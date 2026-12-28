@@ -4,7 +4,7 @@ import { iconCheck, iconCopy } from "@/shared/icons";
 import { makeItem } from "@/test/galleryItemDialog";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { CARD_ACTION_IDS } from "@/entities/preferences/cardOptions";
-import { CARD_ACTION_COMMANDS, cardActionsFor, withCardAction } from "./cardActions";
+import { CARD_ACTION_COMMANDS, withCardAction } from "./cardActions";
 
 const IMAGE = makeItem("photo.png", { file: { media_type: "image" } });
 const VIDEO = makeItem("clip.mp4", { file: { media_type: "video" } });
@@ -13,8 +13,25 @@ const GIF = makeItem("loop.gif", { file: { media_type: "gif" } });
 const AUDIO = makeItem("voice.wav", { file: { media_type: "audio" } });
 const MODEL = makeItem("style.safetensors", { file: { media_type: "model" } });
 
+function resolveActionIds(
+  item: GalleryItem,
+  enabledActions: readonly GalleryCardAction[],
+  selectionMode: boolean,
+): GalleryCardAction[] {
+  return resolveCommands(CARD_ACTION_COMMANDS, {
+    item,
+    enabledActions,
+    selectionMode,
+    copied: false,
+    copiedLabel: "Copied!",
+    onOpen: () => {},
+    onCopyCaption: () => {},
+    onAction: () => {},
+  }).map((cmd) => cmd.id.replace(/^card:/, "") as GalleryCardAction);
+}
+
 function applies(item: GalleryItem, action: GalleryCardAction): boolean {
-  return cardActionsFor(item, [action], false).includes(action);
+  return resolveActionIds(item, [action], false).includes(action);
 }
 
 describe("CARD_ACTION_IDS", () => {
@@ -23,7 +40,7 @@ describe("CARD_ACTION_IDS", () => {
   });
 });
 
-describe("cardActionsFor", () => {
+describe("CARD_ACTION_COMMANDS filtering", () => {
   it.each([
     ["star", IMAGE, true],
     ["star", AUDIO, true],
@@ -77,7 +94,7 @@ describe("cardActionsFor", () => {
   });
 
   it("follows the catalog's order, not the saved list's", () => {
-    expect(cardActionsFor(IMAGE, ["delete", "move_file", "open"], false)).toEqual([
+    expect(resolveActionIds(IMAGE, ["delete", "move_file", "open"], false)).toEqual([
       "open",
       "move_file",
       "delete",
@@ -85,12 +102,12 @@ describe("cardActionsFor", () => {
   });
 
   it("is only Open while selecting, whatever is saved", () => {
-    expect(cardActionsFor(IMAGE, CARD_ACTION_IDS, true)).toEqual(["open"]);
-    expect(cardActionsFor(IMAGE, [], true)).toEqual(["open"]);
+    expect(resolveActionIds(IMAGE, CARD_ACTION_IDS, true)).toEqual(["open"]);
+    expect(resolveActionIds(IMAGE, [], true)).toEqual(["open"]);
   });
 
   it("is empty when nothing is saved", () => {
-    expect(cardActionsFor(IMAGE, [], false)).toEqual([]);
+    expect(resolveActionIds(IMAGE, [], false)).toEqual([]);
   });
 });
 

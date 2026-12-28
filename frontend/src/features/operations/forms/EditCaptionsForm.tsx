@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { sampleOperation } from "@/entities/operation/api/operations";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
 import { appendSnippet } from "@/features/operations/appendSnippet";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
 import { ThinkingControls } from "@/features/operations/forms/CaptionFormControls";
 import { SavedSnippetMenu } from "@/features/operations/SavedSnippetMenu";
@@ -13,7 +15,7 @@ import { SyspromptPlacementMenu } from "@/features/operations/SyspromptPlacement
 import { formatApiError } from "@/shared/api/http";
 import { CAPTION_BACKUP_DIR_NAME } from "@/shared/constants";
 import { iconSparkles } from "@/shared/icons";
-import type { EditCaptionsPreviewResponse } from "@/shared/types";
+import type { EditCaptionsPreviewResponse, EditCaptionsRunSettings } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextArea } from "@/shared/ui/Field";
@@ -178,3 +180,40 @@ export function EditCaptionsSample({
     </div>
   );
 }
+
+const DEFAULT_EDIT_CAPTIONS = emptyAutomationSettings("").edit_captions;
+
+export const editCaptionsOperation = defineOperation({
+  id: "edit_captions",
+  description: "A model rewrites each caption to your instruction.",
+  Form: EditCaptionsForm,
+  Sample: EditCaptionsSample,
+
+  toDraft(saved): EditCaptionsRunSettings {
+    return { ...DEFAULT_EDIT_CAPTIONS, ...saved, backup: true };
+  },
+
+  fromRun(settings): EditCaptionsRunSettings {
+    return { ...DEFAULT_EDIT_CAPTIONS, backup: true, ...settings };
+  },
+
+  problem(draft): string | null {
+    return draft.instruction.trim() ? null : "Enter an instruction.";
+  },
+
+  toSettings(draft, context): EditCaptionsRunSettings {
+    return {
+      ...draft,
+      thinking: supportedThinking(
+        draft.thinking,
+        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
+      ),
+      instruction: draft.instruction.trim(),
+      backup: draft.backup ?? true,
+    };
+  },
+
+  toStep(draft): EditCaptionsRunSettings {
+    return { ...draft };
+  },
+});

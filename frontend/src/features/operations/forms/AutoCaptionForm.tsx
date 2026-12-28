@@ -1,10 +1,14 @@
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { captionPreviewText } from "@/entities/caption/ideogramCaption";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
+import type { AutoCaptionJobSettings } from "@/shared/types";
 import {
   CaptionFormatField,
   ThinkingControls,
@@ -105,3 +109,39 @@ export function AutoCaptionSample({ activeItems, plan }: OperationSampleProps<"a
     </>
   );
 }
+
+const DEFAULT_AUTO_CAPTION = emptyAutomationSettings("").auto_caption;
+
+export const autoCaptionOperation = defineOperation({
+  id: "auto_caption",
+  description:
+    "Writes missing captions and expands short drafts, using the picture and this folder's system prompt.",
+  Form: AutoCaptionForm,
+  Sample: AutoCaptionSample,
+
+  toDraft(saved): AutoCaptionJobSettings {
+    return { ...DEFAULT_AUTO_CAPTION, ...saved };
+  },
+
+  fromRun(settings): AutoCaptionJobSettings {
+    return { ...DEFAULT_AUTO_CAPTION, ...settings };
+  },
+
+  problem(): string | null {
+    return null;
+  },
+
+  toSettings(draft, context): AutoCaptionJobSettings {
+    return {
+      ...draft,
+      thinking: supportedThinking(
+        draft.thinking,
+        context.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
+      ),
+    };
+  },
+
+  toStep(draft): AutoCaptionJobSettings {
+    return { ...draft };
+  },
+});

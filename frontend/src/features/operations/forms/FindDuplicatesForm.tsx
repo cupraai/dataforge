@@ -1,5 +1,6 @@
-import type { OperationFormProps } from "@/features/operations/defineOperation";
-import type { DuplicateThreshold } from "@/shared/types";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { defineOperation, type OperationFormProps } from "@/features/operations/defineOperation";
+import type { DuplicateThreshold, FindDuplicatesJobSettings } from "@/shared/types";
 import { RadioTileGroup, type RadioTileOption } from "@/shared/ui/RadioTileGroup";
 
 const DUPLICATE_OPTIONS: readonly RadioTileOption<DuplicateThreshold>[] = [
@@ -23,3 +24,29 @@ export function FindDuplicatesForm({
     />
   );
 }
+
+const DEFAULT_FIND_DUPLICATES = emptyAutomationSettings("").find_duplicates;
+
+export const findDuplicatesOperation = defineOperation({
+  id: "find_duplicates",
+  description: "Groups pictures that look alike. Nothing is deleted until you decide in Review.",
+  Form: FindDuplicatesForm,
+
+  toDraft(saved): FindDuplicatesJobSettings {
+    return { ...DEFAULT_FIND_DUPLICATES, ...saved };
+  },
+
+  fromRun(settings): FindDuplicatesJobSettings {
+    return { ...DEFAULT_FIND_DUPLICATES, ...settings };
+  },
+
+  problem: () => null,
+
+  toSettings(draft): FindDuplicatesJobSettings {
+    return { threshold: draft.threshold };
+  },
+
+  toStep(draft): FindDuplicatesJobSettings {
+    return { threshold: draft.threshold };
+  },
+});

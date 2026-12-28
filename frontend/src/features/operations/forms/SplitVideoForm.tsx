@@ -1,11 +1,18 @@
 import { useId } from "react";
-import type { OperationFormProps } from "@/features/operations/defineOperation";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { defineOperation, type OperationFormProps } from "@/features/operations/defineOperation";
 import {
+  CLIPS_DIR_NAME,
   MAX_SPLIT_CLIP_SECONDS,
   MIN_SPLIT_CLIP_SECONDS,
   VIDEO_FRAME_RATES,
 } from "@/shared/constants";
-import type { SceneSensitivity, SplitVideoMode, VideoFrameRate } from "@/shared/types";
+import type {
+  SceneSensitivity,
+  SplitVideoJobSettings,
+  SplitVideoMode,
+  VideoFrameRate,
+} from "@/shared/types";
 import { Field } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
@@ -131,3 +138,71 @@ export function SplitVideoForm({ value, onChange, disabled }: OperationFormProps
     </>
   );
 }
+
+const DEFAULT_SPLIT_VIDEO = emptyAutomationSettings("").split_video;
+
+function validClipLength(value: number): boolean {
+  return (
+    Number.isFinite(value) && value >= MIN_SPLIT_CLIP_SECONDS && value <= MAX_SPLIT_CLIP_SECONDS
+  );
+}
+
+function splitVideoProblem(draft: SplitVideoJobSettings): string | null {
+  const active = draft.mode === "scenes" ? draft.longest_seconds : draft.interval_seconds;
+  if (!validClipLength(active)) {
+    return `Clip length must be ${MIN_SPLIT_CLIP_SECONDS} to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+  }
+  if (
+    !Number.isFinite(draft.shortest_seconds) ||
+    draft.shortest_seconds < 0 ||
+    draft.shortest_seconds > MAX_SPLIT_CLIP_SECONDS
+  ) {
+    return `Shortest clip must be 0 to ${MAX_SPLIT_CLIP_SECONDS} s.`;
+  }
+  if (draft.shortest_seconds > active) {
+    return "The shortest clip is longer than the clip length.";
+  }
+  return null;
+}
+
+export const splitVideoOperation = defineOperation({
+  id: "split_video",
+  description: `Cuts each video into MP4 clips in a ${CLIPS_DIR_NAME}/ subfolder. The videos stay as they are.`,
+  Form: SplitVideoForm,
+
+  toDraft(saved): SplitVideoJobSettings {
+    return { ...DEFAULT_SPLIT_VIDEO, ...saved, frame_rate: saved.frame_rate ?? null };
+  },
+
+  fromRun(settings): SplitVideoJobSettings {
+    return { ...DEFAULT_SPLIT_VIDEO, frame_rate: null, ...settings };
+  },
+
+  problem: splitVideoProblem,
+  blocksPlan: (draft) => splitVideoProblem(draft) !== null,
+
+  toSettings(draft, context): SplitVideoJobSettings {
+    const remembered = context.saved?.split_video;
+    return {
+      ...draft,
+      longest_seconds:
+        draft.mode === "scenes"
+          ? draft.longest_seconds
+          : (remembered?.longest_seconds ??
+            (validClipLength(draft.longest_seconds)
+              ? draft.longest_seconds
+              : DEFAULT_SPLIT_VIDEO.longest_seconds)),
+      interval_seconds:
+        draft.mode === "interval"
+          ? draft.interval_seconds
+          : (remembered?.interval_seconds ??
+            (validClipLength(draft.interval_seconds)
+              ? draft.interval_seconds
+              : DEFAULT_SPLIT_VIDEO.interval_seconds)),
+    };
+  },
+
+  toStep(draft): SplitVideoJobSettings {
+    return { ...draft };
+  },
+});

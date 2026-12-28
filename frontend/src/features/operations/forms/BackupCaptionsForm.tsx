@@ -1,4 +1,4 @@
-import type { OperationFormProps } from "@/features/operations/defineOperation";
+import { defineOperation, type OperationFormProps } from "@/features/operations/defineOperation";
 import { formatBackupStamp } from "@/features/operations/forms/captionHelpers";
 import { JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
 import { CAPTION_BACKUP_DIR_NAME } from "@/shared/constants";
@@ -24,3 +24,15 @@ export function BackupCaptionsForm({ context }: OperationFormProps<"backup_capti
     </>
   );
 }
+
+export const backupCaptionsOperation = defineOperation({
+  id: "backup_captions",
+  description: `Copies every caption file into ${CAPTION_BACKUP_DIR_NAME}/, replacing older copies.`,
+  Form: BackupCaptionsForm,
+
+  toDraft: () => ({}),
+  fromRun: () => ({}),
+  problem: () => null,
+  toSettings: () => ({}),
+  toStep: () => ({}),
+});

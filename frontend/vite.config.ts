@@ -160,6 +160,13 @@ export default defineConfig(({ mode }) => {
       },
       overrides: [
         {
+          // Each operation module colocates its form component, optional sample, and registry entry.
+          files: ["src/features/operations/forms/*Form.tsx"],
+          rules: {
+            "react/only-export-components": "off",
+          },
+        },
+        {
           files: ["**/*.test.{ts,tsx}", "src/test/**/*.{ts,tsx}"],
           plugins: ["vitest"],
           rules: {

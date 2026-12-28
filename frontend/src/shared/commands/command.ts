@@ -60,10 +60,6 @@ export interface ResolvedCommand {
   run: () => void;
 }
 
-export function isCommandEnabled(state: CommandState): boolean {
-  return state === "enabled";
-}
-
 function isIconResolver<Context>(
   icon: CommandIcon<Context>,
 ): icon is (context: Context) => AppIcon {

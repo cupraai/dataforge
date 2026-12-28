@@ -1,5 +1,7 @@
 import { formatCount, formatModifiedAt, formatRelativeTime } from "@/shared/lib/format";
-import type { Job, JobType } from "@/shared/types";
+import type { Job } from "@/shared/types";
+import { OPERATION_DEFINITIONS } from "./definitions/registry";
+import type { OperationDefinition } from "./definitions/types";
 import { cancelledCountFromStats, failedCountFromStats, SKIPPED_STATUSES } from "./jobFileResults";
 import { isUnseenJob, jobFinishedMs } from "./jobSeen";
 import {
@@ -21,10 +23,6 @@ export interface JobOutcomeMix {
   failed: number;
   /** Files a cancel left unrun, the interrupted one included. */
   notRun: number;
-}
-
-function stat(job: Job, key: string): number {
-  return job.stats?.[key] ?? 0;
 }
 
 function plural(count: number, one: string, many = `${one}s`): string {
@@ -84,33 +82,10 @@ export function jobState(job: Job): { label: string; tone: JobStateTone } {
   return { label: "Done", tone: "muted" };
 }
 
-/** What a job did to the files it finished: the noun it counts, and the verb. */
-const DONE_WORDS: Record<JobType, readonly ["file" | "caption", string]> = {
-  auto_caption: ["file", "captioned"],
-  set_captions: ["file", "captioned"],
-  replace_captions: ["caption", "changed"],
-  edit_captions: ["caption", "rewritten"],
-  check_caption_rules: ["caption", "checked"],
-  verify_captions: ["caption", "checked"],
-  find_duplicates: ["file", "compared"],
-  check_quality: ["file", "checked"],
-  auto_adjust: ["file", "adjusted"],
-  resize: ["file", "resized"],
-  trim_video: ["file", "shortened"],
-  split_video: ["file", "split"],
-  watermark: ["file", "marked"],
-  batch_rename: ["file", "renamed"],
-  strip_metadata: ["file", "stripped"],
-  backup_captions: ["caption", "copied"],
-  restore_captions: ["caption", "restored"],
-  comfy_run: ["file", "processed"],
-  comfy_showcase: ["file", "made"],
-};
-
 /** "19 files resized, 9 skipped", or what a check found. */
 export function jobOutcomeSentence(job: Job): string {
   const mix = jobOutcomeMix(job);
-  const [noun, verb] = DONE_WORDS[job.job_type];
+  const [noun, verb] = OPERATION_DEFINITIONS[job.job_type].doneWords;
   const headline = jobHeadline(job);
   const parts: string[] = [];
   if (headline) parts.push(headline);
@@ -134,30 +109,8 @@ export function jobOutcomeSentence(job: Job): string {
 /** The one fact beyond the file mix; a clean result only for a completed scan. */
 export function jobHeadline(job: Job): string | null {
   if (!isTerminalJobStatus(job.status)) return null;
-  const completed = job.status === "completed";
-
-  switch (job.job_type) {
-    case "find_duplicates": {
-      const duplicates = stat(job, "duplicate");
-      if (duplicates === 0) return completed ? "No duplicates found" : null;
-      return `${plural(duplicates, "duplicate")} in ${plural(stat(job, "group"), "group")}`;
-    }
-    case "check_quality": {
-      const flagged = stat(job, "flagged");
-      if (flagged === 0) return completed ? "No quality problems found" : null;
-      const unusable = stat(job, "unusable");
-      const files = `${plural(flagged, "file")} flagged`;
-      return unusable > 0 ? `${files}, ${unusable} with errors` : files;
-    }
-    case "verify_captions":
-    case "check_caption_rules": {
-      const issues = stat(job, "issues_found");
-      if (issues === 0) return completed ? "No caption issues found" : null;
-      return `${plural(issues, "caption")} flagged`;
-    }
-    default:
-      return null;
-  }
+  const def = OPERATION_DEFINITIONS[job.job_type] as OperationDefinition;
+  return def.headline ? def.headline(job, job.status === "completed") : null;
 }
 
 function formatRate(secondsPerUnit: number, unit: string): string {

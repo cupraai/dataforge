@@ -2,7 +2,7 @@ import { GENERATING_JOBS } from "@/entities/operation/generatingJobs";
 import { JOB_GROUPS } from "@/entities/operation/jobMeta";
 import {
   emptyAutomationSettings,
-  type JobSettingsByType,
+  type AutomationSettings,
 } from "@/entities/operation/automationPreferences";
 import { MAX_WORKFLOW_STEPS } from "@/shared/constants";
 import type { JobType, OnFailedFiles, Workflow, WorkflowStep } from "@/shared/types";
@@ -43,7 +43,7 @@ export function stepDialogSettings(step: WorkflowStep): unknown {
   if (step.job_type !== "comfy_run") return step.settings;
   const { preset, seed, prompt_text, inputs, overwrite_candidates } = step.settings;
   // A step never generates, so the output fields only fill the dialog's shape.
-  const comfy: JobSettingsByType["comfy_run"] = {
+  const comfy: AutomationSettings["comfy_run"] = {
     ...emptyAutomationSettings("").comfy_run,
     preset,
     overwrite_candidates,

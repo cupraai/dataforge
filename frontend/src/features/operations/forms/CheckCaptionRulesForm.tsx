@@ -1,4 +1,4 @@
-import type { OperationFormProps } from "@/features/operations/defineOperation";
+import { defineOperation, type OperationFormProps } from "@/features/operations/defineOperation";
 import { JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
 import { CAPTION_RULES_FILENAME } from "@/shared/constants";
 import { iconFileText } from "@/shared/icons";
@@ -55,3 +55,15 @@ export function CheckCaptionRulesForm({ context }: OperationFormProps<"check_cap
     </div>
   );
 }
+
+export const checkCaptionRulesOperation = defineOperation({
+  id: "check_caption_rules",
+  description: "Checks every caption against this folder's caption rules. No model needed.",
+  Form: CheckCaptionRulesForm,
+
+  toDraft: () => ({}),
+  fromRun: () => ({}),
+  problem: () => null,
+  toSettings: () => ({}),
+  toStep: () => ({}),
+});

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
+import { OPERATION_DEFINITIONS } from "@/entities/operation/definitions/registry";
 import type { JobGroup } from "@/entities/operation/jobMeta";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import type { VisionLlmInfo } from "@/entities/service/visionLlm";
@@ -143,8 +144,11 @@ export interface OperationUi<Id extends OperationId> {
   problem(draft: OperationDraft<Id>, context: DraftContext): string | null;
   toSettings(draft: OperationDraft<Id>, context: DraftContext): OperationSettings[Id];
   toStep?(draft: OperationDraft<Id>, context: DraftContext): StepSettings[Id];
-  /** One-line workflow step summary; reads the loaded model's thinking choices from `context`. */
-  summary(settings: StepSettings[Id], context: SummaryContext): string;
+  /**
+   * Whether `draft` breaks wire-schema numeric/length bounds that `/plan` rejects with 422.
+   * Text/empty-field errors still go to `/plan` so the strip, legend, and file count stay live.
+   */
+  blocksPlan?(draft: OperationDraft<Id>): boolean;
   /** Optional right-column sample view shown beside the outcome strip; returns `null` when empty. */
   Sample?: ComponentType<OperationSampleProps<Id>>;
 }
@@ -154,7 +158,12 @@ export type OperationRegistry = {
 };
 
 export function defineOperation<Id extends OperationId>(
-  definition: OperationUi<Id>,
+  definition: Omit<OperationUi<Id>, "icon" | "group">,
 ): OperationUi<Id> {
-  return definition;
+  const meta = OPERATION_DEFINITIONS[definition.id];
+  return {
+    ...definition,
+    icon: meta.icon,
+    group: meta.group,
+  };
 }

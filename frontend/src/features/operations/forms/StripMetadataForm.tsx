@@ -1,3 +1,4 @@
+import { defineOperation } from "@/features/operations/defineOperation";
 import { JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
 import { iconInfo } from "@/shared/icons";
 
@@ -11,3 +12,16 @@ export function StripMetadataForm() {
     </>
   );
 }
+
+export const stripMetadataOperation = defineOperation({
+  id: "strip_metadata",
+  description:
+    "Removes EXIF, XMP, text and workflow metadata, video tags and chapters. The picture is not re-encoded.",
+  Form: StripMetadataForm,
+
+  toDraft: () => ({}),
+  fromRun: () => ({}),
+  problem: () => null,
+  toSettings: () => ({}),
+  toStep: () => ({}),
+});

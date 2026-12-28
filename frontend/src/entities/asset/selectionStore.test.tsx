@@ -57,6 +57,26 @@ describe("selectionStore", () => {
     expect(useSelectionStore.getState().selectedPaths).toBe(refBefore);
   });
 
+  it("falls back to the clicked item when selectRange has no visible anchor or targets itself", () => {
+    const ordered = ["/p/1.png", "/p/2.png", "/p/3.png"];
+    const store = useSelectionStore.getState();
+
+    store.resetFolder();
+    store.selectRange(ordered, "/p/2.png");
+    expect([...useSelectionStore.getState().selectedPaths]).toEqual(["/p/2.png"]);
+
+    // Anchor persists when filtered out; Shift+click selects only the clicked item.
+    store.resetFolder();
+    store.toggle("/p/hidden.png");
+    store.selectRange(ordered, "/p/3.png");
+    expect([...useSelectionStore.getState().selectedPaths]).toEqual(["/p/hidden.png", "/p/3.png"]);
+
+    store.resetFolder();
+    store.toggle("/p/2.png");
+    store.selectRange(ordered, "/p/2.png");
+    expect([...useSelectionStore.getState().selectedPaths]).toEqual(["/p/2.png"]);
+  });
+
   it("re-renders only the card subscribed to the toggled path", () => {
     const onRenderA = vi.fn<(selected: boolean) => void>();
     const onRenderB = vi.fn<(selected: boolean) => void>();
