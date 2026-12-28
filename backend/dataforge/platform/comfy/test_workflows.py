@@ -367,6 +367,92 @@ class PromptNodeTests(unittest.TestCase):
         self.assertIsNone(parse(payload).prompt_node)
 
 
+class ReferenceTests(unittest.TestCase):
+    """Titled loaders each take a file of their own."""
+
+    def references(self, **nodes: dict) -> dict:
+        return {"3": node("SaveImage", {"filename_prefix": "out"}), **nodes}
+
+    def test_titled_loaders_are_references_in_kind_and_number_order(self) -> None:
+        workflow = parse(
+            self.references(
+                **{
+                    "10": node("LoadAudio", {"audio": "a.wav"}, "DataForge Audio 1"),
+                    "11": node("LoadVideo", {"file": "a.mp4"}, "DataForge Video 1"),
+                    "12": node("LoadImage", {"image": "a.png"}, "DataForge Image 10"),
+                    "13": node("LoadImage", {"image": "b.png"}, "DataForge Image 2"),
+                    "14": node("VHS_LoadVideo", {"video": "b.mp4"}, "DataForge Motion"),
+                }
+            )
+        )
+
+        self.assertEqual(
+            [(entry.name, entry.key, entry.kind) for entry in workflow.references],
+            [
+                ("Image 2", "image", "image"),
+                ("Image 10", "image", "image"),
+                ("Motion", "video", "video"),
+                ("Video 1", "file", "video"),
+                ("Audio 1", "audio", "audio"),
+            ],
+        )
+        self.assertTrue(workflow.generates)
+        self.assertEqual(workflow.custom_inputs, ())
+
+    def test_a_reference_never_stands_in_for_the_source(self) -> None:
+        payload = graph(
+            **{"4": node("LoadImage", {"image": "style.png"}, "DataForge Style")},
+        )
+
+        workflow = parse(payload)
+
+        self.assertEqual(workflow.input_node, "1")
+        self.assertEqual([entry.node for entry in workflow.references], ["4"])
+
+    def test_two_loaders_of_one_name_are_refused(self) -> None:
+        loader = node("LoadImage", {"image": "a.png"}, "DataForge Image 1")
+
+        with self.assertRaisesRegex(ComfyWorkflowError, 'several loaders titled "DataForge Image'):
+            parse(self.references(**{"4": loader, "5": loader}))
+
+    def test_a_loader_whose_file_is_wired_in_is_refused(self) -> None:
+        loader = node("LoadImage", {"image": ["9", 0]}, "DataForge Image 1")
+
+        with self.assertRaisesRegex(ComfyWorkflowError, "through a connection"):
+            parse(self.references(**{"4": loader}))
+
+    def test_every_reference_needs_its_file(self) -> None:
+        workflow = parse(
+            self.references(**{"4": node("LoadVideo", {"file": "a.mp4"}, "DataForge Video 1")})
+        )
+
+        prompt = build_comfy_prompt(
+            workflow,
+            media_ref=None,
+            filename_prefix="x",
+            reference_refs={"Video 1": "dataforge/clip.mp4"},
+        )
+        self.assertEqual(prompt["4"]["inputs"]["file"], "dataforge/clip.mp4")
+        with self.assertRaisesRegex(ComfyWorkflowError, '"Video 1" of "upscale-2x" has no file'):
+            build_comfy_prompt(workflow, media_ref=None, filename_prefix="x")
+
+    def test_the_core_video_loader_can_be_the_source(self) -> None:
+        workflow = parse(
+            {
+                "1": node("LoadVideo", {"file": "a.mp4"}),
+                "3": node("SaveVideo", {"filename_prefix": "out", "video": ["1", 0]}),
+            }
+        )
+
+        self.assertEqual((workflow.input_key, workflow.source_kind), ("file", "video"))
+
+    def test_sound_is_never_the_source(self) -> None:
+        with self.assertRaisesRegex(ComfyWorkflowError, "'image' or 'video'"):
+            parse(
+                self.references(**{"4": node("LoadAudio", {"audio": "a.wav"}, "DataForge Input")})
+            )
+
+
 class CustomInputTests(unittest.TestCase):
     def test_each_custom_title_becomes_an_input_typed_by_its_value(self) -> None:
         payload = graph(

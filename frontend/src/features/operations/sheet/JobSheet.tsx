@@ -174,6 +174,8 @@ export function JobSheet({
         ...base.comfy_run,
         mode: "generate",
         prompt_text: embedded.generation.prompt_text ?? "",
+        // The remembered ones belong to a preset's loaders, which may share a name with these.
+        references: {},
       };
     }
     return base;

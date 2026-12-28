@@ -158,6 +158,36 @@ class SnapshotDeltaAndHistoryTests(unittest.TestCase):
                 {item["file"]["name"] for item in delta.updated}, {"alpha.png", "beta.png"}
             )
 
+    def test_item_paths_are_spelled_as_on_disk_whoever_asks(self) -> None:
+        """A client matches items by path, so a second spelling shows the file twice."""
+        service = _new_service()
+        with TempMediaFolder() as root:
+            folder = root / "Harbor"
+            folder.mkdir()
+            real = folder.resolve()
+            other = Path(str(folder).lower())
+            if os.name != "nt":
+                other = root / "link"
+                other.symlink_to(folder, target_is_directory=True)
+            write_media(folder, "alpha.png")
+
+            opened = service.refresh(other)
+            assert opened is not None
+            self.assertEqual(
+                [item["file"]["path"] for item in opened.items], [str(real / "alpha.png")]
+            )
+
+            write_media(folder, "beta.png")
+            service.refresh(other)
+            write_media(folder, "gamma.png")
+            service.refresh(folder)
+            delta = service.changes_since(folder, opened.revision)
+            assert delta is not None
+            self.assertEqual(
+                [item["file"]["path"] for item in delta.added],
+                [str(real / "beta.png"), str(real / "gamma.png")],
+            )
+
     def test_unknown_or_evicted_revision_requests_full_resync(self) -> None:
         service = _new_service(max_history=2)
         with TempMediaFolder() as root:

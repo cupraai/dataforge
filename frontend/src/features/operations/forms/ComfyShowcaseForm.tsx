@@ -14,7 +14,7 @@ import { validateFilePrefix } from "@/features/operations/forms/editingHelpers";
 import { describeLora, loraLabel, showcaseBody } from "@/features/operations/showcase";
 import { ShowcaseSetMenu } from "@/features/operations/ShowcaseSetMenu";
 import { ShowcaseSubjects } from "@/features/operations/ShowcaseSubjects";
-import { StartFilePicker } from "@/features/operations/StartFilePicker";
+import { MediaFilePicker } from "@/features/operations/MediaFilePicker";
 import {
   LORA_STRENGTH_LIMIT,
   MAX_COMFY_GENERATE_PREFIX_LENGTH,
@@ -320,8 +320,9 @@ export function ComfyShowcaseForm({
                     {selectedPreset?.source_kind && (
                       <Field label={`Start ${selectedPreset.source_kind}, optional`}>
                         {() => (
-                          <StartFilePicker
+                          <MediaFilePicker
                             kind={selectedPreset.source_kind!}
+                            name={`start ${selectedPreset.source_kind}`}
                             value={item.source_path ?? null}
                             items={context.folderItems}
                             disabled={Boolean(disabled)}

@@ -144,7 +144,9 @@ describe("JobSheet", () => {
       ...queryOptions,
       queryFn: async () => ({
         base_url: "http://comfy.test",
-        presets: [{ name: "Upscale", inputs: [], source_kind: "image", generates: false }],
+        presets: [
+          { name: "Upscale", inputs: [], references: [], source_kind: "image", generates: false },
+        ],
         available: true,
         error: null,
       }),

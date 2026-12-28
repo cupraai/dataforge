@@ -26,6 +26,7 @@ const UPSCALE_PRESET: ComfyPresetSummary = {
   accepts_generation_seed: true,
   accepts_loras: true,
   inputs: [],
+  references: [],
 };
 
 const PORTRAIT_PRESET: ComfyPresetSummary = {
@@ -37,6 +38,20 @@ const PORTRAIT_PRESET: ComfyPresetSummary = {
   accepts_generation_seed: true,
   accepts_loras: true,
   inputs: [],
+  references: [],
+};
+
+/** Reference-to-video: every loader is titled, so each takes a file of its own. */
+const REFERENCE_PRESET: ComfyPresetSummary = {
+  ...PORTRAIT_PRESET,
+  name: "References",
+  references: [
+    { name: "Image 1", kind: "image" },
+    { name: "Image 2", kind: "image" },
+    { name: "Image 3", kind: "image" },
+    { name: "Video 1", kind: "video" },
+    { name: "Audio 1", kind: "audio" },
+  ],
 };
 
 function renderNativeSheet(initialJob: JobType, overrides: Partial<JobSheetProps> = {}) {
@@ -348,6 +363,67 @@ describe("ported native review, editing, and generation forms", () => {
 
     await user.click(runBtn);
     await waitFor(() => expect(requestsTo(startUrl, "POST")).toHaveLength(1));
+  });
+
+  it("gives every reference a slot that keeps its place and sends the filled ones", async () => {
+    const user = userEvent.setup();
+    const { requestsTo } = installMockBackend({ comfyPresets: [REFERENCE_PRESET] });
+    const startUrl = `/api/operations/comfy_run/start?path=${encodeURIComponent(FOLDER)}`;
+    const [anna, ben, walk, voice] = ["anna.png", "ben.png", "walk.mp4", "voice.wav"].map((name) =>
+      mediaItem(name, FOLDER),
+    );
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.comfy_run = {
+      ...settings.comfy_run,
+      preset: "References",
+      by_preset: {
+        References: {
+          mode: "generate",
+          prompt_text: "",
+          inputs: {},
+          references: {
+            "Image 1": anna.file.path,
+            "Image 3": ben.file.path,
+            "Video 1": "C:\\elsewhere\\run.mp4",
+          },
+        },
+      },
+    };
+    renderNativeSheet("comfy_run", { settings, folderItems: [anna, ben, walk, voice] });
+    const dialog = screen.getByRole("dialog", { name: "Run ComfyUI workflow" });
+    const slots = await within(dialog).findByRole("group", { name: "References, optional" });
+    const slotNames = () =>
+      within(slots)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"))
+        .filter((label) => !label?.startsWith("Remove"));
+
+    // A remembered file of another folder is dropped, as a start file is.
+    expect(slotNames()).toEqual([
+      "Image 1: anna.png",
+      "Image 2: none",
+      "Image 3: ben.png",
+      "Video 1: none",
+      "Audio 1: none",
+    ]);
+
+    await user.click(within(slots).getByRole("button", { name: "Remove Image 1" }));
+    await user.click(within(slots).getByRole("button", { name: "Audio 1: none" }));
+    await user.click(await screen.findByRole("option", { name: "voice.wav" }));
+    expect(slotNames()).toEqual([
+      "Image 1: none",
+      "Image 2: none",
+      "Image 3: ben.png",
+      "Video 1: none",
+      "Audio 1: voice.wav",
+    ]);
+
+    const make = await within(dialog).findByRole("button", { name: "Make 1 file" });
+    await waitFor(() => expect(make).toBeEnabled());
+    await user.click(make);
+    await waitFor(() => expect(requestsTo(startUrl, "POST")).toHaveLength(1));
+    const { settings: sent } = JSON.parse(String(requestsTo(startUrl, "POST")[0][1]?.body));
+    expect(sent.references).toEqual({ "Image 3": ben.file.path, "Audio 1": voice.file.path });
   });
 
   it("plans comfy_showcase via /plan and starts generically", async () => {

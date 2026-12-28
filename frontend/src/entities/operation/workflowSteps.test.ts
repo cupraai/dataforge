@@ -72,7 +72,7 @@ describe("workflow steps", () => {
       count: 1,
       name_prefix: "",
       caption_from_prompt: false,
-      by_preset: { upscale: { seed: 7, prompt_text: "sharp", inputs: {} } },
+      by_preset: { upscale: { seed: 7, prompt_text: "sharp", inputs: {}, references: {} } },
     });
     expect(stepDialogSettings(resize)).toBe(resize.settings);
   });

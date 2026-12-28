@@ -4,35 +4,53 @@ import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { groupIntoRows, rowCacheKey } from "@/shared/lib/groupIntoRows";
 import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 import { useSearchPopup } from "@/shared/hooks/useSearchPopup";
-import { iconCheck, iconChevronDown, iconImage, iconX } from "@/shared/icons";
+import {
+  iconAudioLines,
+  iconCheck,
+  iconChevronDown,
+  iconImage,
+  iconVideo,
+  iconX,
+  type AppIcon,
+} from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatDurationSeconds } from "@/shared/lib/format";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
-import type { ComfySourceKind, GalleryItem } from "@/shared/types";
+import type { ComfyMediaKind, GalleryItem } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
 import { SearchInput } from "@/shared/ui/SearchInput";
+import { Tooltip } from "@/shared/ui/Tooltip";
 
 /** The picker's styles lay out as many. */
-const START_FILE_COLUMNS = 4;
+const PICKER_COLUMNS = 4;
 
 /** Close to a row's height, until it is measured. */
 const ROW_ESTIMATE = 176;
 const ROW_GAP = 8;
 
-function matchesKind(item: GalleryItem, kind: ComfySourceKind): boolean {
-  if (kind === "image") return item.file.media_type === "image";
-  return item.file.media_type === "video" || item.file.media_type === "gif";
+const KINDS: Record<ComfyMediaKind, { one: string; many: string; icon: AppIcon }> = {
+  image: { one: "image", many: "images", icon: iconImage },
+  video: { one: "video", many: "videos", icon: iconVideo },
+  audio: { one: "audio file", many: "audio files", icon: iconAudioLines },
+};
+
+function matchesKind(item: GalleryItem, kind: ComfyMediaKind): boolean {
+  if (kind === "video") {
+    return item.file.media_type === "video" || item.file.media_type === "gif";
+  }
+  return item.file.media_type === kind;
 }
 
 function dimensions(item: GalleryItem): string | null {
   return item.file.width && item.file.height ? `${item.file.width} × ${item.file.height}` : null;
 }
 
-/** Newest first: a start file is usually one just made for the showcase. */
+/** Newest first: the file is usually one just made for the run. */
 function newestFirst(a: GalleryItem, b: GalleryItem): number {
   return (
     (b.file.modified_at ?? "").localeCompare(a.file.modified_at ?? "") ||
@@ -40,7 +58,16 @@ function newestFirst(a: GalleryItem, b: GalleryItem): number {
   );
 }
 
+function Preview({ kind, src }: { kind: ComfyMediaKind; src: string }) {
+  return kind === "audio" ? (
+    <AudioWaveform src={src} className="media-file-picker__waveform" />
+  ) : (
+    <img src={src} alt="" loading="lazy" draggable={false} />
+  );
+}
+
 interface TileGridProps {
+  kind: ComfyMediaKind;
   items: readonly GalleryItem[];
   value: string | null;
   active: number;
@@ -54,6 +81,7 @@ interface TileGridProps {
 
 /** Only the rows in view: a folder can hold thousands of files. */
 function TileGrid({
+  kind,
   items,
   value,
   active,
@@ -67,7 +95,7 @@ function TileGrid({
   // Owned here: a parent's ref attaches after the virtualizer first looks for it, and the
   // list would open empty.
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => groupIntoRows([...items], START_FILE_COLUMNS), [items]);
+  const rows = useMemo(() => groupIntoRows([...items], PICKER_COLUMNS), [items]);
   // Flags TanStack Virtual for the React Compiler, which this app does not use.
   // oxlint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -81,21 +109,21 @@ function TileGrid({
 
   // Keeps the keyboard's tile in view, and opens on the chosen one.
   const { scrollToIndex } = virtualizer;
-  const activeRow = Math.floor(active / START_FILE_COLUMNS);
+  const activeRow = Math.floor(active / PICKER_COLUMNS);
   useEffect(() => {
     if (rows.length > 0) scrollToIndex?.(activeRow, { align: "auto" });
   }, [activeRow, rows.length, scrollToIndex]);
 
   return (
-    <div ref={scrollRef} className="start-file-picker__scroll">
+    <div ref={scrollRef} className="media-file-picker__scroll">
       {items.length === 0 ? (
-        <p className="start-file-picker__empty">{emptyText}</p>
+        <p className="media-file-picker__empty">{emptyText}</p>
       ) : (
         <div
           id={listId}
           role="listbox"
           aria-label={label}
-          className="start-file-picker__list"
+          className="media-file-picker__list"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >
           {virtualizer.getVirtualItems().map((row) => (
@@ -104,11 +132,11 @@ function TileGrid({
               ref={virtualizer.measureElement}
               data-index={row.index}
               role="presentation"
-              className="start-file-picker__row"
+              className="media-file-picker__row"
               style={{ transform: `translateY(${row.start}px)` }}
             >
               {(rows[row.index] ?? []).map((item, column) => {
-                const index = row.index * START_FILE_COLUMNS + column;
+                const index = row.index * PICKER_COLUMNS + column;
                 const chosen = item.file.path === value;
                 return (
                   /* oxlint-disable-next-line
@@ -123,37 +151,35 @@ function TileGrid({
                     aria-posinset={index + 1}
                     aria-label={item.file.name}
                     className={classNames(
-                      "start-file-picker__tile",
-                      index === active && "start-file-picker__tile--active",
-                      chosen && "start-file-picker__tile--chosen",
+                      "media-file-picker__tile",
+                      index === active && "media-file-picker__tile--active",
+                      chosen && "media-file-picker__tile--chosen",
                     )}
                     onPointerMove={() => onActivate(index)}
                     onClick={() => onPick(item)}
                   >
-                    <span className="start-file-picker__media">
+                    <span className="media-file-picker__media">
                       {/* The gallery's own thumbnail, so it is usually cached already. */}
-                      <img
+                      <Preview
+                        kind={kind}
                         src={galleryThumbnailPreviewUrl(
                           item.file.path,
                           item.file.modified_at,
                           item.file.size,
                         )}
-                        alt=""
-                        loading="lazy"
-                        draggable={false}
                       />
                       {item.file.duration != null && (
-                        <span className="start-file-picker__duration">
+                        <span className="media-file-picker__duration">
                           {formatDurationSeconds(item.file.duration)}
                         </span>
                       )}
                       {chosen && (
-                        <span className="start-file-picker__check" aria-hidden="true">
+                        <span className="media-file-picker__check" aria-hidden="true">
                           <Icon icon={iconCheck} />
                         </span>
                       )}
                     </span>
-                    <MiddleTruncate text={item.file.name} className="start-file-picker__name" />
+                    <MiddleTruncate text={item.file.name} className="media-file-picker__name" />
                   </div>
                 );
               })}
@@ -165,18 +191,31 @@ function TileGrid({
   );
 }
 
-interface StartFilePickerProps {
-  kind: ComfySourceKind;
+interface MediaFilePickerProps {
+  kind: ComfyMediaKind;
+  /** What the file is for, as in the middle of a sentence: "start image", or a slot's own name. */
+  name: string;
   value: string | null;
-  /** The open folder's media; a saved set may point elsewhere and still runs. */
+  /** The open folder's media; a saved run may point elsewhere and still works. */
   items: readonly GalleryItem[];
   disabled: boolean;
+  /** A square with the name below it, for one of several; otherwise a field of its own. */
+  tile?: boolean;
   onChange: (path: string | null) => void;
 }
 
-/** Picks a start file by its picture. The search field keeps focus while the arrows move. */
-export function StartFilePicker({ kind, value, items, disabled, onChange }: StartFilePickerProps) {
-  const noun = kind === "image" ? "images" : "videos";
+/** Picks a file by its picture. The search field keeps focus while the arrows move. */
+export function MediaFilePicker({
+  kind,
+  name,
+  value,
+  items,
+  disabled,
+  tile = false,
+  onChange,
+}: MediaFilePickerProps) {
+  const { one, many, icon } = KINDS[kind];
+  const title = name.charAt(0).toUpperCase() + name.slice(1);
   const candidates = useMemo(
     () => items.filter((item) => matchesKind(item, kind)).sort(newestFirst),
     [items, kind],
@@ -214,12 +253,22 @@ export function StartFilePicker({ kind, value, items, disabled, onChange }: Star
   };
 
   const chosen = value === null ? null : items.find((item) => item.file.path === value);
-  const name = value === null ? null : folderLeafName(value);
+  const fileName = value === null ? null : folderLeafName(value);
 
-  const total = `${candidates.length} ${candidates.length === 1 ? kind : noun}`;
-  let meta = `Choose one of this folder's ${noun}`;
+  const total = `${candidates.length} ${candidates.length === 1 ? one : many}`;
+  let meta = `Choose one of this folder's ${many}`;
   if (chosen) meta = dimensions(chosen) ?? "Choose another";
   else if (value !== null) meta = `In ${folderLeafName(parentFolderPath(value))}`;
+
+  const thumb = (
+    <span className="media-file-picker__thumb" aria-hidden="true">
+      {value === null ? (
+        <Icon icon={icon} />
+      ) : (
+        <Preview kind={kind} src={optionalThumbnailUrl(value, 256)} />
+      )}
+    </span>
+  );
 
   return (
     /* oxlint-disable-next-line
@@ -227,43 +276,49 @@ export function StartFilePicker({ kind, value, items, disabled, onChange }: Star
        -- catches Escape from the trigger and panel */
     <div
       ref={rootRef}
-      className={classNames("start-file-picker", value !== null && "start-file-picker--clearable")}
+      className={classNames(
+        "media-file-picker",
+        tile && "media-file-picker--tile",
+        value !== null && "media-file-picker--filled",
+      )}
       onKeyDown={handleRootKeyDown}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="start-file-picker__trigger"
-        aria-label={`Start ${kind}: ${name ?? "none"}`}
-        disabled={disabled}
-        {...triggerProps}
-        aria-haspopup="dialog"
-      >
-        <span className="start-file-picker__thumb" aria-hidden="true">
-          {value === null ? (
-            <Icon icon={iconImage} />
+      <Tooltip content={tile ? fileName : null}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="media-file-picker__trigger"
+          aria-label={`${title}: ${fileName ?? "none"}`}
+          disabled={disabled}
+          {...triggerProps}
+          aria-haspopup="dialog"
+        >
+          {thumb}
+          {tile ? (
+            <span className="media-file-picker__slot">{title}</span>
           ) : (
-            <img src={optionalThumbnailUrl(value, 256)} alt="" />
+            <>
+              <span className="media-file-picker__text">
+                {fileName === null ? (
+                  <span className="media-file-picker__title">No {name}</span>
+                ) : (
+                  <MiddleTruncate text={fileName} className="media-file-picker__title" />
+                )}
+                <span className="media-file-picker__meta">{meta}</span>
+              </span>
+              <Icon icon={iconChevronDown} className="media-file-picker__chevron" />
+            </>
           )}
-        </span>
-        <span className="start-file-picker__text">
-          {name === null ? (
-            <span className="start-file-picker__title">No start {kind}</span>
-          ) : (
-            <MiddleTruncate text={name} className="start-file-picker__title" />
-          )}
-          <span className="start-file-picker__meta">{meta}</span>
-        </span>
-        <Icon icon={iconChevronDown} className="start-file-picker__chevron" />
-      </button>
+        </button>
+      </Tooltip>
       {value !== null && (
         <IconButton
           icon={iconX}
-          label={`Remove start ${kind}`}
+          label={`Remove ${name}`}
           tooltip={false}
-          size="xs"
+          size={tile ? "2xs" : "xs"}
           variant="ghost"
-          className="start-file-picker__clear"
+          className="media-file-picker__clear"
           disabled={disabled}
           onClick={() => {
             onChange(null);
@@ -278,35 +333,36 @@ export function StartFilePicker({ kind, value, items, disabled, onChange }: Star
         open={open}
         exitDuration={DURATION_QUICK_MS}
         id={menuId}
-        className="start-file-picker__panel"
+        className="media-file-picker__panel"
         role="dialog"
-        label={`Choose a start ${kind}`}
-        placement="top-end"
+        label={`Choose ${name}`}
+        placement={tile ? "top-start" : "top-end"}
       >
-        <div className="start-file-picker__head">
+        <div className="media-file-picker__head">
           <SearchInput
             ref={searchRef}
-            label={`Search ${noun}`}
-            placeholder={`Search ${noun}`}
-            className="start-file-picker__search"
+            label={`Search ${many}`}
+            placeholder={`Search ${many}`}
+            className="media-file-picker__search"
             {...searchProps({
               count: matches.length,
-              columns: START_FILE_COLUMNS,
+              columns: PICKER_COLUMNS,
               onPick: (index) => pick(matches[index]),
             })}
           />
-          <span className="start-file-picker__count" aria-live="polite">
+          <span className="media-file-picker__count" aria-live="polite">
             {needle ? `${matches.length} of ${candidates.length}` : total}
           </span>
         </div>
         <TileGrid
+          kind={kind}
           items={matches}
           value={value}
           active={activeOf(matches.length)}
           listId={listId}
           optionId={optionId}
-          label={kind === "image" ? "Images" : "Videos"}
-          emptyText={needle ? `No ${noun} match.` : `This folder has no ${noun}.`}
+          label={many.charAt(0).toUpperCase() + many.slice(1)}
+          emptyText={needle ? `No ${many} match.` : `This folder has no ${many}.`}
           onActivate={setActive}
           onPick={pick}
         />

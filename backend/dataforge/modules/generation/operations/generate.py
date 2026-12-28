@@ -4,7 +4,6 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import httpx
 
@@ -13,9 +12,9 @@ from dataforge.engine.operation import SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
 from dataforge.modules.generation.generator import (
+    LOADABLE_EXTENSIONS,
     PROCESSED_STAT_KEYS,
     SEED_LIMIT,
-    START_FILE_EXTENSIONS,
     GenerationRun,
     Generator,
     caption_text_for,
@@ -24,15 +23,18 @@ from dataforge.modules.generation.generator import (
     validate_name_prefix,
 )
 from dataforge.modules.generation.prompts.extract import load_embedded_generation
+from dataforge.modules.generation.references import (
+    MEDIA_NOUNS,
+    reference_files,
+    upload_references,
+    without_empty_loaders,
+)
 from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyError,
-    ComfyUnavailableError,
-    fetch_node_info,
     open_comfy_client,
     upload_media,
 )
-from dataforge.platform.comfy.sourceless import without_source
 from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
     ComfyWorkflow,
@@ -84,41 +86,30 @@ def start_file(workflow: ComfyWorkflow, start_path: str | None) -> Path | None:
     path = normalize_user_path(raw)
     if not path.is_file():
         raise ValueError(f"The start file {path.name} is no longer there.")
-    if path.suffix.lower() not in START_FILE_EXTENSIONS[kind]:
-        noun = "an image" if kind == "image" else "a video"
+    if path.suffix.lower() not in LOADABLE_EXTENSIONS[kind]:
         raise ValueError(
-            f'The start file {path.name} is not {noun}, and the preset "{workflow.preset}" '
-            "loads one."
+            f"The start file {path.name} is not {MEDIA_NOUNS[kind]}, and the preset "
+            f'"{workflow.preset}" loads one.'
         )
     return path
 
 
-def _start_run(
-    client: httpx.Client, workflow: ComfyWorkflow, start: Path | None, tag: str
-) -> tuple[ComfyWorkflow | None, str | None]:
-    """The workflow each run submits in place of the loaded one, and the start file's name."""
-    if workflow.input_node is None:
-        return None, None
+def _load_files(
+    client: httpx.Client,
+    workflow: ComfyWorkflow,
+    start: Path | None,
+    references: Mapping[str, Path],
+    tag: str,
+) -> tuple[ComfyWorkflow, str | None, dict[str, str]]:
+    """The workflow each run submits, and ComfyUI's names for the start file and references."""
+    run = without_empty_loaders(client, workflow, references, source=start is not None)
+    media_ref = None
     if start is not None:
         try:
-            return None, upload_media(client, start, name=f"{tag}_start{start.suffix.lower()}")
+            media_ref = upload_media(client, start, name=f"{tag}_start{start.suffix.lower()}")
         except ComfyError as exc:
             raise ValueError(f"The start file was not uploaded: {exc}") from exc
-
-    infos: dict[str, dict[str, Any] | None] = {}
-
-    def node_info(class_type: str) -> dict[str, Any] | None:
-        if class_type not in infos:
-            infos[class_type] = fetch_node_info(client, class_type)
-        return infos[class_type]
-
-    try:
-        return without_source(workflow, node_info), None
-    except ComfyUnavailableError as exc:
-        raise ValueError(f"ComfyUI is not reachable: {exc}") from exc
-    except ComfyWorkflowError as exc:
-        kind = workflow.source_kind or "image"
-        raise ValueError(f"No start {kind} was chosen, and {exc} Choose one.") from exc
+    return run, media_ref, upload_references(client, references, tag)
 
 
 def _default_prefix(preset: str, workflow: ComfyWorkflow, source: object) -> str:
@@ -137,9 +128,10 @@ def validate_comfy_generate_folder(
     name_prefix: str = "",
     source: Mapping[str, object] | None = None,
     start_path: str | None = None,
+    references: Mapping[str, str] | None = None,
 ) -> ComfyWorkflow:
     """Refuse at queue time what would fail on the first run; does not probe ComfyUI, so
-    whether a workflow runs without its start file is only known once it runs."""
+    whether a workflow runs without a file is only known once it runs."""
     refuse_staging_folder(folder)
 
     try:
@@ -164,6 +156,7 @@ def validate_comfy_generate_folder(
 
     validate_name_prefix(name_prefix_for(_default_prefix(preset, workflow, source), name_prefix))
     start_file(workflow, start_path)
+    reference_files(workflow, references or {})
     return workflow
 
 
@@ -190,12 +183,13 @@ def run_comfy_generate_job(
     caption_from_prompt: bool = False,
     source: Mapping[str, object] | None = None,
     start_path: str | None = None,
+    references: Mapping[str, str] | None = None,
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
     app_settings: EffectiveSettings,
 ) -> dict[str, object]:
-    # The preset, file or start file may have changed while queued.
+    # The preset or any of its files may have changed while queued.
     workflow = validate_comfy_generate_folder(
         folder,
         preset=preset,
@@ -204,8 +198,10 @@ def run_comfy_generate_job(
         name_prefix=name_prefix,
         source=source,
         start_path=start_path,
+        references=references,
     )
     start = start_file(workflow, start_path)
+    files = reference_files(workflow, references or {})
     prompt_text = prompt_text.strip()
     changes.sweep(folder)
     generator = Generator(
@@ -229,8 +225,10 @@ def run_comfy_generate_job(
 
     client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=app_settings)
     try:
-        bare, media_ref = _start_run(client, workflow, start, generator.job_tag)
-        seeded = bool((bare or workflow).seed_nodes)
+        run_workflow, media_ref, reference_refs = _load_files(
+            client, workflow, start, files, generator.job_tag
+        )
+        seeded = bool(run_workflow.seed_nodes)
         for index in range(1, count + 1):
             if should_cancel and should_cancel():
                 stats[CANCELLED] = count - index + 1
@@ -247,7 +245,8 @@ def run_comfy_generate_job(
                     caption_text,
                     run_seed,
                     media_ref=media_ref,
-                    workflow=bare,
+                    reference_refs=reference_refs,
+                    workflow=run_workflow,
                 ),
             )
             seed_note = f"Seed {run_seed}" if run_seed is not None else None

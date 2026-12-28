@@ -55,6 +55,15 @@ class ComfyWorkflowEndpointTests(unittest.TestCase):
                 "class_type": "SaveImage",
                 "inputs": {"images": ["3", 0], "filename_prefix": "b"},
             },
+            "5": {
+                "class_type": "LoadImage",
+                "inputs": {"image": "style.png"},
+                "_meta": {"title": "DataForge Style"},
+            },
+            "6": {
+                "class_type": "SaveImage",
+                "inputs": {"images": ["5", 0], "filename_prefix": "c"},
+            },
         }
         with TempMediaFolder() as root:
             media = write_media(root, "comfy.png", text_chunks={"prompt": json.dumps(graph)})
@@ -70,9 +79,14 @@ class ComfyWorkflowEndpointTests(unittest.TestCase):
                 "inputs": [],
                 "prompt_text": None,
                 "source_kind": None,
+                "references": [],
             },
         )
         self.assertEqual(branches["4"]["generation"]["source_kind"], "image")
+        self.assertIsNone(branches["6"]["generation"]["source_kind"])
+        self.assertEqual(
+            branches["6"]["generation"]["references"], [{"name": "Style", "kind": "image"}]
+        )
 
     def test_editor_workflow_is_trimmed_to_the_requested_output(self) -> None:
         prompt = json.dumps(

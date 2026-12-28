@@ -37,6 +37,8 @@ export interface ComfyRunSheetDraft {
   inputs: Record<string, string>;
   overwrite_candidates: boolean;
   start_path: string | null;
+  /** Chosen files by reference name, also ones another preset names. */
+  references: Record<string, string>;
   count: number;
   name_prefix: string;
   caption_from_prompt: boolean;

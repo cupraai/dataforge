@@ -144,7 +144,13 @@ describe("ComfyWorkflowDialog", () => {
     const user = userEvent.setup();
     const onClose = vi.fn<() => void>();
     const onGenerate = vi.fn<(workflow: EmbeddedGenerateWorkflow) => void>();
-    const generation = { accepts_prompt: true, accepts_seed: true, inputs: [], prompt_text: "fog" };
+    const generation = {
+      accepts_prompt: true,
+      accepts_seed: true,
+      inputs: [],
+      references: [],
+      prompt_text: "fog",
+    };
     const textToImage = makeBranch({ node_id: "7", label: "Forest shot", generation });
     vi.spyOn(api, "fetchComfyWorkflowPrompts").mockResolvedValue(
       makeResponse({
@@ -185,7 +191,7 @@ describe("ComfyWorkflowDialog", () => {
   });
 
   it("offers no Generate where nothing handles it", async () => {
-    const generation = { accepts_prompt: false, accepts_seed: false, inputs: [] };
+    const generation = { accepts_prompt: false, accepts_seed: false, inputs: [], references: [] };
     renderDialog(makeResponse({ branches: [makeBranch({ generation })] }));
 
     await screen.findByRole("region", { name: "Settings of this output" });

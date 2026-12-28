@@ -18,6 +18,7 @@ function kindName(node: ComfyMapNode, passNumber: number | undefined): string {
     case "prompt":
       return node.role === "negative" ? "Negative prompt" : "Prompt";
     case "input":
+      if (node.reference) return node.reference;
       return node.media === "video"
         ? "Start video"
         : node.media === "audio"

@@ -901,6 +901,7 @@ class JobSettingsPersistenceTests(unittest.TestCase):
                             "inputs": comfy_body["inputs"],
                             "mode": None,
                             "start_path": None,
+                            "references": {},
                         }
                     },
                 },
@@ -955,6 +956,53 @@ class ComfyPresetMapRunValuesTests(unittest.TestCase):
 
         prompt = next(box for box in branch["map"] if box["kind"] == "prompt")
         self.assertIn("a lighthouse", " ".join([prompt["label"], *prompt["detail"]]))
+
+    def test_references_are_listed_and_only_chosen_ones_drawn(self) -> None:
+        with tempfile.TemporaryDirectory() as presets:
+            Path(presets, "r2v.json").write_text(
+                json.dumps(
+                    {
+                        "1": {
+                            "class_type": "LoadImage",
+                            "inputs": {"image": "x.png"},
+                            "_meta": {"title": "DataForge Image 1"},
+                        },
+                        "2": {
+                            "class_type": "LoadVideo",
+                            "inputs": {"file": "x.mp4"},
+                            "_meta": {"title": "DataForge Video 1"},
+                        },
+                        "3": {
+                            "class_type": "KSampler",
+                            "inputs": {"seed": 1, "image": ["1", 0], "video": ["2", 0]},
+                        },
+                        "9": {
+                            "class_type": "SaveImage",
+                            "inputs": {"filename_prefix": "out", "images": ["3", 0]},
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch.dict(os.environ, {"COMFY_WORKFLOWS_DIR": presets}),
+                patch("dataforge.app.api.comfy_presets.probe_available", return_value=True),
+            ):
+                listed = client.get("/api/automation/comfy-process/presets").json()
+                response = client.post(
+                    "/api/automation/comfy-process/map",
+                    json={"preset": "r2v", "references": {"Video 1": "C:/renders/walk.mp4"}},
+                )
+
+        self.assertEqual(
+            listed["presets"][0]["references"],
+            [{"name": "Image 1", "kind": "image"}, {"name": "Video 1", "kind": "video"}],
+        )
+        inputs = [box for box in response.json()["branch"]["map"] if box["kind"] == "input"]
+        self.assertEqual(
+            [(box["reference"], box["label"], box["media"]) for box in inputs],
+            [("Video 1", "walk.mp4", "video")],
+        )
 
     def test_the_chosen_start_file_names_the_loader(self) -> None:
         with tempfile.TemporaryDirectory() as presets:

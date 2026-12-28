@@ -45,6 +45,11 @@ from dataforge.modules.generation.candidates import (
     write_candidate_sidecar,
 )
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_PROCESS_EXTENSIONS
+from dataforge.modules.generation.references import (
+    reference_files,
+    upload_references,
+    without_empty_loaders,
+)
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
@@ -136,6 +141,7 @@ def validate_comfy_process_folder(
     preset: str = "",
     prompt_text: str = "",
     inputs: Mapping[str, object] | None = None,
+    references: Mapping[str, str] | None = None,
     selected_paths: list[Path] | None = None,
 ) -> None:
     """Refuse at queue time what would fail on the first file; does not probe ComfyUI."""
@@ -169,6 +175,8 @@ def validate_comfy_process_folder(
             f"nowhere to put a prompt. Title one in ComfyUI and re-export it, or clear the "
             f"prompt to run the workflow as saved."
         )
+
+    reference_files(workflow, references or {})
 
     if not filter_media_list(list_comfy_process_files(folder), selected_paths):
         raise ValueError("No media to process in this folder")
@@ -260,6 +268,7 @@ def _process_one(
     # None runs the graph's saved prompt; "" (an empty caption) is written as it is.
     prompt_text: str | None,
     custom_values: dict[str, ComfyInputValue],
+    reference_refs: Mapping[str, str],
     client_id: str,
     should_cancel: ShouldCancel | None,
     acquire_slot: SlotAcquirer | None = None,
@@ -277,6 +286,7 @@ def _process_one(
         seed=seed,
         prompt_text=prompt_text,
         custom_values=custom_values,
+        reference_refs=reference_refs,
     )
 
     # Waiting on ComfyUI claims nothing; only staging the result claims the file.
@@ -362,6 +372,7 @@ def run_comfy_process_job(
     seed: int | None = None,
     prompt_text: str = "",
     inputs: Mapping[str, object] | None = None,
+    references: Mapping[str, str] | None = None,
     overwrite_candidates: bool = False,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
@@ -374,16 +385,14 @@ def run_comfy_process_job(
         preset=preset,
         prompt_text=prompt_text,
         inputs=inputs,
+        references=references,
         selected_paths=selected_paths,
     )
 
-    workflow = load_comfy_workflow(preset)
-    custom_values = resolve_custom_inputs(workflow, inputs or {})
+    saved_workflow = load_comfy_workflow(preset)
+    custom_values = resolve_custom_inputs(saved_workflow, inputs or {})
+    files = reference_files(saved_workflow, references or {})
     media_files = filter_media_list(list_comfy_process_files(folder), selected_paths)
-
-    output_dir = staging_dir(folder)
-    output_dir.mkdir(exist_ok=True)
-    sweep_comfy_temp_files(folder, changes=changes)
 
     stats: dict[str, int] = {"total": len(media_files)}
     job_tag = uuid.uuid4().hex[:8]
@@ -411,6 +420,7 @@ def run_comfy_process_job(
                 seed=seed,
                 prompt_text=prompt,
                 custom_values=custom_values,
+                reference_refs=reference_refs,
                 client_id=client_id,
                 should_cancel=should_cancel,
                 acquire_slot=acquire_slot,
@@ -436,6 +446,17 @@ def run_comfy_process_job(
         return FileOutcome.counted("success", preview=str(destination))
 
     try:
+        workflow = without_empty_loaders(
+            client,
+            saved_workflow,
+            files,
+            # A workflow step has nowhere to choose one.
+            remedy="Choose one in Run ComfyUI workflow.",
+        )
+        reference_refs = upload_references(client, files, job_tag)
+        # Only now, so a run refused above leaves no empty folder.
+        staging_dir(folder).mkdir(exist_ok=True)
+        sweep_comfy_temp_files(folder, changes=changes)
         return run_media_job(
             folder,
             media_files,

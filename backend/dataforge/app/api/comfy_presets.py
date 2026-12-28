@@ -14,6 +14,7 @@ from dataforge.modules.generation.wire import (
     ComfyOutputBranch,
     ComfyPresetInput,
     ComfyPresetMapResponse,
+    ComfyPresetReference,
     ComfyPresetsResponse,
     ComfyPresetSummary,
     ComfyPresetTextResponse,
@@ -96,6 +97,10 @@ def list_comfy_process_presets(
                 source_kind=preset.source_kind,
                 accepts_generation_seed=preset.accepts_generation_seed,
                 saved_seed=preset.saved_seed,
+                references=[
+                    ComfyPresetReference(name=entry.name, kind=entry.kind)
+                    for entry in preset.references
+                ],
             )
             for preset in list_comfy_presets()
         ],
@@ -171,6 +176,10 @@ def map_comfy_workflow(body: ComfyWorkflowMapRequest) -> ComfyPresetMapResponse:
         generates=generates,
         start_name=path_leaf_name(body.start_path) if body.start_path else None,
         prompt_typed=bool(prompt_text),
+        references={
+            entry.node: path_leaf_name(body.references.get(entry.name, "").strip()) or None
+            for entry in workflow.references
+        },
     )
     return ComfyPresetMapResponse(
         name=workflow.preset,

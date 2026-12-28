@@ -17,6 +17,7 @@ from PIL import Image, UnidentifiedImageError
 from dataforge.assets.changes import Changes, Direction, FileChange
 from dataforge.assets.claims import ClaimActivity, MediaBusyError
 from dataforge.assets.constants import (
+    AUDIO_EXTENSIONS,
     COMFY_CANDIDATE_SUFFIXES,
     IMAGE_EXTENSIONS,
     MOTION_EXTENSIONS,
@@ -47,7 +48,7 @@ from dataforge.platform.comfy.execution import ComfyRunCancelled, await_outputs
 from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import ComfyWorkflow, build_comfy_prompt
-from dataforge.platform.wire import ComfyInputValue
+from dataforge.platform.wire import ComfyInputValue, ComfyMediaKind
 
 # Omit ``cancelled`` and a cancelled run looks complete.
 PROCESSED_STAT_KEYS = ("success", "comfy_error", "write_error")
@@ -58,9 +59,13 @@ SEED_LIMIT = 2**32
 #: Anything else may write a clip and gets the video timeout.
 _STILL_OUTPUT_CLASSES = frozenset({"SaveImage", "PreviewImage", "SaveImageWebsocket"})
 
-#: A start file's kind, as the gallery tells them apart; one the loader cannot read fails with
-#: ComfyUI's own error.
-START_FILE_EXTENSIONS = {"image": IMAGE_EXTENSIONS, "video": MOTION_EXTENSIONS}
+#: What a loader takes by kind, as the gallery tells files apart; one the loader cannot read
+#: fails with ComfyUI's own error.
+LOADABLE_EXTENSIONS: dict[ComfyMediaKind, set[str]] = {
+    "image": IMAGE_EXTENSIONS,
+    "video": MOTION_EXTENSIONS,
+    "audio": AUDIO_EXTENSIONS,
+}
 
 #: Characters Windows refuses in a name.
 _UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -149,6 +154,8 @@ class GenerationRun:
     seed: int | None
     #: The uploaded start file, for a preset with a source loader.
     media_ref: str | None = None
+    #: The uploaded references by name.
+    reference_refs: Mapping[str, str] = field(default_factory=dict)
     loras: tuple[LoraRef, ...] = ()
     model_outputs: Mapping[str, int] = field(default_factory=dict)
     #: Runs instead of the generator's own, with the same output node.
@@ -241,6 +248,7 @@ class Generator:
             # Empty means run the graph as saved.
             prompt_text=run.prompt_text or None,
             custom_values=run.custom_values,
+            reference_refs=run.reference_refs,
         )
         return with_loras(workflow, prompt, run.loras, run.model_outputs)
 

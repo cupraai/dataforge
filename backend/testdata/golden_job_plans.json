@@ -909,7 +909,8 @@
           "kind": "text",
           "default": ""
         }
-      ]
+      ],
+      "references": []
     },
     "enhance_video": {
       "name": "enhance_video",
@@ -919,7 +920,8 @@
       "accepts_seed": true,
       "accepts_generation_seed": true,
       "accepts_loras": false,
-      "inputs": []
+      "inputs": [],
+      "references": []
     },
     "text_to_image": {
       "name": "text_to_image",
@@ -940,7 +942,8 @@
           "kind": "number",
           "default": 4
         }
-      ]
+      ],
+      "references": []
     },
     "portrait_lora": {
       "name": "portrait_lora",
@@ -950,7 +953,8 @@
       "accepts_seed": true,
       "accepts_generation_seed": true,
       "accepts_loras": true,
-      "inputs": []
+      "inputs": [],
+      "references": []
     }
   },
   "scenarios": [
@@ -16400,6 +16404,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -16660,6 +16665,7 @@
           "inputs": {},
           "overwrite_candidates": true,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -16921,6 +16927,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17173,6 +17180,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 4,
           "name_prefix": "valley",
           "caption_from_prompt": false
@@ -17393,6 +17401,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17451,6 +17460,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 2,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17509,6 +17519,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17622,6 +17633,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17735,6 +17747,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17848,6 +17861,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -17961,6 +17975,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -18076,6 +18091,7 @@
           },
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -18191,6 +18207,7 @@
           },
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -18304,6 +18321,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -18396,6 +18414,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 101,
           "name_prefix": "",
           "caption_from_prompt": false
@@ -18488,6 +18507,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 2,
           "name_prefix": "bad/prefix",
           "caption_from_prompt": false
@@ -18580,6 +18600,7 @@
           "inputs": {},
           "overwrite_candidates": false,
           "start_path": null,
+          "references": {},
           "count": 1,
           "name_prefix": "",
           "caption_from_prompt": false

@@ -35,6 +35,7 @@ from dataforge.modules.generation.wire import (
     ComfyOutputBranch,
     ComfyParameter,
     ComfyPresetInput,
+    ComfyPresetReference,
     ComfyPromptText,
     ComfySamplingStage,
     ComfySharedSettings,
@@ -69,6 +70,9 @@ def _generation(workflow: ComfyWorkflow | None) -> ComfyEmbeddedGeneration | Non
         ],
         prompt_text=workflow.saved_prompt_text,
         source_kind=workflow.source_kind,
+        references=[
+            ComfyPresetReference(name=entry.name, kind=entry.kind) for entry in workflow.references
+        ],
     )
 
 
@@ -98,6 +102,7 @@ def _map_node(node: MapNode) -> ComfyMapNode:
         feeds=node.feeds,
         role=node.role,
         media=node.media,
+        reference=node.reference,
         settings=_parameters(node.settings),
     )
 

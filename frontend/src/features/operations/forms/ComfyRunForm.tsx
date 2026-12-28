@@ -16,10 +16,12 @@ import {
   comfyDraftFromSaved,
   parseComfyInputs,
   parseComfySeed,
+  presetReferenceFiles,
 } from "@/features/operations/forms/comfyRunHelpers";
 import { validateFilePrefix } from "@/features/operations/forms/editingHelpers";
+import { MediaFilePicker } from "@/features/operations/MediaFilePicker";
+import { ReferenceSlots } from "@/features/operations/ReferenceSlots";
 import { JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
-import { StartFilePicker } from "@/features/operations/StartFilePicker";
 import {
   COMFY_CAPTION_TOKEN,
   MAX_COMFY_GENERATE_COUNT,
@@ -85,6 +87,10 @@ export function ComfyRunForm({
   const startKind = embedded
     ? embedded.generation.source_kind
     : (selectedPreset?.source_kind ?? null);
+  // A saved workflow is not tied to a folder, so its steps have no files to choose from.
+  const references = editOnly
+    ? []
+    : ((embedded ? embedded.generation : selectedPreset)?.references ?? []);
 
   const pickPreset = (nextPreset: string, extra?: Partial<OperationDraft<"comfy_run">>) => {
     if (context.saved?.comfy_run) {
@@ -94,7 +100,7 @@ export function ComfyRunForm({
         preset: nextPreset,
       });
     } else {
-      onChange({ preset: nextPreset, inputs: {}, ...extra });
+      onChange({ preset: nextPreset, inputs: {}, references: {}, ...extra });
     }
   };
 
@@ -102,9 +108,11 @@ export function ComfyRunForm({
     ? `The workflow stored in ${embedded.mediaName} (${embedded.branch.label}).`
     : selectedPreset?.source_kind
       ? `Loads a ${selectedPreset.source_kind === "video" ? "video" : "picture"}${generating ? " to start from, if you choose one." : "."}`
-      : selectedPreset
-        ? "Makes pictures without a source."
-        : undefined;
+      : references.length > 0
+        ? "Makes new files from the prompt and the references you choose."
+        : selectedPreset
+          ? "Makes pictures without a source."
+          : undefined;
 
   return (
     <>
@@ -242,8 +250,9 @@ export function ComfyRunForm({
       {generating && startKind && (
         <Field label={`Start ${startKind}, optional`}>
           {() => (
-            <StartFilePicker
+            <MediaFilePicker
               kind={startKind}
+              name={`start ${startKind}`}
               value={value.start_path}
               items={context.folderItems}
               disabled={Boolean(disabled)}
@@ -251,6 +260,16 @@ export function ComfyRunForm({
             />
           )}
         </Field>
+      )}
+
+      {references.length > 0 && (
+        <ReferenceSlots
+          references={references}
+          files={value.references}
+          items={context.folderItems}
+          disabled={Boolean(disabled)}
+          onChange={(files) => onChange({ references: files })}
+        />
       )}
 
       {generating ? (
@@ -313,6 +332,7 @@ export function ComfyRunSample({ value, context }: OperationSampleProps<"comfy_r
     [selectedPreset, value.inputs],
   );
   const parsedSeed = parseComfySeed(value.seed);
+  const presetReferences = (embedded ? embedded.generation : selectedPreset)?.references;
 
   const request = useMemo<ComfyWorkflowMapRequest>(
     () => ({
@@ -323,20 +343,25 @@ export function ComfyRunSample({ value, context }: OperationSampleProps<"comfy_r
       seed: parsedSeed,
       inputs: parsedInputs,
       start_path: generating ? value.start_path : null,
+      references: presetReferenceFiles(value.references, presetReferences ?? []),
     }),
     [
       embedded,
       generating,
       parsedInputs,
       parsedSeed,
+      presetReferences,
       value.preset,
       value.prompt_text,
+      value.references,
       value.start_path,
     ],
   );
 
   if (!embedded && !value.preset) return null;
-  return <ComfyPresetMap request={request} saved={embedded?.branch} />;
+  // As saved it loads every reference, while a run leaves the empty ones out.
+  const saved = presetReferences?.length ? undefined : embedded?.branch;
+  return <ComfyPresetMap request={request} saved={saved} />;
 }
 
 const DEFAULT_COMFY_RUN = emptyAutomationSettings("").comfy_run;
@@ -369,6 +394,10 @@ function comfyDraftFromRun(
       "start_path" in settings && settings.start_path !== undefined
         ? settings.start_path
         : base.start_path,
+    references:
+      "references" in settings && settings.references !== undefined
+        ? settings.references
+        : base.references,
     count: "count" in settings && settings.count !== undefined ? settings.count : base.count,
     name_prefix:
       "name_prefix" in settings && settings.name_prefix !== undefined
@@ -455,6 +484,10 @@ export const comfyRunOperation = defineOperation({
       overwrite_candidates: draft.overwrite_candidates,
       mode: generating ? "generate" : "edit",
       start_path: generating ? draft.start_path : null,
+      references: presetReferenceFiles(
+        draft.references,
+        (context.comfyEmbedded?.generation ?? context.comfyPreset)?.references ?? [],
+      ),
       count: draft.count,
       name_prefix: draft.name_prefix.trim(),
       caption_from_prompt: draft.caption_from_prompt,

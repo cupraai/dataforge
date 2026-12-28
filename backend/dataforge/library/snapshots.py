@@ -252,13 +252,16 @@ def folder_cover(
     ]
 
 
-def _folder_key(folder: Path) -> str:
+def _spelled_as_on_disk(folder: Path) -> Path:
     # Match preference_folder_key / watch_key so mapped Windows drive letters stay aligned.
     try:
-        resolved = str(resolve_path(folder))
+        return resolve_path(folder)
     except OSError:
-        resolved = str(folder)
-    return os.path.normcase(resolved)
+        return folder
+
+
+def _folder_key(folder: Path) -> str:
+    return os.path.normcase(str(_spelled_as_on_disk(folder)))
 
 
 def _folder_colors(scan: FolderScan, store: MediaColorStore) -> dict[str, ColorRow]:
@@ -834,7 +837,9 @@ class SnapshotService:
         return final_entries, added_items, updated_items
 
     def refresh(self, folder: Path, *, scan: FolderScan | None = None) -> FolderSnapshot | None:
-        key = _folder_key(folder)
+        # The watcher asks by its lower-cased key, and clients match items by their exact path.
+        folder = _spelled_as_on_disk(folder)
+        key = os.path.normcase(str(folder))
         with self._folder_lock(key):
             with self._lock:
                 prev = self._snapshots.get(key)

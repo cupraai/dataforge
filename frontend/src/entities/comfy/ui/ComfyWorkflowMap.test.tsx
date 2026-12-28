@@ -117,6 +117,30 @@ describe("ComfyWorkflowMap", () => {
     ]);
   });
 
+  it("calls a reference by its slot and any other loaded file by its kind", () => {
+    const start: ComfyMapNode = {
+      id: "8",
+      kind: "input",
+      label: "dawn.png",
+      detail: [],
+      status: "ran",
+      feeds: ["4"],
+      settings: [],
+      media: "image",
+    };
+    const reference: ComfyMapNode = {
+      ...start,
+      id: "9",
+      label: "walk.mp4",
+      media: "video",
+      reference: "Video 1",
+    };
+    renderMap({ map: [start, reference, ...MAP] });
+
+    expect(box("Start image: dawn.png")).toBeInTheDocument();
+    expect(box("Video 1: walk.mp4")).toBeInTheDocument();
+  });
+
   it("lights what belongs to the pointed box and dims the rest until the pointer leaves", () => {
     const { container } = renderMap();
     const map = screen.getByRole("group", { name: "Workflow map" });

@@ -60,6 +60,35 @@ SOURCE_WORKFLOW = {
     "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out", "images": ["3", 0]}},
 }
 
+#: Two pictures and a sound a sampler may each go without, as reference-to-video exports have.
+REFERENCE_WORKFLOW = {
+    "1": {
+        "class_type": "LoadImage",
+        "inputs": {"image": "a.png"},
+        "_meta": {"title": "DataForge Image 1"},
+    },
+    "2": {
+        "class_type": "LoadImage",
+        "inputs": {"image": "b.png"},
+        "_meta": {"title": "DataForge Image 2"},
+    },
+    "4": {
+        "class_type": "LoadAudio",
+        "inputs": {"audio": "c.wav"},
+        "_meta": {"title": "DataForge Audio 1"},
+    },
+    "3": {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": 7,
+            "image.image_1": ["1", 0],
+            "image.image_2": ["2", 0],
+            "audio.audio_1": ["4", 0],
+        },
+    },
+    "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out", "images": ["3", 0]}},
+}
+
 
 def png_bytes(colour: str = "blue") -> bytes:
     buffer = io.BytesIO()
@@ -80,6 +109,7 @@ class Workspace:
             ("plain", PLAIN_WORKFLOW),
             ("upscale", EDIT_WORKFLOW),
             ("i2v", SOURCE_WORKFLOW),
+            ("r2v", REFERENCE_WORKFLOW),
         ):
             (self.presets / f"{name}.json").write_text(json.dumps(graph), encoding="utf-8")
         self._previous = os.environ.get("COMFY_WORKFLOWS_DIR")
@@ -123,7 +153,8 @@ def comfy_handler(
 
         if path == "/object_info/KSampler":
             group = "optional" if image_optional else "required"
-            return httpx.Response(200, json={"KSampler": {"input": {group: {"image": ["IMAGE"]}}}})
+            inputs = {"image": ["IMAGE"], "audio": ["AUDIO"]}
+            return httpx.Response(200, json={"KSampler": {"input": {group: inputs}}})
 
         if path == "/prompt":
             state["count"] += 1
@@ -237,6 +268,22 @@ class ValidateTests(unittest.TestCase):
                         workspace.folder, preset="i2v", start_path=str(path)
                     )
                 self.assertIn(reason, str(caught.exception))
+
+    def test_a_reference_must_be_known_there_and_what_its_loader_takes(self) -> None:
+        with Workspace() as workspace:
+            picture = write_media(workspace.folder, "a.png")
+            validate_comfy_generate_folder(
+                workspace.folder, preset="r2v", references={"Image 2": str(picture), "Image 1": ""}
+            )
+            for references, reason in (
+                ({"Image 3": str(picture)}, 'no loader titled "DataForge Image 3"'),
+                ({"Image 1": str(workspace.folder / "gone.png")}, "Image 1: gone.png is no longer"),
+                ({"Audio 1": str(picture)}, "Audio 1: a.png is not an audio file"),
+            ):
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    validate_comfy_generate_folder(
+                        workspace.folder, preset="r2v", references=references
+                    )
 
     def test_a_prompt_is_refused_when_the_preset_has_nowhere_to_put_it(self) -> None:
         with Workspace() as workspace:
@@ -517,6 +564,66 @@ class RunJobTests(unittest.TestCase):
 
         self.assertEqual(submitted, [])
         self.assertRegex(str(caught.exception), r'^No start image was chosen, .*"KSampler"')
+
+    def test_references_are_uploaded_once_and_empty_ones_left_out(self) -> None:
+        submitted: list[dict] = []
+        uploads: list[str] = []
+        with Workspace() as workspace:
+            picture = write_media(workspace.folder, "a.png")
+            sound = write_media(workspace.folder, "c.wav")
+            result = run_with(
+                comfy_handler(submitted=submitted, uploads=uploads),
+                workspace.folder,
+                preset="r2v",
+                count=2,
+                references={"Image 2": str(picture), "Audio 1": str(sound)},
+            )
+
+            self.assertEqual(result["stats"]["success"], 2)
+
+        self.assertEqual(len(uploads), 2)
+        for prompt in submitted:
+            self.assertNotIn("1", prompt)
+            self.assertEqual(prompt["2"]["inputs"]["image"], "dataforge/upload-1.png")
+            self.assertEqual(prompt["4"]["inputs"]["audio"], "dataforge/upload-2.png")
+            self.assertEqual(
+                {key: value for key, value in prompt["3"]["inputs"].items() if key != "seed"},
+                {"image.image_2": ["2", 0], "audio.audio_1": ["4", 0]},
+            )
+
+    def test_one_file_in_two_slots_is_uploaded_once(self) -> None:
+        submitted: list[dict] = []
+        uploads: list[str] = []
+        with Workspace() as workspace:
+            picture = str(write_media(workspace.folder, "a.png"))
+            run_with(
+                comfy_handler(submitted=submitted, uploads=uploads),
+                workspace.folder,
+                preset="r2v",
+                references={"Image 1": picture, "Image 2": picture},
+            )
+
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual(
+            [submitted[0][node]["inputs"]["image"] for node in ("1", "2")],
+            ["dataforge/upload-1.png"] * 2,
+        )
+
+    def test_a_reference_the_workflow_needs_fails_before_anything_runs(self) -> None:
+        submitted: list[dict] = []
+        with (
+            Workspace() as workspace,
+            self.assertRaisesRegex(
+                ValueError, r'^Image 1 has no file, and the preset "r2v" .*"KSampler".*Choose one'
+            ),
+        ):
+            run_with(
+                comfy_handler(submitted=submitted, image_optional=False),
+                workspace.folder,
+                preset="r2v",
+            )
+
+        self.assertEqual(submitted, [])
 
     def test_a_failed_prompt_is_counted_without_stopping_the_run(self) -> None:
         with Workspace() as workspace:

@@ -27,6 +27,7 @@ function listPresets(names: string[], generates: boolean) {
     accepts_prompt: true,
     accepts_seed: true,
     inputs: [],
+    references: [],
     generates,
     accepts_loras: true,
     source_kind: null,

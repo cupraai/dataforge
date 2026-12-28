@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
@@ -12,7 +13,12 @@ from typing import Any
 
 from dataforge.platform.comfy.settings import get_comfy_workflows_dir
 from dataforge.platform.files.paths import sanitize_entry_name
-from dataforge.platform.wire import ComfyInputKind, ComfyInputValue, ComfySourceKind
+from dataforge.platform.wire import (
+    ComfyInputKind,
+    ComfyInputValue,
+    ComfyMediaKind,
+    ComfySourceKind,
+)
 
 WORKFLOW_EXTENSION = ".json"
 
@@ -27,7 +33,8 @@ MASK_NODE_TITLE = "DataForge Mask"
 #: A showcase chains its LoRAs after this node's model output; several nodes each get the chain.
 MODEL_NODE_TITLE = "DataForge Model"
 
-#: Other nodes with this prefix are custom inputs, named by the rest of the title.
+#: Other nodes with this prefix are named by the rest of the title: a loader is a reference,
+#: anything else a custom input.
 CUSTOM_INPUT_TITLE_PREFIX = "DataForge "
 _ROLE_TITLES = frozenset(
     {
@@ -42,10 +49,19 @@ _ROLE_TITLES = frozenset(
 
 #: Found without a title when the graph holds exactly one of them.
 MODEL_LOADER_CLASSES = frozenset({"UNETLoader", "CheckpointLoaderSimple"})
-#: The keys are also the inferrable input classes.
-INPUT_KEYS = {"LoadImage": "image", "LoadImageMask": "image", "VHS_LoadVideo": "video"}
-#: A mask loader never stands in for an untitled source.
-INPUT_CLASSES = frozenset(INPUT_KEYS) - {"LoadImageMask"}
+#: Loaders DataForge can give an uploaded file: the input naming it, and what it holds.
+LOADERS: dict[str, tuple[str, ComfyMediaKind]] = {
+    "LoadImage": ("image", "image"),
+    "LoadImageMask": ("image", "image"),
+    "LoadVideo": ("file", "video"),
+    "VHS_LoadVideo": ("video", "video"),
+    "LoadAudio": ("audio", "audio"),
+    "VHS_LoadAudioUpload": ("audio", "audio"),
+}
+#: A mask loader never stands in for an untitled source, and a source is never sound.
+INPUT_CLASSES = frozenset({"LoadImage", "LoadVideo", "VHS_LoadVideo"})
+#: References are listed by kind, in this order.
+_MEDIA_KINDS: tuple[ComfyMediaKind, ...] = ("image", "video", "audio")
 
 #: DataForge only has an uploaded name to give these.
 PATH_LOADERS = frozenset({"VHS_LoadVideoPath", "VHS_LoadImagePath"})
@@ -65,7 +81,7 @@ OUTPUT_CLASSES = frozenset(
 # PreviewImage has no filename_prefix; its ref comes from history.
 _NO_PREFIX_CLASSES = frozenset({"PreviewImage", "SaveImageWebsocket"})
 
-INPUT_WIDGET_KEYS = ("image", "video")
+INPUT_WIDGET_KEYS: tuple[ComfySourceKind, ...] = ("image", "video")
 
 #: SaveImage takes a prefix ComfyUI completes; self-writing nodes take a whole name.
 OUTPUT_WIDGET_KEYS = ("filename_prefix", "filename")
@@ -108,6 +124,7 @@ class ComfyPreset:
     #: A generation seeds every sampler of a source preset too.
     accepts_generation_seed: bool | None = None
     saved_seed: int | None = None
+    references: tuple[ComfyReference, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +135,16 @@ class ComfyCustomInput:
     kind: ComfyInputKind
     #: Runs when the field is left empty.
     default: ComfyInputValue
+
+
+@dataclass(frozen=True)
+class ComfyReference:
+    """A titled loader that takes a file of its own beside the source."""
+
+    name: str
+    node: str
+    key: str
+    kind: ComfyMediaKind
 
 
 @dataclass(frozen=True)
@@ -141,6 +168,7 @@ class ComfyWorkflow:
     saved_prompt_text: str | None = None
     #: Where a showcase's LoRAs go; empty when no model node can be told apart.
     model_nodes: tuple[str, ...] = ()
+    references: tuple[ComfyReference, ...] = ()
 
     @property
     def generates(self) -> bool:
@@ -148,9 +176,10 @@ class ComfyWorkflow:
 
     @property
     def source_kind(self) -> ComfySourceKind | None:
-        if self.input_key == "image" or self.input_key == "video":
-            return self.input_key
-        return None
+        if self.input_node is None:
+            return None
+        loaded = loaded_file(self.prompt[self.input_node])
+        return loaded[1] if loaded is not None and loaded[1] != "audio" else None
 
 
 def require_source_input(workflow: ComfyWorkflow) -> None:
@@ -233,7 +262,11 @@ def _resolve_role(
             f"Only one node can be the {role}."
         )
 
-    matched = [node_id for node_id, node in graph_nodes(prompt) if node["class_type"] in classes]
+    matched = [
+        node_id
+        for node_id, node in graph_nodes(prompt)
+        if node["class_type"] in classes and reference_name(node) is None
+    ]
     if len(matched) == 1:
         return matched[0]
 
@@ -257,9 +290,23 @@ def _optional_titled_node(prompt: dict[str, Any], title: str) -> str | None:
 def _has_source_loader(prompt: dict[str, Any]) -> bool:
     """Any loader that could stand in for an input makes this an edit preset."""
     return any(
-        node_title(node) == INPUT_NODE_TITLE or node["class_type"] in INPUT_CLASSES
+        node_title(node) == INPUT_NODE_TITLE
+        or (node["class_type"] in INPUT_CLASSES and reference_name(node) is None)
         for _, node in graph_nodes(prompt)
     )
+
+
+def _custom_name(node: dict[str, Any]) -> str | None:
+    """What follows ``DataForge`` in a title that names no fixed role."""
+    title = node_title(node)
+    if not title.startswith(CUSTOM_INPUT_TITLE_PREFIX) or title in _ROLE_TITLES:
+        return None
+    return title.removeprefix(CUSTOM_INPUT_TITLE_PREFIX).strip()
+
+
+def reference_name(node: dict[str, Any]) -> str | None:
+    """The name a titled loader takes its file under; None for any other node."""
+    return _custom_name(node) if node.get("class_type") in LOADERS else None
 
 
 def _numeric_key(node: dict[str, Any], keys: tuple[str, ...]) -> str | None:
@@ -293,15 +340,17 @@ def sampler_seed_nodes(prompt: dict[str, Any]) -> tuple[str, ...]:
     )
 
 
-def _input_widget_key(node: dict[str, Any]) -> str | None:
+def loaded_file(node: dict[str, Any]) -> tuple[str, ComfyMediaKind] | None:
+    """The input naming the file a loader loads, and its kind; None when it names none itself."""
     inputs = node_inputs(node)
-    known = INPUT_KEYS.get(node["class_type"])
-    if known is not None:
-        return known if isinstance(inputs.get(known), str) else None
-    for key in INPUT_WIDGET_KEYS:
-        if isinstance(inputs.get(key), str):
-            return key
-    return None
+    known = LOADERS.get(node["class_type"])
+    candidates = [known] if known is not None else [(key, key) for key in INPUT_WIDGET_KEYS]
+    return next((entry for entry in candidates if isinstance(inputs.get(entry[0]), str)), None)
+
+
+def _input_widget_key(node: dict[str, Any]) -> str | None:
+    loaded = loaded_file(node)
+    return loaded[0] if loaded is not None and loaded[1] != "audio" else None
 
 
 def _output_widget_key(node: dict[str, Any]) -> str | None:
@@ -335,11 +384,9 @@ def _custom_input_kind(node: dict[str, Any], value: ComfyInputValue) -> ComfyInp
 def _custom_inputs(payload: dict[str, Any], source: str) -> tuple[ComfyCustomInput, ...]:
     titled: dict[str, list[str]] = {}
     for node_id, node in graph_nodes(payload):
-        title = node_title(node)
-        if title.startswith(CUSTOM_INPUT_TITLE_PREFIX) and title not in _ROLE_TITLES:
-            name = title.removeprefix(CUSTOM_INPUT_TITLE_PREFIX).strip()
-            if name:
-                titled.setdefault(name, []).append(node_id)
+        name = _custom_name(node)
+        if name is not None and reference_name(node) is None:
+            titled.setdefault(name, []).append(node_id)
 
     found: list[ComfyCustomInput] = []
     for name, node_ids in sorted(titled.items(), key=lambda item: item[0].lower()):
@@ -365,6 +412,36 @@ def _custom_inputs(payload: dict[str, Any], source: str) -> tuple[ComfyCustomInp
             )
         )
     return tuple(found)
+
+
+def _reference_order(entry: ComfyReference) -> tuple[int, list[int | str]]:
+    """By kind, then by name with its numbers counted, so Image 2 comes before Image 10."""
+    parts = re.split(r"(\d+)", entry.name.lower())
+    name: list[int | str] = [int(part) if index % 2 else part for index, part in enumerate(parts)]
+    return _MEDIA_KINDS.index(entry.kind), name
+
+
+def _references(payload: dict[str, Any], source: str) -> tuple[ComfyReference, ...]:
+    found: dict[str, ComfyReference] = {}
+    for node_id, node in graph_nodes(payload):
+        name = reference_name(node)
+        if name is None:
+            continue
+        title = f"{CUSTOM_INPUT_TITLE_PREFIX}{name}"
+        if name in found:
+            # Left out, it would run with the file it was saved with.
+            raise ComfyWorkflowError(
+                f'The preset "{source}" has several loaders titled "{title}". Give each a title '
+                "of its own and re-export it."
+            )
+        loaded = loaded_file(node)
+        if loaded is None:
+            raise ComfyWorkflowError(
+                f'The loader titled "{title}" in preset "{source}" gets its file name through a '
+                "connection. Choose a file on the loader itself and re-export it."
+            )
+        found[name] = ComfyReference(name=name, node=node_id, key=loaded[0], kind=loaded[1])
+    return tuple(sorted(found.values(), key=_reference_order))
 
 
 def resolve_custom_inputs(
@@ -508,6 +585,7 @@ def parse_comfy_workflow(raw: str, *, source: str) -> ComfyWorkflow:
         mask_node=mask_node,
         mask_key=mask_key,
         model_nodes=_model_nodes(payload),
+        references=_references(payload, source),
     )
 
 
@@ -580,6 +658,7 @@ def list_comfy_presets() -> list[ComfyPreset]:
                     None if workflow is None else bool(generation_seed_nodes(workflow))
                 ),
                 saved_seed=None if workflow is None else saved_seed(workflow),
+                references=() if workflow is None else workflow.references,
             )
         )
 
@@ -634,8 +713,10 @@ def build_comfy_prompt(
     prompt_text: str | None = None,
     custom_values: Mapping[str, ComfyInputValue] | None = None,
     mask_ref: str | None = None,
+    reference_refs: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """``media_ref`` is None exactly when the preset generates."""
+    """``media_ref`` is None exactly when the preset generates; every reference needs its file,
+    so ``without_loaders`` comes first where some have none."""
     prompt = deepcopy(workflow.prompt)
 
     if workflow.input_node is None or workflow.input_key is None:
@@ -653,6 +734,12 @@ def build_comfy_prompt(
                 "the mask into."
             )
         prompt[workflow.mask_node]["inputs"][workflow.mask_key] = mask_ref
+
+    for entry in workflow.references:
+        ref = (reference_refs or {}).get(entry.name)
+        if ref is None:
+            raise ComfyWorkflowError(f'"{entry.name}" of "{workflow.preset}" has no file to load.')
+        prompt[entry.node]["inputs"][entry.key] = ref
 
     output_inputs = prompt[workflow.output_node].get("inputs")
     if isinstance(output_inputs, dict) and workflow.output_key is not None:

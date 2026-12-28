@@ -35,6 +35,7 @@
           "inputs": [],
           "modified_at": "<timestamp>",
           "name": "example_lanczos_2x",
+          "references": [],
           "saved_seed": null,
           "source_kind": "image"
         },
@@ -58,6 +59,7 @@
           ],
           "modified_at": "<timestamp>",
           "name": "example_solid_color",
+          "references": [],
           "saved_seed": null,
           "source_kind": null
         }
@@ -220,6 +222,7 @@
             "accepts_seed": true,
             "inputs": [],
             "prompt_text": "golden sunrise over mountain lake",
+            "references": [],
             "source_kind": null
           },
           "is_preview": false,
@@ -237,6 +240,7 @@
               "kind": "prompt",
               "label": "golden sunrise over mountain lake",
               "media": null,
+              "reference": null,
               "role": "positive",
               "settings": [],
               "status": "ran"
@@ -250,6 +254,7 @@
               "kind": "pass",
               "label": "KSampler",
               "media": null,
+              "reference": null,
               "role": null,
               "settings": [],
               "status": "ran"
@@ -261,6 +266,7 @@
               "kind": "output",
               "label": "Output",
               "media": "image",
+              "reference": null,
               "role": null,
               "settings": [],
               "status": "ran"
@@ -2820,6 +2826,7 @@
             "kind": "input",
             "label": "Each source file",
             "media": "image",
+            "reference": null,
             "role": null,
             "settings": [],
             "status": "ran"
@@ -2831,6 +2838,7 @@
             "kind": "output",
             "label": "Output",
             "media": "image",
+            "reference": null,
             "role": null,
             "settings": [],
             "status": "ran"

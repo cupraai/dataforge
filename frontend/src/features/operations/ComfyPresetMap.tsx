@@ -20,7 +20,7 @@ function sameWorkflow(a: ComfyWorkflowMapRequest, b: ComfyWorkflowMapRequest): b
 
 /** The same workflow drawn as saved, before anything typed reaches it. */
 function asSaved(request: ComfyWorkflowMapRequest): ComfyWorkflowMapRequest {
-  return { ...request, inputs: {}, prompt_text: "", seed: null, start_path: null };
+  return { ...request, inputs: {}, prompt_text: "", seed: null, start_path: null, references: {} };
 }
 
 /** Whether the request draws the workflow exactly as saved. */
@@ -29,7 +29,8 @@ function isSaved(request: ComfyWorkflowMapRequest): boolean {
     Object.keys(request.inputs ?? {}).length === 0 &&
     !request.prompt_text &&
     request.seed == null &&
-    !request.start_path
+    !request.start_path &&
+    Object.keys(request.references ?? {}).length === 0
   );
 }
 

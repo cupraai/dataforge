@@ -51,6 +51,7 @@ describe("showcase helpers", () => {
       accepts_prompt: false,
       source_kind: null,
       inputs: [{ name: "Steps", kind: "integer", default: 8 }],
+      references: [],
     };
 
     expect(showcaseBody(draft, preset).items).toEqual([

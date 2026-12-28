@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { ComfySourceKind, GalleryItem } from "@/shared/types";
+import type { ComfyMediaKind, GalleryItem } from "@/shared/types";
 import { mediaItem } from "@/test/fixtures";
-import { StartFilePicker } from "./StartFilePicker";
+import { MediaFilePicker } from "./MediaFilePicker";
 
 const FOLDER = "C:\\renders";
 
@@ -15,19 +15,29 @@ const IMAGES = ["a", "b", "c", "d", "e", "f"].map((name, index) =>
   }),
 );
 const CLIP = mediaItem("clip.mp4", FOLDER, { file: { duration: 65 } });
+const SOUND = mediaItem("voice.wav", FOLDER, { file: { media_type: "audio", duration: 4 } });
 
 function renderPicker(
-  options: { items?: GalleryItem[]; kind?: ComfySourceKind; value?: string | null } = {},
+  options: {
+    items?: GalleryItem[];
+    kind?: ComfyMediaKind;
+    name?: string;
+    value?: string | null;
+    tile?: boolean;
+  } = {},
 ) {
-  const { items = [...IMAGES, CLIP], kind = "image", value: initial = null } = options;
+  const { items = [...IMAGES, CLIP, SOUND], kind = "image", value: initial = null, tile } = options;
+  const name = options.name ?? `start ${kind}`;
   const onChange = vi.fn<(path: string | null) => void>();
   function Host() {
     const [value, setValue] = useState(initial);
     return (
-      <StartFilePicker
+      <MediaFilePicker
         kind={kind}
+        name={name}
         value={value}
         items={items}
+        tile={tile}
         disabled={false}
         onChange={(path) => {
           onChange(path);
@@ -44,7 +54,7 @@ function tiles(): string[] {
   return screen.getAllByRole("option").map((tile) => tile.getAttribute("aria-label") ?? "");
 }
 
-describe("StartFilePicker", () => {
+describe("MediaFilePicker", () => {
   it("shows every image of the folder as a thumbnail, newest first", async () => {
     const { user } = renderPicker();
 
@@ -116,8 +126,9 @@ describe("StartFilePicker", () => {
     const items = IMAGES;
     render(
       <div role="presentation" onKeyDown={outer}>
-        <StartFilePicker
+        <MediaFilePicker
           kind="image"
+          name="start image"
           value={null}
           items={items}
           disabled={false}
@@ -145,6 +156,20 @@ describe("StartFilePicker", () => {
     expect(tiles()).toEqual(["clip.mp4"]);
     expect(screen.getByText("1 video")).toBeInTheDocument();
     expect(screen.getByText("1:05")).toBeInTheDocument();
+  });
+
+  it("offers only sound to a slot that takes audio, and keeps the slot's own name", async () => {
+    const { user, onChange } = renderPicker({ kind: "audio", name: "Audio 1", tile: true });
+
+    await user.click(screen.getByRole("button", { name: "Audio 1: none" }));
+    expect(tiles()).toEqual(["voice.wav"]);
+    expect(screen.getByText("1 audio file")).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "voice.wav" }));
+
+    expect(onChange).toHaveBeenLastCalledWith(`${FOLDER}\\voice.wav`);
+    expect(screen.getByRole("button", { name: "Audio 1: voice.wav" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Remove Audio 1" }));
+    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
   it("says so when the folder has nothing to offer", async () => {

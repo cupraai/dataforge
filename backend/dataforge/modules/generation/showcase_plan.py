@@ -11,12 +11,13 @@ from pathlib import Path
 from dataforge.modules.captions.ideogram import ideogram_prompt_summary
 from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
 from dataforge.modules.generation.generator import (
-    START_FILE_EXTENSIONS,
+    LOADABLE_EXTENSIONS,
     name_prefix_for,
     refuse_staging_folder,
     validate_name_prefix,
 )
 from dataforge.modules.generation.loras import describe_lora, label_compared_loras
+from dataforge.modules.generation.references import MEDIA_NOUNS
 from dataforge.modules.generation.showcase_sheet import SheetCell, SheetGrid
 from dataforge.modules.generation.wire import ComfyShowcaseItem, ComfyShowcaseJobSettings
 from dataforge.platform.comfy.lora_chain import LoraRef, require_model_nodes
@@ -100,10 +101,10 @@ def _item_source(workflow: ComfyWorkflow, item: ComfyShowcaseItem, where: str) -
     path = normalize_user_path(raw)
     if not path.is_file():
         raise ValueError(f"{where}: its start file {path.name} is no longer there.")
-    if path.suffix.lower() not in START_FILE_EXTENSIONS[kind]:
-        noun = "an image" if kind == "image" else "a video"
+    if path.suffix.lower() not in LOADABLE_EXTENSIONS[kind]:
         raise ValueError(
-            f'{where}: {path.name} is not {noun}, and the preset "{workflow.preset}" loads one.'
+            f"{where}: {path.name} is not {MEDIA_NOUNS[kind]}, and the preset "
+            f'"{workflow.preset}" loads one.'
         )
     return path
 

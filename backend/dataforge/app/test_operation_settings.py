@@ -283,6 +283,14 @@ class ComfyRunSettingsTests(unittest.TestCase):
         )
         self.assertEqual((edited.mode, edited.seed, edited.start_path), ("edit", 6, None))
 
+    def test_references_are_remembered_by_name_for_edits_and_generations(self) -> None:
+        chosen = {"Image 1": r"C:\Photos\a.png", "Image 3": r"C:\Photos\c.png"}
+        for mode in ("edit", "generate"):
+            with self.subTest(mode=mode):
+                self._remember(preset=mode, mode=mode, references=chosen)
+
+                self.assertEqual(self._stored().by_preset[mode].references, chosen)
+
     def test_an_edit_keeps_the_start_file_its_preset_last_generated_from(self) -> None:
         self._remember(preset="i2v", mode="generate", start_path=r"C:\Photos\a.png")
         self._remember(preset="i2v", mode="edit")

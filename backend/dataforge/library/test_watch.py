@@ -136,6 +136,30 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             # The revision has not moved, so there is nothing more to say.
             self.assertIsNone(await subscriber.next_event(0.2))
 
+    async def test_a_new_file_keeps_the_folders_own_spelling(self) -> None:
+        """The feed keys folders in lower case on Windows, but its scan feeds the listing."""
+        from testing_fixtures import TempMediaFolder, write_media
+
+        with TempMediaFolder() as root:
+            folder = (root / "Harbor").resolve()
+            folder.mkdir()
+            write_media(folder, "alpha.png")
+            opened = self.ctx.snapshots.refresh(folder)
+            assert opened is not None
+            with (
+                self.events.subscribe("tab-a") as subscriber,
+                patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
+            ):
+                self.watch.touch("tab-a", str(folder))
+                await self._run_feed()
+                self.assertIsNotNone(await subscriber.next_event(2.0))
+                beta = write_media(folder, "beta.png")
+                self.assertIsNotNone(await subscriber.next_event(5.0))
+
+            delta = self.ctx.snapshots.changes_since(folder, opened.revision)
+            assert delta is not None
+            self.assertEqual([item["file"]["path"] for item in delta.added], [str(beta)])
+
     async def test_does_not_scan_while_nothing_is_watched(self) -> None:
         with (
             patch.object(folder_watch.FolderWatchService, "_scan") as scan,

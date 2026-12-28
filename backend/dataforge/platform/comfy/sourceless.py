@@ -1,8 +1,8 @@
-"""Runs a workflow that loads a source file without one."""
+"""Runs a workflow without the files some of its loaders take."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from copy import deepcopy
 from dataclasses import replace
 from typing import Any
@@ -16,6 +16,15 @@ from dataforge.platform.comfy.workflows import (
     node_inputs,
     node_title,
 )
+
+
+class LoaderNeededError(ComfyWorkflowError):
+    """The workflow cannot run without this loader; the message says why, not which one it is."""
+
+    def __init__(self, loader: str, message: str) -> None:
+        super().__init__(message)
+        self.loader = loader
+
 
 #: Answers a class with its ``/object_info`` entry; None for one ComfyUI does not know.
 NodeInfo = Callable[[str], Mapping[str, Any] | None]
@@ -105,42 +114,80 @@ def _bypass_one_sided_switches(graph: dict[str, Any], original: dict[str, Any]) 
                     consumer["inputs"][key] = list(kept)
 
 
-def without_source(workflow: ComfyWorkflow, node_info: NodeInfo) -> ComfyWorkflow:
-    """The workflow without its loader and every node that cannot run without it.
+def _reaching(graph: dict[str, Any], target: str) -> set[str]:
+    """``target`` and every node it draws on."""
+    reached: set[str] = set()
+    queue = [target]
+    while queue:
+        node_id = queue.pop()
+        if node_id in reached or node_id not in graph:
+            continue
+        reached.add(node_id)
+        queue += [
+            link[0] for value in node_inputs(graph[node_id]).values() if (link := link_of(value))
+        ]
+    return reached
 
-    A switch passes on the side that is left. Refused when the output or every model would leave.
+
+def _node_label(node: dict[str, Any]) -> str:
+    return f'"{node_title(node) or node["class_type"]}" ({node["class_type"]})'
+
+
+def without_loaders(
+    workflow: ComfyWorkflow, loaders: Collection[str], node_info: NodeInfo
+) -> ComfyWorkflow:
+    """The workflow without these loaders and every node that cannot run without them.
+
+    A switch passes on the side that is left. Refused when the output or every model would leave,
+    or when a file that is still loaded would no longer be used.
     """
-    if workflow.input_node is None:
+    if not loaders:
         return workflow
 
     graph = deepcopy(workflow.prompt)
-    removed = _prune(graph, workflow.input_node, node_info)
+    refusal = f'the preset "{workflow.preset}"'
+    names = {entry.node: entry.name for entry in workflow.references}
+    if workflow.input_node is not None:
+        names[workflow.input_node] = "its source file"
+    used = _reaching(graph, workflow.output_node)
+    kept = [node_id for node_id in names if node_id not in loaders and node_id in used]
+    removed: set[str] = set()
 
-    if workflow.output_node in removed:
-        needy = workflow.prompt[removed[workflow.output_node]]
-        name = node_title(needy) or needy["class_type"]
-        raise ComfyWorkflowError(
-            f'the preset "{workflow.preset}" cannot run without one: its node "{name}" '
-            f"({needy['class_type']}) requires it."
-        )
-    model_nodes = tuple(node_id for node_id in workflow.model_nodes if node_id not in removed)
-    if workflow.model_nodes and not model_nodes:
-        raise ComfyWorkflowError(
-            f'the preset "{workflow.preset}" runs no model without one, so there is nothing to '
-            "add LoRAs to."
-        )
+    for loader in loaders:
+        if loader not in graph:
+            continue
+        gone = _prune(graph, loader, node_info)
+        removed |= gone.keys()
+        if workflow.output_node in gone:
+            needy = _node_label(workflow.prompt[gone[workflow.output_node]])
+            raise LoaderNeededError(
+                loader, f"{refusal} cannot run without one: its node {needy} requires it."
+            )
+        if workflow.model_nodes and removed.issuperset(workflow.model_nodes):
+            raise LoaderNeededError(
+                loader,
+                f"{refusal} runs no model without one, so there is nothing to add LoRAs to.",
+            )
+        still_used = _reaching(graph, workflow.output_node)
+        dropped = next((node_id for node_id in kept if node_id not in still_used), None)
+        if dropped is not None:
+            raise LoaderNeededError(
+                loader, f"{refusal} would not use {names[dropped]} without one."
+            )
 
     _bypass_one_sided_switches(graph, workflow.prompt)
 
+    source_gone = workflow.input_node in removed
     prompt_gone = workflow.prompt_node in removed
     return replace(
         workflow,
         prompt=graph,
-        input_node=None,
-        input_key=None,
+        input_node=None if source_gone else workflow.input_node,
+        input_key=None if source_gone else workflow.input_key,
         seed_nodes=tuple(node_id for node_id in workflow.seed_nodes if node_id not in removed),
         prompt_node=None if prompt_gone else workflow.prompt_node,
         prompt_key=None if prompt_gone else workflow.prompt_key,
         custom_inputs=tuple(entry for entry in workflow.custom_inputs if entry.node not in removed),
-        model_nodes=model_nodes,
+        model_nodes=tuple(node_id for node_id in workflow.model_nodes if node_id not in removed),
+        references=tuple(entry for entry in workflow.references if entry.node not in removed),
     )

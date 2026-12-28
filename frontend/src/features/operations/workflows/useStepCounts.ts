@@ -30,6 +30,7 @@ function stepPlanSettings(step: WorkflowStep): OperationSettings[typeof step.job
       ...step.settings,
       mode: "edit",
       start_path: null,
+      references: {},
       count: 1,
       name_prefix: "",
       caption_from_prompt: false,

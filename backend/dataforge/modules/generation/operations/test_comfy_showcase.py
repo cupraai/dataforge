@@ -564,6 +564,31 @@ class RunTests(unittest.TestCase):
             )
             self.assertEqual(len(submitted), 1)
 
+    def test_references_are_left_out(self) -> None:
+        with ShowcaseWorkspace() as workspace:
+            graph = json.loads((workspace.presets / "i2v.json").read_text(encoding="utf-8"))
+            graph["2"]["_meta"] = {"title": "DataForge Image 1"}
+            (workspace.presets / "r2v.json").write_text(json.dumps(graph), encoding="utf-8")
+            submitted: list[dict] = []
+            run_with(
+                showcase_handler(submitted=submitted),
+                workspace.folder,
+                preset="r2v",
+                subject_loras=[SUBJECT],
+                items=[item()],
+            )
+
+            self.assertNotIn("2", submitted[0])
+            self.assertNotIn("image", submitted[0]["3"]["inputs"])
+            with self.assertRaisesRegex(ValueError, "Image 1 has no file.*another preset"):
+                run_with(
+                    showcase_handler(image_optional=False),
+                    workspace.folder,
+                    preset="r2v",
+                    subject_loras=[SUBJECT],
+                    items=[item()],
+                )
+
     def test_turned_off_items_are_skipped_but_keep_their_number(self) -> None:
         with ShowcaseWorkspace() as workspace:
             result = run_with(

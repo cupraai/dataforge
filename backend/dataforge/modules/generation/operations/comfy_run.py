@@ -108,6 +108,7 @@ def validate_comfy_run_folder(
     edits_only: bool = False,
     mode: ComfyRunMode | None = None,
     start_path: str | None = None,
+    references: Mapping[str, str] | None = None,
 ) -> None:
     """Refuse at queue time what would fail on the first run; does not probe ComfyUI."""
     if _generates_or_refuse(preset, source, mode, edits_only=edits_only):
@@ -119,6 +120,7 @@ def validate_comfy_run_folder(
             name_prefix=name_prefix,
             source=source,
             start_path=start_path,
+            references=references,
         )
         return
     validate_comfy_process_folder(
@@ -126,6 +128,7 @@ def validate_comfy_run_folder(
         preset=preset,
         prompt_text=prompt_text,
         inputs=inputs,
+        references=references,
         selected_paths=selected_paths,
     )
 
@@ -148,6 +151,7 @@ def run_comfy_run_job(
     edits_only: bool = False,
     mode: ComfyRunMode | None = None,
     start_path: str | None = None,
+    references: Mapping[str, str] | None = None,
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
@@ -168,6 +172,7 @@ def run_comfy_run_job(
             caption_from_prompt=caption_from_prompt,
             source=source,
             start_path=start_path,
+            references=references,
             acquire_slot=acquire_slot,
             changes=changes,
             run_id=run_id,
@@ -181,6 +186,7 @@ def run_comfy_run_job(
         seed=seed,
         prompt_text=prompt_text,
         inputs=inputs,
+        references=references,
         overwrite_candidates=overwrite_candidates,
         selected_paths=selected_paths,
         acquire_slot=acquire_slot,
@@ -465,6 +471,7 @@ def _prepare_comfy_run(_ctx: RunContext, scope: Scope, settings: ComfyRunRunSett
         edits_only=scope.as_step,
         mode=settings.mode,
         start_path=settings.start_path,
+        references=settings.references,
     )
 
 
@@ -491,6 +498,7 @@ def _run_comfy_run(
         edits_only=scope.as_step,
         mode=settings.mode,
         start_path=settings.start_path,
+        references=settings.references,
         acquire_slot=ctx.slot,
         changes=ctx.changes,
         run_id=ctx.run_id,

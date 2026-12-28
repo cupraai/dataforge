@@ -1655,6 +1655,7 @@
           "overwrite_candidates": false,
           "preset": "example_lanczos_2x",
           "prompt_text": "",
+          "references": {},
           "seed": null,
           "source": null,
           "start_path": null
@@ -1699,6 +1700,7 @@
           "overwrite_candidates": false,
           "preset": "example_solid_color",
           "prompt_text": "",
+          "references": {},
           "seed": null,
           "source": null,
           "start_path": null

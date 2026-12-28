@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -19,7 +19,6 @@ from dataforge.modules.generation.prompts.metadata import read_media_metadata_va
 from dataforge.modules.generation.wire import (
     ComfyMapNodeKind,
     ComfyMatchProperty,
-    ComfyMediaKind,
     ComfyPassStatus,
     ComfyPromptRole,
 )
@@ -29,7 +28,13 @@ from dataforge.platform.comfy.switches import (
     INDEXED_SWITCHES,
     is_switch_side,
 )
-from dataforge.platform.comfy.workflows import ComfyWorkflow, ComfyWorkflowError
+from dataforge.platform.comfy.workflows import (
+    LOADERS,
+    ComfyWorkflow,
+    ComfyWorkflowError,
+    reference_name,
+)
+from dataforge.platform.wire import ComfyMediaKind
 
 _MAX_VALUE_HOPS = 12
 _MAX_PROMPT_CHARS = 20000
@@ -177,6 +182,8 @@ class MapNode:
     feeds: list[str]
     role: ComfyPromptRole | None = None
     media: ComfyMediaKind | None = None
+    #: The name of the reference loader it is.
+    reference: str | None = None
     settings: list[Parameter] = field(default_factory=list)
 
 
@@ -722,7 +729,11 @@ _MODEL_FILE_KEYS = ("ckpt_name", "unet_name")
 _CLIP_FILE_KEY = re.compile(r"clip_name\d*")
 #: Several loaders of the same file are one box.
 _TWIN_KINDS: frozenset[ComfyMapNodeKind] = frozenset({"model", "clip", "vae"})
-_INPUT_MEDIA_KEYS: tuple[ComfyMediaKind, ...] = ("image", "video", "audio")
+_INPUT_MEDIA_KEYS: tuple[tuple[str, ComfyMediaKind], ...] = (
+    ("image", "image"),
+    ("video", "video"),
+    ("audio", "audio"),
+)
 #: Left-to-right order of sources in a row.
 _MAP_KIND_ORDER: dict[ComfyMapNodeKind, int] = {
     "model": 0,
@@ -818,17 +829,19 @@ def _map_box(
     if loras:
         return "loras", "", loras
     if "load" in _node_class(node).lower() and (media := _loaded_media(node)):
-        file = str(inputs[media]).strip()
+        file = str(inputs[media[0]]).strip()
         return "input", _short_name(file), [file]
     return None
 
 
-def _loaded_media(node: object) -> ComfyMediaKind | None:
+def _loaded_media(node: object) -> tuple[str, ComfyMediaKind] | None:
+    """The input naming the loaded file, and what kind of file it is."""
     inputs = _node_inputs(node)
+    known = LOADERS.get(_node_class(node))
     return next(
         (
-            key
-            for key in _INPUT_MEDIA_KEYS
+            (key, kind)
+            for key, kind in ((known,) if known else _INPUT_MEDIA_KEYS)
             if isinstance(value := inputs.get(key), str) and value.strip()
         ),
         None,
@@ -967,9 +980,9 @@ def _branch_map(
     nodes: dict[str, tuple[ComfyMapNodeKind, str, list[str], ComfyPassStatus]] = {}
     roles = {_prompt_box_id(prompt): prompt.role for prompt in prompts}
     media = {
-        step: kind
+        step: loaded[1]
         for step, box in boxes.items()
-        if box[0] == "input" and (kind := _loaded_media(graph.get(step)))
+        if box[0] == "input" and (loaded := _loaded_media(graph.get(step)))
     }
     settings = {
         step: _spectrum_settings(graph, step) for step, box in boxes.items() if box[0] == "spectrum"
@@ -1021,6 +1034,7 @@ def _branch_map(
             feeds=sorted(feeds[node_id], key=ordered.index),
             role=roles.get(node_id),
             media=media.get(node_id),
+            reference=reference_name(graph[node_id]) if nodes[node_id][0] == "input" else None,
             settings=settings.get(node_id, []),
         )
         for node_id in ordered
@@ -1810,8 +1824,25 @@ START_BOX_DETAIL = (
     "DataForge loads the chosen start file here; without one, what needs it is left out."
 )
 START_BOX_CHOSEN_DETAIL = "DataForge uploads the chosen start file and loads it here."
+REFERENCE_BOX_DETAIL = "DataForge uploads the chosen file and loads it here."
 PROMPT_BOX_DETAIL = "DataForge writes the dialog's prompt here; empty runs this saved text."
 PROMPT_BOX_TYPED_DETAIL = "DataForge writes the dialog's prompt here."
+
+
+def _without_nodes(graph: dict[str, dict], gone: set[str]) -> dict[str, dict]:
+    """The graph with these nodes and the links to them taken out."""
+    return {
+        node_id: {
+            **node,
+            "inputs": {
+                key: value
+                for key, value in _node_inputs(node).items()
+                if _link_target(value) not in gone
+            },
+        }
+        for node_id, node in graph.items()
+        if node_id not in gone and isinstance(node, dict)
+    }
 
 
 def extract_graph_branch(
@@ -1823,11 +1854,16 @@ def extract_graph_branch(
     generates: bool = False,
     start_name: str | None = None,
     prompt_typed: bool = False,
+    references: Mapping[str, str | None] | None = None,
 ) -> OutputBranch | None:
     """Mapped even when nothing samples; None when the node is not in the graph. A generating
-    run draws its source loader as the start file, named once one is chosen."""
+    run draws its source loader as the start file, named once one is chosen. ``references`` maps
+    each reference loader to its file's name, or to None, which leaves it out as a run would."""
     if output_node not in graph or not isinstance(graph[output_node], dict):
         return None
+    chosen = references or {}
+    if empty := {node_id for node_id, name in chosen.items() if name is None}:
+        graph = _without_nodes(graph, empty)
     stages = _generation_stages(graph, _output_nodes(graph) | {output_node})
     branch = _output_branch(
         graph,
@@ -1848,6 +1884,8 @@ def extract_graph_branch(
             if generates:
                 return replace(box, label=START_BOX_LABEL, detail=[START_BOX_DETAIL])
             return replace(box, label=SOURCE_BOX_LABEL, detail=[SOURCE_BOX_DETAIL])
+        if file_name := chosen.get(box.id):
+            return replace(box, label=file_name, detail=[REFERENCE_BOX_DETAIL])
         if prompt_node is not None and box.id.startswith(f"prompt:{prompt_node}:"):
             note = PROMPT_BOX_TYPED_DETAIL if prompt_typed else PROMPT_BOX_DETAIL
             return replace(box, detail=[note, *box.detail])

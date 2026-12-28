@@ -19,6 +19,8 @@ type ComfyInputValue = bool | int | Annotated[float, Field(allow_inf_nan=False)]
 #: What a preset's source loader takes: a still or a clip.
 type ComfySourceKind = Literal["image", "video"]
 
+type ComfyMediaKind = Literal["image", "video", "audio"]
+
 #: ``off`` and ``on`` switch thinking; the rest are effort levels, weakest first.
 type Thinking = Literal["off", "on", "none", "low", "medium", "high", "xhigh", "max"]
 

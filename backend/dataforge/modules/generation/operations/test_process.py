@@ -45,6 +45,17 @@ WORKFLOW_WITH_PROMPT = {
     },
 }
 
+WORKFLOW_WITH_STYLE = {
+    **WORKFLOW,
+    "2": {
+        "class_type": "LoadImage",
+        "inputs": {"image": "style.png"},
+        "_meta": {"title": "DataForge Style"},
+    },
+    "5": {"class_type": "Restyle", "inputs": {"image": ["1", 0], "style": ["2", 0]}},
+    "3": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out", "images": ["5", 0]}},
+}
+
 
 def png_bytes(size: tuple[int, int], colour: str = "blue") -> bytes:
     buffer = io.BytesIO()
@@ -63,6 +74,9 @@ class Workspace:
         (self.presets / "upscale.json").write_text(json.dumps(WORKFLOW), encoding="utf-8")
         (self.presets / "prompted.json").write_text(
             json.dumps(WORKFLOW_WITH_PROMPT), encoding="utf-8"
+        )
+        (self.presets / "restyle.json").write_text(
+            json.dumps(WORKFLOW_WITH_STYLE), encoding="utf-8"
         )
 
         for name in names:
@@ -450,6 +464,41 @@ class RunJobTests(unittest.TestCase):
             stored = read_candidate_sidecar(candidate_write_path(workspace.folder / "a.png"))
             assert stored is not None
             self.assertEqual(stored.inputs, {"Denoise": 0.25})
+
+    def test_a_reference_is_uploaded_once_for_every_edited_file(self) -> None:
+        submitted: list[dict] = []
+        uploads: list[bytes] = []
+
+        def capturing(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                submitted.append(json.loads(request.content)["prompt"])
+            if request.url.path == "/upload/image":
+                uploads.append(request.read())
+                name = f"in-{len(uploads)}.png"
+                return httpx.Response(200, json={"name": name, "subfolder": "dataforge"})
+            return comfy_handler()(request)
+
+        with Workspace(names=("a.png", "b.png")) as workspace:
+            style = workspace.folder.parent / "style.png"
+            Image.new("RGB", (8, 8), "green").save(style)
+            result = run_with(
+                capturing, workspace.folder, preset="restyle", references={"Style": str(style)}
+            )
+
+        self.assertEqual(result["stats"]["success"], 2)
+        self.assertEqual(len(uploads), 3)
+        self.assertEqual({p["2"]["inputs"]["image"] for p in submitted}, {"dataforge/in-1.png"})
+        self.assertEqual(
+            [p["1"]["inputs"]["image"] for p in submitted],
+            ["dataforge/in-2.png", "dataforge/in-3.png"],
+        )
+
+    def test_a_reference_the_workflow_needs_is_refused_before_anything_is_staged(self) -> None:
+        with Workspace() as workspace:
+            with self.assertRaisesRegex(ValueError, "^Style has no file.*Run ComfyUI workflow"):
+                run_with(comfy_handler(), workspace.folder, preset="restyle")
+
+            self.assertFalse((workspace.folder / "staging").exists())
 
     def test_every_image_is_staged_and_the_originals_are_untouched(self) -> None:
         with Workspace() as workspace:

@@ -13,7 +13,7 @@ Run images or videos through ComfyUI workflows such as upscaling, restoration, o
 - [Review candidates](#review-candidates)
   - [Bulk acceptance and deletion](#bulk-acceptance-and-deletion) · [How results pair with sources](#how-results-pair-with-sources)
 - [Write a preset](#write-a-preset)
-  - [Edit and generation presets](#edit-and-generation-presets) · [Input and output nodes](#input-and-output-nodes) · [Optional nodes](#optional-nodes) · [Custom inputs](#custom-inputs)
+  - [Edit and generation presets](#edit-and-generation-presets) · [Input and output nodes](#input-and-output-nodes) · [Optional nodes](#optional-nodes) · [References](#references) · [Custom inputs](#custom-inputs)
 - [Generative fill](#generative-fill)
   - [Install](#install) · [Presets and settings](#presets-and-settings) · [What ComfyUI receives](#what-comfyui-receives)
 - [Inspect embedded workflows](#inspect-embedded-workflows)
@@ -35,7 +35,7 @@ Run images or videos through ComfyUI workflows such as upscaling, restoration, o
 
 Environment changes need a restart, and a value saved in Settings wins; see [How settings are loaded](configuration.md#how-settings-are-loaded). Generative fill variables are under [Presets and settings](#presets-and-settings).
 
-- **Remote ComfyUI** receives the source media, start files, and workflow inputs.
+- **Remote ComfyUI** receives the source media, start files, references, and workflow inputs.
 - **Uploads accumulate** in ComfyUI's `input/dataforge/` folder. ComfyUI has no endpoint to remove them, so clear old uploads there by hand.
 - **Tools** offers each ComfyUI job when a preset for it exists, even if ComfyUI is stopped; the dialog reports whether it is available.
 
@@ -89,7 +89,19 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 
 - **One for the run.** The chosen file is uploaded once and loaded by every generation of the run. The next run of the same preset starts from it again while it is still in the open folder.
 - **Without one.** The run leaves out the loader and the nodes that only prepare its file. That works when the workflow takes the file through an optional input, such as `first_frame` on MiniMax H3's image-to-video node. Otherwise the job stops before generating anything and names the node that requires it.
-- **Two loaders.** A workflow with two untitled loaders, such as first and last frame, cannot run; title the one that takes the start file `DataForge Input`.
+- **Two loaders.** A workflow with two untitled loaders, such as first and last frame, cannot run. Title the one that takes the start file `DataForge Input`, or give each a name to make it a [reference](#references).
+
+<a id="choose-references"></a>
+
+**References**
+
+A preset with [reference loaders](#references) shows one slot per loader, in **Edit** and in **Generate**. Each slot takes an image, a video, or an audio file from the open folder.
+
+- **Slots keep their place.** Emptying one never moves the others, so you can fill Image 1 and Image 3 and leave Image 2 empty.
+- **Empty slots** are left out of the run, like a missing start file: with their loader and the nodes that only prepare its file. If the workflow needs one, or would stop using a file you did choose, the job stops before the first run and names it.
+- **One upload.** A file is uploaded once per run, even in two slots, and every file or generation of the run uses it.
+- **Remembered** per preset, while the files are still in the open folder.
+- **Workflow steps and showcases** have no slots, so they run without references.
 
 ## Showcases
 
@@ -121,7 +133,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 
 The **Run ComfyUI workflow** dialog draws the selected preset in the same style as the [embedded workflow map](#inspect-embedded-workflows): what feeds each sampling pass, and the output.
 
-- **Live values.** The map shows the prompt, seed, and custom inputs you enter (empty fields show saved values; a random seed is drawn only at the start). Switching a boolean that drives an If/Else or Impact switch marks the pass it turns off as not run.
+- **Live values.** The map shows the prompt, seed, custom inputs, and references you enter (empty fields show saved values; a random seed is drawn only at the start; an empty reference is not drawn). Switching a boolean that drives an If/Else or Impact switch marks the pass it turns off as not run.
 - **Parse errors.** A preset that cannot be parsed shows the reason instead of a map.
 
 ## Review candidates
@@ -180,7 +192,7 @@ The file name becomes the preset name: `upscale-2x.json` appears as `upscale-2x`
 
 ### Edit and generation presets
 
-One folder holds both kinds. A source loader is a node titled `DataForge Input` or any `LoadImage` or `VHS_LoadVideo` node.
+One folder holds both kinds. A source loader is a node titled `DataForge Input` or any `LoadImage`, `LoadVideo`, or `VHS_LoadVideo` node that is not a [reference](#references).
 
 | Kind | Source loader | What it does |
 | --- | --- | --- |
@@ -189,7 +201,7 @@ One folder holds both kinds. A source loader is a node titled `DataForge Input` 
 
 - **Run ComfyUI workflow** lists both kinds; **workflow steps** list only edit presets; **LoRA showcase** lists both when it can [place the LoRAs](#prepare-a-showcase).
 - **Unparseable presets** are listed everywhere, so starting one names the fix.
-- **Fixed reference images.** A preset that loads one, for example for a ControlNet, with `LoadImage` or `VHS_LoadVideo` counts as an edit preset. Pick that image as its start file, or load it with another node to make it a generation preset.
+- **Other images it loads.** A preset that loads another image, for example for a ControlNet, takes it for the source. Title that loader `DataForge <name>` to choose its file in the dialog as a [reference](#references).
 
 ### Input and output nodes
 
@@ -198,13 +210,13 @@ Generation presets need only the output node. A workflow with one loader and one
 | Media | Loader | Saver |
 | --- | --- | --- |
 | Images | `LoadImage` | `SaveImage` |
-| Video | `VHS_LoadVideo` | `VHS_VideoCombine` |
+| Video | `LoadVideo`, `VHS_LoadVideo` | `SaveVideo`, `VHS_VideoCombine` |
 
 If there is more than one candidate, give these **node titles** (not node types):
 
 | Node title | Node | Input DataForge changes |
 | --- | --- | --- |
-| `DataForge Input` | Source loader | `image` or `video`, set to the uploaded file name |
+| `DataForge Input` | Source loader | `image`, `file`, or `video`, set to the uploaded file name |
 | `DataForge Output` | Result saver | `filename_prefix` |
 
 - **Direct file writers.** For these, `DataForge Output` sets `filename` instead of `filename_prefix`.
@@ -229,9 +241,24 @@ Not supported:
 - **Mask.** Only the editor's [generative fill](#generative-fill) uploads a mask; **Run ComfyUI workflow** runs a mask node with its saved file.
 - **Model.** A [showcase](#showcases) adds its LoRAs after this node's model.
 
+### References
+
+A loader titled `DataForge <name>` takes a file of its own beside the source. [Run ComfyUI workflow](#choose-references) shows a slot called `<name>` for it.
+
+| Slot takes | Loader |
+| --- | --- |
+| Image | `LoadImage`, `LoadImageMask` |
+| Video or GIF | `LoadVideo`, `VHS_LoadVideo` |
+| Audio | `LoadAudio`, `VHS_LoadAudioUpload` |
+
+- **Several of a kind.** Number them, such as `DataForge Image 1` to `DataForge Image 9`, `DataForge Video 1`, and `DataForge Audio 1` for MiniMax H3's reference-to-video node. Slots are listed images first, then videos and audio, each in number order.
+- **A role of its own.** Any other name works too, such as `DataForge First frame` or `DataForge Style`.
+- **Optional inputs.** Wire each loader to an optional input, so an empty slot can be left out.
+- **One title each.** Two loaders with the same title are refused, as is one that gets its file name through a connection.
+
 ### Custom inputs
 
-Any other node titled `DataForge <name>`, such as `DataForge Denoise`, adds a field called `<name>` to the dialog. Title a primitive node (Int, Float, String, or Boolean) and wire its output wherever the value is needed. DataForge writes the node's `value`, or its only literal input when it has no `value`; an empty field keeps the saved value. Two nodes with the same title add no field.
+Any other node titled `DataForge <name>` that is not a loader, such as `DataForge Denoise`, adds a field called `<name>` to the dialog. Title a primitive node (Int, Float, String, or Boolean) and wire its output wherever the value is needed. DataForge writes the node's `value`, or its only literal input when it has no `value`; an empty field keeps the saved value. Two nodes with the same title add no field.
 
 ## Generative fill
 

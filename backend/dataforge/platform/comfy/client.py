@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 from collections.abc import Callable
+from functools import cache, partial
 from pathlib import Path
 from time import monotonic
 from typing import Any
@@ -357,6 +358,11 @@ def fetch_node_info(client: httpx.Client, class_type: str) -> dict[str, Any] | N
 
     info = payload.get(class_type) if isinstance(payload, dict) else None
     return info if isinstance(info, dict) else None
+
+
+def node_info_reader(client: httpx.Client) -> Callable[[str], dict[str, Any] | None]:
+    """``fetch_node_info``, asked once per class."""
+    return cache(partial(fetch_node_info, client))
 
 
 def combo_options(info: dict[str, Any], key: str) -> list[str] | None:

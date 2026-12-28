@@ -702,6 +702,7 @@ const COMFY_PRESETS: Record<string, ComfyPresetSummary> = {
       { name: "CFG", kind: "number", default: 3.5 },
       { name: "Style", kind: "text", default: "" },
     ],
+    references: [],
   },
   enhance_video: {
     name: "enhance_video",
@@ -712,6 +713,7 @@ const COMFY_PRESETS: Record<string, ComfyPresetSummary> = {
     accepts_generation_seed: true,
     accepts_loras: false,
     inputs: [],
+    references: [],
   },
   text_to_image: {
     name: "text_to_image",
@@ -725,6 +727,7 @@ const COMFY_PRESETS: Record<string, ComfyPresetSummary> = {
       { name: "Steps", kind: "integer", default: 28 },
       { name: "CFG", kind: "number", default: 4.0 },
     ],
+    references: [],
   },
   portrait_lora: {
     name: "portrait_lora",
@@ -735,6 +738,7 @@ const COMFY_PRESETS: Record<string, ComfyPresetSummary> = {
     accepts_generation_seed: true,
     accepts_loras: true,
     inputs: [],
+    references: [],
   },
 };
 
@@ -2197,6 +2201,7 @@ function buildDraftContext(
               inputs: [],
               prompt_text: null,
               source_kind: null,
+              references: [],
             },
           },
           generation: {
@@ -2205,6 +2210,7 @@ function buildDraftContext(
             inputs: [],
             prompt_text: null,
             source_kind: null,
+            references: [],
           },
         }
       : undefined,

@@ -47,7 +47,7 @@ export function stepDialogSettings(step: WorkflowStep): unknown {
     ...emptyAutomationSettings("").comfy_run,
     preset,
     overwrite_candidates,
-    by_preset: preset ? { [preset]: { seed, prompt_text, inputs } } : {},
+    by_preset: preset ? { [preset]: { seed, prompt_text, inputs, references: {} } } : {},
   };
   return comfy;
 }

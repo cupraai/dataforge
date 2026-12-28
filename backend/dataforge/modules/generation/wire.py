@@ -13,7 +13,13 @@ from dataforge.modules.generation.constants import (
     MAX_SHOWCASE_SET_NAME_LENGTH,
     MAX_SHOWCASE_SUBJECT_LORAS,
 )
-from dataforge.platform.wire import ComfyInputKind, ComfyInputValue, ComfySourceKind, _FiniteModel
+from dataforge.platform.wire import (
+    ComfyInputKind,
+    ComfyInputValue,
+    ComfyMediaKind,
+    ComfySourceKind,
+    _FiniteModel,
+)
 
 #: Which sampler input a workflow's text reached; anything not named negative counts as positive.
 type ComfyPromptRole = Literal["positive", "negative"]
@@ -25,8 +31,6 @@ type ComfyPassStatus = Literal["ran", "switched_off", "bypassed", "disabled"]
 type ComfyMapNodeKind = Literal[
     "pass", "model", "loras", "spectrum", "clip", "vae", "prompt", "input", "output"
 ]
-
-type ComfyMediaKind = Literal["image", "video", "audio"]
 
 #: A property of the file that tells same-named outputs apart.
 type ComfyMatchProperty = Literal["size", "aspect_ratio", "length"]
@@ -71,6 +75,9 @@ class ComfyRunJobSettings(ComfyEditJobSettings, ComfyGenerateOutputSettings):
 
     #: None lets the preset decide: a source loader edits, none generates.
     mode: ComfyRunMode | None = None
+    #: Absolute paths by reference name; a name left out runs without its loader. A workflow step
+    #: has none, as it is not tied to a folder to choose them from.
+    references: dict[str, str] = Field(default_factory=dict)
 
 
 class ComfyEmbeddedSource(BaseModel):
@@ -84,8 +91,10 @@ class ComfyRunPresetSettings(ComfyPresetSettings):
     """What Run ComfyUI workflow remembers for one preset."""
 
     mode: ComfyRunMode | None = None
-    #: The start file of its last generation; the dialog drops one not in the open folder.
+    #: The start file of its last generation; the dialog drops one not in the open folder, as it
+    #: does the references.
     start_path: str | None = None
+    references: dict[str, str] = Field(default_factory=dict)
 
 
 class ComfyRunRunSettings(ComfyRunJobSettings):
@@ -113,6 +122,13 @@ class ComfyPresetInput(BaseModel):
     default: ComfyInputValue
 
 
+class ComfyPresetReference(BaseModel):
+    """A loader titled ``DataForge <name>``, which takes one file of its own beside the source."""
+
+    name: str
+    kind: ComfyMediaKind
+
+
 class ComfyEmbeddedGeneration(BaseModel):
     """What an embedded output takes when Run ComfyUI workflow generates with it."""
 
@@ -123,6 +139,7 @@ class ComfyEmbeddedGeneration(BaseModel):
     prompt_text: str | None = None
     #: What its source loader takes, from a start file; null when it loads none.
     source_kind: ComfySourceKind | None = None
+    references: list[ComfyPresetReference] = Field(default_factory=list)
 
 
 class ComfyPresetSummary(BaseModel):
@@ -143,6 +160,8 @@ class ComfyPresetSummary(BaseModel):
     accepts_generation_seed: bool | None = None
     #: What an edit runs with an empty seed, shown as its placeholder; null when unknown.
     saved_seed: int | None = None
+    #: Images first, then videos and audio, each in name order.
+    references: list[ComfyPresetReference] = Field(default_factory=list)
 
 
 class ComfyLogsResponse(BaseModel):
@@ -304,6 +323,8 @@ class ComfyMapNode(BaseModel):
     role: ComfyPromptRole | None = None
     #: Set on an input or output box: what kind of media it is.
     media: ComfyMediaKind | None = None
+    #: Set on the input box of a reference loader: its name, such as Image 1.
+    reference: str | None = None
     #: The settings its tooltip lists, such as a Spectrum node's.
     settings: list[ComfyParameter] = Field(default_factory=list)
 
@@ -350,6 +371,8 @@ class ComfyWorkflowMapRequest(_FiniteModel):
     seed: int | None = None
     #: Names the start file on its loader's box.
     start_path: str | None = None
+    #: Paths by reference name; a reference without one is not drawn, as it would not run.
+    references: dict[str, str] = Field(default_factory=dict)
 
 
 class ComfyPresetMapResponse(BaseModel):

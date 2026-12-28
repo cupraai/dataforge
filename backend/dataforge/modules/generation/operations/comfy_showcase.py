@@ -9,7 +9,6 @@ from __future__ import annotations
 import secrets
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import httpx
 
@@ -45,6 +44,7 @@ from dataforge.modules.generation.generator import (
 )
 from dataforge.modules.generation.loras import describe_lora
 from dataforge.modules.generation.operations.comfy_run import comfy_generate_error_message
+from dataforge.modules.generation.references import without_empty_loaders
 from dataforge.modules.generation.showcase_plan import (
     ShowcaseEntry,
     ShowcasePlan,
@@ -59,11 +59,12 @@ from dataforge.platform.comfy.client import (
     ComfyUnavailableError,
     fetch_lora_names,
     fetch_node_info,
+    node_info_reader,
     open_comfy_client,
     upload_media,
 )
 from dataforge.platform.comfy.lora_chain import LoraRef, known_model_output, model_output_index
-from dataforge.platform.comfy.sourceless import without_source
+from dataforge.platform.comfy.sourceless import without_loaders
 from dataforge.platform.comfy.workflows import (
     MODEL_NODE_TITLE,
     ComfyWorkflow,
@@ -99,18 +100,11 @@ def _bare_workflow(
 ) -> ComfyWorkflow | None:
     """Only for items that leave out the file their preset loads."""
     bare = next((entry for entry in plan.entries if entry.source is None), None)
-    if workflow.generates or bare is None:
+    if workflow.input_node is None or bare is None:
         return None
 
-    infos: dict[str, dict[str, Any] | None] = {}
-
-    def node_info(class_type: str) -> dict[str, Any] | None:
-        if class_type not in infos:
-            infos[class_type] = fetch_node_info(client, class_type)
-        return infos[class_type]
-
     try:
-        return without_source(workflow, node_info)
+        return without_loaders(workflow, [workflow.input_node], node_info_reader(client))
     except ComfyWorkflowError as exc:
         kind = workflow.source_kind or "image"
         raise ValueError(
@@ -201,13 +195,19 @@ class _ShowcaseRun:
             media_ref=media_ref,
             loras=(LoraRef(subject, entry.item.subject_strength), *entry.extras),
             model_outputs=self.model_outputs,
-            workflow=self.bare_workflow if entry.source is None else None,
+            workflow=(self.bare_workflow if entry.source is None else None) or self.workflow,
         )
 
     def prepare(self, client: httpx.Client) -> None:
         """Fails the job before anything is sent, rather than every run the same way."""
         try:
             names = fetch_lora_names(client)
+            self.workflow = without_empty_loaders(
+                client,
+                self.workflow,
+                {},
+                remedy="A showcase fills no references, so choose another preset.",
+            )
             self.model_outputs = _model_outputs(client, self.workflow)
             self.bare_workflow = _bare_workflow(client, self.plan, self.workflow)
         except ComfyUnavailableError as exc:

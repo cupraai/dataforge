@@ -5,7 +5,7 @@ from typing import ClassVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from dataforge.platform.comfy.sourceless import without_source
+from dataforge.platform.comfy.sourceless import LoaderNeededError, without_loaders
 from dataforge.platform.comfy.test_workflows import model_graph, node, parse_t2i
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
@@ -35,7 +35,9 @@ class WithoutSourceTests(unittest.TestCase):
     }
 
     def bare(self, payload: dict) -> ComfyWorkflow:
-        return without_source(parse_t2i(payload), self.INFOS.get)
+        workflow = parse_t2i(payload)
+        assert workflow.input_node is not None
+        return without_loaders(workflow, [workflow.input_node], self.INFOS.get)
 
     def i2v(self, **overrides: dict) -> dict:
         payload = model_graph(
@@ -75,7 +77,7 @@ class WithoutSourceTests(unittest.TestCase):
 
     def test_the_saved_workflow_is_left_alone(self) -> None:
         workflow = parse_t2i(self.i2v())
-        without_source(workflow, self.INFOS.get)
+        without_loaders(workflow, ["2"], self.INFOS.get)
 
         self.assertEqual(workflow.prompt["3"]["inputs"]["first_frame"], ["2", 0])
 
@@ -142,9 +144,78 @@ class WithoutSourceTests(unittest.TestCase):
         payload["5"]["inputs"]["any_2"] = ["6", 0]
         self.assertEqual(self.bare(payload).prompt["5"]["inputs"], {"any_2": ["6", 0]})
 
-    def test_a_preset_without_a_loader_is_returned_as_it_is(self) -> None:
+    def test_a_workflow_that_keeps_every_loader_is_returned_as_it_is(self) -> None:
         workflow = parse_t2i(model_graph())
-        self.assertIs(without_source(workflow, self.INFOS.get), workflow)
+        self.assertIs(without_loaders(workflow, [], self.INFOS.get), workflow)
+
+
+class WithoutReferencesTests(unittest.TestCase):
+    """A reference-to-video graph, whose references may each be left empty."""
+
+    INFOS: ClassVar[dict[str, dict]] = {
+        "R2V": {"input": {"optional": {"ref_images": ["GROW"], "ref_videos": ["GROW"]}}},
+        "GetVideoComponents": {"input": {"required": {"video": ["VIDEO"]}}},
+        "ImageBatch": {"input": {"required": {"image1": ["IMAGE"], "image2": ["IMAGE"]}}},
+    }
+
+    def r2v(self, **overrides: dict) -> ComfyWorkflow:
+        payload = model_graph(
+            **{
+                "3": node(
+                    "R2V",
+                    {
+                        "model": ["1", 0],
+                        "ref_images.ref_image_1": ["11", 0],
+                        "ref_images.ref_image_2": ["12", 0],
+                        "ref_images.ref_image_3": ["13", 0],
+                        "ref_videos.ref_video_1": ["22", 0],
+                    },
+                ),
+                "11": node("LoadImage", {"image": "a.png"}, "DataForge Image 1"),
+                "12": node("LoadImage", {"image": "b.png"}, "DataForge Image 2"),
+                "13": node("LoadImage", {"image": "c.png"}, "DataForge Image 3"),
+                "21": node("LoadVideo", {"file": "a.mp4"}, "DataForge Video 1"),
+                "22": node("GetVideoComponents", {"video": ["21", 0]}),
+            }
+        )
+        payload.update(overrides)
+        return parse_t2i(payload)
+
+    def test_an_empty_slot_leaves_the_others_where_they_are(self) -> None:
+        workflow = without_loaders(self.r2v(), ["12", "21"], self.INFOS.get)
+
+        self.assertEqual([entry.name for entry in workflow.references], ["Image 1", "Image 3"])
+        self.assertEqual(
+            workflow.prompt["3"]["inputs"],
+            {
+                "model": ["1", 0],
+                "ref_images.ref_image_1": ["11", 0],
+                "ref_images.ref_image_3": ["13", 0],
+            },
+        )
+        self.assertNotIn("22", workflow.prompt)
+
+    def test_a_refusal_says_which_loader_is_needed(self) -> None:
+        workflow = self.r2v(
+            **{"3": node("KSampler", {"model": ["1", 0], "image": ["13", 0]}, "Sampler")}
+        )
+
+        with self.assertRaisesRegex(LoaderNeededError, r'"Sampler" \(KSampler\)') as caught:
+            without_loaders(workflow, ["11", "13"], self.INFOS.get)
+        self.assertEqual(caught.exception.loader, "13")
+
+    def test_a_file_that_would_go_unused_is_refused(self) -> None:
+        """A batch of both leaves with either one, and would take the chosen picture along."""
+        workflow = self.r2v(
+            **{
+                "3": node("R2V", {"model": ["1", 0], "ref_images.ref_image_1": ["14", 0]}),
+                "14": node("ImageBatch", {"image1": ["11", 0], "image2": ["12", 0]}),
+            }
+        )
+
+        with self.assertRaisesRegex(LoaderNeededError, "would not use Image 1") as caught:
+            without_loaders(workflow, ["12", "13", "21"], self.INFOS.get)
+        self.assertEqual(caught.exception.loader, "12")
 
 
 if __name__ == "__main__":
