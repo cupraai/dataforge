@@ -1,3 +1,4 @@
+import { OPERATION_ORDER } from "@/shared/constants";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type { JobHistoryStatus, JobsDialogFilters, JobType } from "@/shared/types";
 
@@ -28,28 +29,8 @@ export const JOB_FOLDER_FILTER_OPTIONS: ReadonlyArray<{ value: JobFolderFilter; 
   { value: "current", title: "Current folder" },
 ];
 
-// Menu order; parity with JOB_TYPES is checked in jobFilters.test.ts.
-export const JOB_TYPE_ORDER = [
-  "auto_caption",
-  "set_captions",
-  "replace_captions",
-  "edit_captions",
-  "check_caption_rules",
-  "verify_captions",
-  "find_duplicates",
-  "check_quality",
-  "auto_adjust",
-  "resize",
-  "trim_video",
-  "split_video",
-  "watermark",
-  "batch_rename",
-  "strip_metadata",
-  "backup_captions",
-  "restore_captions",
-  "comfy_run",
-  "comfy_showcase",
-] as const satisfies readonly JobType[];
+// Canonical menu order from the generated catalog; parity is checked in jobFilters.test.ts.
+export const JOB_TYPE_ORDER: readonly JobType[] = OPERATION_ORDER;
 
 // Local mirror of the saved UI setting, so the drawer opens filtered before the server answers.
 const JOB_FILTERS_CACHE_KEY = "jobs-drawer-filters";
