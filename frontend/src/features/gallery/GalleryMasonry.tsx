@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -6,13 +7,18 @@ import {
   type CSSProperties,
   type Ref,
 } from "react";
+import {
+  useIsPathSelected,
+  useSelectionMode,
+  useSelectionStore,
+} from "@/entities/asset/selectionStore";
+import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
 import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCardAnchor";
 import { useScrollViewport } from "@/features/gallery/hooks/useScrollViewport";
-import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
 import { galleryLayoutFor } from "@/entities/folder/layout";
 import {
   galleryColumnWidth,
@@ -27,6 +33,7 @@ import {
   type PackedMasonryLayout,
 } from "@/features/gallery/lib/packColumnMasonry";
 import { useGalleryItemPrefetch } from "@/features/gallery/lib/visiblePrefetch";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { CardBadgeMode, GalleryCardAction, GalleryItem } from "@/shared/types";
 import { GalleryBackToTop } from "./GalleryBackToTop";
 import { GalleryCard } from "./GalleryCard";
@@ -44,6 +51,8 @@ interface GalleryMasonryProps {
   pictureSize?: number;
   scrollHandleRef?: Ref<GalleryScrollHandle>;
   onVisibleRangeChange?: (range: readonly [number, number]) => void;
+  onCardAction?: (action: GalleryCardAction, item: GalleryItem) => void;
+  onCopyCaptionFailed?: () => void;
 }
 
 const UNMEASURED: PackedMasonryLayout<GalleryItem> = {
@@ -65,16 +74,22 @@ export function GalleryMasonry({
   pictureSize = PICTURE_SIZE_DEFAULT,
   scrollHandleRef,
   onVisibleRangeChange,
+  onCardAction,
+  onCopyCaptionFailed,
 }: GalleryMasonryProps) {
-  const {
-    selectionMode,
-    selectedPaths,
-    toggleSelectedPath,
-    extendSelectionTo,
-    inspectedPath,
-    runCardAction,
-    actions: { notifyCopyCaptionFailed },
-  } = useGallerySelectionContext();
+  const toggleSelectedPath = useSelectionStore((state) => state.toggle);
+  const selectRange = useSelectionStore((state) => state.selectRange);
+  const itemsRef = useLatestRef(items);
+  const extendSelectionTo = useCallback(
+    (path: string) => {
+      selectRange(
+        itemsRef.current.map((item) => item.file.path),
+        path,
+      );
+    },
+    [itemsRef, selectRange],
+  );
+  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const layout = galleryLayoutFor("large");
   const { columnCount, width } = useGalleryColumns(listRef, "large", pictureSize);
@@ -186,14 +201,11 @@ export function GalleryMasonry({
               gap={layout.gap}
               onSelect={onSelect}
               onOpenFocus={onOpenFocus}
-              selectionMode={selectionMode}
-              selected={selectedPaths.has(card.item.file.path)}
-              inspected={inspectedPath === card.item.file.path}
               onToggleSelect={toggleSelectedPath}
               onExtendSelect={extendSelectionTo}
               cardActions={cardActions}
-              onCopyCaptionFailed={notifyCopyCaptionFailed}
-              onAction={runCardAction}
+              onCopyCaptionFailed={onCopyCaptionFailed}
+              onAction={onCardAction}
             />
           ))}
         </div>
@@ -213,14 +225,11 @@ interface MasonryCardProps {
   gap: number;
   onSelect: (path: string) => void;
   onOpenFocus?: (path: string) => void;
-  selectionMode: boolean;
-  selected: boolean;
-  inspected: boolean;
   onToggleSelect: (path: string) => void;
   onExtendSelect: (path: string) => void;
   cardActions: readonly GalleryCardAction[];
-  onCopyCaptionFailed: () => void;
-  onAction: (action: GalleryCardAction, item: GalleryItem) => void;
+  onCopyCaptionFailed?: () => void;
+  onAction?: (action: GalleryCardAction, item: GalleryItem) => void;
 }
 
 function MasonryCard({
@@ -233,15 +242,16 @@ function MasonryCard({
   gap,
   onSelect,
   onOpenFocus,
-  selectionMode,
-  selected,
-  inspected,
   onToggleSelect,
   onExtendSelect,
   cardActions,
   onCopyCaptionFailed,
   onAction,
 }: MasonryCardProps) {
+  const path = card.item.file.path;
+  const selectionMode = useSelectionMode();
+  const selected = useIsPathSelected(path);
+  const inspected = useIsPathInspected(path);
   const box = largeCardBox(card.item, columnWidth, captionLines);
 
   return (

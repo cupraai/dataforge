@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } f
 import { useGalleryView } from "@/entities/folder/useGalleryView";
 import { useGalleryOverlays } from "@/workspaces/library/useGalleryOverlays";
 import { useGalleryQuery } from "@/features/gallery/hooks/useGalleryQuery";
-import type { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
+import { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
 import {
   applyFolderCaptionSave,
   applyFolderItemRename,
@@ -23,12 +23,9 @@ import type {
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
-type GallerySelection = ReturnType<typeof useGallerySelection>;
-
 const NO_MODELS: GalleryItem[] = [];
 
 type UseGallerySessionOptions = {
-  selection: GallerySelection;
   items: GalleryItem[];
   /** Model files, listed in their own section; the item dialog pages through them apart. */
   models?: GalleryItem[];
@@ -44,7 +41,6 @@ type UseGallerySessionOptions = {
 };
 
 export function useGallerySession({
-  selection,
   items,
   models = NO_MODELS,
   folderPath,
@@ -55,6 +51,7 @@ export function useGallerySession({
   syncBaseline,
   requestTransition,
 }: UseGallerySessionOptions) {
+  const selection = useGallerySelection();
   const {
     folderResetToken,
     selectionMode,

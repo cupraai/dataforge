@@ -1,11 +1,20 @@
-import { useCallback, useState } from "react";
+import { createElement, useCallback, useMemo, useState, type ComponentProps } from "react";
 import { openMediaInViewer, renameMedia, type MediaTransferMode } from "@/entities/asset/api/media";
 import type { GalleryItemOpenMode } from "@/entities/navigation/viewerStore";
-import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import { FileRenameDialog } from "@/features/files/FileRenameDialog";
 import { formatApiError } from "@/shared/api/http";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
+import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
+
+type FileRenameOverlayProps = ComponentProps<typeof FileRenameDialog> & OverlayComponentProps;
+
+function FileRenameOverlay({ onClose: _onClose, ...props }: FileRenameOverlayProps) {
+  return createElement(FileRenameDialog, props);
+}
 
 interface UseGalleryCardActionsOptions {
   requestTransition: WorkspaceTransition;
@@ -109,14 +118,25 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
     if (!renaming) setRenameTarget(null);
   }, [renaming]);
 
-  return {
-    run,
-    renameFile: renameTarget && {
-      fileName: renameTarget.file.name,
-      busy: renaming,
-      error: renameError,
-      onConfirm: confirmRename,
-      onCancel: cancelRename,
-    },
-  };
+  const renameOverlayProps = useMemo(
+    () =>
+      renameTarget
+        ? {
+            fileName: renameTarget.file.name,
+            busy: renaming,
+            error: renameError,
+            onConfirm: (name: string) => {
+              void confirmRename(name);
+            },
+            onCancel: cancelRename,
+          }
+        : null,
+    [cancelRename, confirmRename, renameError, renameTarget, renaming],
+  );
+  useOverlaySlot(FileRenameOverlay, renameOverlayProps, {
+    key: "rename-file",
+    onDismiss: cancelRename,
+  });
+
+  return { run };
 }

@@ -153,6 +153,11 @@ export function useInspectedPath(): string | null {
   return useViewerStore((state) => state.selectedPath);
 }
 
+/** Subscribes one card to its own inspected state so sibling cards never re-render. */
+export function useIsPathInspected(path: string): boolean {
+  return useViewerStore((state) => state.selectedPath === path);
+}
+
 export function useViewerFocusView(): boolean {
   return useViewerStore((state) =>
     state.focusViewHydrated ? state.focusView : readStored(FOCUS_VIEW_STORAGE_KEY) === "true",

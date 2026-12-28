@@ -12,8 +12,9 @@ import {
   largeCardHeight,
 } from "@/features/gallery/lib/cardGeometry";
 import { DEFAULT_CARD_OPTIONS } from "@/entities/preferences/cardOptions";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
+import { useViewerStore } from "@/entities/navigation/viewerStore";
 import { HOME_PATH } from "@/test/fixtures";
-import { withGallerySelection } from "@/test/gallerySelection";
 import type { GalleryItem } from "@/shared/types";
 import { Gallery } from "./Gallery";
 import type { getCardModifierClass } from "@/entities/asset/model/captionStatus";
@@ -250,11 +251,9 @@ describe("Gallery", () => {
   it("mounts image previews and video placeholders for visible virtual rows", () => {
     const loads = installThumbnailImages();
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery items={[imageItem, videoItem]} onSelect={vi.fn<(path: string) => void>()} />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery items={[imageItem, videoItem]} onSelect={vi.fn<(path: string) => void>()} />
+      </main>,
     );
 
     expect(container.querySelectorAll(".card__media-placeholder")).toHaveLength(2);
@@ -276,16 +275,15 @@ describe("Gallery", () => {
         ...imageItem,
         file: { ...imageItem.file, name: "new-frame.png", path: `${HOME_PATH}\\new-frame.png` },
       };
-      const gallery = (shown: GalleryItem[]) =>
-        withGallerySelection(
-          <main className="main">
-            <Gallery
-              items={shown}
-              onSelect={vi.fn<(path: string) => void>()}
-              displayMode={displayMode}
-            />
-          </main>,
-        );
+      const gallery = (shown: GalleryItem[]) => (
+        <main className="main">
+          <Gallery
+            items={shown}
+            onSelect={vi.fn<(path: string) => void>()}
+            displayMode={displayMode}
+          />
+        </main>
+      );
       const { container, rerender } = render(gallery(items));
       // Settles what is on screen, so the new card waits on no earlier thumbnail.
       for (let index = 0; index < loads.images.length; index++) {
@@ -314,11 +312,9 @@ describe("Gallery", () => {
 
   it("renders only a window of a 2000-item gallery, also far down it", async () => {
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery items={landscapes(2000)} onSelect={vi.fn<(path: string) => void>()} />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery items={landscapes(2000)} onSelect={vi.fn<(path: string) => void>()} />
+      </main>,
     );
     const cardCount = () => container.querySelectorAll(".card").length;
     expect(screen.getByRole("button", { name: "View landscape-0000.png" })).toBeInTheDocument();
@@ -337,57 +333,53 @@ describe("Gallery", () => {
 
   it("toggles selection in selection mode instead of opening the item", () => {
     const onSelect = vi.fn<(path: string) => void>();
-    const toggleSelectedPath = vi.fn<(path: string) => void>();
+    act(() => {
+      useSelectionStore.setState({ selectedPaths: new Set([imageItem.file.path]) });
+    });
 
     render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery items={[imageItem, videoItem]} onSelect={onSelect} />
-        </main>,
-        {
-          selectionMode: true,
-          selectedPaths: new Set([imageItem.file.path]),
-          toggleSelectedPath,
-        },
-      ),
+      <main className="main">
+        <Gallery items={[imageItem, videoItem]} onSelect={onSelect} />
+      </main>,
     );
 
     fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.file.name}` }));
-    expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.file.path);
+    expect(useSelectionStore.getState().selectedPaths.has(imageItem.file.path)).toBe(false);
     expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("re-renders only the card whose selection changed", () => {
     // Stable across renders, matching the memoized `openGalleryItem` in the app.
     const onSelect = vi.fn<(path: string) => void>();
-    const gallery = (selectedPaths: ReadonlySet<string>) =>
-      withGallerySelection(
-        <main className="main">
-          <Gallery items={[imageItem, videoItem]} onSelect={onSelect} />
-        </main>,
-        { selectionMode: true, selectedPaths },
-      );
+    // Seed an off-grid selection so selectionMode stays true while toggling imageItem.
+    act(() => {
+      useSelectionStore.setState({ selectedPaths: new Set([`${HOME_PATH}\\other.png`]) });
+    });
 
-    const { rerender } = render(gallery(new Set()));
+    render(
+      <main className="main">
+        <Gallery items={[imageItem, videoItem]} onSelect={onSelect} />
+      </main>,
+    );
     cardRenderSpy.mockClear();
 
     // Selecting one item must not re-render the other card.
-    rerender(gallery(new Set([imageItem.file.path])));
+    act(() => {
+      useSelectionStore.getState().toggle(imageItem.file.path);
+    });
 
     expect(cardRenderSpy.mock.calls.map(([item]) => item.file.path)).toEqual([imageItem.file.path]);
   });
 
   it("packs large cards into shortest-column masonry without row-height gaps", () => {
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery
-            items={LARGE_ITEMS}
-            onSelect={vi.fn<(path: string) => void>()}
-            displayMode="large"
-          />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery
+          items={LARGE_ITEMS}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode="large"
+        />
+      </main>,
     );
 
     expectMasonryGeometry(container, LARGE_ITEMS, 1000);
@@ -401,16 +393,14 @@ describe("Gallery", () => {
   it("packs large cards without the caption when its lines are off", () => {
     const cardOptions = { ...DEFAULT_CARD_OPTIONS, captionLines: 0 as const };
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery
-            items={LARGE_ITEMS}
-            onSelect={vi.fn<(path: string) => void>()}
-            displayMode="large"
-            cardOptions={cardOptions}
-          />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery
+          items={LARGE_ITEMS}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode="large"
+          cardOptions={cardOptions}
+        />
+      </main>,
     );
 
     expectMasonryGeometry(container, LARGE_ITEMS, 1000, 0);
@@ -422,15 +412,13 @@ describe("Gallery", () => {
 
     try {
       const { container } = render(
-        withGallerySelection(
-          <main className="main">
-            <Gallery
-              items={LARGE_ITEMS}
-              onSelect={vi.fn<(path: string) => void>()}
-              displayMode="large"
-            />
-          </main>,
-        ),
+        <main className="main">
+          <Gallery
+            items={LARGE_ITEMS}
+            onSelect={vi.fn<(path: string) => void>()}
+            displayMode="large"
+          />
+        </main>,
       );
 
       expectMasonryGeometry(container, LARGE_ITEMS, 1000);
@@ -453,17 +441,17 @@ describe("Gallery", () => {
     const inspected = LARGE_ITEMS[3];
 
     try {
+      act(() => {
+        useViewerStore.setState({ selectedPath: inspected.file.path });
+      });
       const { container } = render(
-        withGallerySelection(
-          <main className="main">
-            <Gallery
-              items={LARGE_ITEMS}
-              onSelect={vi.fn<(path: string) => void>()}
-              displayMode="large"
-            />
-          </main>,
-          { inspectedPath: inspected.file.path },
-        ),
+        <main className="main">
+          <Gallery
+            items={LARGE_ITEMS}
+            onSelect={vi.fn<(path: string) => void>()}
+            displayMode="large"
+          />
+        </main>,
       );
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 300);
@@ -489,21 +477,22 @@ describe("Gallery", () => {
   it("scrolls back with the last inspected card when closing the inspector widens the gallery", () => {
     const observers = captureResizeObservers();
     const inspected = LARGE_ITEMS[3];
-    const gallery = (inspectedPath?: string) =>
-      withGallerySelection(
-        <main className="main">
-          <Gallery
-            items={LARGE_ITEMS}
-            onSelect={vi.fn<(path: string) => void>()}
-            displayMode="large"
-          />
-        </main>,
-        { inspectedPath },
-      );
+    const gallery = () => (
+      <main className="main">
+        <Gallery
+          items={LARGE_ITEMS}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode="large"
+        />
+      </main>
+    );
 
     try {
       stubClientWidth(640);
-      const { container, rerender } = render(gallery(inspected.file.path));
+      act(() => {
+        useViewerStore.setState({ selectedPath: inspected.file.path });
+      });
+      const { container } = render(gallery());
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 600);
       const cardTop = () => {
@@ -515,7 +504,9 @@ describe("Gallery", () => {
       const before = cardTop();
 
       // Closing clears the inspected path a commit before the gallery regains its width.
-      rerender(gallery());
+      act(() => {
+        useViewerStore.setState({ selectedPath: null });
+      });
       stubClientWidth(1000);
       act(() => observers.fire());
 
@@ -530,17 +521,17 @@ describe("Gallery", () => {
     const observers = captureResizeObservers();
 
     try {
+      act(() => {
+        useViewerStore.setState({ selectedPath: videoItem.file.path });
+      });
       const { container } = render(
-        withGallerySelection(
-          <main className="main">
-            <Gallery
-              items={[imageItem, videoItem]}
-              onSelect={vi.fn<(path: string) => void>()}
-              displayMode="small"
-            />
-          </main>,
-          { inspectedPath: videoItem.file.path },
-        ),
+        <main className="main">
+          <Gallery
+            items={[imageItem, videoItem]}
+            onSelect={vi.fn<(path: string) => void>()}
+            displayMode="small"
+          />
+        </main>,
       );
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 100);
@@ -567,15 +558,13 @@ describe("Gallery", () => {
 
     try {
       const { container } = render(
-        withGallerySelection(
-          <main className="main">
-            <Gallery
-              items={[imageItem, videoItem]}
-              onSelect={vi.fn<(path: string) => void>()}
-              displayMode="small"
-            />
-          </main>,
-        ),
+        <main className="main">
+          <Gallery
+            items={[imageItem, videoItem]}
+            onSelect={vi.fn<(path: string) => void>()}
+            displayMode="small"
+          />
+        </main>,
       );
       const secondTop = () =>
         (container.querySelectorAll(".gallery-justified-item")[1] as HTMLElement).style.top;
@@ -595,15 +584,13 @@ describe("Gallery", () => {
 
   it("packs pictures-only tiles into justified equal-height rows", () => {
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery
-            items={[imageItem, videoItem]}
-            onSelect={vi.fn<(path: string) => void>()}
-            displayMode="small"
-          />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery
+          items={[imageItem, videoItem]}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode="small"
+        />
+      </main>,
     );
 
     const tiles = [...container.querySelectorAll(".gallery-justified-item")] as HTMLElement[];
@@ -614,15 +601,13 @@ describe("Gallery", () => {
 
   it("puts one item per row in list mode", () => {
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery
-            items={[imageItem, videoItem]}
-            onSelect={vi.fn<(path: string) => void>()}
-            displayMode="list"
-          />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery
+          items={[imageItem, videoItem]}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode="list"
+        />
+      </main>,
     );
 
     expect(container.querySelectorAll(".gallery-row")).toHaveLength(2);
@@ -634,23 +619,18 @@ describe("Gallery", () => {
   it("keeps selection working in list and small mode", () => {
     for (const displayMode of ["list", "small"] as const) {
       const onSelect = vi.fn<(path: string) => void>();
-      const toggleSelectedPath = vi.fn<(path: string) => void>();
+      act(() => {
+        useSelectionStore.setState({ selectedPaths: new Set([imageItem.file.path]) });
+      });
 
       const { unmount } = render(
-        withGallerySelection(
-          <main className="main">
-            <Gallery items={[imageItem, videoItem]} onSelect={onSelect} displayMode={displayMode} />
-          </main>,
-          {
-            selectionMode: true,
-            selectedPaths: new Set([imageItem.file.path]),
-            toggleSelectedPath,
-          },
-        ),
+        <main className="main">
+          <Gallery items={[imageItem, videoItem]} onSelect={onSelect} displayMode={displayMode} />
+        </main>,
       );
 
       fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.file.name}` }));
-      expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.file.path);
+      expect(useSelectionStore.getState().selectedPaths.has(imageItem.file.path)).toBe(false);
       expect(onSelect).not.toHaveBeenCalled();
 
       unmount();
@@ -664,11 +644,9 @@ describe("Gallery", () => {
     });
 
     const { container } = render(
-      withGallerySelection(
-        <main className="main">
-          <Gallery items={[imageItem, videoItem]} onSelect={vi.fn<(path: string) => void>()} />
-        </main>,
-      ),
+      <main className="main">
+        <Gallery items={[imageItem, videoItem]} onSelect={vi.fn<(path: string) => void>()} />
+      </main>,
     );
 
     const main = container.querySelector("main.main");

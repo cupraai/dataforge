@@ -1,9 +1,21 @@
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState } from "react";
 import { deleteSidecars } from "@/features/review/sidecars";
 import { sidecarSweepOutcome } from "@/features/review/sidecarSweep";
+import {
+  SidecarSweepDialog,
+  type SidecarSweepDialogProps,
+} from "@/features/review/SidecarSweepDialog";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { SidecarKind } from "@/shared/types";
+
+type SidecarSweepOverlayProps = SidecarSweepDialogProps & OverlayComponentProps;
+
+function SidecarSweepOverlay({ onClose: _onClose, ...props }: SidecarSweepOverlayProps) {
+  return createElement(SidecarSweepDialog, props);
+}
 
 export interface UseSidecarSweepOptions {
   folderPath: string | undefined;
@@ -73,21 +85,35 @@ export function useSidecarSweep({
     }
   }, [busy, folderPath, notify, onSwept, pending]);
 
+  const overlayProps = useMemo(
+    () =>
+      pending
+        ? {
+            pending,
+            count: counts[pending],
+            folderPath,
+            folderLabel,
+            busy,
+            onConfirm: () => {
+              void confirmSweep();
+            },
+            onCancel: cancelSweep,
+          }
+        : null,
+    [busy, cancelSweep, confirmSweep, counts, folderLabel, folderPath, pending],
+  );
+  useOverlaySlot(SidecarSweepOverlay, overlayProps, {
+    key: "sidecar-sweep",
+    onDismiss: cancelSweep,
+  });
+
   return useMemo(
     () => ({
       busy,
       counts,
       openSweep,
-      overlay: {
-        pending,
-        count: pending ? counts[pending] : 0,
-        folderLabel,
-        busy,
-        onConfirm: confirmSweep,
-        onCancel: cancelSweep,
-      },
     }),
-    [busy, cancelSweep, confirmSweep, counts, folderLabel, openSweep, pending],
+    [busy, counts, openSweep],
   );
 }
 

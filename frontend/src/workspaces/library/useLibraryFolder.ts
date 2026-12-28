@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { ListingPatch } from "@/entities/asset/model/folderItemPatch";
+import { useSelectionStore } from "@/entities/asset/selectionStore";
 import { splitModels } from "@/entities/asset/model/models";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { visibleFolders } from "@/entities/folder/hiddenFolders";
@@ -19,7 +20,6 @@ import { useFolderScrollPosition } from "@/workspaces/library/useFolderScrollPos
 import { useStarredGallery } from "@/workspaces/library/useStarredGallery";
 
 interface UseLibraryFolderOptions {
-  clearSelection: () => void;
   requestTransition: WorkspaceTransition;
 }
 
@@ -27,7 +27,10 @@ interface UseLibraryFolderOptions {
  * Owns the active folder or Starred listing, tab/folder navigation, live revision sync,
  * subfolder counts, scroll memory, and document title.
  */
-export function useLibraryFolder({ clearSelection, requestTransition }: UseLibraryFolderOptions) {
+export function useLibraryFolder({ requestTransition }: UseLibraryFolderOptions) {
+  const clearSelection = useCallback(() => {
+    useSelectionStore.getState().resetFolder();
+  }, []);
   const {
     view,
     tab,

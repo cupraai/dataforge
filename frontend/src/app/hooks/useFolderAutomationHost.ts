@@ -7,6 +7,7 @@ import type { FolderTab, ReviewQueueId } from "@/entities/navigation/folderHisto
 import { jobDialogSettings } from "@/entities/operation/jobSettings";
 import { useAutomationHost } from "@/features/operations/useAutomationHost";
 import type { useFolderAutomation } from "@/features/operations/useFolderAutomation";
+import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { FolderResponse, GalleryItem, Job, JobType } from "@/shared/types";
@@ -123,6 +124,7 @@ export function useFolderAutomationHost({
     automation: folderAutomation,
     onEditSysprompt: openSyspromptTab,
     onEditInstructions: openInstructionsTab,
+    onOpenSettingsPage: openSettingsDialog,
     reviewScope: reviewSummary.reviewScope,
     issueCount: counts.issues,
     onResolveIssues: counts.issues > 0 ? () => openReviewTab("issues") : undefined,

@@ -1,5 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState } from "react";
 import { deleteSelectedMedia, type MediaTransferMode } from "@/entities/asset/api/media";
+import {
+  SelectionActionOverlays,
+  type SelectionActionOverlaysProps,
+} from "@/features/files/SelectionActionOverlays";
 import { useDeleteLeftoversNotice } from "@/features/files/useDeleteLeftoversNotice";
 import { useDeleteUndoNotice } from "@/features/files/useDeleteUndoNotice";
 import { useMediaTransfer } from "@/features/files/useMediaTransfer";
@@ -10,6 +14,17 @@ import {
 } from "@/entities/asset/mediaActionMessages";
 import { parentFolderPath } from "@/shared/lib/folderPath";
 import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+
+type SelectionActionOverlaysSlotProps = SelectionActionOverlaysProps & OverlayComponentProps;
+
+function SelectionActionOverlaysSlot({
+  onClose: _onClose,
+  ...props
+}: SelectionActionOverlaysSlotProps) {
+  return createElement(SelectionActionOverlays, props);
+}
 
 interface UseGallerySelectionActionsOptions {
   /** Without one, as in the Starred gallery, the picker starts at the first file's folder. */
@@ -131,6 +146,58 @@ export function useGallerySelectionActions({
     [busy, openTransferPicker],
   );
 
+  const hasOpenSelectionOverlay = Boolean(transferPicker || overwritePrompt || deleteConfirmOpen);
+  const overlayProps = useMemo<SelectionActionOverlaysProps | null>(
+    () =>
+      hasOpenSelectionOverlay
+        ? {
+            currentFolder: transferOrigin,
+            selectedCount: visibleSelectedCount,
+            transferPath: transferTarget,
+            transferPicker,
+            overwritePrompt,
+            transferring,
+            deleteConfirmOpen,
+            deletePaths,
+            deleting,
+            onCloseTransferPicker: transfer.closeTransferPicker,
+            onSelectDestination: transfer.selectDestination,
+            onConfirmOverwrite: transfer.confirmOverwrite,
+            onCloseOverwritePrompt: transfer.closeOverwritePrompt,
+            onConfirmDelete: confirmDelete,
+            onCancelDelete: cancelDeleteConfirm,
+          }
+        : null,
+    [
+      cancelDeleteConfirm,
+      confirmDelete,
+      deleteConfirmOpen,
+      deletePaths,
+      deleting,
+      hasOpenSelectionOverlay,
+      overwritePrompt,
+      transfer.closeOverwritePrompt,
+      transfer.closeTransferPicker,
+      transfer.confirmOverwrite,
+      transfer.selectDestination,
+      transferOrigin,
+      transferPicker,
+      transferTarget,
+      transferring,
+      visibleSelectedCount,
+    ],
+  );
+  const dismissSelectionOverlays = useCallback(() => {
+    if (deleting || transferring !== null) return;
+    transfer.closeTransferPicker();
+    transfer.closeOverwritePrompt();
+    cancelDeleteConfirm();
+  }, [cancelDeleteConfirm, deleting, transfer, transferring]);
+  useOverlaySlot(SelectionActionOverlaysSlot, overlayProps, {
+    key: "selection-actions",
+    onDismiss: dismissSelectionOverlays,
+  });
+
   return useMemo(
     () => ({
       busy,
@@ -142,47 +209,17 @@ export function useGallerySelectionActions({
       notifyCopyCaptionFailed,
       startTransfer,
       startTransferFor,
-      overlay: {
-        currentFolder: transferOrigin,
-        selectedCount: visibleSelectedCount,
-        transferPath: transferTarget,
-        transferPicker,
-        overwritePrompt,
-        transferring,
-        deleteConfirmOpen,
-        deletePaths,
-        deleting,
-        onCloseTransferPicker: transfer.closeTransferPicker,
-        onSelectDestination: transfer.selectDestination,
-        onConfirmOverwrite: transfer.confirmOverwrite,
-        onCloseOverwritePrompt: transfer.closeOverwritePrompt,
-        onConfirmDelete: confirmDelete,
-        onCancelDelete: cancelDeleteConfirm,
-      },
     }),
     [
       busy,
       canAct,
-      cancelDeleteConfirm,
-      confirmDelete,
-      deleteConfirmOpen,
-      deletePaths,
       deleting,
       notifyCopyCaptionFailed,
       openDeleteConfirm,
       openDeleteConfirmFor,
-      overwritePrompt,
       startTransfer,
       startTransferFor,
-      transfer.closeOverwritePrompt,
-      transfer.closeTransferPicker,
-      transfer.confirmOverwrite,
-      transfer.selectDestination,
-      transferOrigin,
-      transferPicker,
-      transferTarget,
       transferring,
-      visibleSelectedCount,
     ],
   );
 }

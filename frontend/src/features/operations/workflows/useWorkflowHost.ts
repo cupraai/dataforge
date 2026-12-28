@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { createElement, lazy, useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { BulkScopeKind } from "@/shared/lib/bulkScope";
 import type { WorkflowActions } from "@/entities/operation/automationActions";
@@ -7,9 +7,24 @@ import type { WorkflowStepDialogContext } from "@/features/operations/workflows/
 import { foldersMatch } from "@/shared/lib/folderPath";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useStepCounts } from "@/features/operations/workflows/useStepCounts";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { GalleryItem, Workflow } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import { estimateLabel, type JobEstimator } from "@/entities/operation/jobEstimate";
+
+const LazyWorkflowOverlays = lazy(() =>
+  import("./WorkflowOverlays").then((module) => ({
+    default: module.WorkflowOverlays,
+  })),
+);
+
+function WorkflowOverlaysSlot({
+  onClose: _onClose,
+  state,
+}: { state: WorkflowOverlaysState } & OverlayComponentProps) {
+  return createElement(LazyWorkflowOverlays, { state });
+}
 
 interface UseWorkflowHostOptions {
   folder: string | undefined;
@@ -147,58 +162,93 @@ export function useWorkflowHost({
   }, [folderItems, pendingRun, runWorkflowNamed]);
   const stepCounts = useStepCounts(folder ?? "", countScope);
 
-  const overlays: WorkflowOverlaysState = {
-    run:
-      pendingRun && runWorkflowNamed && folder
-        ? {
-            workflow: runWorkflowNamed,
-            scope: {
-              ...pendingRun.scope,
-              queuedAfter,
-              estimate: estimateLabel(
-                estimate
-                  ? workflowSeconds(
-                      runWorkflowNamed,
-                      pendingRun.scope.itemCount,
-                      stepCounts,
-                      estimate,
-                    )
-                  : null,
-              ),
-            },
-            stepCounts,
-            busy: runningHere === pendingRun.name,
-            onConfirm: () => {
-              void runWorkflow(folder, pendingRun.name, pendingRun.paths).then((jobs) => {
-                if (jobs) setPendingRun(null);
-              });
-            },
-            onEdit: () => onEditWorkflows(pendingRun.name),
-            onCancel: () => setPendingRun(null),
-          }
-        : null,
-    editor:
-      editing && folder
-        ? {
-            workflows,
-            initialName: editing.name,
-            stepDialogs: {
-              folderPath: folder,
-              folderLabel,
-              itemCount: liveScope.itemCount,
-              folderItemCount,
-              scopeKind,
-              getJobPaths,
-              comfyEditPresetsAvailable,
-            },
-            onRun: (name) => {
-              setEditing(null);
-              onRunWorkflow(name);
-            },
-            onClose: () => setEditing(null),
-          }
-        : null,
-  };
+  const overlays = useMemo<WorkflowOverlaysState>(
+    () => ({
+      run:
+        pendingRun && runWorkflowNamed && folder
+          ? {
+              workflow: runWorkflowNamed,
+              scope: {
+                ...pendingRun.scope,
+                queuedAfter,
+                estimate: estimateLabel(
+                  estimate
+                    ? workflowSeconds(
+                        runWorkflowNamed,
+                        pendingRun.scope.itemCount,
+                        stepCounts,
+                        estimate,
+                      )
+                    : null,
+                ),
+              },
+              stepCounts,
+              busy: runningHere === pendingRun.name,
+              onConfirm: () => {
+                void runWorkflow(folder, pendingRun.name, pendingRun.paths).then((jobs) => {
+                  if (jobs) setPendingRun(null);
+                });
+              },
+              onEdit: () => onEditWorkflows(pendingRun.name),
+              onCancel: () => setPendingRun(null),
+            }
+          : null,
+      editor:
+        editing && folder
+          ? {
+              workflows,
+              initialName: editing.name,
+              stepDialogs: {
+                folderPath: folder,
+                folderLabel,
+                itemCount: liveScope.itemCount,
+                folderItemCount,
+                scopeKind,
+                getJobPaths,
+                comfyEditPresetsAvailable,
+              },
+              onRun: (name) => {
+                setEditing(null);
+                onRunWorkflow(name);
+              },
+              onClose: () => setEditing(null),
+            }
+          : null,
+    }),
+    [
+      comfyEditPresetsAvailable,
+      editing,
+      estimate,
+      folder,
+      folderItemCount,
+      folderLabel,
+      getJobPaths,
+      liveScope.itemCount,
+      onEditWorkflows,
+      onRunWorkflow,
+      pendingRun,
+      queuedAfter,
+      runWorkflow,
+      runWorkflowNamed,
+      runningHere,
+      scopeKind,
+      stepCounts,
+      workflows,
+    ],
+  );
 
-  return { actions, overlays };
+  const overlayProps = useMemo(
+    () => (overlays.run || overlays.editor ? { state: overlays } : null),
+    [overlays],
+  );
+  const dismissOverlays = useCallback(() => {
+    setPendingRun(null);
+    setEditing(null);
+  }, []);
+  useOverlaySlot(WorkflowOverlaysSlot, overlayProps, {
+    key: "workflows",
+    onDismiss: dismissOverlays,
+  });
+
+  return { actions };
 }

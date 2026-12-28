@@ -3,7 +3,7 @@ import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { DEFAULT_CARD_OPTIONS, type GalleryCardOptions } from "@/entities/preferences/cardOptions";
 import { DEFAULT_DISPLAY_MODE } from "@/entities/folder/displayMode";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
-import type { GalleryDisplayMode, GalleryItem } from "@/shared/types";
+import type { GalleryCardAction, GalleryDisplayMode, GalleryItem } from "@/shared/types";
 import { GalleryJustifiedGrid } from "./GalleryJustifiedGrid";
 import { GalleryMasonry } from "./GalleryMasonry";
 import { GalleryUniformGrid } from "./GalleryUniformGrid";
@@ -17,6 +17,8 @@ interface GalleryProps {
   pictureSize?: number;
   scrollHandleRef?: Ref<GalleryScrollHandle>;
   onVisibleRangeChange?: (range: readonly [number, number]) => void;
+  onCardAction?: (action: GalleryCardAction, item: GalleryItem) => void;
+  onCopyCaptionFailed?: () => void;
 }
 
 export function Gallery({
@@ -28,6 +30,8 @@ export function Gallery({
   pictureSize = PICTURE_SIZE_DEFAULT,
   scrollHandleRef,
   onVisibleRangeChange,
+  onCardAction,
+  onCopyCaptionFailed,
 }: GalleryProps) {
   if (items.length === 0) {
     return null;
@@ -47,6 +51,8 @@ export function Gallery({
         pictureSize={pictureSize}
         scrollHandleRef={scrollHandleRef}
         onVisibleRangeChange={onVisibleRangeChange}
+        onCardAction={onCardAction}
+        onCopyCaptionFailed={onCopyCaptionFailed}
       />
     );
   }
@@ -62,6 +68,8 @@ export function Gallery({
         pictureSize={pictureSize}
         scrollHandleRef={scrollHandleRef}
         onVisibleRangeChange={onVisibleRangeChange}
+        onCardAction={onCardAction}
+        onCopyCaptionFailed={onCopyCaptionFailed}
       />
     );
   }

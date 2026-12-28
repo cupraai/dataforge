@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -6,17 +7,27 @@ import {
   type CSSProperties,
   type Ref,
 } from "react";
+import {
+  useIsPathSelected,
+  useSelectionMode,
+  useSelectionStore,
+} from "@/entities/asset/selectionStore";
+import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
 import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCardAnchor";
 import { useScrollViewport } from "@/features/gallery/hooks/useScrollViewport";
-import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { JUSTIFIED_GAP_PX } from "@/entities/folder/layout";
-import { packJustifiedGrid, visibleJustifiedRows } from "@/features/gallery/lib/packJustifiedGrid";
+import {
+  packJustifiedGrid,
+  visibleJustifiedRows,
+  type JustifiedCell,
+} from "@/features/gallery/lib/packJustifiedGrid";
 import { useGalleryItemPrefetch } from "@/features/gallery/lib/visiblePrefetch";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { CardBadgeMode, GalleryCardAction, GalleryItem } from "@/shared/types";
 import { GalleryBackToTop } from "./GalleryBackToTop";
 import { GalleryCard } from "./GalleryCard";
@@ -30,6 +41,8 @@ interface GalleryJustifiedGridProps {
   pictureSize?: number;
   scrollHandleRef?: Ref<GalleryScrollHandle>;
   onVisibleRangeChange?: (range: readonly [number, number]) => void;
+  onCardAction?: (action: GalleryCardAction, item: GalleryItem) => void;
+  onCopyCaptionFailed?: () => void;
 }
 
 const OVERSCAN_PX = 500;
@@ -44,16 +57,22 @@ export function GalleryJustifiedGrid({
   pictureSize = PICTURE_SIZE_DEFAULT,
   scrollHandleRef,
   onVisibleRangeChange,
+  onCardAction,
+  onCopyCaptionFailed,
 }: GalleryJustifiedGridProps) {
-  const {
-    selectionMode,
-    selectedPaths,
-    toggleSelectedPath,
-    extendSelectionTo,
-    inspectedPath,
-    runCardAction,
-    actions: { notifyCopyCaptionFailed },
-  } = useGallerySelectionContext();
+  const toggleSelectedPath = useSelectionStore((state) => state.toggle);
+  const selectRange = useSelectionStore((state) => state.selectRange);
+  const itemsRef = useLatestRef(items);
+  const extendSelectionTo = useCallback(
+    (path: string) => {
+      selectRange(
+        itemsRef.current.map((item) => item.file.path),
+        path,
+      );
+    },
+    [itemsRef, selectRange],
+  );
+  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const { width } = useGalleryColumns(listRef, "small", pictureSize);
   const { scrollElement, scrollMargin } = useGalleryScrollMargin(listRef, [
@@ -138,40 +157,83 @@ export function GalleryJustifiedGrid({
       <div ref={listRef} className="gallery-virtual gallery-virtual--small">
         <div className="gallery-virtual__inner" style={{ height: `${packed.totalHeight}px` }}>
           {visibleCells.map((cell) => (
-            <div
+            <JustifiedCard
               key={cell.item.file.path}
-              className="gallery-justified-item"
-              style={
-                {
-                  top: `${cell.y}px`,
-                  left: `${cell.x}px`,
-                  width: `${cell.width}px`,
-                  height: `${cell.height}px`,
-                  "--card-media-h": `${cell.height}px`,
-                } as CSSProperties
-              }
-            >
-              <GalleryCard
-                item={cell.item}
-                onSelect={onSelect}
-                onOpenFocus={onOpenFocus}
-                displayMode="small"
-                captionLines={0}
-                badges={badges}
-                selectionMode={selectionMode}
-                selected={selectedPaths.has(cell.item.file.path)}
-                inspected={inspectedPath === cell.item.file.path}
-                onToggleSelect={toggleSelectedPath}
-                onExtendSelect={extendSelectionTo}
-                cardActions={cardActions}
-                onCopyCaptionFailed={notifyCopyCaptionFailed}
-                onAction={runCardAction}
-              />
-            </div>
+              cell={cell}
+              onSelect={onSelect}
+              onOpenFocus={onOpenFocus}
+              badges={badges}
+              onToggleSelect={toggleSelectedPath}
+              onExtendSelect={extendSelectionTo}
+              cardActions={cardActions}
+              onCopyCaptionFailed={onCopyCaptionFailed}
+              onAction={onCardAction}
+            />
           ))}
         </div>
       </div>
       <GalleryBackToTop visible={backToTopVisible} onClick={scrollToTop} />
     </>
+  );
+}
+
+interface JustifiedCardProps {
+  cell: JustifiedCell<GalleryItem>;
+  onSelect: (path: string) => void;
+  onOpenFocus?: (path: string) => void;
+  badges: CardBadgeMode;
+  onToggleSelect: (path: string) => void;
+  onExtendSelect: (path: string) => void;
+  cardActions: readonly GalleryCardAction[];
+  onCopyCaptionFailed?: () => void;
+  onAction?: (action: GalleryCardAction, item: GalleryItem) => void;
+}
+
+function JustifiedCard({
+  cell,
+  onSelect,
+  onOpenFocus,
+  badges,
+  onToggleSelect,
+  onExtendSelect,
+  cardActions,
+  onCopyCaptionFailed,
+  onAction,
+}: JustifiedCardProps) {
+  const path = cell.item.file.path;
+  const selectionMode = useSelectionMode();
+  const selected = useIsPathSelected(path);
+  const inspected = useIsPathInspected(path);
+
+  return (
+    <div
+      className="gallery-justified-item"
+      style={
+        {
+          top: `${cell.y}px`,
+          left: `${cell.x}px`,
+          width: `${cell.width}px`,
+          height: `${cell.height}px`,
+          "--card-media-h": `${cell.height}px`,
+        } as CSSProperties
+      }
+    >
+      <GalleryCard
+        item={cell.item}
+        onSelect={onSelect}
+        onOpenFocus={onOpenFocus}
+        displayMode="small"
+        captionLines={0}
+        badges={badges}
+        selectionMode={selectionMode}
+        selected={selected}
+        inspected={inspected}
+        onToggleSelect={onToggleSelect}
+        onExtendSelect={onExtendSelect}
+        cardActions={cardActions}
+        onCopyCaptionFailed={onCopyCaptionFailed}
+        onAction={onAction}
+      />
+    </div>
   );
 }

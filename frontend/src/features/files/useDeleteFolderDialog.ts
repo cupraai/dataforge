@@ -1,11 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { createElement, useCallback, useMemo, useState, type ComponentProps } from "react";
 import { deleteFolder } from "@/entities/folder/api/folders";
 import { FAVORITES_QUERY_KEY } from "@/entities/folder/useFolderFavorites";
 import { forgetRecentFolder } from "@/entities/folder/folderPreferences";
+import { DeleteFolderDialog } from "@/features/files/DeleteFolderDialog";
 import { formatApiError } from "@/shared/api/http";
-import { useNotify } from "@/shared/notifications/notifications";
 import { trashName } from "@/shared/lib/platform";
+import { useNotify } from "@/shared/notifications/notifications";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+
+type DeleteFolderOverlayProps = ComponentProps<typeof DeleteFolderDialog> & OverlayComponentProps;
+
+function DeleteFolderOverlay({ onClose: _onClose, ...props }: DeleteFolderOverlayProps) {
+  return createElement(DeleteFolderDialog, props);
+}
 
 type UseDeleteFolderDialogOptions = {
   folderPath: string | undefined;
@@ -62,16 +71,21 @@ export function useDeleteFolderDialog({
     }
   }, [busy, folderLabel, folderPath, notify, onDeleted, queryClient]);
 
+  const overlayProps = useMemo(
+    () =>
+      open ? { folderPath, folderLabel, busy, onConfirm: confirm, onCancel: closeDialog } : null,
+    [busy, closeDialog, confirm, folderLabel, folderPath, open],
+  );
+  useOverlaySlot(DeleteFolderOverlay, overlayProps, {
+    key: "delete-folder",
+    onDismiss: closeDialog,
+  });
+
   return useMemo(
     () => ({
       busy,
       openDialog: enabled && folderPath ? openDialog : undefined,
-      overlay: open ? { folderLabel, busy, onConfirm: confirm, onCancel: closeDialog } : null,
     }),
-    [busy, closeDialog, confirm, enabled, folderLabel, folderPath, open, openDialog],
+    [busy, enabled, folderPath, openDialog],
   );
 }
-
-export type DeleteFolderOverlayState = NonNullable<
-  ReturnType<typeof useDeleteFolderDialog>["overlay"]
->;

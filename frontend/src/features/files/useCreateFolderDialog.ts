@@ -1,6 +1,19 @@
-import { useCallback, useState } from "react";
+import { createElement, useCallback, useMemo, useState, type ComponentProps } from "react";
 import { createFolder } from "@/entities/folder/api/folders";
+import { CreateFolderDialog } from "@/features/files/CreateFolderDialog";
 import { formatApiError } from "@/shared/api/http";
+import type { OverlayComponentProps } from "@/shared/overlays/overlayStore";
+import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
+
+type CreateFolderDialogOverlayProps = ComponentProps<typeof CreateFolderDialog> &
+  OverlayComponentProps;
+
+function CreateFolderDialogOverlay({
+  onClose: _onClose,
+  ...props
+}: CreateFolderDialogOverlayProps) {
+  return createElement(CreateFolderDialog, props);
+}
 
 type UseCreateFolderDialogOptions = {
   parentFolder: string | undefined;
@@ -51,9 +64,17 @@ export function useCreateFolderDialog({
     [busy, onCreated, parentFolder],
   );
 
+  const overlayProps = useMemo(
+    () => (open ? { parentLabel, busy, error, onConfirm: confirm, onCancel: closeDialog } : null),
+    [busy, closeDialog, confirm, error, open, parentLabel],
+  );
+  useOverlaySlot(CreateFolderDialogOverlay, overlayProps, {
+    key: "create-folder",
+    onDismiss: closeDialog,
+  });
+
   return {
     busy,
     openDialog,
-    overlay: open ? { parentLabel, busy, error, onConfirm: confirm, onCancel: closeDialog } : null,
   };
 }

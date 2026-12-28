@@ -1,22 +1,24 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useMemo } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import * as mediaApi from "@/entities/asset/api/media";
+import { useSelectedPaths, useSelectionStore } from "@/entities/asset/selectionStore";
 import {
   acquireScrollLock,
   releaseScrollLock,
   resetScrollLockManagerForTests,
 } from "@/shared/hooks/scrollLockManager";
+import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import { withGallerySelection, withGallerySelectionActions } from "@/test/gallerySelection";
-import type {
-  GallerySelectionBatchActions,
-  GallerySelectionValue,
-} from "@/features/gallery/GallerySelectionContext";
-import { GallerySelectionControls } from "./GallerySelectionControls";
+import { useGallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
+import {
+  GallerySelectionControls,
+  type GallerySelectionBatchActions,
+} from "./GallerySelectionControls";
 import type {
   deleteSelectedMedia,
   previewMediaTransfer,
@@ -39,23 +41,97 @@ const cleanUpAfterDeleteMock = vi.mocked(mediaApi.cleanUpAfterDelete);
 const transferSelectedMediaMock = vi.mocked(mediaApi.transferSelectedMedia);
 const previewMediaTransferMock = vi.mocked(mediaApi.previewMediaTransfer);
 
-const BOTH_SELECTED = new Set([`${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\beach.jpg`]);
+const SUNSET = `${HOME_PATH}\\sunset.png`;
+const BEACH = `${HOME_PATH}\\beach.jpg`;
+const BOTH_PATHS = [SUNSET, BEACH] as const;
+const BOTH_SELECTED = new Set<string>(BOTH_PATHS);
+const noop = () => {};
 
-/** Real batch-action dialogs; pass visibleSelectedPaths to split on-screen vs selected. */
-function renderControls(selection: Partial<GallerySelectionValue> = {}, totalCount = 2) {
-  const merged = {
-    selectionMode: true,
-    selectedPaths: BOTH_SELECTED,
-    ...selection,
-  };
-  const visibleSelectedPaths = merged.visibleSelectedPaths ?? merged.selectedPaths;
+interface RenderControlsOptions {
+  selectedPaths?: ReadonlySet<string>;
+  visiblePaths?: readonly string[];
+  selectionStarred?: boolean;
+  onStarSelection?: () => void;
+  onDeleted?: (paths: string[]) => void | Promise<void>;
+  onMoved?: (paths: string[]) => void | Promise<void>;
+  onCopied?: () => void | Promise<void>;
+  invertSelectedPaths?: () => void;
+  selectAllPaths?: () => void;
+  clearSelectedPaths?: () => void;
+}
+
+function ControlsHarness({
+  visiblePaths,
+  selectionStarred,
+  onStarSelection,
+  onDeleted = noop,
+  onMoved = noop,
+  onCopied = noop,
+}: {
+  visiblePaths: readonly string[];
+  selectionStarred?: boolean;
+  onStarSelection?: () => void;
+  onDeleted?: (paths: string[]) => void | Promise<void>;
+  onMoved?: (paths: string[]) => void | Promise<void>;
+  onCopied?: () => void | Promise<void>;
+}) {
+  const selectedPaths = useSelectedPaths();
+  const visibleSelectedPaths = useMemo(() => {
+    const visible = new Set<string>();
+    for (const path of visiblePaths) {
+      if (selectedPaths.has(path)) visible.add(path);
+    }
+    return visible;
+  }, [selectedPaths, visiblePaths]);
+  const actions = useGallerySelectionActions({
+    currentFolder: HOME_PATH,
+    visibleSelectedPaths,
+    visibleSelectedCount: visibleSelectedPaths.size,
+    onDeleted,
+    onMoved,
+    onCopied,
+  });
+
+  return (
+    <>
+      <GallerySelectionControls
+        visiblePaths={visiblePaths}
+        actions={actions}
+        selectionStarred={selectionStarred}
+        onStarSelection={onStarSelection}
+      />
+      <OverlayHost />
+    </>
+  );
+}
+
+/** Real batch-action dialogs backed by `useSelectionStore` and `OverlayHost`. */
+function renderControls(options: RenderControlsOptions = {}, totalCount = 2) {
+  const selectedPaths = options.selectedPaths ?? BOTH_SELECTED;
+  const visiblePaths = options.visiblePaths ?? BOTH_PATHS.slice(0, totalCount);
+
+  act(() => {
+    useSelectionStore.setState({ selectedPaths: new Set(selectedPaths) });
+    if (options.selectAllPaths) {
+      useSelectionStore.setState({ selectAll: options.selectAllPaths });
+    }
+    if (options.invertSelectedPaths) {
+      useSelectionStore.setState({ invert: options.invertSelectedPaths });
+    }
+    if (options.clearSelectedPaths) {
+      useSelectionStore.setState({ clear: options.clearSelectedPaths });
+    }
+  });
 
   return renderWithProviders(
-    withGallerySelectionActions(
-      <GallerySelectionControls totalCount={totalCount} />,
-      { ...merged, visibleSelectedPaths, visibleSelectedCount: visibleSelectedPaths.size },
-      { currentFolder: HOME_PATH },
-    ),
+    <ControlsHarness
+      visiblePaths={visiblePaths}
+      selectionStarred={options.selectionStarred}
+      onStarSelection={options.onStarSelection}
+      onDeleted={options.onDeleted}
+      onMoved={options.onMoved}
+      onCopied={options.onCopied}
+    />,
   );
 }
 
@@ -101,7 +177,6 @@ describe("GallerySelectionControls", () => {
 
   it("stays hidden in the idle state until a file is selected", () => {
     renderControls({
-      selectionMode: false,
       selectedPaths: new Set(),
     });
 
@@ -154,13 +229,14 @@ describe("GallerySelectionControls", () => {
     expect(screen.getByRole("button", { name: "Invert" })).toBeEnabled();
     unmount();
 
-    renderControls({ selectedPaths: new Set() });
+    // Hidden selection keeps selection mode active while zero visible files are selected.
+    renderControls({ selectedPaths: new Set([`${HOME_PATH}\\hidden.png`]) });
     expect(screen.getByRole("button", { name: /^All/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Invert" })).toBeEnabled();
   });
 
   it("disables Invert when there are no files to flip", () => {
-    renderControls({ selectedPaths: new Set() }, 0);
+    renderControls({ selectedPaths: new Set([`${HOME_PATH}\\hidden.png`]) }, 0);
 
     expect(screen.getByRole("button", { name: "Invert" })).toBeDisabled();
   });
@@ -170,7 +246,6 @@ describe("GallerySelectionControls", () => {
     const onDeleted = vi.fn<(paths: string[]) => void | Promise<void>>();
     const visiblePath = `${HOME_PATH}\\sunset.png`;
     const selectedPaths = new Set([visiblePath, `${HOME_PATH}\\beach.jpg`]);
-    const visibleSelectedPaths = new Set([visiblePath]);
 
     deleteSelectedMediaMock.mockResolvedValue({
       succeeded: [visiblePath],
@@ -178,7 +253,7 @@ describe("GallerySelectionControls", () => {
       responses: [],
     });
 
-    renderControls({ selectedPaths, visibleSelectedPaths, onDeleted }, 1);
+    renderControls({ selectedPaths, visiblePaths: [visiblePath], onDeleted }, 1);
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
@@ -282,12 +357,12 @@ describe("GallerySelectionControls", () => {
   it.each([
     {
       label: "Ctrl+A from the idle state",
-      selection: { selectionMode: false, selectedPaths: new Set<string>() },
+      selection: { selectedPaths: new Set<string>() },
       init: {},
     },
     {
       label: "Cmd+A from the idle state",
-      selection: { selectionMode: false, selectedPaths: new Set<string>() },
+      selection: { selectedPaths: new Set<string>() },
       init: { ctrlKey: false, metaKey: true },
     },
   ])("selects every visible file on $label", ({ selection, init }) => {
@@ -325,7 +400,7 @@ describe("GallerySelectionControls", () => {
       expectedPrevented: false,
       run: (selectAllPaths: () => void) => {
         const handle = acquireScrollLock("dialog-open");
-        renderControls({ selectionMode: false, selectedPaths: new Set(), selectAllPaths });
+        renderControls({ selectedPaths: new Set(), selectAllPaths });
         try {
           return pressSelectAll();
         } finally {
@@ -337,7 +412,7 @@ describe("GallerySelectionControls", () => {
       label: "leaves Ctrl+A to an editable field",
       expectedPrevented: false,
       run: (selectAllPaths: () => void) => {
-        renderControls({ selectionMode: false, selectedPaths: new Set(), selectAllPaths });
+        renderControls({ selectedPaths: new Set(), selectAllPaths });
         const input = document.createElement("input");
         document.body.appendChild(input);
         const event = new KeyboardEvent("keydown", {
@@ -358,11 +433,14 @@ describe("GallerySelectionControls", () => {
       label: "swallows Ctrl+A while a batch action is busy",
       expectedPrevented: true,
       run: (selectAllPaths: () => void) => {
+        act(() => {
+          useSelectionStore.setState({ selectAll: selectAllPaths });
+        });
         renderWithProviders(
-          withGallerySelection(<GallerySelectionControls totalCount={2} />, {
-            selectAllPaths,
-            actions: { busy: true } as GallerySelectionBatchActions,
-          }),
+          <GallerySelectionControls
+            visiblePaths={BOTH_PATHS}
+            actions={{ busy: true } as GallerySelectionBatchActions}
+          />,
         );
         return pressSelectAll();
       },
@@ -694,7 +772,7 @@ describe("GallerySelectionControls", () => {
     {
       label: "leaves Delete alone outside selection mode",
       run: () => {
-        renderControls({ selectionMode: false, selectedPaths: new Set() });
+        renderControls({ selectedPaths: new Set() });
         return pressDelete();
       },
     },
@@ -755,7 +833,6 @@ describe("GallerySelectionControls", () => {
     const onDeleted = vi.fn<(paths: string[]) => void | Promise<void>>();
     const visiblePath = `${HOME_PATH}\\sunset.png`;
     const selectedPaths = new Set([visiblePath, `${HOME_PATH}\\beach.jpg`]);
-    const visibleSelectedPaths = new Set([visiblePath]);
 
     deleteSelectedMediaMock.mockResolvedValue({
       succeeded: [visiblePath],
@@ -763,7 +840,7 @@ describe("GallerySelectionControls", () => {
       responses: [],
     });
 
-    renderControls({ selectedPaths, visibleSelectedPaths, onDeleted }, 1);
+    renderControls({ selectedPaths, visiblePaths: [visiblePath], onDeleted }, 1);
 
     pressDelete();
 

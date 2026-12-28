@@ -68,6 +68,7 @@ export function useReviewActions({
   });
 
   const settleAllCandidates = useSettleAllCandidates({
+    folderPath,
     folderLabel,
     folderItemCount: items.length,
     candidatePaths: candidateSourcePaths,

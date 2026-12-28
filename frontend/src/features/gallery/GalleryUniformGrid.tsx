@@ -1,12 +1,18 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import {
+  useIsPathSelected,
+  useSelectionMode,
+  useSelectionStore,
+} from "@/entities/asset/selectionStore";
+import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { galleryLayoutFor } from "@/entities/folder/layout";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { useGalleryVisiblePrefetch } from "@/features/gallery/lib/visiblePrefetch";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
 import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCardAnchor";
-import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { GalleryItem } from "@/shared/types";
 import { GalleryBackToTop } from "./GalleryBackToTop";
 import { hasDurations } from "@/features/gallery/lib/listRowCells";
@@ -31,8 +37,19 @@ export function GalleryUniformGrid({
   scrollHandleRef,
   onVisibleRangeChange,
 }: GalleryUniformGridProps) {
-  const { selectionMode, selectedPaths, toggleSelectedPath, extendSelectionTo, inspectedPath } =
-    useGallerySelectionContext();
+  const toggleSelectedPath = useSelectionStore((state) => state.toggle);
+  const selectRange = useSelectionStore((state) => state.selectRange);
+  const itemsRef = useLatestRef(items);
+  const extendSelectionTo = useCallback(
+    (path: string) => {
+      selectRange(
+        itemsRef.current.map((item) => item.file.path),
+        path,
+      );
+    },
+    [itemsRef, selectRange],
+  );
+  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const layout = galleryLayoutFor("list");
   const { scrollElement, scrollMargin } = useGalleryScrollMargin(listRef, [items.length]);
@@ -111,13 +128,10 @@ export function GalleryUniformGrid({
                 className="gallery-row gallery-row--list"
                 style={{ top: `${virtualRow.start - scrollMargin}px` }}
               >
-                <GalleryListRow
-                  inspected={inspectedPath === item.file.path}
+                <ListRowSlot
                   item={item}
                   onSelect={onSelect}
                   onOpenFocus={onOpenFocus}
-                  selectionMode={selectionMode}
-                  selected={selectedPaths.has(item.file.path)}
                   onToggleSelect={toggleSelectedPath}
                   onExtendSelect={extendSelectionTo}
                   captionPreview={captionPreview}
@@ -130,5 +144,43 @@ export function GalleryUniformGrid({
       </div>
       <GalleryBackToTop visible={backToTopVisible} onClick={scrollToTop} />
     </>
+  );
+}
+
+function ListRowSlot({
+  item,
+  onSelect,
+  onOpenFocus,
+  onToggleSelect,
+  onExtendSelect,
+  captionPreview,
+  timed,
+}: {
+  item: GalleryItem;
+  onSelect: (path: string) => void;
+  onOpenFocus?: (path: string) => void;
+  onToggleSelect: (path: string) => void;
+  onExtendSelect: (path: string) => void;
+  captionPreview: boolean;
+  timed: boolean;
+}) {
+  const path = item.file.path;
+  const selectionMode = useSelectionMode();
+  const selected = useIsPathSelected(path);
+  const inspected = useIsPathInspected(path);
+
+  return (
+    <GalleryListRow
+      inspected={inspected}
+      item={item}
+      onSelect={onSelect}
+      onOpenFocus={onOpenFocus}
+      selectionMode={selectionMode}
+      selected={selected}
+      onToggleSelect={onToggleSelect}
+      onExtendSelect={onExtendSelect}
+      captionPreview={captionPreview}
+      timed={timed}
+    />
   );
 }
