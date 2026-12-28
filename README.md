@@ -63,9 +63,9 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 | [Video editor](docs/video-editor.md) | Edit timelines, manage projects, preview, export, and editor shortcuts |
 | [Configuration](docs/configuration.md) | Recommended models, Settings, input budgets, and environment variables |
 | [ComfyUI](docs/comfyui.md) | Process media, review results, generate media, showcase LoRAs, write presets, and set up generative fill |
-| [AI-Toolkit](docs/ai-toolkit.md) | Follow and stop AI-Toolkit training runs from the jobs drawer |
-| [Fizgig](docs/fizgig.md) | Follow and stop Fizgig training runs from the jobs drawer |
-| [Development](docs/development.md) | Hot reload, generated code, checks, CI, and versioning |
+| [AI-Toolkit](docs/ai-toolkit.md) | Follow and stop AI-Toolkit training runs from Activity |
+| [Fizgig](docs/fizgig.md) | Follow and stop Fizgig training runs from Activity |
+| [Development](docs/development.md) | Architecture, extension guides, hot reload, generated code, checks, CI, and versioning |
 
 The [documentation index](docs/README.md) links straight to common tasks. The [changelog](CHANGELOG.md) lists what changed in each version, including changes not yet released.
 
