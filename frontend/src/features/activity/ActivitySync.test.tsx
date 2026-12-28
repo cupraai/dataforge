@@ -595,4 +595,32 @@ describe("ActivitySync and split activity hooks", () => {
     await waitFor(() => expect(getLatestActions()?.getJobs()[0]?.processed).toBe(8));
     expect(onRender).toHaveBeenCalledTimes(rendersBeforeTicks);
   });
+
+  it("updates videoExports in useLiveActivity via ActivitySync without duplicate listeners", async () => {
+    const stream = installFakeEventSource();
+    const latest = renderActivity();
+    await connect(stream);
+    await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
+
+    act(() => {
+      stream.push({
+        type: "video_project_export",
+        export: {
+          id: "exp-9",
+          folder: "C:/data",
+          status: "running",
+          progress: 0.5,
+          output_path: "C:/data/out.mp4",
+          output_name: "out.mp4",
+          project_name: "Cut",
+          started_at: "2026-03-10T12:00:00.000Z",
+          finished_at: null,
+        },
+      });
+    });
+
+    await waitFor(() => expect(latest.current?.videoExports).toHaveLength(1));
+    expect(latest.current?.videoExports[0]?.progress).toBe(0.5);
+    expect(latest.current?.activeCount).toBe(2);
+  });
 });

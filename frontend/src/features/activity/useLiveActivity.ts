@@ -28,7 +28,7 @@ export interface LiveActivitySnapshot {
 }
 
 export function useLiveActivity({
-  listenExports = true,
+  listenExports = false,
 }: { listenExports?: boolean } = {}): LiveActivitySnapshot {
   const notify = useNotify();
   const { jobs, jobsLoaded } = useLiveJobs();

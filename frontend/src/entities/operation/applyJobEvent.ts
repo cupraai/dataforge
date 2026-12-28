@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { jobKeys } from "@/entities/operation/jobQueries";
 import {
   newerExternalJobs,
@@ -6,7 +6,6 @@ import {
   upsertByRevision,
   type LiveJobs,
 } from "@/entities/operation/jobsCache";
-import { useServerEvent } from "@/shared/events/serverEvents";
 import type { ExternalJobsResponse, ServerEvent } from "@/shared/types";
 
 /**
@@ -34,11 +33,4 @@ export function applyJobServerEvent(queryClient: QueryClient, event: ServerEvent
   }
 
   return false;
-}
-
-export function useJobServerEvents(): void {
-  const queryClient = useQueryClient();
-  useServerEvent((event) => {
-    applyJobServerEvent(queryClient, event);
-  });
 }
