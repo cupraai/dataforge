@@ -13,8 +13,12 @@ does not by itself request fixes.
 
 - For API changes, compare the backend schema, actual returned values, frontend consumers,
   and any runtime guards. Account for absent fields, null values, defaults, and wire enums.
-- For media and sidecar operations, check which files are kept, replaced, or deleted,
-  including partial failure and retry behavior when those paths change.
+- For media and sidecar operations, check that file mutations go through `Changes`, new
+  sidecars are registered in `CompanionRegistry` / `FacetRegistry`, and kept/replaced/deleted
+  files handle partial failure and crash recovery cleanly.
+- For backend services and state, verify dependencies are injected from `AppContext` (no new
+  module-level locks, caches, or `ContextVar`s outside the four pure memo caches) and that
+  `scripts/check_layers.py` passes with zero violations.
 - For job and UI changes, inspect the affected cancellation, recovery, selection, and stale
   response paths. Follow the changed state transition rather than surveying all subsystems.
 - For launcher changes, check the Windows and Unix implementations together. Syntax checks

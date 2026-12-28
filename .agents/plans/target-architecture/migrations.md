@@ -12,6 +12,8 @@ Per Decision #8 in `plan.md`, production code leaves no legacy code, backwards-c
   UPDATE jobs SET lets_next_start = 0 WHERE status != 'completed';
   ```
 
+- *(Note: the new `file_changes` journal table is created automatically via `CREATE TABLE IF NOT EXISTS` on first launch; no manual step is required for it.)*
+
 ## Dataset sidecars and files
 
-- *(None required through Gate 2.)*
+- *(None required across Waves 0–5.)*

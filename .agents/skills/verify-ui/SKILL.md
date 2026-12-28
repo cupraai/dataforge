@@ -25,5 +25,8 @@ changed control is interactive. Check the relevant loading, empty, error, or rec
 state when the change affects it; a screenshot of the success state cannot verify these.
 
 Use accessible roles, names, and user actions in assertions where possible.
+Verify UI changes keep Zustand store selectors granular (`Gallery.test.tsx` card re-render
+guard), route dialogs through `DialogShell` / `OverlayHost`, keep `Command` palette and
+toolbar state consistent, and keep Review free of editor code (sharing only `MediaStage`).
 For moved controls or changed retention behavior, review the related user-guide wording.
 Report what was observed directly, which tests ran, and any unavailable UI inspection.

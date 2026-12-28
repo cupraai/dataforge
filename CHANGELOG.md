@@ -12,6 +12,13 @@ version heading when a minor or major version is cut.
 
 - The gallery snowfall is subtler, with smaller snowflakes that build into snowy dunes along the bottom edge before occasional gusts sweep both the falling snow and the dune crests away.
 - The anvil buddy is now made of blue-tinted steel, also in the browser tab, and has 36 animations, most of them longer than before. It joins in while jobs run, and plays scenes of its own on the loading screen, in empty folders and empty **Statistics**, in **Activity**, and when you clear a review queue. Press it several times in a row, or rest the pointer on it.
+- Opening large folders, syncing live updates, and previewing job plans are substantially faster: folders stay cached in live snapshots synced by revision deltas, job plans run on the server with instant previews on large selections, and **Auto-adjust** analysis runs in background worker processes so the UI stays responsive.
+- **Activity** shows active jobs, video exports, and external training runs together in one live list with shared progress updates.
+
+### Fixed
+
+- File changes across edits, renames, moves, copies, imports, caption saves, candidate staging and acceptance, splits, watermarks, GIF conversions, and video editor exports/saves are now crash-safe: if DataForge stops mid-write, unfinished work settles cleanly on restart or when the folder is opened without damaging originals or leaving stray files behind.
+- Video editor exports now match preview behavior when clip fade-ins and fade-outs overlap (using the lower level for both picture and sound), export size presets and file-size estimates in the export dialog cap at 7680 px to match actual exports, and **Edit captions**, **Backup captions**, and **Restore captions** plans count shared-stem captions once to match what runs.
 
 ## 0.22.0 - 2026-12-26
 

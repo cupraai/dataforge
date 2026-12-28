@@ -8,6 +8,10 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 - [Run with hot reload](#run-with-hot-reload)
   - [Development variables](#development-variables)
 - [Project layout](#project-layout)
+- [Architecture](#architecture)
+  - [Backend layers and contracts](#backend-layers-and-contracts) · [Frontend layers and contracts](#frontend-layers-and-contracts)
+- [Extension guides](#extension-guides)
+  - [Adding an operation](#adding-an-operation) · [Adding a companion file](#adding-a-companion-file) · [Adding a facet](#adding-a-facet) · [Adding an external trainer](#adding-an-external-trainer)
 - [Generated code](#generated-code)
 - [Commands](#commands)
   - [Checks](#checks) · [Other commands](#other-commands) · [CI and end-to-end tests](#ci-and-end-to-end-tests)
@@ -20,7 +24,7 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 ## Stack
 
 - **Backend.** Python 3.14.x, FastAPI, SQLite, Pillow, FFmpeg, and the OpenAI client.
-- **Frontend.** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, and TanStack Router for navigation.
+- **Frontend.** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, Zustand for UI stores, and TanStack Router for navigation.
 - **Integrations.** OpenAI-compatible model servers, ComfyUI, AI-Toolkit, and Fizgig; see [Configuration](configuration.md).
 
 ## Run with hot reload
@@ -84,16 +88,85 @@ DataForge/
 └── .github/workflows/      CI: backend, frontend, and end-to-end jobs
 ```
 
+## Architecture
+
+`scripts/check_layers.py` enforces strict downward-only layer dependencies, zero import cycles, empty `__init__.py` files (no re-export barrels), and HTTP isolation with zero baseline exceptions on both sides.
+
+### Backend layers and contracts
+
+Packages under `backend/dataforge/` import strictly downward:
+
+| Level | Package | Owns |
+| --- | --- | --- |
+| 6 | `app` | FastAPI app factory (`factory.py`), `AppContext`, HTTP routes (`app/api/`), registries (`catalog.py`, `companions.py`, `facets.py`, `contract.py`) |
+| 5 | `workflows` | Saved multi-step workflow storage and catalog-based validation |
+| 4 | `library` | Live folder snapshots (`SnapshotService`), revision/delta sync, watching, starred view, colors, favorites, `batch_rename` |
+| 3 | `modules/*` | Domain packages: `captions`, `editing`, `review`, `generation`, `timeline`, `training`, `models`, `system` |
+| 2 | `engine` | Operation contracts (`Operation`, `Catalog`, `FolderView`), queue/resource manager (`JobManager`), direct runs, notifications, retention |
+| 1 | `assets` | Folder scanning, `CompanionRegistry`, journaled file writes (`Changes`), `FacetRegistry`, claims, probes, thumbnails, stars |
+| 0 | `platform` | SQLite (`Database`), SSE (`EventHub`), settings (`SettingsStore`), `ComputePool`, FFmpeg, imaging, ComfyUI/model-server clients, trash, revisions |
+
+- **Module links.** Sibling modules cannot import each other except `generation` and `timeline`, which may each import `captions` and `editing`.
+- **HTTP isolation.** Only `app` imports FastAPI; lower layers raise `DomainError` subclasses mapped in `app/errors.py`.
+- **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `comfy_gate`, `compute`, `service_status`, `system`, `training`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
+- **Crash-safe file changes (`Changes`).** All file-mutating writers go through `assets/changes.py`, which claims affected paths, journals steps in `file_changes` before touching disk, settles open rows before new work on a folder, and runs non-blocking per-volume startup recovery.
+- **Snapshots and revision sync.** `library/snapshots.py` maintains bounded per-folder snapshots assembled from module facets, monotonic revisions, and folded revision deltas (`GET /api/folders/changes?since=<revision>`). `GalleryItem` groups fields into `file`, `caption`, `edit`, `review`, `candidate`, and `model`.
+- **Compute pool.** `platform/compute.py` runs heavy Pillow/NumPy/OpenCV analysis (such as Auto-adjust) in spawned worker processes without touching SQLite or claims; tests use `InlineComputePool`.
+
+### Frontend layers and contracts
+
+Modules under `frontend/src/` import strictly downward (no sibling imports):
+
+| Level | Folder | Owns |
+| --- | --- | --- |
+| 4 | `app` | Providers, router, frame layout (`AppContent`), global palette/shortcut wiring |
+| 3 | `workspaces/*` | Self-composed workspaces: `library`, `review`, `instructions`, `statistics`, `timeline` |
+| 2 | `features/*` | `gallery`, `viewer`, `captions`, `editing`, `files`, `review`, `operations`, `activity`, `settings`, `command-palette`, `shortcuts`, `comfy-workflow` |
+| 1 | `entities/*` | Queries, stores, types, and pure domain rules |
+| 0 | `shared` | UI primitives, hooks, helpers, `Command` contract, `OverlayHost`, generated API types |
+
+- **Entity order.** Entities may import only earlier entities in this order: `preferences`, `caption`, `asset`, `edit`, `folder`, `service`, `operation`, `comfy`, `project`, `navigation`.
+- **State split.** Server data lives in TanStack Query (with revision-based folder delta sync and unified `run_progress` SSE updates); UI state lives in small Zustand stores (selection, search/filters, overlays, viewer, activity panel).
+- **Contracts.** Operations register typed `OperationUi` entries via `defineOperation` in `features/operations/registry.ts`; palette, toolbar, card actions, selection bar, and shortcuts share `Command<Context>`; dialogs compose `DialogShell` through `OverlayHost`; image, video, and audio editors share `useEditSession` (and timeline shares `historyCore`); Review shares only the editor-free `features/viewer/MediaStage.tsx`.
+
+## Extension guides
+
+### Adding an operation
+
+1. **Backend:** Define the settings model in the owning package's `wire.py`, implement the `Operation` (`settings`, `plan`, `run`, `verdict`, optional `prepare`/`sample`/`memory`/`undo`, using `ctx.changes` and `ctx.slot(...)`) in one module under `modules/<domain>/operations/` (or `library/operations/`), and register it in `app/catalog.py`, `engine/wire.py` (`JobType`), `engine/constants.py`, and (if workflow-eligible) `workflows/wire.py`.
+2. **Generate types:** Run `<python> scripts/generate_types.py` so `OperationId`, `OperationSettings`, and `RememberedSettings` update automatically.
+3. **Frontend:** Add one form + `defineOperation(...)` module under `frontend/src/features/operations/forms/` and register it in `features/operations/registry.ts` (TypeScript requires every `OperationId` to be registered) alongside display metadata in `entities/operation/{jobMeta.tsx,jobInsights.ts,automationPreferences.ts}` and `entities/preferences/jobFilterPreferences.ts`.
+4. **Tests:** Add plan and execution unit tests on the backend (including 10k-file plan speed when scanning a folder) and form/registry tests on the frontend.
+
+### Adding a companion file
+
+1. Declare a `Companion` entry (`id`, `name` rule, `keyed_by`, `folder`, `applies_to`, `moves_with_file`, `in_fingerprint`, `on_replaced`, `leftover`, optional `pair`/`renamed` hooks) in the owning module's `companions.py`.
+2. Register the module's companion list in `backend/dataforge/app/companions.py`. Move, copy, rename, delete, restore, listing, sweep, and candidate accept read the registry automatically.
+3. Add coverage in `assets/test_companions.py` (and crash tests in `backend/test_crash_recovery.py` if a new writer creates or mutates it).
+
+### Adding a facet
+
+1. Implement a `Facet` (`id` matching the target `GalleryItem` group, `companions` it depends on, and `read(ctx: FacetContext)`) in `backend/dataforge/modules/<domain>/facet.py`.
+2. Register it in `backend/dataforge/app/facets.py` and expose any new typed fields on the matching `GalleryItem*` group model in `library/wire.py`.
+3. Regenerate frontend types with `scripts/generate_types.py` and add unit tests in `library/test_snapshots.py` verifying incremental stamp invalidation when the companion changes.
+
+### Adding an external trainer
+
+1. Implement the `ExternalTrainer` protocol in a new module under `backend/dataforge/modules/training/` (holding any auth/cache state on the instance, receiving `SettingsStore` from `AppContext`, never using module-level locks or globals).
+2. Add its provider literal to `modules/training/wire.py`, settings key/validation to `platform/settings.py` and `platform/wire.py`, probe support to `app/service_probe.py`, and instantiate it in `modules/training/trainers.py::create_trainers(...)`.
+3. Regenerate types, add its settings fields in `features/settings/` and icon/label in `features/activity/`, and cover the trainer with mocked `httpx` transport tests.
+
 ## Generated code
 
 Package `wire.py` modules under `backend/dataforge/` define the wire format and package `constants.py` modules define shared values; `backend/dataforge/app/contract.py` collects `SHARED_CONSTANTS`, `EXTRA_WIRE_MODELS`, and `GUARDED_WIRE_MODELS` for [`scripts/generate_types.py`](../scripts/generate_types.py), which generates:
 
 | File | Contents |
 | --- | --- |
-| `frontend/src/shared/types.ts` | Request/response types from OpenAPI |
+| `frontend/src/shared/types.ts` | Request/response types from OpenAPI and operation catalog maps (`OperationId`, `OperationSettings`, `RememberedSettings`) |
 | `frontend/src/shared/constants.ts` | `contract.SHARED_CONSTANTS` |
 | `frontend/src/shared/wireGuards.ts` | Runtime guards for `contract.GUARDED_WIRE_MODELS` |
 | `frontend/src/test/colorAdjustCases.ts` | Python Adjust outputs used to verify the TypeScript pipeline |
+| `frontend/src/test/parityCases.ts` | Python size-fit, crop-rounding, placement, fade, keyframe, and ducking cases for timeline parity tests |
 
 - **Never edit by hand.** These files are gitignored; a fresh clone needs generation before the frontend can build.
 - **Regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content. If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.
