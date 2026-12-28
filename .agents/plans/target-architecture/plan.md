@@ -18,13 +18,12 @@ The maps were computed from the import graph of commit `c9b8c81b`. With them app
 **Features do not change.** That covers:
 
 - every screen, label, shortcut, message and default
-- every file written beside the media: names, formats and contents
-- the SQLite tables and preference keys, so existing history and settings keep working
 - app URLs, environment variables, ports, launchers and update scripts
 
 **These may change:**
 
 - The HTTP API, because the UI is its only client.
+- Internal storage layouts, SQLite columns, preference keys, and sidecar/journal formats when the clean target design calls for it — **leave no legacy code, backwards-compatibility shims, dual fields, or downgrade paths behind** (see decision 8). Record any one-time migration needed for existing local data (`backend/data` or datasets on this machine) in `migrations.md` in this folder so it can be run once by hand.
 - Bugs and rough edges found on the way. Write a failing test first, and log each one in `changes.md` in this folder with a one-line reason.
 
 When it is unclear whether something is a bug or intended, check section 5, then ask the lead. Do not decide alone.
@@ -42,6 +41,7 @@ The lead asks for the open one in time and records the answer here.
 | 5 | May other work land on `main` meanwhile? | Urgent fixes only. The lead merges `main` in at each gate | **Urgent fixes only** 2026-12-27 |
 | 6 | CI tests Linux only for `main` and pull requests into it, and nothing is pushed. How is Linux tested? | A local run in WSL or a container at gates 2 to 5, which the user installs first. Without one, a draft pull request, approved each time | **Draft PR #4** (user pushes at gates; agents never push) 2026-12-27 |
 | 7 | The video editor's preview and export differ in two known ways, described in T2.6. Which side is right? | The preview for overlapping fades, the export for the size limit | **As recommended** 2026-12-27 |
+| 8 | Keep any legacy compatibility code, runtime schema migrations, dual wire fields, or downgrade-to-old-version support? | No — leave zero legacy code behind; record any one-time local data migration in `migrations.md` to run once by hand on this machine | **Approved (zero legacy code)** 2026-12-28 |
 
 **What the Git approval covers.** It is an exception to the staging rule in `AGENTS.md`, for this plan only:
 
@@ -174,7 +174,7 @@ with changes.begin(paths, activity, wait_s=0.0, run_id=None) as change:
 
 - **Order.** `changes.sweep(folder)` runs first and closes the rows it settled. `begin` settles open rows for its folder before anything else, so a user never edits a half-recovered folder.
 - `changes.recover()` starts after the app is up, one worker per volume, so a dead network drive cannot delay startup. A missing drive keeps its rows for next time.
-- **Marks on disk stay the primary record**, in today's formats: the `.edit.json` record with its `published` fingerprint, the batch rename journal, and the temporary and stale names. `changes.sweep(folder)` repairs a folder from them alone. This covers a lost database, a drive moved to another computer, and going back to the old version.
+- **Marks on disk stay the primary record**: the `.edit.json` record with its `published` fingerprint, the batch rename journal, and the temporary and stale names. `changes.sweep(folder)` repairs a folder from them alone. This covers a lost database and a drive moved to another computer (old-version downgrade compatibility is not required per decision 8).
 
 **Companion** (`assets/companions.py`)
 
@@ -554,12 +554,14 @@ For each one:
 - Export and single-file rendering share one set of ffmpeg stage builders. Their scaling flags and rounding differ today; keep those as parameters, so no output changes.
 
 **T3.9, Remove the old engine path** (A; T3.1 to T3.8 and T3.10)
-- Delete the adapter, the 19 start routes, the separate preview routes and the per-job recovery hooks.
+- Delete `app/legacy_operations.py`, `JobSpec`, `RunContext.legacy_params`, `Job.raw_params`, the 19 start routes (`app/api/operation_starts.py`), the separate preview routes (`app/api/operation_previews.py`), unused per-job request/preview wire models, per-job recovery hooks (`Operation.recover`), `OperationCatalogEntry.has_sample` (superseded by `sample_mode`), and legacy `JobManager` attribute aliases.
 - Workflows validate their steps through the `Catalog` protocol.
 - One event type for run progress replaces the four current ones. T3.11 and T3.12 switch their readers in the same merge.
+- If `jobs` table columns or stored preferences change, update the schema cleanly without runtime migration shims and record the one-time SQL/steps in `migrations.md`.
 
 **T3.10, Operation forms** (E; T2.7, and per form its backend task)
-- One file per operation under `features/operations/forms/`. Delete the two `JobFormsGroup` files, `JobFormSwitch` and `jobSheetRegistry`.
+- One file per operation under `features/operations/forms/`. Delete the two `JobFormsGroup` files, `JobFormSwitch`, `jobSheetRegistry`, and all `LegacyOperationId` / legacy form helpers in `registry.ts`.
+- Read `sample_mode` directly (removing `has_sample` usage).
 - The workflow editor and its step summaries read the registry.
 
 **T3.11, Activity** (E; T3.10, merges with T3.9)
@@ -570,7 +572,7 @@ For each one:
 - One controller for image, video and audio, with small adapters for each. Keep the frame-driven playback loop and the draft history.
 
 **T3.13, Commands everywhere** (F; T2.8)
-- Palette, toolbar, card actions, selection bar and shortcuts read one list. Delete `buildQuickActionItems`.
+- Palette, toolbar, card actions, selection bar and shortcuts read one list. Delete `buildQuickActionItems` and the temporary `PALETTE_BOUND_SHORTCUTS` fallback in `useCommandShortcuts.ts`.
 - Compare the palette's rows, order and disabled reasons with a snapshot taken before the task.
 
 **Gate 3.** Adding an operation now takes one file per side and its registration. Prove it with a throwaway operation, then drop it.
@@ -598,9 +600,9 @@ For each one:
 
 **T5.2, Shell** (F; T5.1): each workspace composes itself from stores and queries. `useAppWorkspace` is gone and `AppContent` only lays out the frame.
 
-**T5.3, State** (A; gate 4): move the remaining module-level state into the context. Only the memo caches named in 3.1 stay. Delete the accessor of T2.1. Tests build a fresh context instead of clearing globals.
+**T5.3, State** (A; gate 4): move the remaining module-level state into the context. Only the memo caches named in 3.1 stay. Delete the accessor of T2.1 (`platform/context.py`) and every temporary module-level `current_*`/`set_default_*`/`_fallback_*` shim. Tests build a fresh context instead of clearing globals.
 
-**T5.4, Zero baseline** (E; T5.1 to T5.3): clear the last links between entities, such as `preferences` into `asset` and `operation`, then delete the baseline file and its support.
+**T5.4, Zero baseline and legacy sweep** (E + Lead; T5.1 to T5.3): clear the last links between entities, such as `preferences` into `asset` and `operation`, delete the baseline file and its support from `scripts/check_layers.py`, and run a final dead-code and legacy-shim sweep across both backend and frontend so zero legacy compatibility code remains.
 
 **T5.5, Documentation** (Lead; T5.4)
 - Describe the finished architecture in `docs/development.md`, `AGENTS.md`, `.github/copilot-instructions.md` and the skills in `.agents/skills/`.
@@ -636,10 +638,10 @@ The work is finished when all of this holds:
 - The table above is met, and full checks with `--e2e` pass on Windows, and on Linux in the way decision 6 settles. Until then, Linux counts as untested.
 - Golden answers, plans and media match, except for logged differences.
 - Every crash test passes, including those that failed at the start.
+- Zero legacy code, temporary bridges, compatibility shims, dual wire fields, or unused routes/types remain in production code. Any needed one-time migration for existing local data is documented in `migrations.md` to run once by hand on this machine.
 - Opening a folder, scrolling, starting a job and exporting are not slower than the baseline.
 - The reviewer has ticked `acceptance.md` against the running app with throwaway data and stand-in services.
-- Going back works: after edits, renames and a crash in the new version, the old version opens the same folder and database without losing anything.
-- The user has tried it on a copy of the database and one copied folder, and decides about merging into `main`.
+- The user has tried it on a copy of the database (after running any steps in `migrations.md`) and one copied folder, and decides about merging into `main`.
 
 ## 9. Risks
 
