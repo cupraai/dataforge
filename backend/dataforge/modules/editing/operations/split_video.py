@@ -21,11 +21,30 @@ from dataforge.assets.probe.scene_detect import (
 )
 from dataforge.assets.probe.video_frames import VideoFrames, read_video_frames
 from dataforge.assets.wire import SceneSensitivity
-from dataforge.engine.outcome import OutcomeRules
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    SettingsMemory,
+    Verdict,
+    build_plan,
+)
+from dataforge.engine.outcome import OutcomeRules, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
-from dataforge.modules.editing.constants import CLIPS_DIR_NAME
+from dataforge.engine.wire import OperationPlan
+from dataforge.modules.editing.constants import (
+    CLIPS_DIR_NAME,
+    MAX_SPLIT_CLIP_SECONDS,
+    MIN_SPLIT_CLIP_SECONDS,
+)
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
+from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.video import AAC_OUTPUT_ARGS, H264_OUTPUT_ARGS
 from dataforge.modules.editing.wire import SplitVideoJobSettings
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
@@ -384,4 +403,114 @@ def _no_clips_warning(count: int) -> str | None:
 
 OUTCOME_RULES = OutcomeRules(
     warning_rules=(("skipped", _no_clips_warning),),
+)
+
+_VIDEO_EXT_SET = frozenset(VIDEO_EXTENSIONS)
+
+_SPLIT_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Split", active=True),
+    PlanOutcome(key="skip", tone="dim", label="Not a video"),
+)
+
+
+def _split_video_problem(scope: Scope, settings: SplitVideoJobSettings) -> str | None:
+    if not scope.as_step and scope.folder.name.lower() == CLIPS_DIR_NAME:
+        return f"Cannot split videos inside a {CLIPS_DIR_NAME} folder."
+    active = settings.longest_seconds if settings.mode == "scenes" else settings.interval_seconds
+    if (
+        not math.isfinite(active)
+        or active < MIN_SPLIT_CLIP_SECONDS
+        or active > MAX_SPLIT_CLIP_SECONDS
+    ):
+        return f"Clip length must be {MIN_SPLIT_CLIP_SECONDS:g} to {MAX_SPLIT_CLIP_SECONDS:g} s."
+    if (
+        not math.isfinite(settings.shortest_seconds)
+        or settings.shortest_seconds < 0
+        or settings.shortest_seconds > MAX_SPLIT_CLIP_SECONDS
+    ):
+        return f"Shortest clip must be 0 to {MAX_SPLIT_CLIP_SECONDS:g} s."
+    if settings.shortest_seconds > active:
+        return "The shortest clip is longer than the clip length."
+    return None
+
+
+def plan_split_video(
+    ctx: PlanContext, scope: Scope, settings: SplitVideoJobSettings
+) -> OperationPlan:
+    """Classify scoped files into videos to split and non-videos to skip."""
+    problem = _split_video_problem(scope, settings)
+    items = ctx.folder_view.files(scope)
+
+    def classify(item: FolderFile) -> str:
+        name = item.name
+        dot = name.rfind(".")
+        return "write" if dot > 0 and name[dot:].lower() in _VIDEO_EXT_SET else "skip"
+
+    return build_plan(items, _SPLIT_OUTCOMES, classify, problem=problem)
+
+
+def _prepare_split_video(_ctx: RunContext, scope: Scope, _settings: SplitVideoJobSettings) -> None:
+    validate_split_video_folder(scope.folder, scope.files)
+
+
+def _run_split_video(
+    ctx: RunContext,
+    scope: Scope,
+    settings: SplitVideoJobSettings,
+    _prepared: object,
+) -> RunResult:
+    raw = run_split_video_job(
+        scope.folder,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        **settings.model_dump(),
+    )
+    raw_total = raw.get("total")
+    raw_processed = raw.get("processed")
+    raw_stats = raw.get("stats")
+    raw_results = raw.get("results")
+    return RunResult(
+        total=raw_total if isinstance(raw_total, int) else 0,
+        processed=raw_processed if isinstance(raw_processed, int) else 0,
+        stats=dict(raw_stats) if isinstance(raw_stats, dict) else {},
+        results=list(raw_results) if isinstance(raw_results, list) else [],
+    )
+
+
+def verdict_split_video(stats: RunStats, _generates: bool) -> Verdict:
+    error = split_video_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    rule_map = {"split_video": OUTCOME_RULES}
+    clean = finished_cleanly("split_video", "completed", stats, rules=rule_map)
+    warning = warning_message("split_video", "completed", stats, rules=rule_map)
+    return Verdict(status="completed", warning=warning, lets_next_start=clean)
+
+
+SPLIT_VIDEO_MEMORY: SettingsMemory[SplitVideoJobSettings] = SettingsMemory(
+    response=SplitVideoJobSettings,
+    load=lambda folder_key: SETTINGS_STORES["split_video"].get(folder_key),
+    save=lambda folder_key, settings: SETTINGS_STORES["split_video"].save(folder_key, settings),
+    folder_keys=lambda: SETTINGS_STORES["split_video"].folder_keys(),
+    forget_folders=lambda: SETTINGS_STORES["split_video"].forget_folders(),
+)
+
+
+SPLIT_VIDEO_OPERATION: Operation[SplitVideoJobSettings] = Operation(
+    id="split_video",
+    label="Split into clips",
+    settings=SplitVideoJobSettings,
+    plan=plan_split_video,
+    prepare=_prepare_split_video,
+    run=_run_split_video,
+    verdict=verdict_split_video,
+    memory=SPLIT_VIDEO_MEMORY,
+    step_settings=SplitVideoJobSettings,
+    undo=None,
+    undo_kind="none",
+    slot="cpu",
+    recover=recover_split_video_folder,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="split-video",
 )

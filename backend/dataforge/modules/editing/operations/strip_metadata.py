@@ -11,10 +11,24 @@ from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
 from dataforge.assets.edit_state import publish_rewrite, sweep_edit_temp_files
-from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+    build_plan,
+)
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
+from dataforge.modules.editing.wire import StripMetadataJobSettings
 from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
@@ -369,3 +383,86 @@ def strip_metadata_error_message(stats: dict[str, int]) -> str | None:
 
 
 OUTCOME_RULES = NO_WARNING_OUTCOME_RULES
+
+_STRIP_EXT_SET = frozenset(STRIP_METADATA_EXTENSIONS)
+
+_STRIP_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Strip", active=True),
+    PlanOutcome(key="skip", tone="dim", label="Nothing to strip"),
+)
+
+
+def plan_strip_metadata(
+    ctx: PlanContext, scope: Scope, _settings: StripMetadataJobSettings
+) -> OperationPlan:
+    """Classify scoped files into strippable formats and skipped formats."""
+    items = ctx.folder_view.files(scope)
+
+    def classify(item: FolderFile) -> str:
+        name = item.name
+        dot = name.rfind(".")
+        return "write" if dot > 0 and name[dot:].lower() in _STRIP_EXT_SET else "skip"
+
+    return build_plan(items, _STRIP_OUTCOMES, classify)
+
+
+def _prepare_strip_metadata(
+    _ctx: RunContext, scope: Scope, _settings: StripMetadataJobSettings
+) -> str | None:
+    validate_strip_metadata_folder(scope.folder)
+    return ffmpeg_path()
+
+
+def _run_strip_metadata(
+    ctx: RunContext,
+    scope: Scope,
+    _settings: StripMetadataJobSettings,
+    prepared: object,
+) -> RunResult:
+    resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    raw = run_strip_metadata_job(
+        scope.folder,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        ffmpeg=resolved_ffmpeg,
+        selected_paths=scope.files,
+    )
+    raw_total = raw.get("total")
+    raw_processed = raw.get("processed")
+    raw_stats = raw.get("stats")
+    raw_results = raw.get("results")
+    return RunResult(
+        total=raw_total if isinstance(raw_total, int) else 0,
+        processed=raw_processed if isinstance(raw_processed, int) else 0,
+        stats=dict(raw_stats) if isinstance(raw_stats, dict) else {},
+        results=list(raw_results) if isinstance(raw_results, list) else [],
+    )
+
+
+def verdict_strip_metadata(stats: RunStats, _generates: bool) -> Verdict:
+    error = strip_metadata_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    rule_map = {"strip_metadata": OUTCOME_RULES}
+    clean = finished_cleanly("strip_metadata", "completed", stats, rules=rule_map)
+    warning = warning_message("strip_metadata", "completed", stats, rules=rule_map)
+    return Verdict(status="completed", warning=warning, lets_next_start=clean)
+
+
+STRIP_METADATA_OPERATION: Operation[StripMetadataJobSettings] = Operation(
+    id="strip_metadata",
+    label="Strip metadata",
+    settings=StripMetadataJobSettings,
+    plan=plan_strip_metadata,
+    prepare=_prepare_strip_metadata,
+    run=_run_strip_metadata,
+    verdict=verdict_strip_metadata,
+    memory=None,
+    step_settings=StripMetadataJobSettings,
+    undo=None,
+    undo_kind="irreversible",
+    slot=None,
+    recover=sweep_strip_leftovers,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="strip-metadata",
+)

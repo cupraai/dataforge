@@ -50,6 +50,10 @@ type WatermarkPosition = Literal[
 ]
 
 
+class StripMetadataJobSettings(BaseModel):
+    """Strip metadata takes no per-run settings."""
+
+
 class StripMetadataStartRequest(JobSelectionRequest):
     pass
 
