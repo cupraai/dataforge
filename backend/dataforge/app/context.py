@@ -19,9 +19,19 @@ from dataforge.assets.companions import (
     register_default_companions_factory,
     set_default_companions,
 )
+from dataforge.assets.facets import (
+    FacetRegistry,
+    register_default_facets_factory,
+    set_default_facets,
+)
 from dataforge.engine.catalog_slot import (
     register_default_catalog_factory,
     set_default_catalog,
+)
+from dataforge.library.snapshots import (
+    SnapshotService,
+    register_default_snapshots_factory,
+    set_default_snapshots,
 )
 from dataforge.modules.editing.color.auto import warm_auto_adjust_worker
 from dataforge.platform.compute import (
@@ -84,12 +94,27 @@ def _default_companions_factory() -> CompanionRegistry:
     return get_default_companions()
 
 
+def _default_facets_factory() -> FacetRegistry:
+    from dataforge.app.facets import get_default_facets
+
+    return get_default_facets()
+
+
+def _default_snapshots_factory() -> SnapshotService:
+    from dataforge.app.companions import get_default_companions
+    from dataforge.app.facets import get_default_facets
+
+    return SnapshotService(facets=get_default_facets(), companions=get_default_companions())
+
+
 def initialize_database(
     db: Database | None = None,
     settings: SettingsStore | None = None,
 ) -> None:
     """Register tables, bind lazy factories, initialize schema, and load settings."""
     register_default_companions_factory(_default_companions_factory)
+    register_default_facets_factory(_default_facets_factory)
+    register_default_snapshots_factory(_default_snapshots_factory)
     register_default_catalog_factory(_default_catalog_factory)
     target_db = db if db is not None else current_db()
     target_settings = settings if settings is not None else current_settings_store()
@@ -187,6 +212,8 @@ class AppContext:
         settings: SettingsStore,
         claims: ClaimRegistry,
         companions: CompanionRegistry,
+        facets: FacetRegistry,
+        snapshots: SnapshotService,
         changes: Changes,
         catalog: Catalog,
         engine: JobManager,
@@ -199,6 +226,8 @@ class AppContext:
         self.settings = settings
         self.claims = claims
         self.companions = companions
+        self.facets = facets
+        self.snapshots = snapshots
         self.changes = changes
         self.catalog = catalog
         self.engine = engine
@@ -234,6 +263,8 @@ def create_context(
     settings: SettingsStore | None = None,
     claims: ClaimRegistry | None = None,
     companions: CompanionRegistry | None = None,
+    facets: FacetRegistry | None = None,
+    snapshots: SnapshotService | None = None,
     changes: Changes | None = None,
     catalog: Catalog | None = None,
     engine: JobManager | None = None,
@@ -253,6 +284,17 @@ def create_context(
         companion_registry = create_companions()
     else:
         companion_registry = companions
+    if facets is None:
+        from dataforge.app.facets import create_facets
+
+        facet_registry = create_facets()
+    else:
+        facet_registry = facets
+    snapshot_service = (
+        snapshots
+        if snapshots is not None
+        else SnapshotService(facets=facet_registry, companions=companion_registry)
+    )
     file_changes = (
         changes
         if changes is not None
@@ -290,6 +332,8 @@ def create_context(
         settings=settings_store,
         claims=claim_registry,
         companions=companion_registry,
+        facets=facet_registry,
+        snapshots=snapshot_service,
         changes=file_changes,
         catalog=op_catalog,
         engine=job_engine,
@@ -306,11 +350,23 @@ def get_default_context() -> AppContext:
         if _default_context is None:
             from dataforge.app.catalog import get_default_catalog
             from dataforge.app.companions import get_default_companions
+            from dataforge.app.facets import get_default_facets
             from dataforge.engine.manager import job_manager
 
             register_default_companions_factory(_default_companions_factory)
             companion_registry = get_default_companions()
             set_default_companions(companion_registry)
+
+            register_default_facets_factory(_default_facets_factory)
+            facet_registry = get_default_facets()
+            set_default_facets(facet_registry)
+
+            register_default_snapshots_factory(_default_snapshots_factory)
+            snapshot_service = SnapshotService(
+                facets=facet_registry,
+                companions=companion_registry,
+            )
+            set_default_snapshots(snapshot_service)
 
             register_default_catalog_factory(_default_catalog_factory)
             op_catalog = get_default_catalog()
@@ -352,6 +408,8 @@ def get_default_context() -> AppContext:
                 settings=settings_store,
                 claims=claim_registry,
                 companions=companion_registry,
+                facets=facet_registry,
+                snapshots=snapshot_service,
                 changes=file_changes,
                 catalog=op_catalog,
                 engine=job_manager,

@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.assets.constants import LAST_FOLDER_KEY
-from dataforge.library.listing import clear_folder_summary_cache_for_tests
+from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.library.wire import SubfolderStatsResponse
 from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
 from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
@@ -274,10 +274,10 @@ class FolderContentsEndpointTests(unittest.TestCase):
             album.mkdir()
             write_media(album, "one.png")
 
-            clear_folder_summary_cache_for_tests()
-            self.addCleanup(clear_folder_summary_cache_for_tests)
+            clear_snapshots_for_tests()
+            self.addCleanup(clear_snapshots_for_tests)
             with patch(
-                "dataforge.library.listing._count_scan_uncached",
+                "dataforge.library.snapshots.SnapshotService.summarize",
                 side_effect=AssertionError("a folder listing must not count subfolder contents"),
             ):
                 payload = _listing(root)

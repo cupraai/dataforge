@@ -27,11 +27,11 @@ from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.fingerprint import compute_folder_fingerprint
 from dataforge.library.listing import (
     FOLDER_COVER_SIZE,
-    clear_folder_summary_cache_for_tests,
     folder_cover,
     list_media_from_scan,
     summarize_folder_contents,
 )
+from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.modules.captions.files import (
     IssueSummary,
     caption_from_sidecar,
@@ -526,7 +526,7 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertIsNone(by_name["broken.safetensors"]["model_kind"])
 
     def test_folder_counts_leave_models_out_of_caption_coverage(self) -> None:
-        clear_folder_summary_cache_for_tests()
+        clear_snapshots_for_tests()
         with TempMediaFolder() as root:
             write_safetensors(root, "adapter.safetensors")
             write_txt_caption(write_media(root, "photo.png"), "Captioned.")
@@ -610,8 +610,8 @@ class FolderCoverTests(unittest.TestCase):
         self.assertEqual(entry["size"], 10)
 
     def test_a_cached_summary_keeps_its_cover_when_a_caller_changes_it(self) -> None:
-        clear_folder_summary_cache_for_tests()
-        self.addCleanup(clear_folder_summary_cache_for_tests)
+        clear_snapshots_for_tests()
+        self.addCleanup(clear_snapshots_for_tests)
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
             write_mp3(root, "song.mp3")

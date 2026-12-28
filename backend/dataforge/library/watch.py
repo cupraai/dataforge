@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from dataforge.library.fingerprint import compute_folder_fingerprint
+from dataforge.library.snapshots import current_snapshots
 from dataforge.library.wire import FolderEvent
 from dataforge.platform import events
 from dataforge.platform.files.paths import looks_like_windows_path, preference_folder_key
@@ -153,6 +154,7 @@ async def run_folder_watch_feed() -> None:
     try:
         while True:
             watchers = watchers_by_folder()
+            current_snapshots().set_watched_folders(set(watchers.keys()))
             if not watchers:
                 # The next watcher hydrates over REST.
                 seen.clear()

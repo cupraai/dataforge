@@ -15,7 +15,7 @@ from dataforge.library.fingerprint import (
     remember_folder_signature,
 )
 from dataforge.library.folders import count_folders, list_subfolders
-from dataforge.library.listing import list_media_from_scan, media_items_named
+from dataforge.library.snapshots import current_snapshots
 from dataforge.library.wire import (
     FolderChangesResponse,
     FolderCounts,
@@ -66,7 +66,8 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
     subfolders = [
         {"name": entry.name, "path": str(entry.path), "hidden": entry.hidden} for entry in scan.dirs
     ]
-    items = list_media_from_scan(scan)
+    snapshot = current_snapshots().refresh(folder, scan=scan)
+    items = [] if snapshot is None else list(snapshot.items)
     signature = folder_signature_from_scan(scan)
     remember_folder_signature(folder, signature)
     listed = perf_counter()
@@ -123,7 +124,7 @@ def build_folder_changes(
     return FolderChangesResponse(
         full=False,
         fingerprint=signature.fingerprint,
-        changed=media_items_named(scan, changed),
+        changed=current_snapshots().items_named(scan, changed),
         removed=[str(folder / name) for name in removed],
         stale_subfolders=[
             str(folder / name)

@@ -40,8 +40,8 @@ from dataforge.engine.notifications_store import (
 )
 from dataforge.library import display_settings as gallery_display_settings
 from dataforge.library import fingerprint as folder_fingerprint
-from dataforge.library import listing as media_listing
 from dataforge.library import watch as folder_watch
+from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.modules.captions.files import caption_revision
 from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_template
 from dataforge.modules.editing.operations.watermark import watermark_image_path
@@ -884,7 +884,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             events.clear_subscribers_for_tests()
             folder_watch.clear_watches_for_tests()
             folder_fingerprint.clear_remembered_signatures_for_tests()
-            media_listing.clear_folder_summary_cache_for_tests()
+            clear_snapshots_for_tests()
             reset_external_jobs_for_tests()
             job_manager.clear_direct_runs()
 
@@ -939,7 +939,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 events.clear_subscribers_for_tests()
                 folder_watch.clear_watches_for_tests()
                 folder_fingerprint.clear_remembered_signatures_for_tests()
-                media_listing.clear_folder_summary_cache_for_tests()
+                clear_snapshots_for_tests()
                 reset_external_jobs_for_tests()
                 job_manager.clear_direct_runs()
                 close_all_connections()

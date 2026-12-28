@@ -13,7 +13,6 @@ from dataforge.app.api.resolve import job_response, resolve_folder
 from dataforge.app.catalog import catalog_response
 from dataforge.app.context import AppContext, get_context
 from dataforge.app.service_status import ServiceStatusCache
-from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import (
     Operation,
     PlanContext,
@@ -101,7 +100,7 @@ def plan_operation(
 
     validated = _validated_settings(op, body.settings)
     folder = resolve_folder(path)
-    folder_view = ScanFolderView(folder)
+    folder_view = context.snapshots.folder_view(folder)
     try:
         selected_paths = folder_view.resolve_paths(body.paths)
     except ValueError as exc:
@@ -132,7 +131,7 @@ def start_operation(
 
     validated = _validated_settings(op, body.settings)
     folder = resolve_folder(path)
-    folder_view = ScanFolderView(folder)
+    folder_view = context.snapshots.folder_view(folder)
     try:
         selected_paths = folder_view.resolve_paths(body.paths)
         scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
@@ -167,7 +166,7 @@ def sample_operation(
 
     validated = _validated_settings(op, body.settings)
     folder = resolve_folder(path)
-    folder_view = ScanFolderView(folder)
+    folder_view = context.snapshots.folder_view(folder)
     try:
         selected_paths = folder_view.resolve_paths(body.paths)
     except ValueError as exc:

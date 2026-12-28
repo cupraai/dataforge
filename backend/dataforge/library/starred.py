@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.stars import StarRow, all_star_rows, set_star_times, star_name_key
-from dataforge.library.listing import media_items_named
+from dataforge.library.snapshots import current_snapshots
 from dataforge.library.wire import GalleryItem, StarredResponse
 from dataforge.platform.constants import POSIX_VOLUME_PARENTS
 
@@ -72,7 +72,7 @@ def _list_folder(folder: Path, rows: list[StarRow]) -> tuple[list[dict], list[Pa
             gone.append(row.path)
         else:
             names.add(name)
-    return media_items_named(scan, names) if names else [], gone, 0
+    return current_snapshots().items_named(scan, names) if names else [], gone, 0
 
 
 def build_starred_response() -> StarredResponse:
