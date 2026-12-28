@@ -631,7 +631,7 @@ class SnapshotFolderView(ScanFolderView):
         items: list[FolderFile] = []
         for media in self._snapshot.scan.media:
             media_type = _media_type_for_name(media.name)
-            if media_type is None:
+            if media_type is None or media_type == "model":
                 continue
             cached = entries.get(media.name)
             has_backup = bool(cached.item["edit"]["has_backup"]) if cached is not None else False

@@ -298,7 +298,7 @@ class PlanOutcome:
 
 AUDIO_OUTCOME = PlanOutcome(key="audio", tone="dim", label="Skip, audio", rare=True)
 
-_NON_MEDIA_FOR_JOBS = frozenset({"audio", "model"})
+_NON_MEDIA_FOR_JOBS = frozenset({"audio"})
 _IS_WINDOWS = os.name == "nt"
 _DEFAULT_NORMCASE = os.path.normcase
 _PLAN_FILE_FIELDS_SET = frozenset({"name", "effect", "text"})

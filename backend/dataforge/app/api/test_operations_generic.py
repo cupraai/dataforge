@@ -34,6 +34,7 @@ from testing_fixtures import (
     stub_served_model,
     wait_for_job,
     write_media,
+    write_safetensors,
     write_txt_caption,
 )
 
@@ -426,6 +427,34 @@ class GenericOperationRoutesTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertIsInstance(seen[0].changes, Changes)
         self.assertIsInstance(seen[0].compute, InlineComputePool)
+
+    def test_whole_folder_plans_exclude_model_files_cold_and_warm(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            (root / "clip.wav").write_bytes(b"RIFF\x24\x00\x00\x00WAVEfmt ")
+            write_safetensors(root, "demo_lora.safetensors")
+            encoded = quote(str(root))
+
+            # Cold (ScanFolderView) before any folder listing populates SnapshotService.
+            for op_id in ("set_captions", "trim_video", "comfy_showcase"):
+                resp = client.post(f"/api/operations/{op_id}/plan?path={encoded}", json={})
+                self.assertEqual(resp.status_code, 200, resp.text)
+                names = [entry["name"] for entry in resp.json()["files"]]
+                self.assertNotIn("demo_lora.safetensors", names, f"cold {op_id}")
+                self.assertIn("photo.png", names)
+
+            # Warm (SnapshotFolderView) after listing keeps the model in gallery items only.
+            listed = client.get(f"/api/folders/contents?path={encoded}")
+            self.assertEqual(listed.status_code, 200, listed.text)
+            listed_names = [item["file"]["name"] for item in listed.json()["items"]]
+            self.assertIn("demo_lora.safetensors", listed_names)
+
+            for op_id in ("set_captions", "trim_video", "comfy_showcase"):
+                resp = client.post(f"/api/operations/{op_id}/plan?path={encoded}", json={})
+                self.assertEqual(resp.status_code, 200, resp.text)
+                names = [entry["name"] for entry in resp.json()["files"]]
+                self.assertNotIn("demo_lora.safetensors", names, f"warm {op_id}")
+                self.assertIn("photo.png", names)
 
 
 if __name__ == "__main__":

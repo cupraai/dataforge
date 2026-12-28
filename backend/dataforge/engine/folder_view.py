@@ -10,7 +10,6 @@ from dataforge.assets.constants import (
     EDIT_BACKUP_SUFFIX,
     GIF_EXTENSION,
     IMAGE_EXTENSIONS,
-    MODEL_EXTENSIONS,
     VIDEO_EXTENSIONS,
 )
 from dataforge.assets.probe.dimensions import MediaInfo, media_info
@@ -38,8 +37,6 @@ def _media_type_for_name(name: str) -> str | None:
         return "video"
     if suffix in AUDIO_EXTENSIONS:
         return "audio"
-    if suffix in MODEL_EXTENSIONS:
-        return "model"
     return None
 
 
