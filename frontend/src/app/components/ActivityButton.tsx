@@ -1,4 +1,5 @@
-import { useJobs } from "@/entities/operation/JobsContext";
+import { useActivityOpen, useActivityPanelStore } from "@/entities/operation/activityPanelStore";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { iconAnvilBuddy } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
@@ -26,8 +27,9 @@ function describeActivity(
  * active, with a single count badge covering unread job outcomes and unseen finished jobs.
  */
 export function ActivityButton() {
-  const { activeCount, drawerOpen, toggleDrawer, unseenCount, unseenFailed, unseenWarning } =
-    useJobs();
+  const { activeCount, unseenCount, unseenFailed, unseenWarning } = useLiveActivity();
+  const drawerOpen = useActivityOpen();
+  const toggleDrawer = useActivityPanelStore((state) => state.toggleDrawer);
   const { unreadResults } = useNotificationHistory();
 
   const running = activeCount > 0;

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useOptionalServerEvent } from "@/shared/events/serverEvents";
-import type { VideoProjectExportState } from "@/shared/types";
+import type { ServerEvent, VideoProjectExportState } from "@/shared/types";
 import {
   cancelVideoProjectExport,
   listVideoProjectExports,
@@ -37,8 +37,20 @@ export function mergeExport(
   return [newer(known, state), ...others].sort((a, b) => b.started_at.localeCompare(a.started_at));
 }
 
+/**
+ * Applies one timeline export SSE event into the query cache.
+ * Isolated here so switching `video_project_export` to `run_progress` in T3.9 is surgical.
+ */
+export function applyVideoExportEvent(queryClient: QueryClient, event: ServerEvent): boolean {
+  if (event.type !== "video_project_export") return false;
+  queryClient.setQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY, (current) =>
+    mergeExport(current, event.export),
+  );
+  return true;
+}
+
 /** Every export the server knows about, kept current by its broadcast events. */
-export function useVideoExports() {
+export function useVideoExports({ listen = true }: { listen?: boolean } = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: VIDEO_EXPORTS_QUERY_KEY,
@@ -50,10 +62,8 @@ export function useVideoExports() {
   });
 
   useOptionalServerEvent((event) => {
-    if (event.type !== "video_project_export") return;
-    queryClient.setQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY, (current) =>
-      mergeExport(current, event.export),
-    );
+    if (!listen) return;
+    applyVideoExportEvent(queryClient, event);
   });
 
   const track = useCallback(

@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { foldersMatch } from "@/shared/lib/folderPath";
-import { useJobs, type ActivityTab } from "@/entities/operation/JobsContext";
+import {
+  useActivityOpen,
+  useActivityPanelStore,
+  useActivityTab,
+  useFocusedJobId,
+  type ActivityTab,
+} from "@/entities/operation/activityPanelStore";
+import {
+  useCancellingJobId,
+  useResumingJobId,
+  useStoppingExternalJobKey,
+} from "@/entities/operation/jobPendingStore";
+import { useJobsActions } from "@/entities/operation/jobsActions";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { useJobHistory } from "@/features/activity/useJobHistory";
 import { useUndoJob } from "@/features/activity/useJobUndoNotifications";
 import { externalJobKey } from "@/entities/operation/externalJobs";
@@ -107,27 +120,18 @@ export function ActivityPanel({
   overlay = false,
   dialogDepth = 0,
 }: ActivityPanelProps) {
-  const {
-    jobs,
-    externalJobs,
-    videoExports,
-    cancelVideoExport,
-    drawerOpen,
-    activityTab,
-    setActivityTab,
-    closeDrawer,
-    cancelJob,
-    cancellingJobId,
-    stoppingExternalJobKey,
-    stopExternalJob,
-    deleteJob,
-    resumeWorkflow,
-    resumingJobId,
-    focusedJobId,
-    clearFocusedJob,
-    seenAtMs,
-    setShownJobFilter,
-  } = useJobs();
+  const { jobs, externalJobs, videoExports, cancelVideoExport, seenAtMs } = useLiveActivity();
+  const { cancelJob, stopExternalJob, deleteJob, resumeWorkflow } = useJobsActions();
+  const drawerOpen = useActivityOpen();
+  const activityTab = useActivityTab();
+  const focusedJobId = useFocusedJobId();
+  const setActivityTab = useActivityPanelStore((state) => state.setTab);
+  const closeDrawer = useActivityPanelStore((state) => state.closeDrawer);
+  const clearFocusedJob = useActivityPanelStore((state) => state.clearFocusedJob);
+  const setShownJobFilter = useActivityPanelStore((state) => state.setShownJobFilter);
+  const cancellingJobId = useCancellingJobId(jobs);
+  const stoppingExternalJobKey = useStoppingExternalJobKey();
+  const resumingJobId = useResumingJobId();
   const {
     history: notificationHistory,
     unreadResults,

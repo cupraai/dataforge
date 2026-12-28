@@ -5,7 +5,8 @@ import { AppContent } from "./AppContent";
 import { createAppRouter } from "./router";
 import { BackendUnavailable } from "@/app/components/BackendUnavailable";
 import { useBusyFavicon } from "@/app/hooks/useBusyFavicon";
-import { JobsProvider, useJobs } from "@/entities/operation/JobsContext";
+import { ActivitySync } from "@/features/activity/ActivitySync";
+import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { DesktopNotificationsProvider } from "@/app/providers/DesktopNotificationsProvider";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
@@ -22,7 +23,7 @@ function ThemeSync() {
 }
 
 function BusyFavicon() {
-  useBusyFavicon(useJobs().activeCount > 0);
+  useBusyFavicon(useLiveActivity().activeCount > 0);
   return null;
 }
 
@@ -43,17 +44,16 @@ export default function App() {
           <DesktopNotificationsProvider>
             <ServerEventsProvider>
               <NotificationsProvider>
-                <JobsProvider>
-                  <BusyFavicon />
-                  <RouterContextProvider router={router}>
-                    <DialogNavigationProvider>
-                      {/* Resolves each new location; the routes render nothing of their own. */}
-                      <Matches />
-                      <AppContent />
-                      <BackendUnavailable />
-                    </DialogNavigationProvider>
-                  </RouterContextProvider>
-                </JobsProvider>
+                <ActivitySync />
+                <BusyFavicon />
+                <RouterContextProvider router={router}>
+                  <DialogNavigationProvider>
+                    {/* Resolves each new location; the routes render nothing of their own. */}
+                    <Matches />
+                    <AppContent />
+                    <BackendUnavailable />
+                  </DialogNavigationProvider>
+                </RouterContextProvider>
               </NotificationsProvider>
             </ServerEventsProvider>
           </DesktopNotificationsProvider>
