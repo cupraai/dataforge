@@ -493,6 +493,46 @@ class CancelTests(FillJobCase):
         self.assertEqual(finished.status, "cancelled")
         self.assertEqual(fake.prompts, [])
 
+    def test_lost_race_cancel_preserves_succeeded_fill_details(self) -> None:
+        from dataforge.engine.operation import Run
+        from dataforge.modules.editing.fill.operations import fill_response_from_run
+        from dataforge.modules.editing.wire import ImageFillOperationResponse
+
+        fill = make_fill(
+            FillBox(left=0, top=0, width=10, height=10), digest=file_digest(self.media)
+        )
+        succeeded_details = ImageFillOperationResponse(
+            id=fill.id,
+            path=str(self.media),
+            status="succeeded",
+            preset="quality",
+            fill=fill,
+        )
+        run = Run(
+            id=fill.id,
+            operation="image_fill",
+            folder=str(self.root),
+            target=str(self.media),
+            status="cancelled",
+            details=succeeded_details,
+            direct=True,
+        )
+        response = fill_response_from_run(run)
+        self.assertEqual(response.status, "succeeded")
+        self.assertEqual(response.fill, fill)
+
+        waiting_details = succeeded_details.model_copy(update={"status": "waiting", "fill": None})
+        waiting_run = Run(
+            id=fill.id,
+            operation="image_fill",
+            folder=str(self.root),
+            target=str(self.media),
+            status="cancelled",
+            details=waiting_details,
+            direct=True,
+        )
+        self.assertEqual(fill_response_from_run(waiting_run).status, "cancelled")
+
 
 class StaleResultTests(FillJobCase):
     def test_a_result_made_before_an_external_replacement_cannot_be_applied(self) -> None:

@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes, FileChange, current_changes
 from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
 from dataforge.assets.edit_state import (
     EditRecord,
@@ -132,46 +132,43 @@ def _publish_rewrite_with_changes(
     rewritten: Path,
     media: Path,
     *,
-    changes: Changes | None = None,
-    run_id: str | None = None,
+    change: FileChange,
 ) -> None:
-    """Publish a stripped rewrite through ``Changes``, keeping live edit records valid."""
-    active_changes = changes if changes is not None else current_changes()
-    with active_changes.begin([media], "strip", run_id=run_id, direction="replace") as change:
-        with suppress(OSError):
-            copy_creation_time(media, rewritten)
-        stale_path = stale_path_for(media)
-        record = _live_edit_record(media)
-        if record is None:
-            change.plan_replace(media, rewritten, keep_created=True, stale_path=stale_path)
-            change.replace(
-                media,
-                rewritten,
-                keep_created=True,
-                stale_path=stale_path,
-                publish=publish_replacing,
-            )
-            return
+    """Publish a stripped rewrite through ``change``, keeping live edit records valid."""
+    with suppress(OSError):
+        copy_creation_time(media, rewritten)
+    stale_path = stale_path_for(media)
+    record = _live_edit_record(media)
+    if record is None:
+        change.plan_replace(media, rewritten, keep_created=True, stale_path=stale_path)
+        change.replace(
+            media,
+            rewritten,
+            keep_created=True,
+            stale_path=stale_path,
+            publish=publish_replacing,
+        )
+        return
 
-        edit_temp = temp_path_for(media)
-        spec_path = edit_spec_path(media)
-        os.replace(rewritten, edit_temp)
-        try:
-            updated = record.model_copy(update={"published": fingerprint_of(edit_temp)})
-            encoded = json.dumps(updated.model_dump(), indent=2)
-            # Write the record before replacing so recovery finishes a cut-off publish.
-            change.plan_write(spec_path, encoded, commit_point=True)
-            change.plan_replace(media, edit_temp, keep_created=True, stale_path=stale_path)
-            change.write(spec_path, encoded, commit_point=True)
-            change.replace(
-                media,
-                edit_temp,
-                keep_created=True,
-                stale_path=stale_path,
-                publish=publish_replacing,
-            )
-        finally:
-            unlink_quietly(edit_temp)
+    edit_temp = temp_path_for(media)
+    spec_path = edit_spec_path(media)
+    os.replace(rewritten, edit_temp)
+    try:
+        updated = record.model_copy(update={"published": fingerprint_of(edit_temp)})
+        encoded = json.dumps(updated.model_dump(), indent=2)
+        # Write the record before replacing so recovery finishes a cut-off publish.
+        change.plan_write(spec_path, encoded, commit_point=True)
+        change.plan_replace(media, edit_temp, keep_created=True, stale_path=stale_path)
+        change.write(spec_path, encoded, commit_point=True)
+        change.replace(
+            media,
+            edit_temp,
+            keep_created=True,
+            stale_path=stale_path,
+            publish=publish_replacing,
+        )
+    finally:
+        unlink_quietly(edit_temp)
 
 
 def _replace_with_bytes(
@@ -183,11 +180,14 @@ def _replace_with_bytes(
 ) -> None:
     """A failed write leaves the original in place."""
     temp_path = _strip_temp_path(path)
-    try:
-        temp_path.write_bytes(data)
-        _publish_rewrite_with_changes(temp_path, path, changes=changes, run_id=run_id)
-    finally:
-        temp_path.unlink(missing_ok=True)
+    active_changes = changes if changes is not None else current_changes()
+    # Open Changes before staging so a crash mid-write sweeps *.strip-meta.*.
+    with active_changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
+        try:
+            temp_path.write_bytes(data)
+            _publish_rewrite_with_changes(temp_path, path, change=change)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
 
 def sweep_strip_leftovers(folder: Path) -> None:
@@ -386,11 +386,14 @@ def strip_isobmff_metadata(
         str(temp_path),
     ]
 
-    try:
-        run_ffmpeg(command, should_cancel=should_cancel)
-        _publish_rewrite_with_changes(temp_path, path, changes=changes, run_id=run_id)
-    finally:
-        temp_path.unlink(missing_ok=True)
+    active_changes = changes if changes is not None else current_changes()
+    # Open Changes before ffmpeg so a crash mid-mux sweeps *.strip-meta.*.
+    with active_changes.begin([path], "strip", run_id=run_id, direction="replace") as change:
+        try:
+            run_ffmpeg(command, should_cancel=should_cancel)
+            _publish_rewrite_with_changes(temp_path, path, change=change)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
 
 def strip_file_metadata(

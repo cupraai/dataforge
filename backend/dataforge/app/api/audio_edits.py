@@ -83,7 +83,8 @@ def edit_audio(
         result = job_manager.run_and_wait(
             AUDIO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
         )
-        assert isinstance(result.details, AudioEditResponse)
+        if not isinstance(result.details, AudioEditResponse):
+            raise FfmpegCancelled
         return result.details
     except (FfmpegCancelled, ValueError, RuntimeError, OSError) as exc:
         raise _http_error(

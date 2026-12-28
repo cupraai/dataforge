@@ -123,7 +123,8 @@ def convert_animation(
             media,
             AnimationToMp4DirectRequest(overwrite=overwrite),
         )
-        assert isinstance(result.details, AnimationToMp4Response)
+        if not isinstance(result.details, AnimationToMp4Response):
+            raise FfmpegCancelled
         return result.details
     except (FfmpegCancelled, RuntimeError, OSError) as exc:
         raise _http_error(

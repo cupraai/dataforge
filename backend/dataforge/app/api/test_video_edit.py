@@ -325,6 +325,20 @@ class CancelVideoEditTests(unittest.TestCase):
             self.assertEqual(response.status_code, 204)
             self.assertEqual(cancelled, [True])
 
+    def test_pre_start_cancel_returning_empty_result_answers_409(self) -> None:
+        from dataforge.engine.operation import RunResult
+
+        with TempMediaFolder() as root:
+            media = write_mp4_video(root, "clip.mp4")
+            with patch(
+                "dataforge.app.api.video_edits.job_manager.run_and_wait",
+                return_value=RunResult(),
+            ):
+                response = client.post(edit_url(media), json={"scale": 0.5})
+
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["detail"], "The edit was cancelled")
+
 
 class RevertVideoEditTests(unittest.TestCase):
     def test_reverting_restores_the_original(self) -> None:

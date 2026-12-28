@@ -94,13 +94,21 @@ class _PreparedFill:
     fill: ImageFill
 
 
+_TERMINAL_FILL_STATUSES: frozenset[FillOperationStatus] = frozenset(
+    {"succeeded", "failed", "cancelled"}
+)
+
+
 def fill_response_from_run(run: Run) -> ImageFillOperationResponse:
     """Convert a direct ``image_fill`` :class:`Run` into its wire response."""
     details = run.details
     if isinstance(details, ImageFillOperationResponse):
-        if run.status == "cancelled" and details.status != "cancelled":
+        # Preserve terminal details so a lost-race cancel still reports a stored fill.
+        if details.status in _TERMINAL_FILL_STATUSES:
+            return details
+        if run.status == "cancelled":
             return details.model_copy(update={"status": "cancelled"})
-        if run.status == "failed" and details.status != "failed":
+        if run.status == "failed":
             return details.model_copy(update={"status": "failed", "error": run.error})
         return details
     status: FillOperationStatus

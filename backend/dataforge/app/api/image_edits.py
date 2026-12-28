@@ -49,7 +49,8 @@ def edit_image(
 
     try:
         result = job_manager.run_and_wait(IMAGE_EDIT_DIRECT_OPERATION_ID, media, body)
-        assert isinstance(result.details, ImageEditResponse)
+        if not isinstance(result.details, ImageEditResponse):
+            raise HTTPException(status_code=409, detail="The edit was cancelled")
         return result.details
     except (ValueError, ImageReadError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc

@@ -429,6 +429,30 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
                     media, ffmpeg="ffmpeg", should_cancel=None, changes=None, run_id=None
                 )
 
+    def test_video_strip_claims_and_journals_during_ffmpeg(self) -> None:
+        from dataforge.assets.changes import current_changes
+        from dataforge.assets.claims import is_claimed
+        from dataforge.modules.editing.operations.strip_metadata import strip_isobmff_metadata
+
+        observed: dict[str, object] = {}
+        with TempMediaFolder() as root:
+            media = write_mp4_video(root, "clip.mp4")
+
+            def fake_ffmpeg(command, **_kwargs) -> None:
+                observed["claimed"] = is_claimed(media)
+                observed["open_rows"] = len(current_changes().list_rows(status="open"))
+                Path(command[-1]).write_bytes(b"stripped")
+
+            with patch(
+                "dataforge.modules.editing.operations.strip_metadata.run_ffmpeg",
+                side_effect=fake_ffmpeg,
+            ):
+                strip_isobmff_metadata(media, ffmpeg="ffmpeg")
+
+            self.assertTrue(observed["claimed"])
+            self.assertEqual(observed["open_rows"], 1)
+            self.assertEqual(current_changes().list_rows(), [])
+
     def test_refuses_an_unsupported_suffix(self) -> None:
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")

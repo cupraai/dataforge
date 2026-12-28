@@ -71,7 +71,8 @@ def edit_video(
         result = job_manager.run_and_wait(
             VIDEO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
         )
-        assert isinstance(result.details, VideoEditResponse)
+        if not isinstance(result.details, VideoEditResponse):
+            raise FfmpegCancelled
         return result.details
     except (FfmpegCancelled, ValueError, RuntimeError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS, missing_tool=FFMPEG_MISSING_MESSAGE) from exc
