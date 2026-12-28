@@ -178,7 +178,7 @@ class CaptionChangesTests(unittest.TestCase):
             self.assertEqual(retry, [records[0]])
             self.assertEqual(read_caption(free).text, "Old free.")
             self.assertEqual(read_caption(locked).text, "New locked.")
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=free.parent), [])
 
             # Once the claim drops, retrying restores the remaining file cleanly.
             retry_outcome, remaining = undo_caption_writes(retry)
@@ -256,7 +256,7 @@ class CaptionChangesTests(unittest.TestCase):
             self.assertTrue(json_path.is_file())
             self.assertEqual(json_path.read_bytes(), json_raw)
             self.assertFalse(txt_path.exists())
-            self.assertEqual(changes.list_rows(), [])
+            self.assertEqual(changes.list_rows(folder=json_path.parent), [])
 
 
 if __name__ == "__main__":

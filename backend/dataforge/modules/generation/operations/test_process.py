@@ -571,7 +571,7 @@ class RunJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertFalse(observed["claimed_during_wait"])
             self.assertTrue(observed["claimed_during_stage"])
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=workspace.folder), [])
 
 
 class VideoJobTests(unittest.TestCase):

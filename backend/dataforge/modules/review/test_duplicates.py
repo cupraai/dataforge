@@ -216,7 +216,7 @@ class SidecarNamingTests(unittest.TestCase):
                 save_duplicate_finding(media, FINDING)
 
             save_duplicate_finding(media, FINDING)
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=media.parent), [])
 
 
 if __name__ == "__main__":

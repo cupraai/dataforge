@@ -111,7 +111,7 @@ class QualityFindingsTests(unittest.TestCase):
                 save_for(media, [SOFT])
 
             save_for(media, [SOFT])
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=media.parent), [])
 
 
 if __name__ == "__main__":

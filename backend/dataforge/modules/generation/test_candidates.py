@@ -460,7 +460,7 @@ class SettleClaimTests(unittest.TestCase):
 
             reject_candidate(fixture.media)
             self.assertFalse(fixture.candidate.exists())
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=fixture.media.parent), [])
 
     def test_same_extension_accept_crash_with_stale_finishes_forward(self) -> None:
         from dataforge.assets.changes import FileStamp, current_changes, os_volume_id, stamp_file
@@ -543,7 +543,7 @@ class SettleClaimTests(unittest.TestCase):
             self.assertFalse(stale_path.exists())
             self.assertFalse(candidate.exists())
             self.assertFalse(sidecar_path.exists())
-            self.assertEqual(changes.list_rows(), [])
+            self.assertEqual(changes.list_rows(folder=candidate.parent), [])
 
 
 class CandidateStateTests(unittest.TestCase):

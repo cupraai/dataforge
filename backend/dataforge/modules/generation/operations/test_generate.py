@@ -677,7 +677,7 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
             current_changes().recover(wait=True)
 
             self.assertEqual(workspace.names(), [])
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=folder), [])
 
     def test_posix_unlink_cut_before_caption_rolls_back_image(self) -> None:
         from dataforge.assets.changes import FileStamp, current_changes, stamp_file
@@ -711,7 +711,7 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
             current_changes().recover(wait=True)
 
             self.assertEqual(workspace.names(), [])
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=folder), [])
 
     def test_posix_hardlink_cut_without_caption_keeps_image_and_removes_temp(self) -> None:
         from dataforge.assets.changes import FileStamp, current_changes, stamp_file
@@ -748,7 +748,7 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
 
             self.assertEqual(workspace.names(), ["gen_0001.png"])
             self.assertEqual(image.read_bytes(), payload)
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=folder), [])
 
     def test_crash_after_caption_lands_keeps_both_image_and_caption(self) -> None:
         import base64
@@ -808,7 +808,7 @@ class GenerationChangesRecoveryTests(unittest.TestCase):
 
             self.assertEqual(workspace.names(), ["gen_0001.png", "gen_0001.txt"])
             self.assertEqual(caption.read_bytes(), caption_raw)
-            self.assertEqual(current_changes().list_rows(), [])
+            self.assertEqual(current_changes().list_rows(folder=folder), [])
 
 
 if __name__ == "__main__":

@@ -1314,7 +1314,9 @@ class Changes:
     def _list_open_rows(self, *, folder: Path | None = None) -> list[dict[str, Any]]:
         return self._list_rows_by_status(("open",), folder=folder)
 
-    def list_rows(self, *, status: str | None = None) -> list[dict[str, Any]]:
+    def list_rows(
+        self, *, status: str | None = None, folder: Path | None = None
+    ) -> list[dict[str, Any]]:
         """Inspect journal rows (primarily for diagnostics and tests)."""
         with self._database().get_connection() as conn:
             if status is None:
@@ -1327,7 +1329,15 @@ class Changes:
                     "WHERE status = ? ORDER BY created_at ASC",
                     (status,),
                 ).fetchall()
-        return [_row_to_dict(row) for row in rows]
+        dicts = [_row_to_dict(row) for row in rows]
+        if folder is None:
+            return dicts
+        wanted = _norm_key(resolve_path(folder))
+        return [
+            row
+            for row in dicts
+            if any(_norm_key(resolve_path(p)) == wanted for p in self._row_folders(row))
+        ]
 
     @contextmanager
     def begin(
