@@ -328,10 +328,17 @@ def create_context(
         facet_registry = create_facets()
     else:
         facet_registry = facets
+    revision_counter = revisions if revisions is not None else RevisionCounter()
+    color_store = colors if colors is not None else MediaColorStore(db=database)
     snapshot_service = (
         snapshots
         if snapshots is not None
-        else SnapshotService(facets=facet_registry, companions=companion_registry)
+        else SnapshotService(
+            facets=facet_registry,
+            companions=companion_registry,
+            colors=color_store,
+            revisions=revision_counter,
+        )
     )
     file_changes = (
         changes
@@ -364,15 +371,13 @@ def create_context(
         job_engine = engine
     training_service = training if training is not None else TrainingService()
     system_monitor = system if system is not None else SystemMonitor()
-    revision_counter = revisions if revisions is not None else RevisionCounter()
     gate = comfy_gate if comfy_gate is not None else ComfyGate()
     trash_service = trash if trash is not None else TrashService()
     cache_service = media_cache if media_cache is not None else MediaCache()
     thumbnail_service = (
         thumbnails if thumbnails is not None else ThumbnailService(media_cache=cache_service)
     )
-    color_store = colors if colors is not None else MediaColorStore()
-    favorites_store = favorites if favorites is not None else FavoritesStore()
+    favorites_store = favorites if favorites is not None else FavoritesStore(db=database)
     watch_service = watch if watch is not None else FolderWatchService(snapshots=snapshot_service)
     app_feeds = (
         feeds
@@ -429,18 +434,6 @@ def get_default_context() -> AppContext:
             facet_registry = get_default_facets()
             set_default_facets(facet_registry)
 
-            register_default_snapshots_factory(_default_snapshots_factory)
-            snapshot_service = SnapshotService(
-                facets=facet_registry,
-                companions=companion_registry,
-            )
-            set_default_snapshots(snapshot_service)
-
-            register_default_catalog_factory(_default_catalog_factory)
-            op_catalog = get_default_catalog()
-            set_default_catalog(op_catalog)
-            job_manager.bind_catalog(op_catalog)
-
             # Adopt services already touched before main.py imported (e.g. isolate_test_database).
             existing_db = fallback_service("db")
             existing_events = fallback_service("events")
@@ -462,6 +455,22 @@ def get_default_context() -> AppContext:
                 if isinstance(existing_compute, (ComputePool, InlineComputePool))
                 else default_compute_pool(warmup=warm_auto_adjust_worker)
             )
+            revision_counter = RevisionCounter()
+            color_store = MediaColorStore(db=database)
+            register_default_snapshots_factory(_default_snapshots_factory)
+            snapshot_service = SnapshotService(
+                facets=facet_registry,
+                companions=companion_registry,
+                colors=color_store,
+                revisions=revision_counter,
+            )
+            set_default_snapshots(snapshot_service)
+
+            register_default_catalog_factory(_default_catalog_factory)
+            op_catalog = get_default_catalog()
+            set_default_catalog(op_catalog)
+            job_manager.bind_catalog(op_catalog)
+
             file_changes = Changes(
                 db=database,
                 claims=claim_registry,
@@ -469,13 +478,11 @@ def get_default_context() -> AppContext:
                 on_warning=_record_recovery_warning,
             )
             set_default_changes(file_changes)
-            revision_counter = RevisionCounter()
             gate = ComfyGate()
             trash_service = TrashService()
             cache_service = MediaCache()
             thumbnail_service = ThumbnailService(media_cache=cache_service)
-            color_store = MediaColorStore()
-            favorites_store = FavoritesStore()
+            favorites_store = FavoritesStore(db=database)
             watch_service = FolderWatchService(snapshots=snapshot_service)
             set_default_revisions(revision_counter)
             set_default_comfy_gate(gate)

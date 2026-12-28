@@ -15,6 +15,7 @@ from dataforge.app.api.resolve import (
     resolve_optional_animated_file,
     resolve_optional_media_file,
 )
+from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.media_cache import ThumbnailError, ThumbnailUnavailableError
 from dataforge.assets.probe.animation_frames import (
@@ -27,11 +28,9 @@ from dataforge.assets.thumbnails import (
     DEFAULT_THUMBNAIL_WIDTH,
     MAX_THUMBNAIL_WIDTH,
     MIN_THUMBNAIL_WIDTH,
-    get_or_create_thumbnail,
 )
 from dataforge.assets.wire import AnimationInfoResponse
 from dataforge.engine.manager import job_manager
-from dataforge.library.colors import remember_thumbnail_color
 from dataforge.modules.editing.animation_to_mp4 import (
     ANIMATION_TO_MP4_DIRECT_OPERATION_ID,
     AnimationToMp4DirectRequest,
@@ -134,6 +133,7 @@ def convert_animation(
 
 @router.get("/thumbnail")
 def serve_thumbnail(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to image or video file"),
     w: int = Query(
         DEFAULT_THUMBNAIL_WIDTH,
@@ -149,7 +149,7 @@ def serve_thumbnail(
         return _gone()
 
     try:
-        thumbnail_path = get_or_create_thumbnail(file_path, w)
+        thumbnail_path = context.thumbnails.get_or_create_thumbnail(file_path, w)
     except ThumbnailUnavailableError as exc:
         # The caller opted out of being told loudly.
         if optional:
@@ -163,7 +163,7 @@ def serve_thumbnail(
             detail=f"Failed to generate thumbnail: {exc}",
         ) from exc
 
-    remember_thumbnail_color(file_path, thumbnail_path)
+    context.colors.remember_thumbnail_color(file_path, thumbnail_path)
     # Cache pruning deletes these files mid-stream.
     return MediaFileResponse(
         thumbnail_path,

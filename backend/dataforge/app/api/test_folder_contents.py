@@ -6,6 +6,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
+from dataforge.app.context import get_default_context
 from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.library.wire import SubfolderStatsResponse
@@ -164,7 +165,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as opened, TempMediaFolder() as hovered:
             _listing(opened)
 
-            with patch("dataforge.app.api.folder_contents.folder_watch.touch") as touch:
+            with patch.object(get_default_context().watch, "touch") as touch:
                 response = client.get(
                     f"/api/folders/contents?path={quote(str(hovered))}&tab=tab-1&prefetch=true"
                 )

@@ -56,11 +56,6 @@ def watch_key(path: str) -> str:
     return key
 
 
-def _scan(folder: str) -> int | None:
-    snap = current_snapshots().refresh(Path(folder))
-    return None if snap is None else snap.revision
-
-
 class FolderWatchService:
     """Tracks implicit per-tab folder watches and pushes snapshot revision updates."""
 
@@ -71,6 +66,11 @@ class FolderWatchService:
 
     def _active_snapshots(self) -> SnapshotService:
         return self._snapshots if self._snapshots is not None else current_snapshots()
+
+    def _scan(self, folder: str) -> int | None:
+        # Runs on an executor thread without ContextVars, so resolve self._snapshots directly.
+        snap = self._active_snapshots().refresh(Path(folder))
+        return None if snap is None else snap.revision
 
     def touch(self, tab_id: str, path: str) -> None:
         """Record that ``tab_id`` is looking at ``path``."""
@@ -126,7 +126,7 @@ class FolderWatchService:
         async def scan(folder: str) -> None:
             started = time.monotonic()
             try:
-                revision = await loop.run_in_executor(executor, _scan, folder)
+                revision = await loop.run_in_executor(executor, self._scan, folder)
             except Exception:
                 logger.debug("Folder scan failed for %s", folder, exc_info=True)
                 due[folder] = time.monotonic() + BACKOFF_SECONDS

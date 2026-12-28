@@ -259,9 +259,10 @@ def _finalize_pool(
 ) -> None:
     """Best-effort cleanup if a :class:`ComputePool` is collected or exited without shutdown."""
     with lock:
-        slots = [*idle, *busy]
+        idle_slots = list(idle)
+        busy_slots = list(busy)
         idle.clear()
-    for slot in slots:
+    for slot in idle_slots:
         conn = slot.conn
         if conn is not None:
             with suppress(EOFError, BrokenPipeError, OSError):
@@ -269,6 +270,10 @@ def _finalize_pool(
             with suppress(OSError):
                 conn.close()
             slot.conn = None
+        with slot.proc_lock:
+            _reap_process_locked(slot, grace_seconds=0.2, force_terminate=True)
+    # Match shutdown(): do not race a daemon thread using a busy slot's pipe.
+    for slot in busy_slots:
         with slot.proc_lock:
             _reap_process_locked(slot, grace_seconds=0.2, force_terminate=True)
 

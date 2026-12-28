@@ -37,8 +37,9 @@ class ColorRow(NamedTuple):
     color: str
 
 
-def init_media_colors_table() -> None:
-    with get_connection() as conn:
+def init_media_colors_table(db: Database | None = None) -> None:
+    conn_ctx = db.get_connection() if db is not None else get_connection()
+    with conn_ctx as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS media_colors (
@@ -55,7 +56,7 @@ def init_media_colors_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("media_colors", init_media_colors_table)
+    db.register_table("media_colors", lambda: init_media_colors_table(db))
 
 
 def average_color(image_path: Path) -> str:
@@ -68,13 +69,19 @@ def average_color(image_path: Path) -> str:
 class MediaColorStore:
     """Owns the bounded in-memory set of files whose placeholder colour is already persisted."""
 
-    def __init__(self, *, max_remembered: int = _MAX_REMEMBERED) -> None:
+    def __init__(
+        self, *, db: Database | None = None, max_remembered: int = _MAX_REMEMBERED
+    ) -> None:
+        self._db = db
         self._max_remembered = max_remembered
         self._remembered: OrderedDict[tuple[str, int, int], None] = OrderedDict()
         self._lock = threading.Lock()
 
+    def _active_conn(self):
+        return self._db.get_connection() if self._db is not None else get_connection()
+
     def folder_color_rows(self, folder: Path) -> dict[str, ColorRow]:
-        with get_connection() as conn:
+        with self._active_conn() as conn:
             rows = conn.execute(
                 "SELECT name, mtime_ns, size, color FROM media_colors WHERE folder = ?",
                 (folder_key(folder),),
@@ -83,7 +90,7 @@ class MediaColorStore:
 
     def forget_media_colors(self, folder: Path, names: Iterable[str]) -> None:
         key = folder_key(folder)
-        with get_connection() as conn:
+        with self._active_conn() as conn:
             conn.executemany(
                 "DELETE FROM media_colors WHERE folder = ? AND name = ?",
                 [(key, name) for name in names],
@@ -104,7 +111,7 @@ class MediaColorStore:
                     return
 
             color = average_color(thumbnail)
-            with get_connection() as conn:
+            with self._active_conn() as conn:
                 conn.execute(
                     """
                     INSERT INTO media_colors (folder, name, mtime_ns, size, color)

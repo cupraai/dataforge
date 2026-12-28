@@ -154,6 +154,10 @@ class AppContextIsolationTests(unittest.TestCase):
 
             self.assertIs(ctx_a.thumbnails._active_media_cache(), ctx_a.media_cache)
             self.assertIs(ctx_b.thumbnails._active_media_cache(), ctx_b.media_cache)
+            self.assertIs(ctx_a.snapshots._colors, ctx_a.colors)
+            self.assertIs(ctx_a.snapshots._revisions, ctx_a.revisions)
+            self.assertIs(ctx_b.snapshots._colors, ctx_b.colors)
+            self.assertIs(ctx_b.snapshots._revisions, ctx_b.revisions)
 
             rev_a = ctx_a.revisions.next()
             rev_b = ctx_b.revisions.next()
@@ -166,16 +170,25 @@ class AppContextIsolationTests(unittest.TestCase):
             self.assertNotIn("tab-a", ctx_b.watch._watches)
 
             ctx_a.init_storage()
+            ctx_b.init_storage()
             media = write_image(Path(tmp), "clip.png")
             trashed = Path(tmp) / "trashed.png"
             ctx_a.trash.remember_macos_trashed(media, trashed)
             self.assertEqual(len(ctx_a.trash._macos_trashed), 1)
             self.assertEqual(len(ctx_b.trash._macos_trashed), 0)
 
-            with use_context(ctx_a):
-                ctx_a.colors.remember_thumbnail_color(media, media)
+            # Direct DB isolation without ambient use_context().
+            ctx_a.colors.remember_thumbnail_color(media, media)
             self.assertEqual(len(ctx_a.colors._remembered), 1)
             self.assertEqual(len(ctx_b.colors._remembered), 0)
+            self.assertIn("clip.png", ctx_a.colors.folder_color_rows(Path(tmp)))
+            self.assertEqual(ctx_b.colors.folder_color_rows(Path(tmp)), {})
+
+            fav_dir = Path(tmp) / "fav"
+            fav_dir.mkdir()
+            ctx_a.favorites.add(str(fav_dir))
+            self.assertIn(str(fav_dir.resolve()), ctx_a.favorites.get_paths())
+            self.assertNotIn(str(fav_dir.resolve()), ctx_b.favorites.get_paths())
 
 
 class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):

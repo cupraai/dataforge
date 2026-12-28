@@ -40,14 +40,14 @@ from dataforge.assets.stars import folder_star_times, star_time, starred_at_text
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import FolderFile
-from dataforge.library.colors import ColorRow, folder_color_rows, forget_media_colors
+from dataforge.library.colors import ColorRow, MediaColorStore, current_colors
 from dataforge.modules.captions.instructions import find_instruction_file
 from dataforge.modules.captions.operations.backup_captions import has_caption_backup
 from dataforge.modules.captions.sysprompt import load_sysprompt
 from dataforge.modules.timeline.project import is_draft_file
 from dataforge.platform.context import current_service
 from dataforge.platform.files.paths import resolve_path
-from dataforge.platform.revisions import next_revision
+from dataforge.platform.revisions import RevisionCounter, current_revisions
 from dataforge.platform.time_format import format_iso_timestamp, optional_iso_timestamp
 
 MAX_SNAPSHOTS = 512
@@ -263,11 +263,12 @@ def _folder_key(folder: Path) -> str:
     return os.path.normcase(resolved)
 
 
-def _folder_colors(scan: FolderScan) -> dict[str, ColorRow]:
-    colors = folder_color_rows(scan.folder)
+def _folder_colors(scan: FolderScan, store: MediaColorStore | None = None) -> dict[str, ColorRow]:
+    active = store if store is not None else current_colors()
+    colors = active.folder_color_rows(scan.folder)
     gone = colors.keys() - {media.name for media in scan.media}
     if gone:
-        forget_media_colors(scan.folder, gone)
+        active.forget_media_colors(scan.folder, gone)
     return colors
 
 
@@ -681,11 +682,15 @@ class SnapshotService:
         *,
         facets: FacetRegistry | None = None,
         companions: CompanionRegistry | None = None,
+        colors: MediaColorStore | None = None,
+        revisions: RevisionCounter | None = None,
         max_snapshots: int = MAX_SNAPSHOTS,
         max_history: int = MAX_REVISION_HISTORY,
     ) -> None:
         self._facets = facets
         self._companions = companions
+        self._colors = colors
+        self._revisions = revisions
         self._max_snapshots = max_snapshots
         self._max_history = max_history
         self._lock = threading.Lock()
@@ -767,7 +772,7 @@ class SnapshotService:
         companion_ids, resolvers, issue_idx, duplicate_idx = _compile_companion_plan(
             companions, facets.tracked_companion_ids()
         )
-        folder_colors = _folder_colors(scan) if colors is None else colors
+        folder_colors = _folder_colors(scan, self._colors) if colors is None else colors
         folder_stars = folder_star_times(scan.folder) if stars is None else stars
 
         ordered: list[_ItemEntry | None] = [None] * len(media_list)
@@ -907,7 +912,11 @@ class SnapshotService:
                 items = [entry.item for entry in entries_list]
                 counts = _counts_from_entries(entries_list)
 
-            revision = next_revision()
+            revision = (
+                self._revisions.next()
+                if self._revisions is not None
+                else current_revisions().next()
+            )
             with self._lock:
                 current_prev = self._snapshots.get(key)
                 if current_prev is not None and current_prev is prev and not shell_changed:

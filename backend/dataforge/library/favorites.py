@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dataforge.assets.folders import get_home_folder, resolve_folder
 from dataforge.platform.context import current_service
-from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.db import Database, current_db
 from dataforge.platform.files.paths import folder_display_name, normalize_user_path, resolve_path
 
 FOLDER_FAVORITES_KEY = "folder_favorites"
@@ -41,18 +41,22 @@ def _normalize_stored_paths(paths: list[str]) -> list[str]:
 class FavoritesStore:
     """Serializes mutations to the persisted favorite folders list."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, db: Database | None = None) -> None:
+        self._db = db
         self._lock = threading.Lock()
 
+    def _active_db(self) -> Database:
+        return self._db if self._db is not None else current_db()
+
     def get_paths(self) -> list[str]:
-        raw = get_preference(FOLDER_FAVORITES_KEY)
+        raw = self._active_db().get_preference(FOLDER_FAVORITES_KEY)
         if raw is None:
             return [str(get_home_folder())]
         return _normalize_stored_paths(_parse_paths(raw))
 
     def _save_paths(self, paths: list[str]) -> list[str]:
         normalized = _normalize_stored_paths(paths)
-        set_preference(FOLDER_FAVORITES_KEY, json.dumps(normalized))
+        self._active_db().set_preference(FOLDER_FAVORITES_KEY, json.dumps(normalized))
         return normalized
 
     def list_favorites(self) -> list[dict[str, str]]:

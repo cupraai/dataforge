@@ -1,6 +1,7 @@
 import asyncio
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from testing_fixtures import isolate_test_database
@@ -118,7 +119,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch._scan", return_value=101),
+            patch.object(folder_watch.FolderWatchService, "_scan", return_value=101),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")
@@ -134,7 +135,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_does_not_scan_while_nothing_is_watched(self) -> None:
         with (
-            patch("dataforge.library.watch._scan") as scan,
+            patch.object(folder_watch.FolderWatchService, "_scan") as scan,
             patch("dataforge.library.watch.IDLE_INTERVAL_SECONDS", 0.01),
         ):
             await self._run_feed()
@@ -145,7 +146,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_unreadable_folder_is_reported_once_not_every_pass(self) -> None:
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch._scan", return_value=None),
+            patch.object(folder_watch.FolderWatchService, "_scan", return_value=None),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Gone")
@@ -162,8 +163,9 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch(
-                "dataforge.library.watch._scan",
+            patch.object(
+                folder_watch.FolderWatchService,
+                "_scan",
                 side_effect=lambda _folder: next(revisions, 42),
             ),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
@@ -191,7 +193,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch._scan", side_effect=scan),
+            patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.BACKOFF_SECONDS", 0.01),
         ):
@@ -208,8 +210,9 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch(
-                "dataforge.library.watch._scan",
+            patch.object(
+                folder_watch.FolderWatchService,
+                "_scan",
                 side_effect=lambda _folder: next(revisions, 20),
             ),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
@@ -233,8 +236,9 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch(
-                "dataforge.library.watch._scan",
+            patch.object(
+                folder_watch.FolderWatchService,
+                "_scan",
                 side_effect=lambda _folder: next(revisions, 99),
             ),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
@@ -266,7 +270,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch._scan", side_effect=scan),
+            patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
         ):
@@ -288,7 +292,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         with (
             events.subscribe("tab-a") as first,
             events.subscribe("tab-b") as second,
-            patch("dataforge.library.watch._scan", side_effect=scan),
+            patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")
@@ -312,7 +316,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         with (
             events.subscribe("tab-a") as first,
             events.subscribe("tab-b") as second,
-            patch("dataforge.library.watch._scan", return_value=11) as scan,
+            patch.object(folder_watch.FolderWatchService, "_scan", return_value=11) as scan,
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")
@@ -341,6 +345,39 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertLessEqual(
                 len(folder_watch.current_watch()._watches), folder_watch.MAX_WATCHED_TABS
             )
+
+    async def test_isolated_watch_scans_its_own_snapshot_service(self) -> None:
+        from types import SimpleNamespace
+
+        seen_paths: list[Path] = []
+
+        class FakeSnapshots:
+            def __init__(self) -> None:
+                self.watched: set[str] = set()
+
+            def set_watched_folders(self, folders: set[str]) -> None:
+                self.watched = folders
+
+            def refresh(self, folder: Path):
+                seen_paths.append(folder)
+                return SimpleNamespace(revision=77)
+
+        fake = FakeSnapshots()
+        service = folder_watch.FolderWatchService(snapshots=fake)  # type: ignore[arg-type]
+        with (
+            events.subscribe("tab-iso") as subscriber,
+            patch("dataforge.library.watch.current_snapshots") as global_snapshots,
+            patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
+        ):
+            service.touch("tab-iso", "C:\\Isolated")
+            task = asyncio.create_task(service.run_feed())
+            self.addCleanup(task.cancel)
+
+            event = await subscriber.next_event(2.0)
+
+        self.assertEqual(event and event["revision"], 77)
+        self.assertEqual(len(seen_paths), 1)
+        global_snapshots.assert_not_called()
 
 
 def _fake_subscriber(tab_id: str):

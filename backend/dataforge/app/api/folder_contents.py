@@ -4,9 +4,9 @@ from pathlib import Path
 from fastapi import APIRouter, Query, Response
 
 from dataforge.app.api.resolve import resolve_folder
+from dataforge.app.context import ContextDep
 from dataforge.assets.folders import resolve_initial_folder
 from dataforge.assets.wire import FolderCoverOrder
-from dataforge.library import watch as folder_watch
 from dataforge.library.contents import (
     build_folder_changes,
     build_folder_counts_response,
@@ -38,6 +38,7 @@ def _folder_payload(folder: Path, remember_last: bool) -> str:
     responses={200: {"model": FolderResponse}},
 )
 async def read_folder_contents(
+    context: ContextDep,
     path: str | None = Query(None, description="Folder to list; defaults to last or home"),
     tab: str = TAB_QUERY,
     prefetch: bool = Query(
@@ -49,7 +50,7 @@ async def read_folder_contents(
     folder = await asyncio.to_thread(resolve_initial_folder, path)
     if not prefetch:
         # Keyed off the resolved path because ``path`` may be absent.
-        folder_watch.touch(tab, str(folder))
+        context.watch.touch(tab, str(folder))
     payload = await asyncio.to_thread(_folder_payload, folder, not prefetch)
     return Response(content=payload, media_type=JSON_MEDIA_TYPE)
 
@@ -72,6 +73,7 @@ async def read_folder_counts(
 
 @router.get("/folders/changes", response_model=FolderChangesResponse)
 async def read_folder_changes(
+    context: ContextDep,
     path: str = Query(..., description="Folder to check"),
     since: int | None = Query(
         None,
@@ -85,6 +87,6 @@ async def read_folder_changes(
     ),
 ) -> FolderChangesResponse:
     # Long enough for the client to be told it is gone.
-    folder_watch.touch(tab, path)
+    context.watch.touch(tab, path)
     folder = await asyncio.to_thread(resolve_folder, path)
     return await asyncio.to_thread(build_folder_changes, folder, since, remember_last=opened)
