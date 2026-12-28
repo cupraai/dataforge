@@ -477,6 +477,11 @@ export const SHORTCUTS = {
     label: "Next prompt",
     chords: [{ key: "ArrowDown", alt: true }],
   },
+  studioBackToPrompts: {
+    group: "studio",
+    label: "From Focus back to the prompts",
+    chords: [{ key: "Escape" }],
+  },
   studioRender: {
     group: "studio",
     label: "Render this prompt",

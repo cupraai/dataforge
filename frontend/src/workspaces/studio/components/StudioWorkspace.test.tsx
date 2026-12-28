@@ -1,70 +1,25 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type {
-  ComfyPresetSummary,
-  StudioProject,
-  StudioRenderRequest,
-  StudioTakesResponse,
-} from "@/shared/types";
-import { HOME_PATH } from "@/test/fixtures";
-import { makeItem } from "@/test/galleryItemDialog";
+import type { StudioRenderRequest } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
-import { renderWithProviders } from "@/test/renderWithProviders";
 import {
-  makePart,
-  makePreset,
-  makePrompt,
-  makeReference,
-  makeStory,
-  makeTake,
-} from "@/test/studio";
+  openStudio,
+  orderOf,
+  promptsIn,
+  STUDIO_FILES,
+  STUDIO_PATH,
+  STUDIO_REFERENCES,
+} from "@/test/openStudio";
+import { renderWithProviders } from "@/test/renderWithProviders";
+import { makePart, makePreset, makePrompt, makeReference, makeTake } from "@/test/studio";
 import { StudioWorkspace } from "./StudioWorkspace";
-
-const PATH = `${HOME_PATH}\\story.studio-project.json`;
-
-const REFERENCES = [
-  makeReference("mara", "Mara"),
-  makeReference("tomas", "Tomas"),
-  makeReference("harbor", "Harbor"),
-  makeReference("wind", "Storm wind", { kind: "audio", file: "wind.wav" }),
-];
-const FILES = ["mara.png", "tomas.png", "harbor.png", "wind.wav", "lantern.png"].map((name) =>
-  makeItem(name),
-);
-
-async function openStudio(
-  story: Partial<StudioProject> = {},
-  presets: ComfyPresetSummary[] = [makePreset()],
-  found: Partial<StudioTakesResponse> = {},
-) {
-  const project = makeStory({ references: REFERENCES, ...story });
-  const backend = installMockBackend({
-    studioProjects: [{ path: PATH, folder: HOME_PATH, project }],
-    studioTakes: { [PATH]: found },
-    comfyPresets: presets,
-  });
-  const onExit = vi.fn<() => void>();
-  renderWithProviders(<StudioWorkspace path={PATH} items={FILES} onExit={onExit} />);
-  // What its workflow takes is known once the presets are read.
-  await screen.findByText(/^Takes .*\.$|not in the presets folder/);
-  const user = userEvent.setup();
-  /** Leaves, which saves everything first, and reads what is in the file then. */
-  const saved = async () => {
-    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
-    await waitFor(() => expect(onExit).toHaveBeenCalled());
-    return backend.savedStory(PATH)!;
-  };
-  return { user, saved, backend, onExit };
-}
 
 const row = (number: number) =>
   screen.getByRole("article", { name: new RegExp(`^Prompt ${number},`) });
 const text = (number: number) => screen.getByRole("combobox", { name: `Prompt ${number}` });
 const prompts = () => screen.queryAllByRole("combobox", { name: /^Prompt \d+$/ });
 const status = () => screen.getByRole("contentinfo", { name: "Status" });
-const promptsIn = (story: StudioProject) => story.items.filter((item) => item.type === "prompt");
-const order = (story: StudioProject) => story.items.map((item) => item.id).join(" ");
 
 describe("a project without a prompt", () => {
   it("starts with the one written on its empty page, and what it names", async () => {
@@ -256,7 +211,7 @@ describe("the shelf", () => {
 
   it("marks a file that is gone and takes another in its place", async () => {
     const gone = makeReference("gone", "Gate", { file: "gate.png" });
-    const { user, saved } = await openStudio({ references: [...REFERENCES, gone] });
+    const { user, saved } = await openStudio({ references: [...STUDIO_REFERENCES, gone] });
 
     await user.click(screen.getByRole("button", { name: /^Gate, file missing/ }));
     expect(screen.getByText(/gate.png is not in the folder any more/)).toBeInTheDocument();
@@ -308,7 +263,7 @@ describe("parts", () => {
 
     await choose(/^Remove the heading/);
     expect(status()).toHaveTextContent("1 prompt of Night is without a part now.");
-    expect(order(await saved())).toBe("p1 p2 p3");
+    expect(orderOf(await saved())).toBe("p1 p2 p3");
   });
 
   it("fold away, and open again for a prompt that is gone to", async () => {
@@ -345,7 +300,7 @@ describe("moving and undoing", () => {
     await choose(1, "menuitem", "Move down");
     await choose(3, "menuitemradio", "Day");
     expect(status()).toHaveTextContent("Untitled moved to the end of Day.");
-    expect(order(await saved())).toBe("p2 p1 night day p3");
+    expect(orderOf(await saved())).toBe("p2 p1 night day p3");
   });
 
   it("undoes a stretch of typing as one step, from inside the text too", async () => {
@@ -423,13 +378,15 @@ describe("the project", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete project" }));
 
     await waitFor(() => expect(onExit).toHaveBeenCalled());
-    expect(backend.savedStory(PATH)).toBeUndefined();
+    expect(backend.savedStory(STUDIO_PATH)).toBeUndefined();
   });
 
   it("says why it cannot be opened", async () => {
     installMockBackend();
     const onExit = vi.fn<() => void>();
-    renderWithProviders(<StudioWorkspace path={PATH} items={FILES} onExit={onExit} />);
+    renderWithProviders(
+      <StudioWorkspace path={STUDIO_PATH} items={STUDIO_FILES} onExit={onExit} />,
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Studio could not open the project: Project not found",
@@ -483,7 +440,7 @@ describe("rendering", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
 
     await waitFor(() => expect(sentIn(backend)).toEqual([["done"]]));
-    expect(promptsIn(backend.savedStory(PATH)!)[0].text).toBe("A quay. Fog.");
+    expect(promptsIn(backend.savedStory(STUDIO_PATH)!)[0].text).toBe("A quay. Fog.");
     await saved();
   });
 
@@ -497,11 +454,12 @@ describe("rendering", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
 
     await user.click(within(row(1)).getByRole("button", { name: "Open take 1 of prompt 1" }));
-    const dialog = screen.getByRole("dialog", { name: "Takes of prompt 1" });
-    expect(within(dialog).getByRole("button", { name: "In use" })).toBeDisabled();
-    await user.click(within(dialog).getByRole("button", { name: "Next take" }));
-    expect(within(dialog).getByText("The quay, take 2")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("tab", { name: "Focus" })).toHaveAttribute("aria-selected", "true");
+    const bar = screen.getByRole("group", { name: "Takes of prompt 1" });
+    expect(within(bar).getByRole("button", { name: /^Take 1/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     expect(promptsIn(await saved())[0].chosen_take).toEqual({ take_id: "done-take1", newest: 2 });
   });

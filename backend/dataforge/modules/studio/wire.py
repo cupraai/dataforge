@@ -36,7 +36,7 @@ type StudioMentions = Literal["tag", "description"]
 
 
 class StudioReference(_FiniteModel):
-    """A file in the project's own folder, named rather than pathed so the folder can move."""
+    """A file in the project's own folder or a folder of takes in it, so the folder can move."""
 
     id: ProjectId
     #: What a prompt calls it, as ``@name``.
@@ -50,14 +50,16 @@ class StudioReference(_FiniteModel):
         ),
     ]
     kind: ComfyMediaKind
-    file: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+    #: A file name, or ``<folder>/<file name>`` for a take.
+    file: Annotated[str, StringConstraints(min_length=1, max_length=511)]
     description: StudioText = ""
     #: Joins every prompt, after the references of its kind that the prompt has itself.
     in_every_prompt: bool = False
 
     @model_validator(mode="after")
     def _check_file(self) -> StudioReference:
-        if not is_plain_filename(self.file):
+        folder, below, name = self.file.rpartition("/")
+        if not is_plain_filename(name) or (below and not is_plain_filename(folder)):
             raise ValueError("A reference must be a plain file name in the project folder")
         if Path(self.file).suffix.lower() not in _REFERENCE_EXTENSIONS[self.kind]:
             raise ValueError(f"{self.file} cannot be used as {self.kind}")
@@ -212,6 +214,16 @@ class StudioRecipe(_FiniteModel):
     seed: int | None = None
 
 
+class StudioTakePrompt(_FiniteModel):
+    """A take's prompt as it was written, to go back to."""
+
+    text: str
+    #: What each reference that the text names was called then, by its id.
+    names: dict[str, str] = Field(default_factory=dict)
+    #: The prompt's own references, by the preset's loader names.
+    references: dict[str, ProjectId] = Field(default_factory=dict)
+
+
 class StudioTakeRecord(_FiniteModel):
     """Saved beside a rendered file, as ``<file name>.take.json``."""
 
@@ -228,6 +240,20 @@ class StudioTakeRecord(_FiniteModel):
     #: The prompt as it was sent.
     text: str
     recipe: StudioRecipe
+    #: Null for a take from before it was kept.
+    prompt: StudioTakePrompt | None = None
+
+
+class StudioTextRequest(BaseModel):
+    """Asks what a prompt would send now, for a project as it is being edited."""
+
+    folder: str
+    project: StudioProject
+    prompt_id: ProjectId
+
+
+class StudioTextResponse(BaseModel):
+    text: str
 
 
 class StudioRenderRequest(BaseModel):

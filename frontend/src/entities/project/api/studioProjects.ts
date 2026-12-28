@@ -6,6 +6,8 @@ import type {
   StudioProjectListResponse,
   StudioRendersResponse,
   StudioTakesResponse,
+  StudioTextRequest,
+  StudioTextResponse,
 } from "@/shared/types";
 
 const BASE = "/api/studio-projects";
@@ -41,6 +43,11 @@ export async function deleteStudioProject(projectPath: string): Promise<void> {
 /** What the project's prompts were rendered to, and what is still being rendered. */
 export function listStudioTakes(projectPath: string): Promise<StudioTakesResponse> {
   return requestJson(`${BASE}/takes?${new URLSearchParams({ path: projectPath })}`);
+}
+
+/** What rendering a prompt would send right now, whether the project is saved or not. */
+export function readStudioText(request: StudioTextRequest): Promise<StudioTextResponse> {
+  return postJson(`${BASE}/text`, request);
 }
 
 /** Renders prompts of the project as it is saved; answers everything that is in line then. */

@@ -124,6 +124,17 @@ def _count_to_render(
     return count
 
 
+def _first_picture(folder: Path, project: StudioProject) -> str | None:
+    """The first reference that has a picture and is still there."""
+    for entry in project.references:
+        if entry.kind == "audio":
+            continue
+        below, _, name = entry.file.rpartition("/")
+        if found := first_source_file(folder / below, [name]):
+            return found
+    return None
+
+
 def _summarize_project(
     path: Path, db: Database, shapes: Callable[[], Mapping[str, PresetShape]]
 ) -> StudioProjectSummary | None:
@@ -132,13 +143,12 @@ def _summarize_project(
         project = read_project(path, StudioProject)
     except OSError, ValueError:
         return None
-    pictured = (entry.file for entry in project.references if entry.kind != "audio")
     failed = {failure.prompt_id for failure in list_failures(db, project.id)}
     return StudioProjectSummary(
         path=str(path),
         name=project.name,
         updated_at=project.updated_at,
-        thumbnail_path=first_source_file(path.parent, pictured),
+        thumbnail_path=_first_picture(path.parent, project),
         prompt_count=sum(item.type == "prompt" for item in project.items),
         to_render_count=_count_to_render(path, project, failed, shapes),
     )

@@ -81,10 +81,12 @@ def numbered_tags(
     loaders: Mapping[str, ComfyMediaKind],
     *,
     silent: Collection[str] = (),
+    empty: Collection[str] = (),
 ) -> dict[str, str]:
     """The whole tag of each loader still in ``graph``, such as ``<Picture 2>``.
 
-    ``silent`` are the loaders whose video has no sound, which the node then does not count.
+    ``silent`` are the loaders whose video has no sound, which the node then does not count, and
+    ``empty`` those that will leave the graph, along with the inputs that only they feed.
     """
     kinds = reference_tags(graph, loaders)
     counts: Counter[str] = Counter()
@@ -92,6 +94,8 @@ def numbered_tags(
     for entry in _tagged_inputs(graph):
         fed_by = entry.sources & loaders.keys()
         if entry.soundtrack and fed_by & set(silent):
+            continue
+        if fed_by and fed_by <= set(empty):
             continue
         counts[entry.tag] += 1
         for node_id in fed_by:

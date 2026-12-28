@@ -31,7 +31,6 @@ import type { SlotGroup } from "@/workspaces/studio/lib/slots";
 import { SettingField } from "./SettingField";
 
 interface RenderSettingsProps {
-  promptCount: number;
   sharedText: string;
   output: StudioOutput;
   /** Where the next take goes; unset until there is a prompt. */
@@ -44,7 +43,6 @@ interface RenderSettingsProps {
 
 /** What every prompt shares. A setting can get a field on each prompt instead. */
 export function RenderSettings({
-  promptCount,
   sharedText,
   output,
   nextFile,
@@ -55,81 +53,69 @@ export function RenderSettings({
   const [open] = workflows.values();
   const { workflow, settings, groups } = open;
   return (
-    <aside className="studio__side" aria-label="Render settings">
-      <header className="studio__side-head">
-        <h2>Render settings</h2>
-        <span>
-          {promptCount === 0
-            ? "No prompts yet"
-            : promptCount === 1
-              ? "1 prompt"
-              : `All ${promptCount} prompts`}
-        </span>
-      </header>
-      <div className="studio-settings" data-scroll-lock-allow>
-        <WorkflowChoice open={open} presetsRead={presetsRead} onMap={onMap} />
-        {settings.length > 0 && (
-          <section className="studio-settings__section">
-            <div className="studio-settings__head">
-              <h3>Settings</h3>
-              <Tooltip content="Ticked settings get a field on every prompt. Left empty there, the value here is used.">
-                <span className="studio-settings__per-prompt">Per prompt</span>
-              </Tooltip>
-            </div>
-            <div className="studio-settings__rows">
-              {settings.map((setting) => (
-                <div key={setting.name} className="studio-settings__row">
-                  <span className="studio-settings__name" aria-hidden="true">
-                    {setting.name}
-                  </span>
-                  <SettingField
-                    setting={setting}
-                    value={workflow.inputs[setting.name]}
-                    fallback={setting.fallback}
-                    onChange={(value) => editor.edit(setShared(workflow.id, setting.name, value))}
-                  />
-                  <Checkbox
-                    label={
-                      <span className="studio-settings__hidden">
-                        Set {setting.name} on each prompt
-                      </span>
-                    }
-                    checked={workflow.per_prompt.includes(setting.name)}
-                    onChange={(on) => editor.edit(setPerPrompt(workflow.id, setting.name, on))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+    <div className="studio-settings" data-scroll-lock-allow>
+      <WorkflowChoice open={open} presetsRead={presetsRead} onMap={onMap} />
+      {settings.length > 0 && (
         <section className="studio-settings__section">
           <div className="studio-settings__head">
-            <h3>References</h3>
+            <h3>Settings</h3>
+            <Tooltip content="Ticked settings get a field on every prompt. Left empty there, the value here is used.">
+              <span className="studio-settings__per-prompt">Per prompt</span>
+            </Tooltip>
           </div>
-          <p className="studio-settings__hint">{takes(groups)}</p>
-          <MentionChoice open={open} />
+          <div className="studio-settings__rows">
+            {settings.map((setting) => (
+              <div key={setting.name} className="studio-settings__row">
+                <span className="studio-settings__name" aria-hidden="true">
+                  {setting.name}
+                </span>
+                <SettingField
+                  setting={setting}
+                  value={workflow.inputs[setting.name]}
+                  fallback={setting.fallback}
+                  onChange={(value) => editor.edit(setShared(workflow.id, setting.name, value))}
+                />
+                <Checkbox
+                  label={
+                    <span className="studio-settings__hidden">
+                      Set {setting.name} on each prompt
+                    </span>
+                  }
+                  checked={workflow.per_prompt.includes(setting.name)}
+                  onChange={(on) => editor.edit(setPerPrompt(workflow.id, setting.name, on))}
+                />
+              </div>
+            ))}
+          </div>
         </section>
-        <Field
-          label="Added to every prompt"
-          hint="Sent after each prompt, such as a style or a quality note"
-        >
-          {(control) => (
-            <TextArea
-              {...control}
-              {...STORY_FIELD}
-              rows={4}
-              maxLength={MAX_STUDIO_TEXT_LENGTH}
-              value={sharedText}
-              onChange={(event) => {
-                const shared_text = event.target.value;
-                editor.edit((story) => ({ ...story, shared_text }), { typing: "shared text" });
-              }}
-            />
-          )}
-        </Field>
-        <OutputChoices output={output} nextFile={nextFile} />
-      </div>
-    </aside>
+      )}
+      <section className="studio-settings__section">
+        <div className="studio-settings__head">
+          <h3>References</h3>
+        </div>
+        <p className="studio-settings__hint">{takes(groups)}</p>
+        <MentionChoice open={open} />
+      </section>
+      <Field
+        label="Added to every prompt"
+        hint="Sent after each prompt, such as a style or a quality note"
+      >
+        {(control) => (
+          <TextArea
+            {...control}
+            {...STORY_FIELD}
+            rows={4}
+            maxLength={MAX_STUDIO_TEXT_LENGTH}
+            value={sharedText}
+            onChange={(event) => {
+              const shared_text = event.target.value;
+              editor.edit((story) => ({ ...story, shared_text }), { typing: "shared text" });
+            }}
+          />
+        )}
+      </Field>
+      <OutputChoices output={output} nextFile={nextFile} />
+    </div>
   );
 }
 

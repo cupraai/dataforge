@@ -35,6 +35,17 @@ export function halfOf(event: DragEvent, axis: "x" | "y"): "before" | "after" {
   return late ? "after" : "before";
 }
 
+/** Dragging this close to an edge scrolls the list. */
+const EDGE_PX = 50;
+const EDGE_STEP_PX = 12;
+
+export function scrollAtEdges(event: DragEvent): void {
+  const list = event.currentTarget;
+  const { top, bottom } = list.getBoundingClientRect();
+  if (event.clientY < top + EDGE_PX) list.scrollTop -= EDGE_STEP_PX;
+  else if (event.clientY > bottom - EDGE_PX) list.scrollTop += EDGE_STEP_PX;
+}
+
 interface DropTargetOptions {
   /** Where the drop would land, or null for something that cannot be dropped here. */
   placeFor: (dragged: Dragged, event: DragEvent) => DropPlace | null;

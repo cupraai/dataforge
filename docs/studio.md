@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-Write a story of many prompts and render it with ComfyUI in one project: images, videos, and sounds along the top as references, a row per prompt with its takes beside it, and render settings that all of them share.
+Write a story of many prompts and render it with ComfyUI in one project: images, videos, and sounds along the top as references, a row per prompt with its takes beside it, and render settings that all of them share. **Prompts**, **Focus**, and **Story** at the top switch between writing, working on a single prompt, and the whole sequence.
 
 To try it, open `studio_project` in [`sample_media/`](../sample_media/). Its workflow, [`example_storyboard.json`](../comfy_workflows/example_storyboard.json), needs no model: it puts the references beside a card in the color of the seed, and ignores the text.
 
@@ -12,6 +12,8 @@ To try it, open `studio_project` in [`sample_media/`](../sample_media/). Its wor
 - [Prompts and parts](#prompts-and-parts)
 - [Rendering](#rendering)
   - [Takes](#takes) · [What changed](#what-changed)
+- [Focus: one prompt, large](#focus-one-prompt-large)
+- [Story: the takes in order](#story-the-takes-in-order)
 - [Render settings](#render-settings)
 - [Save and manage projects](#save-and-manage-projects)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -25,7 +27,7 @@ In the sidebar, choose **Studio**. The dialog asks for a name, a ComfyUI workflo
 
 ## References
 
-References stand on the shelf by media type, as workflows take them. **Add** offers the files of the project's folder that are not in the project yet.
+References stand on the shelf by media type, as workflows take them. **Add** offers the files of the project's folder that are not in the project yet. A take can become a reference too, in [Focus](#focus-one-prompt-large).
 
 Click a reference to change it:
 
@@ -72,7 +74,7 @@ The model does not read `@Mara`. **Send @Mara as** in the render settings decide
 
 ### Takes
 
-Every render adds a take and never replaces one. The newest stands for its prompt; click another one below the picture to pick it instead, until the next take is rendered. Click the picture for its full size, its seed, and the prompt as it was sent.
+Every render adds a take and never replaces one. The newest stands for its prompt; click another one below the picture to pick it instead, until the next take is rendered. Click the picture to open it in [Focus](#focus-one-prompt-large).
 
 Takes are saved in a folder named like the project file, beside it. What each was made with lies next to it in a `.take.json` file, which moves, copies, and goes with it. A take that is moved to another folder leaves the project.
 
@@ -80,9 +82,31 @@ Takes are saved in a folder named like the project file, beside it. What each wa
 
 A prompt that would render differently now than its take did says so, such as **Prompt changed** or **Images and Steps changed**. Taking the change back clears it. A reference counts as changed when its file was edited, a seed only when a fixed one was entered.
 
+## Focus: one prompt, large
+
+**Focus** shows the take of one prompt as large as there is room, with all of its takes in a row below. Its text, references, and settings are in the panel on the right. The arrows above the picture and `Alt+↑` / `Alt+↓` go to the other prompts, `Escape` goes back to the list. Scroll over a picture to zoom.
+
+The buttons beside the takes work on the one on show:
+
+- **Compare two takes** puts another one next to it. Clips play in step. Click any other take below to compare with that one, and **Use this take** to pick it.
+- **Keep this seed** renders the prompt with the same seed from now on. Click it again to let go.
+- **Use as a reference** adds the take to the project's references, for the prompts that go on from there.
+- **Go back to this take's prompt** brings back the text, references, and settings the prompt had then. What all prompts share stays as it is; the bar at the bottom names what still differs.
+- **Delete this take...** deletes its file, with **Undo** where there is a Recycle Bin or Trash.
+
+**What ComfyUI gets** in the panel shows the exact text a render sends, with its tags and what is added to every prompt, and the text the take got if that was another one.
+
+## Story: the takes in order
+
+**Story** shows the takes that stand for their prompts, part by part, with a gap for each prompt that has none. An amber dot marks a prompt that has changed since.
+
+- **Arrange.** Drag a picture to another place, or onto a part's heading to start that part with it.
+- **Look closer.** Point at a clip to play it. Double-click a picture to open it in Focus.
+- **Play the story** runs through all takes over the whole window: clips with their sound, pictures for three seconds each. Click a segment of the bar to jump. `Space` pauses, `←` and `→` step, `Escape` closes.
+
 ## Render settings
 
-The panel on the right holds what all prompts share. An empty field runs the value saved in the preset; an empty seed is a new one each time.
+The panel on the right holds what all prompts share; in Focus it is the second tab. An empty field runs the value saved in the preset; an empty seed is a new one each time.
 
 - **Per prompt** gives a setting a field on every prompt. Left empty there, the shared value applies. Length and seed start out ticked.
 - **Added to every prompt** is sent after each prompt, such as a style.
@@ -105,8 +129,10 @@ On macOS, use `⌘` for `Ctrl` and `⌥` for `Alt`.
 | Key | Action |
 | --- | --- |
 | `Alt+↑` / `Alt+↓` | Previous / next prompt |
+| `Escape` | From Focus back to the prompts |
 | `Ctrl+Enter` | Render this prompt; in an empty project, add the first one |
 | `Ctrl+Shift+Enter` | Render what is new, changed, or failed |
 | `Ctrl+Z` / `Ctrl+Shift+Z`, `Ctrl+Y` | Undo / redo |
 | `@` | Name a reference; `↑` and `↓` choose, `Enter` or `Tab` takes it |
+| `Space`, `←` / `→` | While the story plays: pause, previous / next take |
 | `?` | List the shortcuts |

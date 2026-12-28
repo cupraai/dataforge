@@ -9,7 +9,7 @@ import type { StudioView, StudioViewStore } from "@/workspaces/studio/lib/studio
 
 export interface StudioContextValue {
   folder: string;
-  /** The folder's files by name; null while they are being listed. */
+  /** The folder's files by name, and the takes as references call them; null while listed. */
   files: ReadonlyMap<string, GalleryItem> | null;
   references: readonly StudioReference[];
   workflows: ReadonlyMap<string, OpenWorkflow>;

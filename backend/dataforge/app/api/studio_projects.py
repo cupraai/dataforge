@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
@@ -8,6 +9,7 @@ from dataforge.app.api.resolve import resolve_folder
 from dataforge.app.context import ContextDep
 from dataforge.app.wire import StudioRendersResponse, StudioTake, StudioTakesResponse
 from dataforge.assets.wire import ProjectSaveResponse
+from dataforge.library.wire import GalleryItem
 from dataforge.modules.studio.failures import list_failures
 from dataforge.modules.studio.project import (
     STUDIO_PROJECT_INDEX,
@@ -20,13 +22,17 @@ from dataforge.modules.studio.project import (
     summarize_studio_projects,
 )
 from dataforge.modules.studio.render import active_renders, start_renders, stop_renders
+from dataforge.modules.studio.sending import text_to_send
 from dataforge.modules.studio.takes import read_takes, takes_folder
 from dataforge.modules.studio.wire import (
     StudioProjectDocument,
     StudioProjectListResponse,
     StudioProjectSaveRequest,
     StudioRenderRequest,
+    StudioTextRequest,
+    StudioTextResponse,
 )
+from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.files.paths import normalize_user_path
 
 logger = logging.getLogger(__name__)
@@ -109,23 +115,52 @@ def read_studio_takes(
     """What the prompts have been rendered to, and what is still being rendered."""
     project_path = _project_file(path)
     with project_open_errors():
-        project_id = read_saved_project(project_path, claims=context.claims).id
+        project = read_saved_project(project_path, claims=context.claims)
     # Before the files, so a take that lands meanwhile is not taken for one still to come.
     renders = active_renders(project_path, engine=context.engine)
     folder = takes_folder(project_path)
-    found = read_takes(project_path, project_id)
-    snapshot = context.snapshots.refresh(folder) if found else None
-    items = {item["file"]["name"]: item for item in snapshot.items} if snapshot else {}
+    found = read_takes(project_path, project.id)
+    below = {entry.file for entry in project.references if "/" in entry.file}
+    # A duplicated story goes on using the takes of the one it was copied from.
+    folders = {file.partition("/")[0] for file in below} | ({folder.name} if found else set())
+    items: dict[str, dict[str, Any]] = {}
+    for name in folders:
+        if snapshot := context.snapshots.refresh(project_path.with_name(name)):
+            items |= {f"{name}/{item['file']['name']}": item for item in snapshot.items}
+    shown = [(take, items.get(f"{folder.name}/{take.path.name}")) for take in found]
     return StudioTakesResponse(
         folder=str(folder),
         takes=[
-            StudioTake.model_validate({**take.record.model_dump(), "item": items[take.path.name]})
-            for take in found
-            if take.path.name in items
+            StudioTake.model_validate({**take.record.model_dump(), "item": item})
+            for take, item in shown
+            if item is not None
         ],
-        failures=list_failures(context.db, project_id),
+        references={
+            file: GalleryItem.model_validate(items[file]) for file in below if file in items
+        },
+        failures=list_failures(context.db, project.id),
         renders=renders,
     )
+
+
+@router.post("/studio-projects/text", response_model=StudioTextResponse)
+def read_studio_text(body: StudioTextRequest) -> StudioTextResponse:
+    """What rendering a prompt would send, for a project that may not be saved yet."""
+    folder = resolve_folder(body.folder)
+    prompt = next(
+        (
+            item
+            for item in body.project.items
+            if item.type == "prompt" and item.id == body.prompt_id
+        ),
+        None,
+    )
+    if prompt is None:
+        raise HTTPException(status_code=404, detail="The project has no such prompt")
+    try:
+        return StudioTextResponse(text=text_to_send(body.project, prompt, folder))
+    except ComfyWorkflowError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/studio-projects/renders", response_model=StudioRendersResponse)

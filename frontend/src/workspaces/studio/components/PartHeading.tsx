@@ -24,6 +24,7 @@ import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
 import { halfOf, useDragHandle, useDropTarget } from "@/workspaces/studio/hooks/useDragAndDrop";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
+import type { PartTally } from "@/workspaces/studio/lib/standing";
 import {
   countOf,
   moveBeside,
@@ -46,15 +47,11 @@ import {
 } from "@/workspaces/studio/lib/storyActions";
 import { InsertLine } from "./InsertLine";
 
-interface PartHeadingProps {
+interface PartHeadingProps extends PartTally {
   part: Part;
-  /** How many prompts it has. */
-  count: number;
-  /** How many of them the main button would render. */
-  toRender: number;
-  /** How long its clips run together; 0 for stills and before the first is rendered. */
-  seconds: number;
-  folded: boolean;
+  folded?: boolean;
+  /** Stands above pictures, in Story: neither folded nor dragged. */
+  still?: boolean;
   /** What is in it, while it is folded. */
   children?: ReactNode;
 }
@@ -65,7 +62,8 @@ export const PartHeading = memo(function PartHeading({
   count,
   toRender,
   seconds,
-  folded,
+  folded = false,
+  still = false,
   children,
 }: PartHeadingProps) {
   const { editor, renders, view } = useStudio();
@@ -106,24 +104,29 @@ export const PartHeading = memo(function PartHeading({
       ref={headingRef}
       className={classNames(
         "studio-part",
+        still && "studio-part--still",
         carried && "studio-part--carried",
         drop.place && `studio-part--${drop.place}`,
       )}
       aria-label={`Part ${partLabel(part)}`}
       {...drop.dropProps}
     >
-      <span className="studio-part__grip" aria-hidden="true" {...dragHandle}>
-        <Icon icon={iconGripVertical} />
-      </span>
-      <IconButton
-        icon={folded ? iconChevronRight : iconChevronDown}
-        size="xs"
-        variant="ghost"
-        label={`${folded ? "Unfold" : "Fold"} ${partLabel(part)}`}
-        tooltip={false}
-        aria-expanded={!folded}
-        onClick={fold}
-      />
+      {!still && (
+        <>
+          <span className="studio-part__grip" aria-hidden="true" {...dragHandle}>
+            <Icon icon={iconGripVertical} />
+          </span>
+          <IconButton
+            icon={folded ? iconChevronRight : iconChevronDown}
+            size="xs"
+            variant="ghost"
+            label={`${folded ? "Unfold" : "Fold"} ${partLabel(part)}`}
+            tooltip={false}
+            aria-expanded={!folded}
+            onClick={fold}
+          />
+        </>
+      )}
       <input
         {...STORY_FIELD}
         ref={nameRef}
@@ -170,14 +173,14 @@ export const PartHeading = memo(function PartHeading({
             Render {toRender}
           </Button>
         )}
-        <PartMenu part={part} />
+        <PartMenu part={part} still={still} />
       </div>
-      {!folded && count > 0 && <InsertLine afterId={id} underHeading />}
+      {!folded && !still && count > 0 && <InsertLine afterId={id} underHeading />}
     </header>
   );
 });
 
-function PartMenu({ part }: { part: Part }) {
+function PartMenu({ part, still }: { part: Part; still: boolean }) {
   const menu = usePopupMenu();
   return (
     <div ref={menu.rootRef}>
@@ -195,13 +198,21 @@ function PartMenu({ part }: { part: Part }) {
         placement="bottom-end"
         className="studio-part__menu"
       >
-        <PartMenuItems part={part} onClose={menu.close} />
+        <PartMenuItems part={part} still={still} onClose={menu.close} />
       </Menu>
     </div>
   );
 }
 
-function PartMenuItems({ part, onClose }: { part: Part; onClose: () => void }) {
+function PartMenuItems({
+  part,
+  still,
+  onClose,
+}: {
+  part: Part;
+  still: boolean;
+  onClose: () => void;
+}) {
   const studio = useStudio();
   const { editor, view } = studio;
   const { id } = part;
@@ -242,13 +253,15 @@ function PartMenuItems({ part, onClose }: { part: Part; onClose: () => void }) {
         disabled={at === parts.length - 1}
         onSelect={pick(() => editor.edit(stepPart(id, 1)))}
       />
-      <MenuItem
-        icon={allFolded ? iconUnfoldVertical : iconFoldVertical}
-        label={allFolded ? "Unfold all parts" : "Fold all parts"}
-        onSelect={pick(() =>
-          view.setState({ folded: allFolded ? [] : parts.map((entry) => entry.id) }),
-        )}
-      />
+      {!still && (
+        <MenuItem
+          icon={allFolded ? iconUnfoldVertical : iconFoldVertical}
+          label={allFolded ? "Unfold all parts" : "Fold all parts"}
+          onSelect={pick(() =>
+            view.setState({ folded: allFolded ? [] : parts.map((entry) => entry.id) }),
+          )}
+        />
+      )}
       <MenuSeparator />
       {count > 0 && (
         <MenuItem
@@ -268,8 +281,8 @@ function PartMenuItems({ part, onClose }: { part: Part; onClose: () => void }) {
   );
 }
 
-/** What stands in place of rows in a part that has none. */
-export function EmptyPart({ partId }: { partId: string }) {
+/** What stands in place of prompts in a part that has none; ``handle`` is what drags one. */
+export function EmptyPart({ partId, handle }: { partId: string; handle: "number" | "picture" }) {
   const studio = useStudio();
   const drop = useDropTarget({
     placeFor: (dragged) => (dragged.kind === "prompt" ? "into" : null),
@@ -283,7 +296,7 @@ export function EmptyPart({ partId }: { partId: string }) {
       <p>
         {drop.place
           ? "Drop to move it here"
-          : "This part is empty. Drag prompts here by their number, or write one."}
+          : `This part is empty. Drag prompts here by their ${handle}, or write one.`}
       </p>
       <Button
         size="xs"

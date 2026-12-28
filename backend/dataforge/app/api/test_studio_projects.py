@@ -6,7 +6,13 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.assets.project_files import now_iso
-from dataforge.modules.studio.test_render import prompt, save_story, story_id, studio_folder
+from dataforge.modules.studio.test_render import (
+    prompt,
+    render_now,
+    save_story,
+    story_id,
+    studio_folder,
+)
 from testing_fixtures import TempMediaFolder, get_test_context, wait_for_job, write_media
 
 BASE = "/api/studio-projects"
@@ -108,6 +114,7 @@ class StudioRenderEndpointTests(unittest.TestCase):
                 {
                     "folder": str(folder / "Harbor nights"),
                     "takes": [],
+                    "references": {},
                     "failures": [],
                     "renders": [],
                 },
@@ -138,6 +145,38 @@ class StudioRenderEndpointTests(unittest.TestCase):
             self.assertEqual(
                 (take["item"]["file"]["width"], take["recipe"]["preset"]), (16, "refs")
             )
+
+    def test_takes_used_as_references_are_listed_for_a_duplicate_too(self) -> None:
+        with studio_folder() as (folder, _comfy):
+            original = save_story(folder, [prompt("p1", "A quay.")])
+            render_now(original, "p1")
+            file = "Harbor nights/01_take1.png"
+            quay = {"id": "quay", "name": "Quay", "kind": "image", "file": file}
+            copy = save_story(folder, [prompt("p1", "@Quay.")], references=[quay])
+
+            result = self.takes(copy)
+
+            self.assertNotEqual(copy, original)
+            self.assertEqual(result["takes"], [])
+            self.assertEqual(result["references"][file]["file"]["name"], "01_take1.png")
+
+    def test_the_text_a_prompt_sends_is_told_before_it_is_rendered(self) -> None:
+        with studio_folder() as (folder, comfy):
+            text = "@Mara and @Harbor."
+            path = save_story(
+                folder, [prompt("p1", text, references={"Image 2": "mara"})], shared_text="Gouache."
+            )
+            project = client.get(f"{BASE}/project?path={quote(str(path))}").json()["project"]
+
+            def ask(prompt_id: str, preset: str = "refs"):
+                project["workflows"][0]["preset"] = preset
+                body = {"folder": str(folder), "project": project, "prompt_id": prompt_id}
+                return client.post(f"{BASE}/text", json=body)
+
+            self.assertEqual(ask("p1").json(), {"text": "<Picture 1> and Harbor.\n\nGouache."})
+            self.assertEqual(comfy.prompts, [])
+            self.assertEqual(ask("p9").status_code, 404)
+            self.assertEqual(ask("p1", "gone").status_code, 400)
 
     def test_stop_leaves_nothing_in_line(self) -> None:
         with studio_folder() as (folder, comfy):

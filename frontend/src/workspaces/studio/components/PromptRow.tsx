@@ -1,6 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from "react";
-import { notice } from "@/entities/project/editorNotice";
-import { MAX_STUDIO_TITLE_LENGTH } from "@/shared/constants";
+import { memo, useEffect, useRef } from "react";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconArrowDown,
@@ -17,13 +15,10 @@ import { classNames } from "@/shared/lib/classNames";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
-import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { halfOf, useDragHandle, useDropTarget } from "@/workspaces/studio/hooks/useDragAndDrop";
-import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
-import { setOwn, sharedFallback } from "@/workspaces/studio/lib/settings";
-import { filledSlots, plugAnywhere, whyNotPlugged } from "@/workspaces/studio/lib/slots";
+import { usePlugs } from "@/workspaces/studio/hooks/usePlugs";
 import type { PromptState } from "@/workspaces/studio/lib/standing";
 import {
   editPrompt,
@@ -40,13 +35,16 @@ import {
   addPrompt,
   copyPrompt,
   deletePrompt,
+  plugReference,
   sendToPart,
 } from "@/workspaces/studio/lib/storyActions";
+import { ChangedMark } from "./ChangedMark";
 import { InsertLine } from "./InsertLine";
+import { OwnSettings } from "./OwnSettings";
 import { PromptOutput } from "./PromptOutput";
 import { PromptSlots } from "./PromptSlots";
 import { PromptText } from "./PromptText";
-import { SettingField } from "./SettingField";
+import { PromptTitle } from "./PromptTitle";
 
 interface PromptRowProps {
   prompt: Prompt;
@@ -69,16 +67,13 @@ export const PromptRow = memo(function PromptRow({
   listed,
   estimate,
 }: PromptRowProps) {
-  const { editor, references, renders, say, view } = useStudio();
+  const studio = useStudio();
+  const { editor, references, renders, view } = studio;
   const { id } = prompt;
-  const { groups, settings } = workflow;
+  const { groups } = workflow;
   const rowRef = useRef<HTMLElement>(null);
   const textRef = useRef<Pick<HTMLElement, "focus">>(null);
-  const rows = useMemo(() => filledSlots(prompt, groups, references), [groups, prompt, references]);
-  const plugged = useMemo(
-    () => new Set(rows.flatMap((row) => row.flatMap((slot) => slot?.reference.id ?? []))),
-    [rows],
-  );
+  const { rows, plugged } = usePlugs(prompt, groups);
 
   const current = useStudioView((shown) => shown.current === id);
   const lit = useStudioView(
@@ -96,21 +91,13 @@ export const PromptRow = memo(function PromptRow({
   }, [view, wanted]);
 
   const dragHandle = useDragHandle({ kind: "prompt", id }, rowRef);
-  const presetName = workflow.workflow.preset;
-  const plug = (referenceId: string) => {
-    const reference = references.find((entry) => entry.id === referenceId);
-    if (!reference) return;
-    const next = plugAnywhere(prompt, groups, reference);
-    if (next === prompt) say(notice.refusal(whyNotPlugged(prompt, groups, reference, presetName)));
-    else editor.edit(editPrompt(id, () => next));
-  };
   const drop = useDropTarget({
     placeFor: (dragged, event) => {
       if (dragged.kind === "reference") return "into";
       return dragged.kind === "prompt" && dragged.id !== id ? halfOf(event, "y") : null;
     },
     onDrop: (dragged, place) => {
-      if (place === "into") plug(dragged.id);
+      if (place === "into") plugReference(studio, prompt, workflow, dragged.id);
       else editor.edit(moveBeside(dragged.id, id, place));
     },
   });
@@ -118,7 +105,6 @@ export const PromptRow = memo(function PromptRow({
   const { standing } = state;
   const canRender = listed && workflow.preset !== null;
   const isInLine = standing === "waiting" || standing === "rendering";
-  const ownSettings = settings.filter(({ name }) => workflow.workflow.per_prompt.includes(name));
   const makeCurrent = () => view.setState({ current: id });
   return (
     <article
@@ -140,22 +126,7 @@ export const PromptRow = memo(function PromptRow({
       </span>
       <div className="studio-row__body">
         <div className="studio-row__head">
-          <input
-            {...STORY_FIELD}
-            className="studio-row__title"
-            aria-label={`Title of prompt ${number}`}
-            placeholder="Untitled"
-            maxLength={MAX_STUDIO_TITLE_LENGTH}
-            spellCheck={false}
-            value={prompt.title}
-            onChange={(event) => {
-              const title = event.target.value;
-              editor.edit(
-                editPrompt(id, (entry) => ({ ...entry, title })),
-                { typing: `title ${id}` },
-              );
-            }}
-          />
+          <PromptTitle prompt={prompt} number={number} />
           {standing === "changed" && <ChangedMark changed={state.changed} />}
           <PromptMenu prompt={prompt} number={number} wasRendered={state.takes.length > 0} />
         </div>
@@ -170,16 +141,7 @@ export const PromptRow = memo(function PromptRow({
           onType={(change) => editor.edit(editPrompt(id, change), { typing: `text ${id}` })}
         />
         <div className="studio-row__foot">
-          {ownSettings.map((setting) => (
-            <SettingField
-              key={setting.name}
-              named
-              setting={setting}
-              value={prompt.inputs[setting.name]}
-              fallback={sharedFallback(setting, workflow.workflow)}
-              onChange={(value) => editor.edit(setOwn(id, setting.name, value))}
-            />
-          ))}
+          <OwnSettings prompt={prompt} open={workflow} />
           <Button
             size="xs"
             className="studio-row__render"
@@ -195,7 +157,7 @@ export const PromptRow = memo(function PromptRow({
         </div>
       </div>
       <PromptOutput
-        prompt={prompt}
+        promptId={id}
         number={number}
         state={state}
         canRender={canRender}
@@ -205,19 +167,6 @@ export const PromptRow = memo(function PromptRow({
     </article>
   );
 });
-
-/** Says what a rendering would do differently from the take on show. */
-function ChangedMark({ changed }: { changed: readonly string[] }) {
-  const text =
-    changed.length > 2
-      ? `${changed.slice(0, 2).join(", ")} and ${changed.length - 2} more`
-      : changed.join(" and ");
-  return (
-    <Tooltip content={`Different from the take on show: ${changed.join(", ")}`}>
-      <span className="studio-row__changed">{text} changed</span>
-    </Tooltip>
-  );
-}
 
 interface PromptMenuProps {
   prompt: Prompt;

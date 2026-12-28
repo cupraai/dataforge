@@ -36,8 +36,9 @@ export function FolderFiles({ popup, title, only, startsWith, onPick, onBack }: 
 
   const free = useMemo(() => {
     const taken = new Set(references.map(({ file }) => file));
-    return [...(files?.values() ?? [])].filter(
-      ({ file }) => loadableKind(file.media_type) !== null && !taken.has(file.name),
+    return [...(files ?? [])].flatMap(([name, item]) =>
+      // A take becomes a reference in Focus, where it can be looked at.
+      loadableKind(item.file.media_type) && !taken.has(name) && !name.includes("/") ? item : [],
     );
   }, [files, references]);
   const matches = useMemo(

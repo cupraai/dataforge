@@ -58,6 +58,7 @@ import type {
   StudioProjectSaveRequest,
   StudioRender,
   StudioRenderRequest,
+  StudioTextRequest,
   StudioTakesResponse,
   Thinking,
   VideoProjectSummary,
@@ -651,6 +652,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     renderedByPath.get(path) ?? {
       folder: path.replace(/\.studio-project\.json$/, ""),
       takes: [],
+      references: {},
       failures: [],
       renders: [],
       ...options.studioTakes?.[path],
@@ -1076,6 +1078,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
 
     if (url.pathname === "/api/studio-projects/takes") {
       return jsonResponse(rendered(url.searchParams.get("path") ?? ""));
+    }
+
+    if (url.pathname === "/api/studio-projects/text") {
+      const { project, prompt_id: id } = JSON.parse(init?.body as string) as StudioTextRequest;
+      const prompt = project.items.find((item) => item.type === "prompt" && item.id === id);
+      const text = prompt?.type === "prompt" ? prompt.text.replace("@Mara", "<Picture 1>") : "";
+      return jsonResponse({ text });
     }
 
     if (url.pathname === "/api/studio-projects/renders") {

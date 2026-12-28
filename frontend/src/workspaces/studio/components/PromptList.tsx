@@ -1,14 +1,14 @@
-import { Fragment, type DragEvent, type RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 import { iconClipboardPaste, iconFlag, iconPlus } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { useStudio, useStudioView } from "@/workspaces/studio/hooks/studioContext";
+import { scrollAtEdges } from "@/workspaces/studio/hooks/useDragAndDrop";
 import {
-  isToRender,
   passesFilter,
+  tallyOf,
   type PromptFilter,
-  type PromptState,
   type PromptStates,
 } from "@/workspaces/studio/lib/standing";
 import { promptNumbers, sectionsOf, type Prompt, type Story } from "@/workspaces/studio/lib/story";
@@ -16,17 +16,6 @@ import { addPart, addPrompt } from "@/workspaces/studio/lib/storyActions";
 import { EmptyPart, PartHeading } from "./PartHeading";
 import { TakePicture } from "./TakePicture";
 import { PromptRow } from "./PromptRow";
-
-/** Dragging this close to an edge scrolls the list. */
-const EDGE_PX = 50;
-const EDGE_STEP_PX = 12;
-
-function scrollAtEdges(event: DragEvent) {
-  const list = event.currentTarget;
-  const { top, bottom } = list.getBoundingClientRect();
-  if (event.clientY < top + EDGE_PX) list.scrollTop -= EDGE_STEP_PX;
-  else if (event.clientY > bottom - EDGE_PX) list.scrollTop += EDGE_STEP_PX;
-}
 
 interface PromptListProps {
   story: Story;
@@ -84,15 +73,7 @@ export function PromptList({
         return (
           <Fragment key={part?.id ?? "start"}>
             {part && (
-              <PartHeading
-                part={part}
-                count={prompts.length}
-                toRender={
-                  listed ? prompts.filter((prompt) => isOpen(states.get(prompt.id))).length : 0
-                }
-                seconds={lengthOf(prompts, states)}
-                folded={closed}
-              >
+              <PartHeading part={part} {...tallyOf(prompts, states, listed)} folded={closed}>
                 {closed && !carrying && <PartPictures prompts={prompts} states={states} />}
               </PartHeading>
             )}
@@ -115,7 +96,9 @@ export function PromptList({
                   )
                 );
               })}
-            {!closed && part && prompts.length === 0 && <EmptyPart partId={part.id} />}
+            {!closed && part && prompts.length === 0 && (
+              <EmptyPart partId={part.id} handle="number" />
+            )}
           </Fragment>
         );
       })}
@@ -134,17 +117,6 @@ export function PromptList({
         </div>
       )}
     </div>
-  );
-}
-
-function isOpen(state: PromptState | undefined): boolean {
-  return state !== undefined && isToRender(state);
-}
-
-/** How long the clips on show run together, in whole seconds. */
-function lengthOf(prompts: readonly Prompt[], states: PromptStates): number {
-  return Math.round(
-    prompts.reduce((sum, { id }) => sum + (states.get(id)?.take?.item.file.duration ?? 0), 0),
   );
 }
 

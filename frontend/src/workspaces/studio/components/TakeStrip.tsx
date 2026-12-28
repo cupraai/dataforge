@@ -3,6 +3,7 @@ import type { StudioTake } from "@/shared/types";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import { chooseTake } from "@/workspaces/studio/lib/standing";
+import { openInFocus } from "@/workspaces/studio/lib/storyActions";
 import { TakePicture } from "./TakePicture";
 
 /** As many as fit below the picture beside the count of the rest. */
@@ -19,7 +20,7 @@ interface TakeStripProps {
 
 /** The latest takes around the one on show; picking one lets it stand for the prompt. */
 export function TakeStrip({ promptId, number, takes, shown }: TakeStripProps) {
-  const { editor, view } = useStudio();
+  const studio = useStudio();
   const at = shown ? takes.indexOf(shown) : -1;
   const first = Math.max(0, Math.min(takes.length - MOST_SHOWN, at - MOST_SHOWN + 2));
   const rest = takes.length - MOST_SHOWN;
@@ -33,7 +34,7 @@ export function TakeStrip({ promptId, number, takes, shown }: TakeStripProps) {
             className={classNames("studio-takes__take", take === shown && "studio-takes__take--on")}
             aria-label={`Take ${take.number}`}
             aria-pressed={take === shown}
-            onClick={() => editor.amend(chooseTake(promptId, take, takes))}
+            onClick={() => studio.editor.amend(chooseTake(promptId, take, takes))}
           >
             <TakePicture take={take} />
           </button>
@@ -44,7 +45,7 @@ export function TakeStrip({ promptId, number, takes, shown }: TakeStripProps) {
           type="button"
           className="studio-takes__rest"
           aria-label={`All takes of prompt ${number}`}
-          onClick={() => view.setState({ opened: promptId })}
+          onClick={() => openInFocus(studio, promptId)}
         >
           +{rest}
         </button>

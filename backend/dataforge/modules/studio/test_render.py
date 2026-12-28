@@ -17,7 +17,7 @@ from PIL import Image
 
 from dataforge.assets.project_files import now_iso
 from dataforge.modules.studio.failures import list_failures
-from dataforge.modules.studio.project import list_projects, save_project
+from dataforge.modules.studio.project import list_projects, open_project, save_project
 from dataforge.modules.studio.render import (
     STUDIO_PROMPT_OPERATION_ID,
     STUDIO_RENDER_OPERATION_ID,
@@ -25,6 +25,7 @@ from dataforge.modules.studio.render import (
     start_renders,
     stop_renders,
 )
+from dataforge.modules.studio.sending import text_to_send
 from dataforge.modules.studio.takes import read_takes, takes_folder
 from dataforge.modules.studio.wire import StudioProject, StudioRenderSettings, StudioTakeRecord
 from testing_fixtures import (
@@ -247,9 +248,14 @@ class RenderPromptTests(unittest.TestCase):
             self.assertEqual(record.recipe.inputs, {"Steps": 8})
             self.assertEqual(record.recipe.references["Image 2"].file, "harbor.png")
             self.assertIsNotNone(record.recipe.references["Image 2"].modified_at)
+            assert record.prompt is not None
+            self.assertEqual(record.prompt.text, "@Mara and @harbor. @Mara waves.")
+            self.assertEqual(record.prompt.names, {"mara": "Mara", "harbor": "Harbor"})
+            self.assertEqual(record.prompt.references["Audio 1"], "bell")
 
     def test_tags_count_what_the_model_gets_and_not_the_slots(self) -> None:
         clips = {"loud.mp4": True, "mute.mp4": False}
+        foretold = []
         with studio_folder() as (folder, comfy):
             for name, audio in clips.items():
                 (folder / name).write_bytes(playable_video_bytes(audio=audio))
@@ -261,14 +267,32 @@ class RenderPromptTests(unittest.TestCase):
                     folder, [prompt("p1", text, references=slots)], references=references
                 )
                 render_now(path, "p1")
+                story = open_project(path).project
+                foretold.append(text_to_send(story, story.items[0], folder))
 
+        self.assertEqual(comfy.texts(), foretold)
         self.assertEqual(
-            comfy.texts(),
+            foretold,
             [
                 "<Picture 1>, camera as in <Video 1>, then <Audio 2>.",
                 "<Picture 1>, camera as in <Video 1>, then <Audio 1>.",
             ],
         )
+
+    def test_a_take_can_be_a_reference_of_the_prompts_after_it(self) -> None:
+        with studio_folder() as (folder, comfy):
+            path = save_story(folder, [prompt("p1", "A quay.")])
+            render_now(path, "p1")
+            quay = reference("quay", "Quay 1", "Harbor nights/01_take1.png")
+            items = [prompt("p2", "@Quay 1 at night.", references={"Image 1": "quay"})]
+            save_story(folder, items, path=path, references=[quay])
+            (_, record) = render_now(path, "p2")
+
+            self.assertEqual(comfy.texts()[1], "<Picture 1> at night.")
+            self.assertEqual(comfy.uploads, [comfy.uploads[0]])
+            self.assertIsNotNone(record.recipe.references["Image 1"].size)
+            (summary,) = list_projects(folder, get_test_context().db)
+            self.assertEqual(summary.thumbnail_path, str(takes_folder(path) / "01_take1.png"))
 
     def test_without_tags_the_description_comes_first_and_then_the_name(self) -> None:
         with studio_folder() as (folder, comfy):

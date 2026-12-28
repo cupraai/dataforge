@@ -4,7 +4,7 @@ import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { isTextEntryTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
-import { stepCurrent } from "@/workspaces/studio/lib/storyActions";
+import { showTab, stepCurrent } from "@/workspaces/studio/lib/storyActions";
 
 /** On fields that write into the story with every key: undo there is the story's. */
 export const STORY_FIELD = { "data-story-field": "" } as const;
@@ -23,11 +23,22 @@ export function useStudioKeys({ frameRef, studio, onShortcuts }: StudioKeysOptio
       event.preventDefault();
       action();
     };
+    const { target } = event;
+    const typing = isTextEntryTarget(target);
+    const { tab } = studio.view.getState();
+    // Every row has a text to go on in; elsewhere the caret only moves along with one.
+    const goesOnTyping = tab === "prompts" || typing;
     if (matchesShortcut(event, SHORTCUTS.studioPreviousPrompt)) {
-      return run(() => stepCurrent(studio, -1));
+      return run(() => stepCurrent(studio, -1, goesOnTyping));
     }
     if (matchesShortcut(event, SHORTCUTS.studioNextPrompt)) {
-      return run(() => stepCurrent(studio, 1));
+      return run(() => stepCurrent(studio, 1, goesOnTyping));
+    }
+    if (tab === "focus" && matchesShortcut(event, SHORTCUTS.studioBackToPrompts)) {
+      return run(() => {
+        if (typing && target instanceof HTMLElement) target.blur();
+        else showTab(studio, "prompts");
+      });
     }
     if (matchesShortcut(event, SHORTCUTS.studioRenderOpen)) {
       return run(() => studio.renders.start("open"));
@@ -37,8 +48,6 @@ export function useStudioKeys({ frameRef, studio, onShortcuts }: StudioKeysOptio
       if (current !== null) run(() => studio.renders.start({ prompt: current }));
       return undefined;
     }
-    const { target } = event;
-    const typing = isTextEntryTarget(target);
     const inStory = target instanceof HTMLElement && target.matches("[data-story-field]");
     if (!typing || inStory) {
       if (matchesShortcut(event, SHORTCUTS.studioRedo)) return run(studio.editor.redo);

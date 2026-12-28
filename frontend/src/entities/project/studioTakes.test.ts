@@ -44,6 +44,7 @@ function setup() {
   const found: StudioTakesResponse = {
     folder: "C:\\story\\Harbor",
     takes: [],
+    references: {},
     failures: [],
     renders: [render("p1"), render("p2")],
   };

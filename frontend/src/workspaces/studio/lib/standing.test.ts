@@ -25,6 +25,7 @@ const render = { project_path: "x", run_id: "r", started_at: null, step: null, s
 const found: StudioTakesResponse = {
   folder: "x",
   takes,
+  references: {},
   failures: [{ prompt_id: "failed", message: "Out of memory", failed_at: "2026-01-02T10:00:00Z" }],
   renders: [
     { ...render, prompt_id: "running", running: true },

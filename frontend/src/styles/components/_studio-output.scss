@@ -214,38 +214,6 @@
   }
 }
 
-// Beside the picture in the dialog that shows it large.
-.studio-take {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-
-  &__facts {
-    flex: 1;
-    min-width: 0;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-
-    p {
-      margin: 0;
-    }
-  }
-
-  &__text {
-    @include app-scrollbar;
-    max-height: 9vh;
-    overflow-y: auto;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    --line: var(--leading-normal);
-    white-space: pre-line;
-  }
-
-  .button {
-    flex: none;
-  }
-}
-
 .studio-render {
   display: inline-flex;
   flex: none;

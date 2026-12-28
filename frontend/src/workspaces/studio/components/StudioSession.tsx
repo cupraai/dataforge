@@ -17,6 +17,7 @@ import { useStudioTakes } from "@/entities/project/studioTakes";
 import { STUDIO_PROJECTS_QUERY_KEY } from "@/entities/project/useStudioProjectList";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { STUDIO_SHORTCUT_LIST } from "@/features/shortcuts/shortcutList";
+import { useTabList } from "@/shared/hooks/useTabList";
 import { classNames } from "@/shared/lib/classNames";
 import { folderLeafName } from "@/shared/lib/folderPath";
 import type { StudioProjectDocument, StudioTake } from "@/shared/types";
@@ -26,6 +27,7 @@ import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { StudioContext, type StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
 import { renderableIn, useRenders, type RenderScope } from "@/workspaces/studio/hooks/useRenders";
 import { useStoryEdits } from "@/workspaces/studio/hooks/useStoryEdits";
+import { useStudioFiles } from "@/workspaces/studio/hooks/useStudioFiles";
 import { useStudioKeys } from "@/workspaces/studio/hooks/useStudioKeys";
 import { useStudioLayout } from "@/workspaces/studio/hooks/useStudioLayout";
 import { useStudioWorkflows } from "@/workspaces/studio/hooks/useStudioWorkflows";
@@ -40,18 +42,24 @@ import {
   type Prompt,
   type Story,
 } from "@/workspaces/studio/lib/story";
-import { createStudioView } from "@/workspaces/studio/lib/studioView";
+import { showTab } from "@/workspaces/studio/lib/storyActions";
+import { createStudioView, type StudioTab } from "@/workspaces/studio/lib/studioView";
+import { DeleteTakeDialog } from "./DeleteTakeDialog";
 import { FirstPrompt } from "./FirstPrompt";
+import { FocusView, NoPrompts } from "./FocusView";
 import { PastePromptsDialog } from "./PastePromptsDialog";
 import { PromptList } from "./PromptList";
+import { PromptPanel } from "./PromptPanel";
 import { ReferenceShelf } from "./ReferenceShelf";
 import { RenderProgress } from "./RenderProgress";
 import { RenderSettings } from "./RenderSettings";
+import { SidePanel } from "./SidePanel";
+import { StoryPlayer, type Shot } from "./StoryPlayer";
 import { StoryStrip } from "./StoryStrip";
+import { StoryView } from "./StoryView";
 import { StudioProjectsDialog } from "./StudioProjectsDialog";
 import { StudioTopBar } from "./StudioTopBar";
 import type { StudioWorkspaceProps } from "./StudioWorkspace";
-import { TakeDialog } from "./TakeDialog";
 import { WorkflowMapDialog } from "./WorkflowMapDialog";
 
 type StudioSessionProps = Omit<StudioWorkspaceProps, "path"> & {
@@ -59,7 +67,15 @@ type StudioSessionProps = Omit<StudioWorkspaceProps, "path"> & {
 };
 
 /** The dialog that is open over Studio; one at a time, each leads back here. */
-type OpenDialog = "projects" | "paste" | "map" | "keys" | "delete";
+type OpenDialog = "projects" | "paste" | "map" | "keys" | "delete" | "play";
+
+const STUDIO_TABS: readonly StudioTab[] = ["prompts", "focus", "story"];
+
+const HINTS: Record<StudioTab, string> = {
+  prompts: "Drag a reference onto a prompt to plug it in, or type @ in the text.",
+  focus: "Alt+Up and Alt+Down go to the previous and next prompt. Escape goes back to the list.",
+  story: "Drag a picture to move it in the story. Double-click opens it.",
+};
 
 /** One story being written: its references on top, its prompts, and what they all share. */
 export function StudioSession({
@@ -81,15 +97,13 @@ export function StudioSession({
   const frameRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  const files = useMemo(
-    () => items && new Map(items.map((item) => [item.file.name, item])),
-    [items],
-  );
   const { references, output } = project;
   const prompts = promptsOf(project);
   const parts = partsOf(project);
 
   const { data: found } = useStudioTakes(path);
+  const listed = found !== undefined;
+  const files = useStudioFiles(items, found, references);
   const [readStates] = useState(createStateReader);
   const states = useMemo(
     () => readStates({ story: project, workflows, files, found }),
@@ -161,16 +175,44 @@ export function StudioSession({
   useStudioKeys({ frameRef, studio, onShortcuts: () => setDialog("keys") });
 
   const closeDialog = () => setDialog(null);
-  const opened = useStore(view, (shown) => shown.opened);
-  const openedPrompt = prompts.find(({ id }) => id === opened);
-  const openedState = openedPrompt && states.get(openedPrompt.id);
-  const showsTakes = openedState !== undefined && openedState.takes.length > 0;
+  const [deleted, setDeleted] = useState<StudioTake | null>(null);
+  const tab = useStore(view, (shown) => shown.tab);
+  const tabs = useTabList(STUDIO_TABS, tab, (next) => {
+    // What is written on the empty page is the first prompt then.
+    keepDraftRef.current?.();
+    showTab(studio, next);
+  });
   const takesOf = ({ id }: Prompt) => states.get(id)?.takes ?? [];
   const promptWith = (id: string) => prompts.find((prompt) => prompt.id === id);
   // The current prompt says what the next file is called, else the first one.
   const current = useStore(view, (shown) => shown.current);
   const nextPrompt = promptWith(current ?? "") ?? prompts.at(0);
   const empty = project.items.length === 0;
+  const focused = tab === "focus" ? nextPrompt : undefined;
+  const focus = focused && {
+    prompt: focused,
+    number: prompts.indexOf(focused) + 1,
+    workflow: workflows.get(focused.workflow_id)!,
+    state: states.get(focused.id)!,
+    listed,
+    estimate: estimates.get(focused.workflow_id) ?? null,
+  };
+  const shots = prompts.flatMap((prompt, index): Shot[] => {
+    const take = states.get(prompt.id)?.take;
+    if (!take) return [];
+    return [{ promptId: prompt.id, label: `${index + 1}. ${promptLabel(prompt)}`, take }];
+  });
+  const settings = (
+    <RenderSettings
+      sharedText={project.shared_text}
+      output={output}
+      nextFile={
+        found && nextPrompt && nextFile(found.folder, project, nextPrompt, takesOf(nextPrompt))
+      }
+      presetsRead={presetsRead}
+      onMap={() => setDialog("map")}
+    />
+  );
   return (
     <StudioContext value={studio}>
       <DialogShell
@@ -180,7 +222,7 @@ export function StudioSession({
         escape="none"
         scrollLock="editor-open"
         enterAnimation="none"
-        suspended={dialog !== null || showsTakes || leavePrompt !== null}
+        suspended={dialog !== null || deleted !== null || leavePrompt !== null}
       >
         <div
           ref={frameRef}
@@ -188,6 +230,8 @@ export function StudioSession({
         >
           <StudioTopBar
             state={state}
+            tabs={tabs}
+            promptCount={prompts.length}
             onRename={(name) => editor.edit((story) => ({ ...story, name }))}
             onBack={() => leave(onExit)}
             shelfOpen={layout.shelf}
@@ -211,15 +255,15 @@ export function StudioSession({
 
           <main className="studio__main">
             {layout.shelf && <ReferenceShelf uses={uses} />}
-            {empty ? (
-              <FirstPrompt
-                key={project.id}
-                keepDraftRef={keepDraftRef}
-                canUndo={state.canUndo}
-                onPaste={() => setDialog("paste")}
-              />
-            ) : (
-              <>
+            <div className="studio__view" {...tabs.panelProps(tab)}>
+              {empty ? (
+                <FirstPrompt
+                  key={project.id}
+                  keepDraftRef={keepDraftRef}
+                  canUndo={state.canUndo}
+                  onPaste={() => setDialog("paste")}
+                />
+              ) : (
                 <StoryStrip
                   story={project}
                   states={states}
@@ -227,54 +271,69 @@ export function StudioSession({
                   uses={uses}
                   canUndo={state.canUndo}
                   canRedo={state.canRedo}
+                  canPlay={shots.length > 0}
+                  onPlay={() => setDialog("play")}
                 />
+              )}
+              {!empty && tab === "prompts" && (
                 <PromptList
                   story={project}
                   states={states}
-                  listed={found !== undefined}
+                  listed={listed}
                   estimates={estimates}
                   scrollerRef={scrollerRef}
                   onPaste={() => setDialog("paste")}
                 />
-              </>
-            )}
+              )}
+              {!empty && tab === "story" && (
+                <StoryView
+                  story={project}
+                  states={states}
+                  listed={listed}
+                  estimates={estimates}
+                  scrollerRef={scrollerRef}
+                />
+              )}
+              {!empty && tab === "focus" && !focus && <NoPrompts />}
+              {focus && (
+                <FocusView
+                  key={focus.prompt.id}
+                  {...focus}
+                  onWrite={() => {
+                    if (!layout.panel) layout.togglePanel();
+                    view.setState({ panel: "prompt", wanted: { id: focus.prompt.id, type: true } });
+                  }}
+                  onDeleteTake={setDeleted}
+                />
+              )}
+            </div>
           </main>
 
           {layout.narrow && layout.panel && (
             <button
               type="button"
               className="studio__veil"
-              aria-label="Back to the prompts"
+              aria-label="Close the panel"
               onClick={layout.togglePanel}
             />
           )}
           {layout.panel && (
-            <RenderSettings
+            <SidePanel
               promptCount={prompts.length}
-              sharedText={project.shared_text}
-              output={output}
-              nextFile={
-                found &&
-                nextPrompt &&
-                nextFile(found.folder, project, nextPrompt, takesOf(nextPrompt))
-              }
-              presetsRead={presetsRead}
-              onMap={() => setDialog("map")}
+              prompt={focus && <PromptPanel key={focus.prompt.id} story={project} {...focus} />}
+              settings={settings}
             />
           )}
 
           <footer className="status-bar studio__status" aria-label="Status">
-            <EditorMessage
-              hint="Drag a reference onto a prompt to plug it in, or type @ in the text."
-              notice={said}
-            />
+            <EditorMessage hint={HINTS[tab]} notice={said} />
             {said?.undo && (
               <Button size="xs" variant="text" onClick={editor.undo}>
                 Undo
               </Button>
             )}
             <span className="status-bar__grow" aria-hidden="true" />
-            {found !== undefined && found.renders.length > 0 && (
+            {found && found.renders.length > 0 && (
               <RenderProgress
                 line={found.renders}
                 nameOf={(id) => {
@@ -311,14 +370,10 @@ export function StudioSession({
               onBeforeAdd={() => keepDraftRef.current?.()}
             />
           )}
-          {showsTakes && (
-            <TakeDialog
-              prompt={openedPrompt!}
-              number={prompts.indexOf(openedPrompt!) + 1}
-              state={openedState}
-              onClose={() => view.setState({ opened: null })}
-            />
+          {deleted && (
+            <DeleteTakeDialog projectPath={path} take={deleted} onClose={() => setDeleted(null)} />
           )}
+          {dialog === "play" && <StoryPlayer shots={shots} onClose={closeDialog} />}
           {dialog === "map" && <WorkflowMapDialog story={project} onClose={closeDialog} />}
           {dialog === "keys" && (
             <ShortcutsDialog

@@ -76,19 +76,26 @@ export function nameProblem(name: string, id: string, references: readonly Named
   return taken ? "Another reference has this name." : null;
 }
 
-/** A readable name from a file's, told apart from the ones there are. */
-export function nameFromFile(fileName: string, taken: Iterable<string>): string {
+/** A name prompts can use, told apart from the ones there are. */
+export function freeName(wanted: string, taken: Iterable<string>): string {
   const used = new Set([...taken].map((name) => name.toLowerCase()));
-  const stem = fileName
-    .replace(/\.[^.]+$/, "")
-    .replace(/[_\-@\s]+/g, " ")
+  const base = wanted
+    .replace(/[@\s]+/g, " ")
     .trim()
     .slice(0, MAX_STUDIO_NAME_LENGTH - 4)
     .trim();
-  const base = stem ? stem[0].toUpperCase() + stem.slice(1) : "Reference";
   let name = base;
   for (let count = 2; used.has(name.toLowerCase()); count += 1) name = `${base} ${count}`;
   return name;
+}
+
+/** A readable name from a file's, told apart from the ones there are. */
+export function nameFromFile(fileName: string, taken: Iterable<string>): string {
+  const stem = fileName
+    .replace(/\.[^.]+$/, "")
+    .replace(/[_\-@\s]+/g, " ")
+    .trim();
+  return freeName(stem ? stem[0].toUpperCase() + stem.slice(1) : "Reference", taken);
 }
 
 /** Where the difference between two texts ends in the later one: the caret after an undo. */

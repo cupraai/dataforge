@@ -20,8 +20,6 @@ from pydantic import BaseModel
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.constants import STUDIO_TAKE_SUFFIX
 from dataforge.assets.numbered_files import NameConflict
-from dataforge.assets.probe.dimensions import media_info
-from dataforge.assets.probe.video_frames import media_has_audio
 from dataforge.assets.project_files import new_id, now_iso
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.messages import count_stats
@@ -49,10 +47,12 @@ from dataforge.modules.studio.recipe import (
     caption_text,
     plugged_references,
     preset_shape,
+    prompt_as_written,
     recipe_of,
     sent_text,
     workflow_of,
 )
+from dataforge.modules.studio.sending import mention_tags
 from dataforge.modules.studio.takes import read_takes, take_names, takes_folder
 from dataforge.modules.studio.wire import (
     StudioProject,
@@ -60,6 +60,7 @@ from dataforge.modules.studio.wire import (
     StudioRecipe,
     StudioRender,
     StudioRenderSettings,
+    StudioTakePrompt,
     StudioTakeRecord,
 )
 from dataforge.platform.comfy.client import (
@@ -72,7 +73,6 @@ from dataforge.platform.comfy.client import (
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled
 from dataforge.platform.comfy.progress import step_progress
-from dataforge.platform.comfy.reference_tags import numbered_tags
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
     ComfyWorkflowError,
@@ -103,15 +103,6 @@ def _find_prompt(project: StudioProject, prompt_id: str) -> StudioPrompt | None:
     return None
 
 
-def _is_silent(video: Path) -> bool:
-    try:
-        stat = video.stat()
-    except OSError:
-        return False
-    known = media_info(video, "video", stat.st_mtime_ns, stat.st_size).has_audio
-    return (known if known is not None else media_has_audio(video)) is False
-
-
 def _is_unreachable(error: Exception) -> bool:
     return isinstance(error, ComfyUnavailableError) or isinstance(
         error.__cause__, ComfyUnavailableError
@@ -129,6 +120,7 @@ class _Submission:
     media_ref: str | None
     reference_refs: dict[str, str]
     recipe: StudioRecipe
+    written: StudioTakePrompt
 
 
 class _Ended(BaseModel):
@@ -248,20 +240,8 @@ class _StudioRun:
         run = without_empty_loaders(
             self.client, workflow, files, source=start is not None, remedy="Plug one in."
         )
-        tags: dict[str, str] = {}
-        if workflow_of(project, prompt).mentions == "tag":
-            by_node = numbered_tags(
-                run.prompt,
-                {entry.node: entry.kind for entry in run.references},
-                silent={
-                    entry.node
-                    for entry in run.references
-                    if entry.kind == "video" and _is_silent(files[entry.name])
-                },
-            )
-            for entry in run.references:
-                if entry.node in by_node:
-                    tags.setdefault(plugged[entry.name].id, by_node[entry.node])
+        as_tags = workflow_of(project, prompt).mentions == "tag"
+        tags = mention_tags(run, plugged, story_folder) if as_tags else {}
         return _Submission(
             workflow=run,
             text=sent_text(project, prompt, tags),
@@ -270,6 +250,7 @@ class _StudioRun:
             media_ref=None if start is None else self._upload("The start file", start),
             reference_refs={name: self._upload(name, path) for name, path in files.items()},
             recipe=recipe,
+            written=prompt_as_written(project, prompt),
         )
 
     def _submit(
@@ -329,6 +310,7 @@ class _StudioRun:
                         seed=seed,
                         text=submission.text,
                         recipe=submission.recipe,
+                        prompt=submission.written,
                     )
                     .model_dump_json(indent=2)
                     .encode("utf-8")

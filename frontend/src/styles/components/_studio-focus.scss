@@ -1,0 +1,375 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// One prompt at a time: its take as large as there is room, all of them in a row below, and the
+// panel its text is written in.
+
+.studio-focus {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  &__stage {
+    position: relative;
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 0;
+    padding: 1rem;
+    background: var(--bg-media);
+  }
+
+  &__one {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    container-type: size;
+  }
+
+  &__stage .empty-state .progress {
+    width: 12rem;
+  }
+
+  &__none {
+    display: grid;
+    flex: 1;
+    place-items: center;
+  }
+}
+
+.studio-stage {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+
+  // Exactly around the picture, so that what stands below or on it keeps to it.
+  &--fitted {
+    width: min(100cqw, (100cqh - var(--below, 0px)) * var(--aspect));
+    height: auto;
+    aspect-ratio: var(--aspect);
+    overflow: hidden;
+    border-radius: var(--radius-media);
+  }
+
+  &__clip,
+  &__still.zoomable-image {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+  }
+
+  &__media,
+  &__still .zoomable-image__canvas,
+  &__still .zoomable-image__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+  }
+
+  &__sound {
+    display: grid;
+    align-content: center;
+    justify-self: center;
+    gap: 1.25rem;
+    width: min(40rem, 100%);
+  }
+
+  &__wave {
+    height: 7rem;
+    background: var(--tick);
+    mask: var(--waveform-src) center / contain no-repeat;
+  }
+
+  &__player {
+    width: 100%;
+  }
+}
+
+.studio-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+
+  figure {
+    --below: 2rem;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    min-height: 0;
+    margin: 0;
+    container-type: size;
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    height: 1.5rem;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  @container studio-main (max-width: 640px) {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// How the next take is coming along, over the one that is there.
+.studio-note {
+  position: absolute;
+  top: 1.75rem;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: calc(100% - 2rem);
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--elevation-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  transform: translateX(-50%);
+  @include tabular-nums;
+  @include icon-scope-xs;
+
+  span {
+    min-width: 0;
+    @include truncate;
+  }
+
+  .progress {
+    flex: none;
+    width: 8rem;
+  }
+
+  &--failed {
+    padding-right: 0.25rem;
+
+    .lucide {
+      color: var(--danger);
+    }
+  }
+
+  .button {
+    flex: none;
+  }
+}
+
+.studio-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1rem;
+  min-height: 5rem;
+  padding: 0 1rem 0 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+
+  &__takes {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.5rem 0;
+    overflow-x: auto;
+    @include app-scrollbar;
+  }
+
+  &__take {
+    @include inherit-font;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    @include fade-bg(transparent);
+    color: var(--text);
+    text-align: left;
+
+    &:hover {
+      @include fade-bg(var(--surface-hover));
+    }
+
+    &--on,
+    &--on:hover {
+      @include fade-bg(var(--fill-2));
+    }
+
+    &--beside {
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+  }
+
+  &__picture {
+    position: relative;
+    flex: none;
+    width: 5.5rem;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    background: var(--bg-media);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__words {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 4rem;
+    padding-right: 0.5rem;
+    white-space: nowrap;
+    @include tabular-nums;
+
+    b {
+      font-size: var(--text-sm);
+      font-weight: var(--font-label);
+    }
+
+    small {
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+    }
+  }
+
+  &__none {
+    margin: 0;
+    padding-left: 0.25rem;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+  }
+
+  &__end {
+    display: grid;
+    flex: none;
+    justify-items: end;
+    gap: 0.25rem;
+
+    p {
+      min-height: 1rem;
+      margin: 0;
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+      --line: 1rem;
+      @include tabular-nums;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 0.125rem;
+    margin-right: -0.375rem;
+  }
+
+  @container studio-main (max-width: 640px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-bottom: 0.375rem;
+
+    &__end {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+}
+
+// Beside it: everything about the prompt.
+
+.studio-prompt {
+  &--into {
+    box-shadow: inset 0 0 0 1.5px var(--accent-border);
+  }
+
+  .studio-title {
+    width: calc(100% + 0.25rem);
+  }
+
+  &__settings {
+    display: grid;
+    gap: 0.375rem;
+
+    .number-field {
+      width: 100%;
+    }
+  }
+
+  &__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0 0.875rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+
+    .button {
+      flex: none;
+    }
+  }
+}
+
+.studio-sent {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+
+  &[hidden] {
+    display: none;
+  }
+
+  h4 {
+    margin: 0.375rem 0 0;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    font-weight: var(--font-normal);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  &__text {
+    padding: 0.625rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    --line: 1.125rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+
+  &__problem {
+    color: var(--danger);
+    font-size: var(--text-xs);
+  }
+}

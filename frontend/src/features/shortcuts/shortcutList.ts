@@ -208,11 +208,19 @@ export const STUDIO_SHORTCUT_LIST: readonly ShortcutListGroup[] = [
     title: "Prompts",
     rows: [
       together("Previous, next prompt", "studioPreviousPrompt", "studioNextPrompt"),
+      from("studioBackToPrompts"),
       together("Undo, redo", "studioUndo", "studioRedo"),
       own("Add the first prompt", { key: "Enter", mod: true }),
     ],
   },
   { title: "Rendering", rows: [from("studioRender"), from("studioRenderOpen")] },
+  {
+    title: "While the story plays",
+    rows: [
+      own("Pause, go on", { key: " " }),
+      own("Previous, next take", { key: "ArrowLeft" }, { key: "ArrowRight" }),
+    ],
+  },
   {
     title: "While writing",
     rows: [

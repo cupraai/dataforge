@@ -3,10 +3,14 @@ import { notice } from "@/entities/project/editorNotice";
 import { MAX_STUDIO_ITEMS } from "@/shared/constants";
 import { newId } from "@/shared/lib/newId";
 import type { StudioContextValue } from "@/workspaces/studio/hooks/studioContext";
+import type { OpenWorkflow } from "./openWorkflow";
+import { plugAnywhere, whyNotPlugged } from "./slots";
 import { passesFilter } from "./standing";
+import type { StudioTab } from "./studioView";
 import {
   countOf,
   duplicatePrompt,
+  editPrompt,
   insertItems,
   isPrompt,
   moveToPart,
@@ -47,9 +51,24 @@ export function reveal({ editor, view }: Studio, id: string, type = false): void
   }));
 }
 
-/** Without a place, at the end. */
+/** The current prompt goes along, or the first one where none is. */
+export function showTab(studio: Studio, tab: StudioTab): void {
+  const { current } = studio.view.getState();
+  const prompts = promptsOf(studio.editor.read());
+  const known = prompts.find(({ id }) => id === current) ?? (tab === "focus" && prompts[0]);
+  studio.view.setState({ tab });
+  if (known) reveal(studio, known.id);
+}
+
+export function openInFocus(studio: Studio, promptId: string): void {
+  studio.view.setState({ current: promptId });
+  showTab(studio, "focus");
+}
+
+/** Without a place, at the end. It is written in the list. */
 export function addPrompt(studio: Studio, at = studio.editor.read().items.length): void {
   if (!makeRoom(studio, 1)) return;
+  studio.view.setState({ tab: "prompts" });
   const prompt = newPrompt(workflowAt(studio.editor.read(), at));
   studio.editor.edit(insertItems(at, prompt));
   reveal(studio, prompt.id, true);
@@ -138,15 +157,33 @@ export function deletePart(studio: Studio, part: Part): void {
   });
 }
 
-/** Goes to the prompt listed before or after the current one; the caret goes along. */
-export function stepCurrent(studio: Studio, by: -1 | 1): void {
-  const { current, filter } = studio.view.getState();
+/** Goes to the prompt before or after the current one, with the caret if it is to ``type``. */
+export function stepCurrent(studio: Studio, by: -1 | 1, type: boolean): void {
+  const { current, filter, tab } = studio.view.getState();
   const states = studio.renders.states();
+  // Only the list leaves out what the filter does.
   const prompts = promptsOf(studio.editor.read()).filter(({ id }) => {
     const state = states.get(id);
-    return id === current || (state !== undefined && passesFilter(filter, state));
+    return (
+      tab !== "prompts" || id === current || (state !== undefined && passesFilter(filter, state))
+    );
   });
   const at = prompts.findIndex(({ id }) => id === current);
   const next = prompts[at < 0 ? 0 : at + by];
-  if (next) reveal(studio, next.id, true);
+  if (next) reveal(studio, next.id, type);
+}
+
+/** Puts a dragged reference into a prompt where there is room, or says why it cannot go in. */
+export function plugReference(
+  { editor, say }: Studio,
+  prompt: Prompt,
+  { groups, workflow }: OpenWorkflow,
+  referenceId: string,
+): void {
+  const reference = editor.read().references.find(({ id }) => id === referenceId);
+  if (!reference) return;
+  const next = plugAnywhere(prompt, groups, reference);
+  if (next === prompt) {
+    say(notice.refusal(whyNotPlugged(prompt, groups, reference, workflow.preset)));
+  } else editor.edit(editPrompt(prompt.id, () => next));
 }

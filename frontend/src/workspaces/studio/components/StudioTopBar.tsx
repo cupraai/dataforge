@@ -4,6 +4,7 @@ import { ProjectHeading } from "@/entities/project/ui/ProjectHeading";
 import { ProjectSaveStatus } from "@/entities/project/ui/ProjectSaveStatus";
 import type { StoredProjectState } from "@/entities/project/useStoredProject";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import type { TabListState } from "@/shared/hooks/useTabList";
 import {
   iconBookImage,
   iconChevronDown,
@@ -17,7 +18,9 @@ import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
+import { TabList } from "@/shared/ui/TabList";
 import type { Story } from "@/workspaces/studio/lib/story";
+import type { StudioTab } from "@/workspaces/studio/lib/studioView";
 import { RenderButton, type RenderCounts } from "./RenderButton";
 
 export interface StudioProjectActions {
@@ -27,8 +30,16 @@ export interface StudioProjectActions {
   onDelete: () => void;
 }
 
+const TAB_LABELS: Record<StudioTab, string> = {
+  prompts: "Prompts",
+  focus: "Focus",
+  story: "Story",
+};
+
 interface StudioTopBarProps {
   state: StoredProjectState<Story>;
+  tabs: TabListState<StudioTab>;
+  promptCount: number;
   onRename: (name: string) => void;
   onBack: () => void;
   shelfOpen: boolean;
@@ -43,6 +54,8 @@ interface StudioTopBarProps {
 
 export function StudioTopBar({
   state,
+  tabs,
+  promptCount,
   onRename,
   onBack,
   shelfOpen,
@@ -64,6 +77,15 @@ export function StudioTopBar({
         <ProjectMenu actions={project} />
         <ProjectSaveStatus state={state} copyLabel="Save as a new project" />
       </ProjectHeading>
+      <TabList
+        tabs={tabs}
+        label="Views"
+        className="studio__tabs"
+        item={(id) => ({
+          label: TAB_LABELS[id],
+          count: id === "prompts" ? promptCount : undefined,
+        })}
+      />
       <div className="studio__topbar-end">
         <div className="panel-toggles" role="group" aria-label="Panels">
           <PanelToggle
@@ -74,7 +96,7 @@ export function StudioTopBar({
           />
           <PanelToggle
             icon={iconPanelRight}
-            name="render settings"
+            name={tabs.active === "focus" ? "prompt" : "render settings"}
             open={panelOpen}
             onToggle={onTogglePanel}
           />

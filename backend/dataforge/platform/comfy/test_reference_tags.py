@@ -85,6 +85,7 @@ class ReferenceTagTests(unittest.TestCase):
 
         self.assertEqual((tags["11"], tags["13"]), ("<Picture 1>", "<Picture 2>"))
         self.assertNotIn("12", tags)
+        self.assertEqual(numbered_tags(GRAPH, LOADERS, empty={"12"}), tags)
 
     def test_a_preset_knows_the_tags_of_its_named_loaders(self) -> None:
         titled = {"_meta": {"title": "DataForge Image 1"}}

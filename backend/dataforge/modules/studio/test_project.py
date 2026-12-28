@@ -146,6 +146,7 @@ class StudioProjectCheckTests(unittest.TestCase):
     def test_a_reference_is_a_file_of_its_kind_in_the_folder(self) -> None:
         for file, message in (
             ("../mara.png", "plain file name"),
+            ("Harbor nights/../mara.png", "plain file name"),
             ("mara.wav", "cannot be used as image"),
         ):
             reference = {"id": "r1", "name": "Mara", "kind": "image", "file": file}

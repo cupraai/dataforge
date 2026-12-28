@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { notice } from "@/entities/project/editorNotice";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { iconClipboardPaste, iconPlus, iconUndo2 } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
-import { filledSlots } from "@/workspaces/studio/lib/slots";
+import { usePlugs } from "@/workspaces/studio/hooks/usePlugs";
 import { insertItems, newPrompt } from "@/workspaces/studio/lib/story";
 import { reveal } from "@/workspaces/studio/lib/storyActions";
 import { PromptText } from "./PromptText";
@@ -26,15 +26,7 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
   const { editor, references, say, workflows } = studio;
   const [open] = workflows.values();
   const [prompt, setPrompt] = useState(() => newPrompt(open.workflow.id));
-  const plugged = useMemo(
-    () =>
-      new Set(
-        filledSlots(prompt, open.groups, references).flatMap((row) =>
-          row.flatMap((slot) => slot?.reference.id ?? []),
-        ),
-      ),
-    [open.groups, prompt, references],
-  );
+  const { plugged } = usePlugs(prompt, open.groups);
   const ready = prompt.text.trim() !== "";
   const someone = references.find(({ kind }) => kind === "image");
 

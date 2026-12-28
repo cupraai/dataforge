@@ -205,6 +205,8 @@ class StudioTakesResponse(BaseModel):
     folder: str
     #: By number, so a prompt's newest comes last.
     takes: list[StudioTake] = Field(default_factory=list)
+    #: The takes that the saved story uses as references, by the reference's ``file``.
+    references: dict[str, GalleryItem] = Field(default_factory=dict)
     failures: list[StudioFailure] = Field(default_factory=list)
     #: In line order.
     renders: list[StudioRender] = Field(default_factory=list)

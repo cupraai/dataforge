@@ -17,6 +17,7 @@ from dataforge.modules.studio.wire import (
     StudioPrompt,
     StudioRecipe,
     StudioReference,
+    StudioTakePrompt,
     StudioTakeRecord,
     StudioTakeReference,
     StudioWorkflow,
@@ -155,6 +156,17 @@ def caption_text(project: StudioProject, prompt: StudioPrompt) -> str:
     """The prompt in plain words: a tag would mean nothing beside the file."""
     text = with_mentions(prompt.text, project.references, lambda reference, _first: reference.name)
     return _with_shared(text, project)
+
+
+def prompt_as_written(project: StudioProject, prompt: StudioPrompt) -> StudioTakePrompt:
+    names: dict[str, str] = {}
+
+    def note(reference: StudioReference, _first: bool) -> str:
+        names[reference.id] = reference.name
+        return reference.name
+
+    with_mentions(prompt.text, project.references, note)
+    return StudioTakePrompt(text=prompt.text, names=names, references=prompt.references)
 
 
 def tagged_references(

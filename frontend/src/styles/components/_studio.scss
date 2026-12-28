@@ -32,7 +32,6 @@ $row-indent: 3.125rem;
   &__topbar {
     grid-area: top;
     display: flex;
-    justify-content: space-between;
     @include editor-topbar;
   }
 
@@ -41,6 +40,44 @@ $row-indent: 3.125rem;
     flex: none;
     align-items: center;
     gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  // As wide while it is saving, so that the tabs behind it stay where they are. A narrow bar
+  // shows only its icon.
+  @container editor-topbar (min-width: 1001px) {
+    .project-save {
+      min-width: 4.5rem;
+    }
+  }
+
+  &__tabs.tab-list {
+    flex: none;
+    align-self: stretch;
+    margin-left: 0.25rem;
+    border-bottom: 0;
+  }
+
+  &__view {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  &__pager {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: -0.375rem;
+    font-size: var(--text-sm);
+
+    span {
+      min-width: 4rem;
+      text-align: center;
+      @include tabular-nums;
+    }
   }
 
   &__main {
@@ -60,6 +97,20 @@ $row-indent: 3.125rem;
     min-height: 0;
     border-left: 1px solid var(--border);
     background: var(--bg-elevated);
+  }
+
+  &__side-tabs.tab-list {
+    flex: none;
+    height: 2.5rem;
+    // The first label stands above what is below it.
+    padding: 0 0.25rem;
+  }
+
+  &__side-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
 
   &__side-head {
@@ -251,45 +302,6 @@ $row-indent: 3.125rem;
     height: 1.5rem;
   }
 
-  &__title {
-    flex: 1;
-    min-width: 4rem;
-    height: 1.5rem;
-    margin-left: -0.25rem;
-    padding: 0 0.25rem;
-    @include video-editor-quiet-input;
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    font-stretch: var(--width-wide);
-    text-overflow: ellipsis;
-
-    &::placeholder {
-      color: var(--text-placeholder);
-      font-weight: var(--font-normal);
-    }
-  }
-
-  &__changed {
-    display: inline-flex;
-    flex: 0 1 auto;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    color: var(--warning);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-
-    &::before {
-      content: "";
-      flex: none;
-      width: 0.375rem;
-      height: 0.375rem;
-      border-radius: 50%;
-      background: var(--attn);
-    }
-  }
-
   &__render {
     margin-left: auto;
   }
@@ -311,6 +323,47 @@ $row-indent: 3.125rem;
     .number-field__input {
       width: 5rem;
     }
+  }
+}
+
+// A prompt's title and what has changed since its take, in its row and beside Focus.
+
+.studio-title {
+  flex: 1;
+  min-width: 4rem;
+  height: 1.5rem;
+  margin-left: -0.25rem;
+  padding: 0 0.25rem;
+  @include video-editor-quiet-input;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  font-stretch: var(--width-wide);
+  text-overflow: ellipsis;
+
+  &::placeholder {
+    color: var(--text-placeholder);
+    font-weight: var(--font-normal);
+  }
+}
+
+.studio-changed {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--warning);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--attn);
   }
 }
 
@@ -421,6 +474,12 @@ $row-indent: 3.125rem;
     opacity: 0.5;
   }
 
+  // Above the pictures of Story.
+  &--still {
+    padding-left: 0.875rem;
+    border-bottom: 0;
+  }
+
   &__grip {
     position: absolute;
     left: 0;
@@ -515,6 +574,10 @@ $row-indent: 3.125rem;
 }
 
 .studio-part-empty {
+  .studio-story & {
+    margin: 0.25rem 1rem 1rem;
+  }
+
   display: flex;
   align-items: center;
   justify-content: space-between;

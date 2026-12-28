@@ -35,6 +35,41 @@ export function isToRender({ standing }: PromptState): boolean {
   return standing === "new" || standing === "changed" || standing === "failed";
 }
 
+export function placeInLine(place: number): string {
+  return place === 1 ? "Next in line" : `Number ${place} in line`;
+}
+
+/** How far ComfyUI is with a render, which is nothing until it samples. */
+export function stepOf(render: StudioRender | null): { text: string; percent: number } {
+  if (!render?.step || !render.steps) return { text: "Starting...", percent: 0 };
+  const { step, steps } = render;
+  return { text: `Step ${step} of ${steps}`, percent: (step / steps) * 100 };
+}
+
+/** What a part's heading says of its prompts. */
+export interface PartTally {
+  count: number;
+  /** How many of them the main button would render. */
+  toRender: number;
+  /** How long its clips run together; 0 for stills and before the first is rendered. */
+  seconds: number;
+}
+
+/** Without the takes ``listed``, what is missing is not known yet. */
+export function tallyOf(
+  prompts: readonly Prompt[],
+  states: PromptStates,
+  listed: boolean,
+): PartTally {
+  const own = prompts.flatMap(({ id }) => states.get(id) ?? []);
+  const seconds = own.reduce((sum, { take }) => sum + (take?.item.file.duration ?? 0), 0);
+  return {
+    count: prompts.length,
+    toRender: listed ? own.filter(isToRender).length : 0,
+    seconds: Math.round(seconds),
+  };
+}
+
 export type PromptFilter = "all" | "open" | "ready";
 
 /** One in line still has to be rendered; one without a text is neither. */

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
-import { iconRedo2, iconUndo2 } from "@/shared/icons";
+import { iconChevronLeft, iconChevronRight, iconPlay, iconRedo2, iconUndo2 } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Strip, type StripTick, type StripTone } from "@/shared/ui/Strip";
@@ -18,12 +19,13 @@ import {
   partLabel,
   promptLabel,
   promptNumbers,
+  promptsOf,
   promptsUnder,
   sectionsOf,
   type Item,
   type Story,
 } from "@/workspaces/studio/lib/story";
-import { reveal } from "@/workspaces/studio/lib/storyActions";
+import { reveal, stepCurrent } from "@/workspaces/studio/lib/storyActions";
 
 interface StoryStripProps {
   story: Story;
@@ -33,6 +35,9 @@ interface StoryStripProps {
   uses: ReadonlyMap<string, readonly number[]>;
   canUndo: boolean;
   canRedo: boolean;
+  /** A take is there to be played. */
+  canPlay: boolean;
+  onPlay: () => void;
 }
 
 const TONES: Record<Standing, StripTone> = {
@@ -55,7 +60,7 @@ const WORDS: Record<Standing, string> = {
   rendering: "Rendering",
 };
 
-/** The whole story as one tick per prompt, with gaps between its parts; and what the list shows. */
+/** The whole story as one tick per prompt, with gaps between its parts; and the view's tools. */
 export function StoryStrip({
   story,
   states,
@@ -63,8 +68,11 @@ export function StoryStrip({
   uses,
   canUndo,
   canRedo,
+  canPlay,
+  onPlay,
 }: StoryStripProps) {
   const studio = useStudio();
+  const tab = useStudioView((view) => view.tab);
   const current = useStudioView((view) => view.current);
   const lit = useStudioView((view) => view.lit);
   const cells = useMemo(
@@ -104,14 +112,20 @@ export function StoryStrip({
 
   return (
     <div className="studio__tools">
-      <FilterChoice states={states} />
+      {tab === "prompts" && <FilterChoice states={states} />}
+      {tab === "focus" && <PromptPager story={story} />}
+      {tab === "story" && (
+        <Button size="sm" icon={iconPlay} disabled={!canPlay} onClick={onPlay}>
+          Play the story
+        </Button>
+      )}
       <Strip
         className="studio__strip"
         label="Prompts of the story"
         items={cells}
         height={24}
         activeIndex={cells.findIndex(({ id }) => id === current)}
-        windowRange={shown}
+        windowRange={tab === "focus" ? undefined : shown}
         tick={tick}
         onSeek={(index) => {
           const target = cells.slice(index).find(isPrompt);
@@ -136,6 +150,42 @@ export function StoryStrip({
           onClick={studio.editor.redo}
         />
       </div>
+    </div>
+  );
+}
+
+/** Where the prompt in Focus stands, and the way to its neighbours. */
+function PromptPager({ story }: { story: Story }) {
+  const studio = useStudio();
+  const current = useStudioView((view) => view.current);
+  const prompts = promptsOf(story);
+  const at = Math.max(
+    0,
+    prompts.findIndex(({ id }) => id === current),
+  );
+  return (
+    <div className="studio__pager" role="group" aria-label="Prompts">
+      <IconButton
+        icon={iconChevronLeft}
+        label="Previous prompt"
+        shortcut={SHORTCUTS.studioPreviousPrompt}
+        variant="ghost"
+        size="sm"
+        disabled={at === 0}
+        onClick={() => stepCurrent(studio, -1, false)}
+      />
+      <span>
+        {prompts.length === 0 ? 0 : at + 1} of {prompts.length}
+      </span>
+      <IconButton
+        icon={iconChevronRight}
+        label="Next prompt"
+        shortcut={SHORTCUTS.studioNextPrompt}
+        variant="ghost"
+        size="sm"
+        disabled={at >= prompts.length - 1}
+        onClick={() => stepCurrent(studio, 1, false)}
+      />
     </div>
   );
 }
@@ -172,6 +222,7 @@ function useShownCells(
   const [range, setRange] = useState<readonly [number, number]>([0, 0]);
   const folded = useStudioView((view) => view.folded);
   const filter = useStudioView((view) => view.filter);
+  const tab = useStudioView((view) => view.tab);
   useEffect(() => {
     const list = scrollerRef.current;
     if (!list) return;
@@ -197,6 +248,6 @@ function useShownCells(
       list.removeEventListener("scroll", read);
       observer.disconnect();
     };
-  }, [cellIds, filter, folded, scrollerRef]);
+  }, [cellIds, filter, folded, scrollerRef, tab]);
   return range;
 }
