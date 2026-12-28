@@ -1,4 +1,5 @@
-import { NO_STEP_SETTINGS, stepSummary } from "@/entities/operation/stepSummary";
+import { operationStepSummary } from "@/entities/operation/definitions/registry";
+import { NO_STEP_SETTINGS } from "@/entities/operation/definitions/types";
 import { isWorkflowJobType } from "@/entities/operation/workflowSteps";
 import type { Job, WorkflowStep } from "@/shared/types";
 
@@ -22,7 +23,7 @@ export function jobSettingsSummary(job: Job): string | null {
   const step = jobAsStep(job);
   if (!step) return null;
   // The model may not have offered the thinking asked for; the job says what it was sent.
-  const summary = stepSummary(step, job.thinking ? [job.thinking] : []);
+  const summary = operationStepSummary(step, job.thinking ? [job.thinking] : []);
   return summary === NO_STEP_SETTINGS ? null : summary;
 }
 

@@ -1563,7 +1563,7 @@ const SCENARIO_SPECS: readonly ScenarioSpec[] = [
     file_set: "empty",
   }),
 
-  // 13. trim_video (T2.2 pilot)
+  // 13. trim_video
   defineScenario({
     id: "trim_video/default_5s_mixed",
     job_type: "trim_video",
@@ -1760,7 +1760,7 @@ const SCENARIO_SPECS: readonly ScenarioSpec[] = [
     file_set: "empty",
   }),
 
-  // 17. batch_rename (T3.5)
+  // 17. batch_rename
   defineScenario({
     id: "batch_rename/default_mixed",
     job_type: "batch_rename",

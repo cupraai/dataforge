@@ -1,9 +1,11 @@
 import { useId, useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { operationSampleQueryOptions } from "@/entities/operation/operationCatalog";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
 import { CaptionSampleDiff } from "@/features/operations/sheet/CaptionSampleDiff";
 import { CAPTION_BACKUP_DIR_NAME } from "@/shared/constants";
@@ -180,3 +182,51 @@ export function ReplaceCaptionsSample({
     </div>
   );
 }
+
+const DEFAULT_REPLACE_CAPTIONS = emptyAutomationSettings("").replace_captions;
+
+export const replaceCaptionsOperation = defineOperation({
+  id: "replace_captions",
+  description: "Swaps text in every caption, or adds text to the start or end.",
+  Form: ReplaceCaptionsForm,
+  Sample: ReplaceCaptionsSample,
+
+  toDraft(saved): ReplaceCaptionsRunSettings {
+    return { ...DEFAULT_REPLACE_CAPTIONS, ...saved, backup: true };
+  },
+
+  fromRun(settings): ReplaceCaptionsRunSettings {
+    return { ...DEFAULT_REPLACE_CAPTIONS, backup: true, ...settings };
+  },
+
+  problem(draft): string | null {
+    if (draft.mode === "replace") {
+      if (!draft.search) return "Enter something to search for.";
+    } else if (!draft.replacement.trim()) {
+      return "Enter the text to add.";
+    }
+    return null;
+  },
+
+  toSettings(draft): ReplaceCaptionsRunSettings {
+    return {
+      mode: draft.mode,
+      search: draft.search,
+      replacement: draft.replacement,
+      use_regex: draft.use_regex,
+      case_sensitive: draft.case_sensitive,
+      backup: draft.backup ?? true,
+    };
+  },
+
+  toStep(draft): ReplaceCaptionsRunSettings {
+    return {
+      mode: draft.mode,
+      search: draft.search,
+      replacement: draft.replacement,
+      use_regex: draft.use_regex,
+      case_sensitive: draft.case_sensitive,
+      backup: draft.backup ?? true,
+    };
+  },
+});

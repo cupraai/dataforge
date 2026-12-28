@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { iconFolder, iconHome, iconMoon, iconStar, iconSun, iconTrash2 } from "@/shared/icons";
-import { isCommandEnabled, resolveCommand, resolveCommands, type Command } from "./command";
+import { resolveCommand, resolveCommands, type Command } from "./command";
 
 interface DemoContext {
   canGo: boolean;
@@ -144,9 +144,5 @@ describe("Command contract helpers", () => {
     expect(jobRow?.disabledReason).toBe("Add a system prompt first.");
     expect(jobRow?.end).toBe("Add a system prompt first.");
     expect(jobRow?.detail).toBe("Write missing captions.");
-
-    expect(isCommandEnabled("enabled")).toBe(true);
-    expect(isCommandEnabled("hidden")).toBe(false);
-    expect(isCommandEnabled({ disabled: "nope" })).toBe(false);
   });
 });

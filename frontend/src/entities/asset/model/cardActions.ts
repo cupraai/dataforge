@@ -217,18 +217,6 @@ export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = Object.fr
   ]),
 ) as Record<GalleryCardAction, CardActionSpec>;
 
-/** Selecting owns the card click, so only Open stays: it is the one way left to the viewer. */
-export function cardActionsFor(
-  item: GalleryItem,
-  enabled: readonly GalleryCardAction[],
-  selectionMode: boolean,
-): GalleryCardAction[] {
-  if (selectionMode) return ["open"];
-  return CARD_ACTION_COMMANDS.filter(
-    (command) => enabled.includes(command.action) && command.applies(item),
-  ).map((command) => command.action);
-}
-
 export function withCardAction(
   enabled: readonly GalleryCardAction[],
   action: GalleryCardAction,

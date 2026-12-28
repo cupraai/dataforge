@@ -1,6 +1,8 @@
 import type { AppIcon } from "@/shared/icons";
-import type { ExternalJob, Job, JobStatus, JobType } from "@/shared/types";
+import type { Job, JobStatus, JobType } from "@/shared/types";
 import { foldersMatch } from "@/shared/lib/folderPath";
+import { OPERATION_DEFINITIONS } from "./definitions/registry";
+import type { OperationDefinition } from "./definitions/types";
 import { jobTypeIconFor, jobTypeLabelFor } from "./jobMeta";
 
 export function jobTypeLabel(job: Job): string {
@@ -90,14 +92,6 @@ export function upsertJob(jobs: Job[], job: Job): Job[] {
 
 export function isActiveJobStatus(status: JobStatus): boolean {
   return status === "queued" || status === "running";
-}
-
-/** The local jobs still going, plus every external run, which is always live. */
-export function runningJobCount(
-  jobs: readonly Job[],
-  externalJobs: readonly ExternalJob[],
-): number {
-  return jobs.filter((job) => isActiveJobStatus(job.status)).length + externalJobs.length;
 }
 
 export function isTerminalJobStatus(status: JobStatus): boolean {
@@ -212,89 +206,12 @@ export function updateJobTimingTracker(
   };
 }
 
-/** Every file costs about the same, so elapsed time over processed files predicts the rest. */
-const STEADY_RATE_JOB_TYPES: ReadonlySet<JobType> = new Set([
-  "backup_captions",
-  "restore_captions",
-  "check_caption_rules",
-  "set_captions",
-  "batch_rename",
-  "replace_captions",
-  "find_duplicates",
-]);
-
-interface TimingSplit {
-  /** Per-file statuses behind the expensive step: a model call, an ffmpeg run, a workflow. */
-  slow: readonly string[];
-  fast: readonly string[];
-  /** Fast files still did real work, so their rate stands in until a slow one finishes. */
-  fastIsWork?: boolean;
+function timingSplitFor(type: JobType) {
+  return (OPERATION_DEFINITIONS[type] as OperationDefinition).timingSplit;
 }
 
-const MEDIA_KIND_SPLIT: TimingSplit = {
-  slow: ["video_success", "ffmpeg_error"],
-  fast: ["image_success", "read_error", "write_error"],
-  fastIsWork: true,
-};
-
-const TIMING_SPLITS: Partial<Record<JobType, TimingSplit>> = {
-  auto_caption: {
-    slow: [
-      "success",
-      "api_error",
-      "parse_error",
-      "frame_error",
-      "too_short",
-      "read_error",
-      "write_error",
-      "caption_changed",
-    ],
-    fast: ["no_caption", "skipped_long", "skipped_complete", "skipped_video", "json_error"],
-  },
-  edit_captions: {
-    slow: [
-      "success",
-      "api_error",
-      "unchanged",
-      "rejected",
-      "read_error",
-      "write_error",
-      "caption_changed",
-    ],
-    fast: ["no_caption"],
-  },
-  verify_captions: {
-    slow: ["success", "api_error", "parse_error", "frame_error", "read_error", "write_error"],
-    fast: ["no_caption"],
-  },
-  // Only an edit counts the fast ones; a generation's counts are all slow.
-  comfy_run: {
-    slow: ["success", "comfy_error", "write_error"],
-    fast: ["skipped", "read_error"],
-  },
-  comfy_showcase: { slow: ["success", "comfy_error", "write_error"], fast: [] },
-  watermark: MEDIA_KIND_SPLIT,
-  strip_metadata: MEDIA_KIND_SPLIT,
-  auto_adjust: {
-    ...MEDIA_KIND_SPLIT,
-    fast: [...MEDIA_KIND_SPLIT.fast, "unchanged", "skipped"],
-  },
-  resize: {
-    ...MEDIA_KIND_SPLIT,
-    fast: [...MEDIA_KIND_SPLIT.fast, "unchanged", "skipped"],
-  },
-  split_video: {
-    slow: ["success", "skipped", "ffmpeg_error", "write_error"],
-    fast: ["busy", "read_error"],
-  },
-  trim_video: {
-    slow: ["success", "ffmpeg_error", "write_error"],
-    fast: ["unchanged", "busy", "read_error"],
-  },
-};
-
 export function jobTimingCounts(job: Job): { fast: number; slow: number } {
-  const split = TIMING_SPLITS[job.job_type];
+  const split = timingSplitFor(job.job_type);
   const stats = job.stats ?? {};
   const total = (keys: readonly string[] = []) =>
     keys.reduce((sum, key) => sum + (stats[key] ?? 0), 0);
@@ -411,7 +328,7 @@ export function jobRemainingSeconds(
 
   const elapsedSeconds = Math.max(1, (nowMs - startedMs) / 1000);
   const steadyRateSeconds = Math.ceil(remainingItems * (elapsedSeconds / job.processed));
-  if (STEADY_RATE_JOB_TYPES.has(job.job_type)) {
+  if ((OPERATION_DEFINITIONS[job.job_type] as OperationDefinition).steadyRate) {
     return steadyRateSeconds;
   }
 
@@ -421,7 +338,7 @@ export function jobRemainingSeconds(
 
   if (slowCompleted < 1) {
     const noCounts = counts.fast + counts.slow === 0 && trackedSlow < 1;
-    return noCounts || TIMING_SPLITS[job.job_type]?.fastIsWork ? steadyRateSeconds : null;
+    return noCounts || timingSplitFor(job.job_type)?.fastIsWork ? steadyRateSeconds : null;
   }
 
   const fastCompleted = counts.fast > 0 ? counts.fast : Math.max(0, job.processed - slowCompleted);

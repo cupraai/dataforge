@@ -10,13 +10,12 @@ import {
   renamePreviewOrder,
 } from "@/features/operations/forms/batchRenamePreview";
 import { createBlankShowcaseItem } from "@/features/operations/forms/comfyShowcaseHelpers";
-import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
+import { trimVideoOperation } from "@/features/operations/forms/TrimVideoForm";
 import { emptyOutcomePlan, operationPlanToOutcomePlan } from "@/features/operations/operationPlan";
 import {
   OPERATIONS,
   blocksServerPlan,
   createInitialJobDrafts,
-  getOperation,
   isOperationId,
   operationNeeds,
   operationProblem,
@@ -27,7 +26,6 @@ import {
   undoKindNote,
 } from "@/features/operations/registry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
-import { iconPencilSparkles, iconWorkflow } from "@/shared/icons";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import type {
   ComfyEditJobSettings,
@@ -43,7 +41,7 @@ describe("Operation UI registry and contract", () => {
   it("registers all 19 operations with consistent ids and definitions", () => {
     expect(Object.keys(OPERATIONS).sort()).toEqual([...JOB_TYPES].sort());
     for (const id of JOB_TYPES) {
-      const op = getOperation(id);
+      const op = OPERATIONS[id];
       expect(op.id).toBe(id);
       expect(op.description.length).toBeGreaterThan(0);
       expect(typeof op.Form).toBe("function");
@@ -228,14 +226,22 @@ describe("Operation UI registry and contract", () => {
     ).toEqual({ max_seconds: 4, keep: "middle", reset_trim: false });
 
     expect(
-      trimVideoOperation.summary(
-        { max_seconds: 3.5, keep: "middle", reset_trim: false },
+      operationSummary(
+        {
+          job_type: "trim_video",
+          on_failed_files: "stop",
+          settings: { max_seconds: 3.5, keep: "middle", reset_trim: false },
+        },
         { thinkingChoices: [] },
       ),
     ).toBe("Up to 3.5 s, keeps the middle");
     expect(
-      trimVideoOperation.summary(
-        { max_seconds: 5, keep: "start", reset_trim: true },
+      operationSummary(
+        {
+          job_type: "trim_video",
+          on_failed_files: "stop",
+          settings: { max_seconds: 5, keep: "start", reset_trim: true },
+        },
         { thinkingChoices: [] },
       ),
     ).toBe("Clears the trim");
@@ -359,8 +365,6 @@ describe("Operation UI registry and contract", () => {
     // Contract compile check: both comfy_run and edit_captions fit defineOperation cleanly.
     const comfySpec = defineOperation({
       id: "comfy_run",
-      icon: iconWorkflow,
-      group: "integrations",
       description: "Runs a preset.",
       Form: ({ context }) => (context.saved?.comfy_run ? null : null),
       Sample: ({ value, context, plan, disabled }) =>
@@ -370,13 +374,10 @@ describe("Operation UI registry and contract", () => {
       problem: (draft, context) => OPERATIONS.comfy_run.problem(draft, context),
       toSettings: (draft, context) => OPERATIONS.comfy_run.toSettings(draft, context),
       toStep: (draft, context) => OPERATIONS.comfy_run.toStep!(draft, context),
-      summary: (settings, context) => OPERATIONS.comfy_run.summary(settings, context),
     });
 
     const editCaptionsSpec = defineOperation({
       id: "edit_captions",
-      icon: iconPencilSparkles,
-      group: "captions",
       description: "Rewrites captions.",
       Form: () => null,
       Sample: ({ value, activeItems, context, plan, disabled }) =>
@@ -399,7 +400,6 @@ describe("Operation UI registry and contract", () => {
       problem: (draft) => (draft.instruction.trim() ? null : "Enter an instruction."),
       toSettings: (draft) => ({ ...draft, instruction: draft.instruction.trim() }),
       toStep: (draft) => ({ ...draft }),
-      summary: (settings, context) => OPERATIONS.edit_captions.summary(settings, context),
     });
 
     expect(comfySpec.fromRun(comfyStep, {}).preset).toBe("Upscale");

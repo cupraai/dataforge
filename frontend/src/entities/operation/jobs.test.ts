@@ -7,7 +7,6 @@ import {
   formatDuration,
   formatElapsed,
   jobElapsedSeconds,
-  runningJobCount,
   jobErrorMessage,
   jobIcon,
   jobRemainingSeconds,
@@ -24,7 +23,7 @@ import {
   updateJobTimingTracker,
   upsertJob,
 } from "./jobs";
-import { externalJob as makeExternalJob, job } from "@/test/fixtures";
+import { job } from "@/test/fixtures";
 import {
   iconMessageSquareSparkle,
   iconMessageSquareSquiggle,
@@ -580,16 +579,5 @@ describe("job severity presentation", () => {
     expect(
       jobShowsErrorState(makeJob({ status: "interrupted", effective_status: "interrupted" })),
     ).toBe(true);
-  });
-});
-
-describe("runningJobCount", () => {
-  it("counts the local jobs still going and every external run", () => {
-    const running = makeJob({ status: "running" });
-    const queued = makeJob({ status: "queued" });
-    const done = makeJob({ status: "completed" });
-
-    expect(runningJobCount([running, queued, done], [makeExternalJob()])).toBe(3);
-    expect(runningJobCount([done], [])).toBe(0);
   });
 });

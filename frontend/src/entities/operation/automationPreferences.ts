@@ -1,133 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { folderKey } from "@/shared/lib/folderPath";
+import { defaultRememberedSettings } from "@/entities/operation/definitions/registry";
 import { NetworkError, requestJson } from "@/shared/api/http";
-import { normalizeFolderPath } from "@/shared/lib/folderPath";
-import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
-import type {
-  AutomationSettingsResponse,
-  Thinking,
-  WatermarkOpacity,
-  WatermarkPosition,
-  WatermarkSizeName,
-} from "@/shared/types";
+import { folderKey } from "@/shared/lib/folderPath";
+import type { AutomationSettingsResponse } from "@/shared/types";
 
 export type AutomationSettings = AutomationSettingsResponse;
 
-export type JobSettingsByType = {
-  auto_caption: AutomationSettings["auto_caption"];
-  set_captions: AutomationSettings["set_captions"];
-  replace_captions: AutomationSettings["replace_captions"];
-  backup_captions: AutomationSettings["backup_captions"];
-  verify_captions: AutomationSettings["verify_captions"];
-  edit_captions: AutomationSettings["edit_captions"];
-  batch_rename: AutomationSettings["batch_rename"];
-  find_duplicates: AutomationSettings["find_duplicates"];
-  check_quality: AutomationSettings["check_quality"];
-  watermark: AutomationSettings["watermark"];
-  resize: AutomationSettings["resize"];
-  split_video: AutomationSettings["split_video"];
-  trim_video: AutomationSettings["trim_video"];
-  comfy_run: AutomationSettings["comfy_run"];
-  comfy_showcase: AutomationSettings["comfy_showcase"];
-};
-
-const DEFAULT_THINKING: Thinking = "max";
-const DEFAULT_PRESERVE_THINKING = true;
-const DEFAULT_WATERMARK_SIZE: WatermarkSizeName = "medium";
-const DEFAULT_WATERMARK_OPACITY: WatermarkOpacity = 50;
-const DEFAULT_WATERMARK_POSITION: WatermarkPosition = "bottom_right";
-const DEFAULT_WATERMARK_IMAGE_OPACITY: WatermarkOpacity = 100;
-const DEFAULT_WATERMARK_IMAGE_POSITION: WatermarkPosition = "top_right";
-const DEFAULT_RESIZE_MEGAPIXELS = 2;
-const DEFAULT_RESIZE_MULTIPLE = 32;
-const DEFAULT_SPLIT_INTERVAL_SECONDS = 5;
-const DEFAULT_SPLIT_LONGEST_SECONDS = 5;
-const DEFAULT_SPLIT_SHORTEST_SECONDS = 1;
-export const DEFAULT_TRIM_LENGTH_SECONDS = 5;
-
 export function emptyAutomationSettings(folderPath: string): AutomationSettings {
-  return {
-    folder_path: normalizeFolderPath(folderPath),
-    auto_caption: {
-      thinking: DEFAULT_THINKING,
-      preserve_thinking: DEFAULT_PRESERVE_THINKING,
-      caption_audio: false,
-      caption_format: "text",
-    },
-    set_captions: { caption: "", caption_format: "text" },
-    replace_captions: {
-      mode: "replace",
-      search: "",
-      replacement: "",
-      use_regex: false,
-      case_sensitive: false,
-    },
-    backup_captions: {},
-    verify_captions: {
-      thinking: DEFAULT_THINKING,
-      preserve_thinking: DEFAULT_PRESERVE_THINKING,
-      instruction: "",
-      sysprompt_placement: "off",
-    },
-    edit_captions: {
-      thinking: DEFAULT_THINKING,
-      preserve_thinking: DEFAULT_PRESERVE_THINKING,
-      instruction: "",
-      vision: false,
-      sysprompt_placement: "off",
-    },
-    batch_rename: { stem: "", start_number: 1 },
-    find_duplicates: { threshold: "near" },
-    check_quality: {
-      resolution: 1024,
-      video_resolution: 512,
-      fps: 24,
-      min_seconds: 1,
-      max_seconds: 10,
-    },
-    watermark: {
-      text_enabled: true,
-      text: "",
-      size: DEFAULT_WATERMARK_SIZE,
-      opacity: DEFAULT_WATERMARK_OPACITY,
-      position: DEFAULT_WATERMARK_POSITION,
-      image_enabled: false,
-      image_size: DEFAULT_WATERMARK_SIZE,
-      image_opacity: DEFAULT_WATERMARK_IMAGE_OPACITY,
-      image_position: DEFAULT_WATERMARK_IMAGE_POSITION,
-      strip_metadata: false,
-    },
-    resize: {
-      megapixels: DEFAULT_RESIZE_MEGAPIXELS,
-      multiple: DEFAULT_RESIZE_MULTIPLE,
-      mode: "larger",
-    },
-    split_video: {
-      mode: "scenes",
-      sensitivity: "medium",
-      interval_seconds: DEFAULT_SPLIT_INTERVAL_SECONDS,
-      longest_seconds: DEFAULT_SPLIT_LONGEST_SECONDS,
-      shortest_seconds: DEFAULT_SPLIT_SHORTEST_SECONDS,
-      frame_rate: null,
-    },
-    trim_video: { max_seconds: DEFAULT_TRIM_LENGTH_SECONDS, keep: "start" },
-    comfy_run: {
-      preset: "",
-      overwrite_candidates: false,
-      count: DEFAULT_COMFY_GENERATE_COUNT,
-      name_prefix: "",
-      caption_from_prompt: false,
-      by_preset: {},
-    },
-    comfy_showcase: {
-      preset: "",
-      items: [],
-      subject_loras: [],
-      name_prefix: "",
-      caption_from_prompt: false,
-      make_sheet: false,
-    },
-  };
+  return defaultRememberedSettings(folderPath);
 }
 
 async function fetchAutomationSettings(folderPath: string): Promise<AutomationSettings> {

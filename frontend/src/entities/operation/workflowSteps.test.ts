@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { JOB_GROUPS } from "@/entities/operation/jobMeta";
 import type { WatermarkJobSettings, WorkflowStep } from "@/shared/types";
-import { stepSummary } from "./stepSummary";
+import { operationStepSummary as stepSummary } from "./definitions/registry";
 import {
   addStepBlock,
   emptyStep,

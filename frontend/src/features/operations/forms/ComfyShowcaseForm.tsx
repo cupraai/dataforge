@@ -1,14 +1,17 @@
 import { useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { parseInput } from "@/entities/operation/comfyInputs";
 import { ComfyPromptField } from "@/features/operations/ComfyPromptField";
 import { CustomInputField } from "@/features/operations/CustomInputField";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
 import { createBlankShowcaseItem } from "@/features/operations/forms/comfyShowcaseHelpers";
-import { describeLora, loraLabel } from "@/features/operations/showcase";
+import { validateFilePrefix } from "@/features/operations/forms/editingHelpers";
+import { describeLora, loraLabel, showcaseBody } from "@/features/operations/showcase";
 import { ShowcaseSetMenu } from "@/features/operations/ShowcaseSetMenu";
 import { ShowcaseSubjects } from "@/features/operations/ShowcaseSubjects";
 import { StartFilePicker } from "@/features/operations/StartFilePicker";
@@ -18,6 +21,7 @@ import {
   MAX_SHOWCASE_ITEM_LORAS,
   MAX_SHOWCASE_ITEMS,
   MAX_SHOWCASE_LABEL_LENGTH,
+  MAX_SHOWCASE_SUBJECT_LORAS,
 } from "@/shared/constants";
 import {
   iconArrowDown,
@@ -30,7 +34,7 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import type { ComfyShowcaseItem } from "@/shared/types";
+import type { ComfyShowcaseItem, ComfyShowcaseJobSettings } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextInput } from "@/shared/ui/Field";
@@ -520,3 +524,58 @@ export function ComfyShowcaseSample({ value }: OperationSampleProps<"comfy_showc
     </div>
   );
 }
+
+const DEFAULT_COMFY_SHOWCASE = emptyAutomationSettings("").comfy_showcase;
+
+function cloneShowcaseSettings(source: ComfyShowcaseJobSettings): ComfyShowcaseJobSettings {
+  return {
+    ...source,
+    // The form never shows an empty list, so the first item has to be in the draft too.
+    items:
+      source.items.length > 0
+        ? source.items.map((item) => ({
+            ...item,
+            loras: item.loras.map((lora) => ({ ...lora })),
+            inputs: { ...item.inputs },
+          }))
+        : [createBlankShowcaseItem()],
+    subject_loras: [...source.subject_loras],
+  };
+}
+
+export const comfyShowcaseOperation = defineOperation({
+  id: "comfy_showcase",
+  description:
+    "Renders several prompts with a LoRA you trained, or compares its saves on one sheet.",
+  Form: ComfyShowcaseForm,
+  Sample: ComfyShowcaseSample,
+
+  toDraft(saved): ComfyShowcaseJobSettings {
+    return cloneShowcaseSettings({ ...DEFAULT_COMFY_SHOWCASE, ...saved });
+  },
+
+  fromRun(settings): ComfyShowcaseJobSettings {
+    return cloneShowcaseSettings({ ...DEFAULT_COMFY_SHOWCASE, ...settings });
+  },
+
+  problem(draft, context): string | null {
+    if (context.comfyPresetMissing) return "Choose an available preset.";
+    if (!draft.preset) return "Choose a preset.";
+    if (draft.subject_loras.length === 0) return "Choose at least one LoRA.";
+    const enabledCount = draft.items.filter((item) => item.enabled).length;
+    if (enabledCount === 0) return "Turn on at least one item.";
+    const total = enabledCount * draft.subject_loras.length;
+    if (total > 200) return "At most 200 generations per showcase run.";
+    if (draft.make_sheet && total > 64) return "A showcase sheet can hold at most 64 cells.";
+    return validateFilePrefix(draft.name_prefix);
+  },
+
+  blocksPlan: (draft) =>
+    draft.name_prefix.trim().length > MAX_COMFY_GENERATE_PREFIX_LENGTH ||
+    draft.subject_loras.length > MAX_SHOWCASE_SUBJECT_LORAS ||
+    draft.items.length > MAX_SHOWCASE_ITEMS,
+
+  toSettings(draft, context): ComfyShowcaseJobSettings {
+    return showcaseBody(draft, context.showcasePreset ?? null);
+  },
+});

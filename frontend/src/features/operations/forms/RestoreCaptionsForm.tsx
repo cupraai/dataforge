@@ -3,9 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { saveCaption } from "@/entities/caption/api/captions";
 import type { CaptionDiffLayout } from "@/entities/caption/ui/CaptionWordDiff";
 import { operationSampleQueryOptions } from "@/entities/operation/operationCatalog";
-import type {
-  OperationFormProps,
-  OperationSampleProps,
+import {
+  defineOperation,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
 import { formatBackupStamp } from "@/features/operations/forms/captionHelpers";
 import { CaptionSampleDiff } from "@/features/operations/sheet/CaptionSampleDiff";
@@ -237,3 +238,16 @@ export function RestoreCaptionsSample({
     </div>
   );
 }
+
+export const restoreCaptionsOperation = defineOperation({
+  id: "restore_captions",
+  description: `Brings captions back from ${CAPTION_BACKUP_DIR_NAME}/. Restore all of them, or single ones on the right.`,
+  Form: RestoreCaptionsForm,
+  Sample: RestoreCaptionsSample,
+
+  toDraft: () => ({}),
+  fromRun: () => ({}),
+  problem: () => null,
+  toSettings: () => ({}),
+  toStep: () => ({}),
+});

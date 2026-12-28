@@ -2,11 +2,14 @@ import { useId, useRef, useState, type CSSProperties } from "react";
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { WATERMARK_IMAGE_URL } from "@/entities/operation/api/watermarkImage";
-import type {
-  OperationDrafts,
-  OperationFormProps,
-  OperationSampleProps,
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import {
+  defineOperation,
+  type OperationDrafts,
+  type OperationFormProps,
+  type OperationSampleProps,
 } from "@/features/operations/defineOperation";
+import { hasControlChars } from "@/features/operations/forms/captionHelpers";
 import {
   WATERMARK_IMAGE_SCALES,
   WATERMARK_MARGIN_SCALE,
@@ -16,6 +19,7 @@ import { iconGrid2x2, iconImage, iconUpload, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type {
   GalleryItem,
+  WatermarkJobSettings,
   WatermarkOpacity,
   WatermarkPosition,
   WatermarkSizeName,
@@ -402,3 +406,40 @@ export function WatermarkSample({
     </>
   );
 }
+
+const DEFAULT_WATERMARK = emptyAutomationSettings("").watermark;
+
+export const watermarkOperation = defineOperation({
+  id: "watermark",
+  description: "Writes marked copies into watermarked/. The sources stay as they are.",
+  Form: WatermarkForm,
+  Sample: WatermarkSample,
+
+  toDraft(saved): WatermarkJobSettings {
+    return { ...DEFAULT_WATERMARK, ...saved };
+  },
+
+  fromRun(settings): WatermarkJobSettings {
+    return { ...DEFAULT_WATERMARK, ...settings };
+  },
+
+  problem(draft, context): string | null {
+    if (!draft.text_enabled && !draft.image_enabled) return "Turn on the text or the image.";
+    if (draft.text_enabled) {
+      if (!draft.text.trim()) return "Enter the watermark text.";
+      if (hasControlChars(draft.text)) return "Watermark text cannot contain control characters.";
+    }
+    if (draft.image_enabled && context.watermarkImageReady === false) {
+      return "Choose a PNG for the watermark.";
+    }
+    return null;
+  },
+
+  toSettings(draft): WatermarkJobSettings {
+    return { ...draft, text: draft.text.trim() };
+  },
+
+  toStep(draft): WatermarkJobSettings {
+    return { ...draft };
+  },
+});
