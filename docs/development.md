@@ -108,10 +108,10 @@ Packages under `backend/dataforge/` import strictly downward:
 
 - **Module links.** Sibling modules cannot import each other except `generation` and `timeline`, which may each import `captions` and `editing`.
 - **HTTP isolation.** Only `app` imports FastAPI; lower layers raise `DomainError` subclasses mapped in `app/errors.py`.
-- **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `comfy_gate`, `compute`, `service_status`, `system`, `training`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
-- **Crash-safe file changes (`Changes`).** All file-mutating writers go through `assets/changes.py`, which claims affected paths, journals steps in `file_changes` before touching disk, settles open rows before new work on a folder, and runs non-blocking per-volume startup recovery.
+- **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `compute`, `service_status`, `system`, `training`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; lower layers take required services explicitly with no env fallbacks; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. `Database` reuses one SQLite connection per thread (closed on shutdown and `close_all_connections()`) and startup verifies the `jobs` schema without mutating legacy databases. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
+- **Crash-safe file changes (`Changes`).** All file-mutating writers (including timeline draft deletion) go through `assets/changes.py` (with stamping and recovery helpers in `assets/change_stamps.py` and `assets/change_recovery.py`), which claims affected paths, journals steps in `file_changes` before touching disk, settles open rows before new work on a folder, runs non-blocking per-volume startup recovery, and prunes resolved or expired (30-day) `needs_attention` rows (with explicit `dismiss_attention(...)`).
 - **Snapshots and revision sync.** `library/snapshots.py` maintains bounded per-folder snapshots assembled from module facets, monotonic revisions, and folded revision deltas (`GET /api/folders/changes?since=<revision>`). `GalleryItem` groups fields into `file`, `caption`, `edit`, `review`, `candidate`, and `model`.
-- **Compute pool.** `platform/compute.py` runs heavy Pillow/NumPy/OpenCV analysis (such as Auto-adjust) in spawned worker processes without touching SQLite or claims; tests use `InlineComputePool`.
+- **Compute pool.** `platform/compute.py` runs heavy Pillow/NumPy/OpenCV analysis (Auto-adjust and the image, video, and timeline editors' Auto buttons) in spawned worker processes without touching SQLite or claims; tests use `InlineComputePool`.
 
 ### Frontend layers and contracts
 
@@ -126,17 +126,17 @@ Modules under `frontend/src/` import strictly downward (no sibling imports):
 | 0 | `shared` | UI primitives, hooks, helpers, `Command` contract, `OverlayHost`, generated API types |
 
 - **Entity order.** Entities may import only earlier entities in this order: `preferences`, `caption`, `asset`, `edit`, `folder`, `service`, `operation`, `comfy`, `project`, `navigation`.
-- **State split.** Server data lives in TanStack Query (with revision-based folder delta sync and unified `run_progress` SSE updates); UI state lives in small Zustand stores (selection, search/filters, overlays, viewer, activity panel).
-- **Contracts.** Operations register typed `OperationUi` entries via `defineOperation` in `features/operations/registry.ts`; palette, toolbar, card actions, selection bar, and shortcuts share `Command<Context>`; dialogs compose `DialogShell` through `OverlayHost`; image, video, and audio editors share `useEditSession` (and timeline shares `historyCore`); Review shares only the editor-free `features/viewer/MediaStage.tsx`.
+- **State split.** Server data lives in TanStack Query (with revision-based folder delta sync and unified `run_progress` SSE updates); UI state lives in small Zustand stores (selection, search/filters, overlays, viewer, activity panel) consumed directly via granular selectors (`useSelectionMode`, `useIsPathSelected`, `useHasActiveFilters`, `useInspectedPath`). `AppContent` lays out the frame and mounts `ShellHosts` (`GallerySessionSync`, `FolderAutomationSync`, `OverlayHost`) without holding dialog, filter, or selection state.
+- **Contracts.** Operations register metadata in `entities/operation/definitions/` and typed `OperationUi` forms via `defineOperation` in `features/operations/registry.ts`; palette, toolbar, card actions, selection bar, and shortcuts share `Command<Context>`; all dialogs compose `DialogShell` through `OverlayHost` (`overlays.open` / `useOverlaySlot`, with review suspension derived from `hasOpenOverlay || editorOpen`); image, video, and audio editors share `useEditSession` (and timeline shares `historyCore`); Review shares only the editor-free `features/viewer/MediaStage.tsx`.
 
 ## Extension guides
 
 ### Adding an operation
 
-1. **Backend:** Define the settings model in the owning package's `wire.py`, implement the `Operation` (`settings`, `plan`, `run`, `verdict`, optional `prepare`/`sample`/`memory`/`undo`, using `ctx.changes` and `ctx.slot(...)`) in one module under `modules/<domain>/operations/` (or `library/operations/`), and register it in `app/catalog.py`, `engine/wire.py` (`JobType`), `engine/constants.py`, and (if workflow-eligible) `workflows/wire.py`.
-2. **Generate types:** Run `<python> scripts/generate_types.py` so `OperationId`, `OperationSettings`, and `RememberedSettings` update automatically.
-3. **Frontend:** Add one form + `defineOperation(...)` module under `frontend/src/features/operations/forms/` and register it in `features/operations/registry.ts` (TypeScript requires every `OperationId` to be registered) alongside display metadata in `entities/operation/{jobMeta.tsx,jobInsights.ts,automationPreferences.ts}` and `entities/preferences/jobFilterPreferences.ts`.
-4. **Tests:** Add plan and execution unit tests on the backend (including 10k-file plan speed when scanning a folder) and form/registry tests on the frontend.
+1. **Backend:** Define the settings model in the owning package's `wire.py`, implement the `Operation` (`settings`, `plan`, `run`, `verdict`, optional `prepare`/`prepare_plan`/`sample`/`memory`/`step_settings`/`undo`, using `ctx.changes` and `ctx.slot(...)`) in one module under `modules/<domain>/operations/` (or `library/operations/`), and register it once in `app/catalog.py`. Labels, menu order (`OPERATION_ORDER`), `AutomationSettingsResponse`, and workflow step schemas derive from the catalog automatically.
+2. **Generate types:** Run `<python> scripts/generate_types.py` so `OPERATION_ORDER`, `JOB_TYPE_LABELS`, `JobType`, `OperationId`, `OperationSettings`, `RememberedSettings`, `OperationSampleResponse`, and `WorkflowStep` update automatically.
+3. **Frontend:** Add one definition file under `frontend/src/entities/operation/definitions/` and register it in `entities/operation/definitions/registry.ts` (icon, group, descriptions, done words, timing keys, defaults, and step summary), then add its form (`defineOperation(...)`) under `frontend/src/features/operations/forms/` and register it in `features/operations/registry.ts`. Activity, filters, the command palette, workflows, and the job sheet read those registries automatically, and TypeScript requires every `OperationId` to be registered.
+4. **Tests:** Add plan and execution unit tests on the backend (including deterministic 10k-file cached-plan scan-count tests when scanning a folder) and form/registry tests on the frontend.
 
 ### Adding a companion file
 
@@ -277,6 +277,7 @@ Before the first end-to-end run, install Chromium once with `npx playwright inst
 | Task | Command |
 | --- | --- |
 | Check FFmpeg selection | `<python> scripts/check_ffmpeg.py` |
+| Run performance benchmark | `<python> scripts/benchmark.py` |
 | Install Git hooks on Windows | `scripts/install-git-hooks.ps1` |
 | Install Git hooks on Linux/macOS | `scripts/install-git-hooks.sh` |
 
