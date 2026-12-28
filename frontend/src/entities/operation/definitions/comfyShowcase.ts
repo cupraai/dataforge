@@ -1,10 +1,10 @@
-import { iconImages } from "@/shared/icons";
+import { iconComfyUi } from "@/shared/icons";
 import { defineOperationMeta } from "./types";
 
 export const comfyShowcaseDefinition = defineOperationMeta({
   id: "comfy_showcase",
   group: "integrations",
-  icon: iconImages,
+  icon: iconComfyUi,
   startUi: "dialog",
   menuDescription: "Create a showcase for a LoRA or compare LoRA versions with a ComfyUI workflow.",
   requires: {

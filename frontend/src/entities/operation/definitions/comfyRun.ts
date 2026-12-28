@@ -1,11 +1,11 @@
 import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
-import { iconWorkflow } from "@/shared/icons";
+import { iconComfyUi } from "@/shared/icons";
 import { defineOperationMeta, joinSummary, quoted } from "./types";
 
 export const comfyRunDefinition = defineOperationMeta({
   id: "comfy_run",
   group: "integrations",
-  icon: iconWorkflow,
+  icon: iconComfyUi,
   startUi: "dialog",
   menuDescription: "Edit files for review, or make new ones, with a ComfyUI workflow.",
   // A step can only use a preset that edits files.

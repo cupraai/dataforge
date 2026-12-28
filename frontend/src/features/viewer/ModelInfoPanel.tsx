@@ -3,7 +3,7 @@ import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { metadataAsJson, metadataEntries, modelFacts } from "@/entities/asset/model/modelInfo";
 import { canShowcase } from "@/entities/asset/model/modelKind";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
-import { iconCheck, iconCopy, iconImages } from "@/shared/icons";
+import { iconCheck, iconComfyUi, iconCopy } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
@@ -54,7 +54,7 @@ export function ModelSummary({ item, onShowcase }: { item: ModelItem; onShowcase
         </p>
       )}
       {showcase && (
-        <Button icon={iconImages} className="model-info__showcase" onClick={onShowcase}>
+        <Button icon={iconComfyUi} className="model-info__showcase" onClick={onShowcase}>
           Showcase...
         </Button>
       )}

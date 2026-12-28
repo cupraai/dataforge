@@ -25,6 +25,7 @@ import {
 } from "./jobs";
 import { job } from "@/test/fixtures";
 import {
+  iconComfyUi,
   iconMessageSquareSparkle,
   iconMessageSquareSquiggle,
   iconMessageSquareText,
@@ -80,6 +81,8 @@ describe("job type display", () => {
     expect(jobIcon(makeJob({ job_type: "set_captions" }))).toBe(iconMessageSquareText);
     expect(jobIcon(makeJob({ job_type: "check_caption_rules" }))).toBe(iconMessageSquareSquiggle);
     expect(jobIcon(makeJob({ job_type: "verify_captions" }))).toBe(iconMessageSquareWarning);
+    expect(jobIcon(makeJob({ job_type: "comfy_run" }))).toBe(iconComfyUi);
+    expect(jobIcon(makeJob({ job_type: "comfy_showcase" }))).toBe(iconComfyUi);
   });
 });
 

@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 
 export type AppIcon = LucideIcon;
 
-export { iconAiToolkit, iconComfyUi } from "./brandIcons";
+export { iconComfyUi } from "./brandIcons";
 
 export {
   iconAdjustExposure,

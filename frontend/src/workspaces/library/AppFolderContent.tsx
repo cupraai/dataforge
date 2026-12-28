@@ -13,13 +13,7 @@ import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import type { FilterEmptyState } from "@/entities/folder/filters";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import type { FolderError } from "@/shared/api/http";
-import {
-  iconWorkflow,
-  iconTextCursorInput,
-  iconStar,
-  iconTrash2,
-  iconImport,
-} from "@/shared/icons";
+import { iconComfyUi, iconTextCursorInput, iconStar, iconTrash2, iconImport } from "@/shared/icons";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { formatCount } from "@/shared/lib/format";
 import { useUiSettings } from "@/entities/preferences/uiPreferences";
@@ -222,7 +216,7 @@ export function AppFolderContent({
                                 </Button>
                               )}
                               {onGenerateComfy && (
-                                <Button icon={iconWorkflow} onClick={onGenerateComfy}>
+                                <Button icon={iconComfyUi} onClick={onGenerateComfy}>
                                   Generate with ComfyUI
                                 </Button>
                               )}

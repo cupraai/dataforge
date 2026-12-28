@@ -19,9 +19,9 @@ import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconChevronsUpDown,
   iconCircleCheck,
+  iconComfyUi,
   iconCopy,
   iconInfo,
-  iconWorkflow,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { isJsonCaption, readableJson } from "@/entities/caption/jsonCaption";
@@ -569,7 +569,7 @@ export function ComfyWorkflowDialog({
             )}
             {onGenerate && generation && (
               <Button
-                icon={iconWorkflow}
+                icon={iconComfyUi}
                 onClick={() => {
                   // Closed first: the job sheet opens as a dialog of its own, not over this one.
                   onClose();
