@@ -50,20 +50,6 @@ jobs:
       - name: Verify the application's FFmpeg version
         run: backend/.venv/bin/python scripts/check_ffmpeg.py "$FFMPEG_VERSION"
 
-      - name: Record Linux golden media baseline
-        working-directory: backend
-        env:
-          DATAFORGE_DISABLE_DOTENV: "1"
-          UPDATE_GOLDEN: "1"
-        run: .venv/bin/python -m unittest test_golden_media
-
-      - name: Upload Linux golden media baseline
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: golden-media-linux
-          path: backend/testdata/golden_media/linux.json
-          retention-days: 1
-
       - name: Run backend checks
         env:
           DATAFORGE_DISABLE_DOTENV: "1"

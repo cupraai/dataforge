@@ -478,9 +478,8 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 f"/api/operations/set_captions/start?path={quote(str(root))}",
                 json={"settings": {"caption": "Hi.", "overwrite": True}},
             )
-
-        self.assertEqual(resp.status_code, 200, resp.text)
-        wait_for_job(resp.json()["id"])
+            self.assertEqual(resp.status_code, 200, resp.text)
+            wait_for_job(resp.json()["id"])
 
 
 if __name__ == "__main__":
