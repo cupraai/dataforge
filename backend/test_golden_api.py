@@ -829,7 +829,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
 
         comfy_handler = _make_comfy_handler()
 
-        def comfy_factory(_timeout: float) -> httpx.Client:
+        def comfy_factory(_timeout: float, **_kw: Any) -> httpx.Client:
             return mock_comfy_client(comfy_handler)
 
         fizgig_job = ExternalJobResponse(
@@ -882,7 +882,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             test_ctx.settings.load()
             automation_settings.forget_folder_settings(test_ctx.db)
             gallery_display_settings.forget_folder_views(test_ctx.db)
-            test_ctx.events.clear_subscribers_for_tests()
+            test_ctx.events.clear_subscribers()
             test_ctx.watch.clear()
             test_ctx.snapshots.clear()
             test_ctx.training.reset_snapshot()
@@ -942,7 +942,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             finally:
                 watermark_image_path().unlink(missing_ok=True)
                 reset_job_manager(test_ctx.engine)
-                test_ctx.events.clear_subscribers_for_tests()
+                test_ctx.events.clear_subscribers()
                 test_ctx.watch.clear()
                 test_ctx.snapshots.clear()
                 test_ctx.training.reset_snapshot()
@@ -1000,7 +1000,7 @@ def _assert_no_machine_leaks(serialized: str, paths: dict[str, Path]) -> None:
 
 def _fake_vision_context(reply: str) -> Any:
     @contextmanager
-    def _open_client() -> Generator[FakeChatClient]:
+    def _open_client(*_args: Any, **_kwargs: Any) -> Generator[FakeChatClient]:
         fake = FakeChatClient(reply)
         try:
             yield fake
@@ -1427,7 +1427,7 @@ class GoldenApiTests(unittest.TestCase):
                         "initial_frame": lines[0],
                         "heartbeat": json.loads(lines[1].removeprefix("data: ")),
                     }
-            app.state.context.events.clear_subscribers_for_tests()
+            app.state.context.events.clear_subscribers()
 
             # Preferences & settings
             results["GET /api/preferences/ui"] = self._json_entry(

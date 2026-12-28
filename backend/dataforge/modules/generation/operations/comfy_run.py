@@ -60,6 +60,7 @@ from dataforge.modules.generation.wire import (
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
 from dataforge.platform.files.paths import path_leaf_name
+from dataforge.platform.settings import EffectiveSettings
 
 
 def comfy_run_generates(
@@ -149,6 +150,7 @@ def run_comfy_run_job(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     # The preset may have changed kind while queued; each half revalidates the rest.
     if _generates_or_refuse(preset, source, mode, edits_only=edits_only):
@@ -168,6 +170,7 @@ def run_comfy_run_job(
             acquire_slot=acquire_slot,
             changes=changes,
             run_id=run_id,
+            app_settings=app_settings,
         )
     return run_comfy_process_job(
         folder,
@@ -182,6 +185,7 @@ def run_comfy_run_job(
         acquire_slot=acquire_slot,
         changes=changes,
         run_id=run_id,
+        app_settings=app_settings,
     )
 
 
@@ -493,6 +497,7 @@ def _run_comfy_run(
         acquire_slot=ctx.slot,
         changes=ctx.changes,
         run_id=ctx.run_id,
+        app_settings=ctx.settings,
     )
     return generation_result(raw)
 

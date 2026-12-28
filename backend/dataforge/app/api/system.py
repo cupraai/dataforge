@@ -35,7 +35,7 @@ def read_vision_llm_info(
 ) -> VisionLlmInfoResponse:
     effective = context.settings.effective()
     configured = get_openai_model(effective)
-    with model_client() as client:
+    with model_client(effective) as client:
         served = read_served_model(client, configured)
     context.service_status.record("vision", effective, reachable=served.reachable)
     return VisionLlmInfoResponse(

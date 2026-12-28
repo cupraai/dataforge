@@ -20,6 +20,16 @@ from dataforge.app.context import (
     create_context,
     get_context,
 )
+from dataforge.assets.edit_state import begin_edit
+from dataforge.assets.probe.stills import video_frame_max_pixels_for_seconds
+from dataforge.modules.captions.model_media import media_kind_max_pixels
+from dataforge.modules.captions.operations.auto_caption import get_draft_caption_threshold
+from dataforge.modules.system.gpu_memory import GpuProcessMemoryCache, service_ports
+from dataforge.modules.training.fizgig import FizgigTrainer
+from dataforge.modules.training.ostris import open_ostris_client
+from dataforge.modules.training.ostris_trainer import OstrisTrainer
+from dataforge.platform.comfy.client import open_comfy_client
+from dataforge.platform.model_server.client import model_client
 from dataforge.platform.wire import AppSettingsUpdate
 
 EXPECTED_TABLES = {
@@ -187,6 +197,91 @@ class AppContextIsolationTests(unittest.TestCase):
             ctx_a.favorites.add(str(fav_dir))
             self.assertIn(str(fav_dir.resolve()), ctx_a.favorites.get_paths())
             self.assertNotIn(str(fav_dir.resolve()), ctx_b.favorites.get_paths())
+
+    def test_db_saved_settings_and_trash_reach_clients_and_services(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = create_context(db_path=Path(tmp) / "overrides.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+            ctx.settings.update(
+                AppSettingsUpdate(
+                    vision_base_url="http://127.0.0.1:19101/v1",
+                    vision_api_key="db-key",
+                    vision_model="db-vision-model",
+                    comfy_base_url="http://127.0.0.1:19102",
+                    draft_caption_threshold=321,
+                    image_max_pixels=250_000,
+                    video_frame_max_pixels=180_000,
+                    ai_toolkit_base_url="http://127.0.0.1:19103",
+                    fizgig_base_url="http://127.0.0.1:19104",
+                )
+            )
+            eff = ctx.settings.effective()
+
+            with patch.dict("os.environ", {}, clear=True):
+                with (
+                    patch("openai.DefaultHttpxClient"),
+                    patch("openai.OpenAI") as mock_openai,
+                ):
+                    with model_client(eff) as vision_client:
+                        self.assertIs(vision_client, mock_openai.return_value)
+                    kwargs = mock_openai.call_args.kwargs
+                    self.assertEqual(kwargs["base_url"], eff.vision_base_url)
+                    self.assertEqual(kwargs["api_key"], "db-key")
+
+                with patch("httpx.Client") as mock_httpx:
+                    with open_comfy_client(1.0, settings=eff):
+                        pass
+                    self.assertEqual(mock_httpx.call_args.kwargs["base_url"], eff.comfy_base_url)
+
+                self.assertEqual(get_draft_caption_threshold(eff), 321)
+                self.assertEqual(media_kind_max_pixels("image", settings=eff), 250_000)
+                self.assertEqual(video_frame_max_pixels_for_seconds(None, settings=eff), 180_000)
+
+                fizgig = FizgigTrainer(settings=ctx.settings)
+                self.assertEqual(fizgig._base_url(), "http://127.0.0.1:19104")
+                ostris = OstrisTrainer(settings=ctx.settings)
+                ostris_eff = ostris._effective()
+                self.assertIsNotNone(ostris_eff)
+                with patch("httpx.Client") as mock_httpx:
+                    with open_ostris_client(1.0, settings=ostris_eff):
+                        pass
+                    self.assertEqual(
+                        mock_httpx.call_args.kwargs["base_url"], "http://127.0.0.1:19103"
+                    )
+
+                fizgig_adapter = ctx.training.trainers["fizgig"]
+                ostris_adapter = ctx.training.trainers["ai_toolkit"]
+                assert isinstance(fizgig_adapter, FizgigTrainer)
+                assert isinstance(ostris_adapter, OstrisTrainer)
+                self.assertIs(fizgig_adapter._settings, ctx.settings)
+                self.assertIs(ostris_adapter._settings, ctx.settings)
+                self.assertIs(ctx.system._gpu_cache._settings, ctx.settings)
+                cache = GpuProcessMemoryCache(settings=ctx.settings)
+                assert cache._settings is not None
+                ports = service_ports(cache._settings.effective())
+                self.assertEqual(
+                    ports,
+                    {
+                        19101: "Vision server",
+                        19102: "ComfyUI",
+                        19103: "AI-Toolkit",
+                        19104: "Fizgig",
+                    },
+                )
+
+            self.assertIs(ctx.changes.trash, ctx.trash)
+            folder = Path(tmp) / "media"
+            folder.mkdir()
+            media = write_image(folder, "frame.png")
+            with ctx.claims.claim([media], "edit"):
+                with ctx.changes.begin(paths=[media], activity="edit") as change:
+                    self.assertIs(change.trash_service, ctx.trash)
+                    with patch(
+                        "dataforge.assets.edit_state.adopt_if_replaced", return_value=False
+                    ) as mock_adopt:
+                        begin_edit(media, claims=ctx.claims, change=change)
+                        self.assertIs(mock_adopt.call_args.kwargs["trash"], ctx.trash)
 
 
 class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):

@@ -85,7 +85,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             issue = issue_file_path(media)
             issue.write_text('{"issues":[]}', encoding="utf-8")
 
-            with patch("dataforge.assets.delete.delete_path") as mock_delete:
+            with patch("dataforge.assets.changes.delete_path") as mock_delete:
                 result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             deleted_paths = [call.args[0] for call in mock_delete.call_args_list]
@@ -109,7 +109,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
 
             with patch(
-                "dataforge.assets.delete.delete_path",
+                "dataforge.assets.changes.delete_path",
                 side_effect=OSError("access denied"),
             ):
                 with self.assertRaises(OSError) as ctx:
@@ -123,7 +123,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "caption")
 
-            with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
+            with patch("dataforge.assets.changes.delete_path", side_effect=_fail_txt_only):
                 result = delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertEqual(result["deleted"], ["sunset.png"])
@@ -133,10 +133,10 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "caption")
-            with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
+            with patch("dataforge.assets.changes.delete_path", side_effect=_fail_txt_only):
                 delete_media_with_sidecars(media, changes=_ctx().changes)
 
-            with patch("dataforge.assets.delete.delete_path", lambda path, **_kw: path.unlink()):
+            with patch("dataforge.assets.changes.delete_path", lambda path, **_kw: path.unlink()):
                 result = delete_leftovers(media, [caption], changes=_ctx().changes)
 
             self.assertEqual(result["deleted"], ["sunset.txt"])
@@ -167,7 +167,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             stale = root / "sunset.png.edit-stale"
             stale.write_bytes(b"previous")
 
-            with patch("dataforge.assets.delete.delete_path", lambda path, **_kw: path.unlink()):
+            with patch("dataforge.assets.changes.delete_path", lambda path, **_kw: path.unlink()):
                 delete_media_with_sidecars(media, changes=_ctx().changes)
 
             self.assertFalse(stale.exists())

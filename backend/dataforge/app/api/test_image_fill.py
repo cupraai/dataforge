@@ -46,7 +46,7 @@ class FillRouteCase(ResultsFolder):
         # The worker opens its client after the start request answers.
         comfy = patch(
             "dataforge.modules.editing.fill.operations.open_comfy_client",
-            lambda _t: mock_comfy_client(refused),
+            lambda _t, **_kw: mock_comfy_client(refused),
         )
         comfy.start()
         self.addCleanup(comfy.stop)
@@ -153,7 +153,7 @@ class PresetTests(FillRouteCase):
     def test_presets_report_their_availability(self) -> None:
         with patch(
             "dataforge.app.api.image_fills.open_comfy_client",
-            lambda _timeout: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
+            lambda _timeout, **_kw: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
         ):
             response = client.get(url("/presets"))
 

@@ -905,7 +905,9 @@ class ExternalReplacementTests(unittest.TestCase):
             image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
             self._replace(media, BLUE)
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
                 response = image_edit.apply_image_edit(
                     media, ImageEditSpec(mirror_v=True), changes=self.changes
                 )
@@ -923,7 +925,9 @@ class ExternalReplacementTests(unittest.TestCase):
             image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True), changes=self.changes)
             self._replace(media, BLUE)
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
                 response = image_edit.revert_image_edit(media, changes=self.changes)
 
             self.assertTrue(response.replaced_externally)

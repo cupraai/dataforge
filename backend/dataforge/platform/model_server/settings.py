@@ -83,11 +83,12 @@ def build_sampling_extra_body(
     thinking: str,
     *,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
+    settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
-    profile = get_sampling_profile(thinking)
+    profile = get_sampling_profile(thinking, settings=settings)
 
     extra: dict[str, object] = {
-        "top_k": get_top_k(),
+        "top_k": get_top_k(settings),
         "min_p": profile.min_p,
     }
     if profile.repeat_penalty != NEUTRAL_REPEAT_PENALTY:
@@ -109,13 +110,13 @@ def build_sampling_extra_body(
     return extra
 
 
-def create_openai_client() -> Any:
+def create_openai_client(settings: EffectiveSettings | None = None) -> Any:
     """``call_with_retries`` owns retries; redirects stay off to prevent SSRF pivots."""
     from openai import DefaultHttpxClient, OpenAI, Timeout
 
     return OpenAI(
-        base_url=get_openai_base_url(),
-        api_key=get_openai_api_key(),
+        base_url=get_openai_base_url(settings),
+        api_key=get_openai_api_key(settings),
         timeout=Timeout(get_openai_timeout(), connect=CONNECT_TIMEOUT_SECONDS),
         max_retries=0,
         http_client=DefaultHttpxClient(follow_redirects=False),

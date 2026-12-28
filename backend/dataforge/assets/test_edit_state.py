@@ -251,7 +251,9 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
                 with _CLAIMS.claim([media], "render"):
                     start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
@@ -264,7 +266,9 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
                 with _CLAIMS.claim([media], "render"):
                     reverted = edit_sidecars.restore_backup(media, claims=_CLAIMS)
 

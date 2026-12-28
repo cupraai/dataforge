@@ -18,6 +18,7 @@ from dataforge.platform.model_server.settings import (
     get_openai_model,
     get_sampling_profile,
 )
+from dataforge.platform.settings import EffectiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +129,7 @@ class ModelSettings:
     model: str | None = None
     thinking: str = DEFAULT_THINKING
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING
+    app_settings: EffectiveSettings | None = None
 
 
 DEFAULT_MODEL_SETTINGS = ModelSettings()
@@ -139,8 +141,9 @@ def run_chat_completion(
     settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
 ) -> str | None:
     thinking_off = settings.thinking == "off"
-    profile = get_sampling_profile(settings.thinking)
-    resolved_model = settings.model if settings.model is not None else get_openai_model()
+    app = settings.app_settings
+    profile = get_sampling_profile(settings.thinking, settings=app)
+    resolved_model = settings.model if settings.model is not None else get_openai_model(app)
     outbound = messages
     if thinking_off:
         # Helps when extra_body kwargs are ignored.
@@ -150,12 +153,14 @@ def run_chat_completion(
         response = client.chat.completions.create(
             model=resolved_model,
             messages=outbound,
-            max_tokens=get_max_tokens(),
+            max_tokens=get_max_tokens(app),
             temperature=profile.temperature,
             top_p=profile.top_p,
             presence_penalty=profile.presence_penalty,
             extra_body=build_sampling_extra_body(
-                settings.thinking, preserve_thinking=settings.preserve_thinking
+                settings.thinking,
+                preserve_thinking=settings.preserve_thinking,
+                settings=app,
             ),
         )
     except Exception as exc:
@@ -205,8 +210,8 @@ def close_model_client(client: object) -> None:
 
 
 @contextmanager
-def model_client() -> Generator[Any]:
-    client = create_openai_client()
+def model_client(settings: EffectiveSettings | None = None) -> Generator[Any]:
+    client = create_openai_client(settings)
     try:
         yield client
     finally:

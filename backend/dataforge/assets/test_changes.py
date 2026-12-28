@@ -1478,8 +1478,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 return ok
 
             with (
-                patch("dataforge.assets.delete.restore_from_trash", side_effect=crash_after_media),
-                patch("dataforge.assets.changes.restore_from_trash", side_effect=fake_restore),
+                patch("dataforge.assets.changes.restore_from_trash", side_effect=crash_after_media),
                 patch("dataforge.assets.changes.delete_path", side_effect=fake_delete),
             ):
                 with self.assertRaises(SystemExit):
@@ -1492,7 +1491,8 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
                 # Recovery finishes restoring owned caption and returns foreign file to trash.
-                ctx.changes.recover(wait=True)
+                with patch("dataforge.assets.changes.restore_from_trash", side_effect=fake_restore):
+                    ctx.changes.recover(wait=True)
                 self.assertEqual(media.read_bytes(), b"IMG")
                 self.assertEqual(caption.read_bytes(), b"CAP")
                 self.assertFalse(foreign.exists())

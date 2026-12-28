@@ -14,7 +14,7 @@ from dataforge.platform.events import EventHub, Subscriber
 class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.events = EventHub()
-        self.addCleanup(self.events.clear_subscribers_for_tests)
+        self.addCleanup(self.events.clear_subscribers)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.presets = Path(temp.name)

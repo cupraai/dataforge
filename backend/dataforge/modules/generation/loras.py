@@ -14,6 +14,7 @@ from dataforge.platform.comfy.client import (
     fetch_lora_names,
     open_comfy_client,
 )
+from dataforge.platform.settings import EffectiveSettings
 
 #: AI-Toolkit saves ``<run>_000001500.safetensors`` every few steps and ``<run>.safetensors`` last.
 _NUMBERED_SAVE = re.compile(r"^(?P<run>.+)_(?P<step>\d{9})$")
@@ -39,10 +40,10 @@ def label_compared_loras(names: Sequence[str]) -> list[tuple[str, str]]:
     return [(lora.name, "final" if lora.step is None else f"step {lora.step}") for lora in loras]
 
 
-def list_comfy_loras() -> ComfyLorasResponse:
+def list_comfy_loras(*, settings: EffectiveSettings | None = None) -> ComfyLorasResponse:
     """Never raises: a stopped ComfyUI is just unavailable."""
     try:
-        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             names = fetch_lora_names(client)
     except ComfyUnavailableError:
         return ComfyLorasResponse(available=False)

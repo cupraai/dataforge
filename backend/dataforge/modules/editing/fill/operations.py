@@ -200,7 +200,7 @@ def _generate(
     _write_png(prepared.inputs.model_image, image_path)
     _write_png(prepared.inputs.model_mask, mask_path)
 
-    with open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS) as client:
+    with open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=ctx.settings) as client:
         settings = with_comfy_file_names(client, prepared.template, settings)
         image_ref = upload_media(client, image_path, name=image_path.name)
         mask_ref = upload_media(client, mask_path, name=mask_path.name)

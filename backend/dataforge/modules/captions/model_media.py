@@ -40,11 +40,16 @@ READ_ERROR = "read_error"
 FRAME_ERROR = "frame_error"
 
 
-def media_kind_max_pixels(media_kind: MediaKind, *, seconds: float | None = None) -> int:
-    """Resolved per call so env overrides apply."""
+def media_kind_max_pixels(
+    media_kind: MediaKind,
+    *,
+    seconds: float | None = None,
+    settings: EffectiveSettings | None = None,
+) -> int:
+    """Resolved per call so env and DB overrides apply."""
     if media_kind == "image":
-        return get_image_max_pixels()
-    return video_frame_max_pixels_for_seconds(seconds)
+        return get_image_max_pixels(settings)
+    return video_frame_max_pixels_for_seconds(seconds, settings=settings)
 
 
 def retry_jpeg_quality(attempt: int) -> int:
@@ -99,10 +104,12 @@ class MediaLoadError:
     message: str | None = None
 
 
-def load_media_images(media_path: Path) -> MediaFrames | MediaLoadError:
+def load_media_images(
+    media_path: Path, *, settings: EffectiveSettings | None = None
+) -> MediaFrames | MediaLoadError:
     """GIFs skip ``load_image_rgb``, which gives uncomposited RGB."""
     if media_kind_for(media_path) == "video":
-        keyframes = extract_video_keyframes(media_path)
+        keyframes = extract_video_keyframes(media_path, settings=settings)
         if keyframes is None or not keyframes.images:
             return MediaLoadError(FRAME_ERROR)
         return keyframes
@@ -180,7 +187,9 @@ def request_vision_text(
     """``attempt`` only reaches JPEG quality."""
     images_b64 = prepare_images_for_api(
         frames.images,
-        max_pixels=media_kind_max_pixels(media_kind, seconds=frames.seconds),
+        max_pixels=media_kind_max_pixels(
+            media_kind, seconds=frames.seconds, settings=settings.app_settings
+        ),
         quality=retry_jpeg_quality(attempt),
     )
     if not images_b64:

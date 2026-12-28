@@ -31,7 +31,7 @@ from dataforge.platform.files.publish import (
     sweep_publish_leftovers,
     unlink_quietly,
 )
-from dataforge.platform.files.trash import delete_path
+from dataforge.platform.files.trash import TrashService, delete_path
 from dataforge.platform.files.write import write_text_atomic
 
 logger = logging.getLogger(__name__)
@@ -144,20 +144,22 @@ def _require_claim(media: Path, claims: ClaimRegistry) -> None:
         raise RuntimeError(f"{media.name} was written without claiming it")
 
 
-def discard_edit_state(media: Path) -> None:
+def discard_edit_state(media: Path, *, trash: TrashService | None = None) -> None:
     """Send the backup, record and fill pixels to the bin."""
     for path in (backup_path_for(media), edit_spec_path(media), fill_assets_path(media)):
         if path.is_file():
-            delete_path(path)
+            delete_path(path, trash=trash)
 
 
-def adopt_if_replaced(media: Path, *, claims: ClaimRegistry) -> bool:
+def adopt_if_replaced(
+    media: Path, *, claims: ClaimRegistry, trash: TrashService | None = None
+) -> bool:
     """Make an externally replaced live file the new original; True if it was replaced."""
     _require_claim(media, claims)
     if not backup_path_for(media).is_file() or not _is_replaced(media, _read_record(media)):
         return False
     logger.info("%s changed outside DataForge; adopting it as the original", media.name)
-    discard_edit_state(media)
+    discard_edit_state(media, trash=trash)
     return True
 
 
@@ -298,7 +300,9 @@ def begin_edit(
     """The backup is a copy, never a rename, so a streamed path never vanishes."""
     # Sweep first: a publish cut off by a crash is finished here, never adopted.
     sweep_edit_temp_files(media.parent, claims=claims)
-    adopted = adopt_if_replaced(media, claims=claims)
+    adopted = adopt_if_replaced(
+        media, claims=claims, trash=change.trash_service if change is not None else None
+    )
 
     backup = backup_path_for(media)
     created_backup = False
@@ -367,7 +371,9 @@ def staged_edit(
 def restore_backup(media: Path, *, claims: ClaimRegistry, change: FileChange | None = None) -> bool:
     """False when the live file was replaced outside DataForge and adopted."""
     sweep_edit_temp_files(media.parent, claims=claims)
-    if adopt_if_replaced(media, claims=claims):
+    if adopt_if_replaced(
+        media, claims=claims, trash=change.trash_service if change is not None else None
+    ):
         return False
 
     backup = backup_path_for(media)

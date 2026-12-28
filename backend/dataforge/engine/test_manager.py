@@ -1376,7 +1376,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         manager._jobs["j1"] = Job(id="j1", folder="/tmp", job_type="strip_metadata")
         manager._queue.active_worker["/tmp"] = "j1"
         manager._cancel_flags["j1"] = threading.Event()
-        manager.clear_memory_for_tests()
+        manager.clear_memory()
         self.assertEqual(manager._jobs, {})
         self.assertEqual(manager._queue.queues, {})
         self.assertEqual(manager._queue.active_worker, {})

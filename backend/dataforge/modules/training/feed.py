@@ -24,6 +24,7 @@ from dataforge.modules.training.wire import (
 )
 from dataforge.platform.events import EventHub
 from dataforge.platform.revisions import RevisionCounter
+from dataforge.platform.settings import SettingsStore
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +50,13 @@ class TrainingService:
         fizgig_tokens: FizgigTokenStore | None = None,
         events: EventHub | None = None,
         revisions: RevisionCounter | None = None,
+        settings: SettingsStore | None = None,
     ) -> None:
         self.fizgig_tokens = fizgig_tokens if fizgig_tokens is not None else FizgigTokenStore()
         self.trainers: dict[ExternalTrainer, ExternalTrainerAdapter] = (
-            dict(trainers) if trainers is not None else create_trainers(self.fizgig_tokens)
+            dict(trainers)
+            if trainers is not None
+            else create_trainers(self.fizgig_tokens, settings=settings)
         )
         self._events = events if events is not None else EventHub()
         self._revisions = revisions if revisions is not None else RevisionCounter()

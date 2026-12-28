@@ -8,7 +8,7 @@ from pathlib import Path
 from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.stars import forget_star, restore_star, starred_at_text
-from dataforge.platform.files.trash import delete_path, restore_from_trash
+from dataforge.platform.files.trash import delete_path
 
 
 class MediaReappearedError(ValueError):
@@ -26,7 +26,7 @@ def _delete_each(
     recycled: list[Path] = []
     for path in paths:
         try:
-            if change.trash(path, trasher=delete_path):
+            if change.trash(path):
                 recycled.append(path)
             deleted.append(path)
         except OSError as exc:
@@ -50,7 +50,7 @@ def delete_media_with_sidecars(file_path: Path, *, changes: Changes) -> dict[str
         shared = companions.shared_stem_paths(file_path)
 
         try:
-            media_recycled = bool(change.trash(media, trasher=delete_path))
+            media_recycled = bool(change.trash(media))
         except OSError as exc:
             raise OSError(f"Failed to delete {file_path.name}: {exc}") from exc
 
@@ -111,7 +111,7 @@ def restore_media_with_sidecars(
         if related:
             change.plan_restore(*related, owner_media=media)
         try:
-            if not change.restore(media, commit_point=True, restorer=restore_from_trash):
+            if not change.restore(media, commit_point=True):
                 return {"restored": [], "missing": [str(media)], "failed": []}
         except OSError as exc:
             return {
@@ -125,11 +125,11 @@ def restore_media_with_sidecars(
 
         for path in related:
             try:
-                if not change.restore(path, owner_media=media, restorer=restore_from_trash):
+                if not change.restore(path, owner_media=media):
                     missing.append(str(path))
                     continue
                 if os.path.normcase(path) not in _owned_paths(media, changes.companions):
-                    delete_path(path)
+                    delete_path(path, trash=changes.trash)
                     failed.append({"path": str(path), "detail": f"Not a file of {media.name}"})
                     continue
             except OSError as exc:

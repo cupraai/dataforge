@@ -19,7 +19,7 @@ class NotificationRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         init_notifications_table()
         clear_notifications_for_tests()
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     def test_an_empty_feed_lists_nothing(self) -> None:
         response = client.get("/api/notifications")
@@ -88,7 +88,7 @@ class NotificationBroadcastTests(unittest.TestCase):
         import asyncio
 
         async def run() -> dict[str, object]:
-            events.clear_subscribers_for_tests()
+            events.clear_subscribers()
             with events.subscribe() as subscriber:
                 await asyncio.to_thread(
                     client.post,

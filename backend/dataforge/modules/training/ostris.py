@@ -93,9 +93,11 @@ def get_ostris_base_url(settings: EffectiveSettings | None = None) -> str:
     return (settings if settings is not None else resolve_env_settings()).ai_toolkit_base_url
 
 
-def open_ostris_client(timeout: float) -> httpx.Client:
+def open_ostris_client(
+    timeout: float, *, settings: EffectiveSettings | None = None
+) -> httpx.Client:
     """So a run keeps talking to the AI-Toolkit it started on."""
-    return httpx.Client(base_url=get_ostris_base_url(), timeout=timeout)
+    return httpx.Client(base_url=get_ostris_base_url(settings), timeout=timeout)
 
 
 def _first_process_config(job_config: dict[str, Any]) -> dict[str, Any]:
@@ -351,9 +353,11 @@ def wait_for_job_stop(
     raise OstrisJobStopError("Timed out waiting for the Ostris job to stop.")
 
 
-def stop_ostris_job_with_checkpoint(job_id: str) -> dict[str, Any]:
+def stop_ostris_job_with_checkpoint(
+    job_id: str, *, settings: EffectiveSettings | None = None
+) -> dict[str, Any]:
     try:
-        with open_ostris_client(OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS) as client:
+        with open_ostris_client(OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS, settings=settings) as client:
             job = fetch_ostris_job(client, job_id)
             if job is None:
                 raise OstrisJobStopError("Ostris job not found.")
@@ -367,7 +371,7 @@ def stop_ostris_job_with_checkpoint(job_id: str) -> dict[str, Any]:
             if status != "running":
                 raise OstrisJobStopError("Only running or queued Ostris jobs can be stopped.")
 
-            if not is_loopback_url(get_ostris_base_url()):
+            if not is_loopback_url(get_ostris_base_url(settings)):
                 raise OstrisJobStopError(
                     "Stopping a running AI-Toolkit job with a checkpoint requires a local "
                     "AI-Toolkit server."
@@ -450,9 +454,9 @@ def normalize_ostris_job(raw_job: dict[str, Any]) -> ExternalJobResponse | None:
     )
 
 
-def fetch_active_ostris_jobs() -> TrainerSnapshot:
+def fetch_active_ostris_jobs(*, settings: EffectiveSettings | None = None) -> TrainerSnapshot:
     try:
-        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             payload = _get_dict(client, OSTRIS_JOBS_PATH)
     except httpx.HTTPError, TypeError, ValueError:
         return TrainerSnapshot("ai_toolkit", available=False)

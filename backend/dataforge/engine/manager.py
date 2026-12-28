@@ -347,7 +347,7 @@ class JobManager:
         """Cancel active direct runs and drop remembered entries (for test isolation)."""
         self._direct.clear()
 
-    def clear_memory_for_tests(self) -> None:
+    def clear_memory(self) -> None:
         """Drop in-memory jobs, folder queues, and announcer state without touching SQLite."""
         with self._lock:
             self._jobs.clear()

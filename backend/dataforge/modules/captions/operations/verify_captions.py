@@ -62,6 +62,7 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
 
@@ -386,7 +387,7 @@ def process_media(
         return None, status, None
 
     media_kind = media_kind_for(media_path)
-    frames = load_media_images(media_path)
+    frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message
 
@@ -466,6 +467,7 @@ def run_verify_captions_job(
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
     changes: Changes,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     validate_verify_captions_folder(folder)
 
@@ -477,7 +479,11 @@ def run_verify_captions_job(
     media_files = filter_media_list(list_verify_captions_media(folder), selected_paths)
 
     with model_session(
-        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        model,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -629,6 +635,7 @@ def _run_verify_captions(
         selected_paths=scope.files,
         on_thinking=ctx.thinking_recorder,
         changes=ctx.changes,
+        app_settings=ctx.settings,
     )
     return caption_result(raw)
 

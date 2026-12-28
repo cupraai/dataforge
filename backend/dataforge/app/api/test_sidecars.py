@@ -166,7 +166,7 @@ class DeleteSidecarsTests(unittest.TestCase):
             write_issue_sidecar(second, 'Remove "dusk".')
             locked = issue_file_path(first)
 
-            def delete_or_lock(path: Path) -> None:
+            def delete_or_lock(path: Path, **_kw: object) -> None:
                 if path.name == locked.name:
                     raise OSError("in use")
                 delete_path(path)

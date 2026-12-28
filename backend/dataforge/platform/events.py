@@ -121,7 +121,7 @@ class EventHub:
             with self._lock:
                 self._subscribers.discard(subscriber)
 
-    def clear_subscribers_for_tests(self) -> None:
+    def clear_subscribers(self) -> None:
         with self._lock:
             self._subscribers.clear()
             self._closing = False

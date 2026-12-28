@@ -385,7 +385,10 @@ def process_media(
     """
     reference = reference or load_reference_caption(media_path)
     media_kind = media_kind_for(media_path)
-    ref_caption, status = _draft_caption(reference, caption_format, media_kind=media_kind)
+    threshold = get_draft_caption_threshold(settings.app_settings)
+    ref_caption, status = _draft_caption(
+        reference, caption_format, media_kind=media_kind, threshold=threshold
+    )
     if status != "ok" or ref_caption is None:
         return None, status, None, False
 
@@ -393,8 +396,8 @@ def process_media(
     # In the Prose format an Ideogram caption keeps its JSON, with the prose as its description.
     keeps_json = not ideogram and is_ideogram_caption(reference.text)
     # Only an Ideogram 4 run gets here with a description long enough to keep.
-    keep_description = len(ref_caption) > get_draft_caption_threshold()
-    frames = load_media_images(media_path)
+    keep_description = len(ref_caption) > threshold
+    frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message, False
 
@@ -443,7 +446,7 @@ def process_media(
             return ModelOutcome(status="api_error")
 
         clean_text = clean_model_text(raw_caption)
-        if len(clean_text.strip()) <= get_draft_caption_threshold():
+        if len(clean_text.strip()) <= threshold:
             return ModelOutcome(status="too_short", value=clean_text)
         if keeps_json:
             clean_text = with_ideogram_description(reference.text, clean_text)
@@ -603,6 +606,7 @@ def run_auto_caption_job(
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
     changes: Changes,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -612,7 +616,11 @@ def run_auto_caption_job(
     system_prompts = build_system_prompts(folder, caption_audio=caption_audio, ideogram=ideogram)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
     with model_session(
-        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        model,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -803,6 +811,7 @@ def _run_auto_caption(
         journal=caption_undo_journal(ctx),
         on_thinking=ctx.thinking_recorder,
         changes=ctx.changes,
+        app_settings=ctx.settings,
     )
     return caption_result(raw)
 

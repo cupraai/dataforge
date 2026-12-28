@@ -259,6 +259,8 @@ def create_context(
     def _warn_change(message: str) -> None:
         notification_service.record(message, "warning", source="job")
 
+    trash_service = trash if trash is not None else TrashService()
+
     file_changes = (
         changes
         if changes is not None
@@ -266,6 +268,7 @@ def create_context(
             db=database,
             claims=claim_registry,
             companions=companion_registry,
+            trash=trash_service,
             on_warning=_warn_change,
         )
     )
@@ -279,7 +282,6 @@ def create_context(
         compute if compute is not None else default_compute_pool(warmup=warm_auto_adjust_worker)
     )
     gate = comfy_gate if comfy_gate is not None else ComfyGate()
-    trash_service = trash if trash is not None else TrashService()
     cache_service = media_cache if media_cache is not None else MediaCache(settings=settings_store)
     if engine is None:
         from dataforge.engine.manager import JobManager
@@ -303,9 +305,9 @@ def create_context(
     training_service = (
         training
         if training is not None
-        else TrainingService(events=event_hub, revisions=revision_counter)
+        else TrainingService(events=event_hub, revisions=revision_counter, settings=settings_store)
     )
-    system_monitor = system if system is not None else SystemMonitor()
+    system_monitor = system if system is not None else SystemMonitor(settings=settings_store)
     thumbnail_service = (
         thumbnails if thumbnails is not None else ThumbnailService(media_cache=cache_service)
     )

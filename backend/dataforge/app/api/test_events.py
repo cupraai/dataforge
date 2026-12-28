@@ -84,7 +84,7 @@ def setUpModule() -> None:
 class JobEventTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         reset_job_manager()
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     async def test_a_job_pushes_its_progress_without_being_polled(self) -> None:
         with TempMediaFolder() as root:
@@ -117,7 +117,7 @@ class JobEventTests(unittest.IsolatedAsyncioTestCase):
 class JobNotificationEventTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         reset_job_manager()
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
         init_notifications_table()
         clear_notifications_for_tests()
 
@@ -153,7 +153,7 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
     """A test client would hang on the infinite stream."""
 
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     async def test_stream_announces_itself_then_carries_events(self) -> None:
         response = await stream_events()
@@ -203,7 +203,7 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(frame.removeprefix("data: ")), {"type": "heartbeat"})
 
     async def test_the_stream_ends_when_the_server_closes_streams(self) -> None:
-        self.addCleanup(events.clear_subscribers_for_tests)
+        self.addCleanup(events.clear_subscribers)
         frames = (await stream_events()).body_iterator
         self.assertEqual(await anext(frames), ": connected\n\n")
 

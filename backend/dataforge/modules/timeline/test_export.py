@@ -408,7 +408,7 @@ class SnapshotFollowsItsVideoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             source, video, snapshot = self.export_with_snapshot(root)
 
-            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.changes.delete_path", lambda path, **_kw: path.unlink()):
                 delete_media_with_sidecars(video, changes=changes)
 
             self.assertFalse(snapshot.exists())

@@ -42,6 +42,7 @@ from dataforge.platform.comfy.workflows import (
     resolve_custom_inputs,
 )
 from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.settings import EffectiveSettings
 
 
 def _source_file(source: Mapping[str, object]) -> tuple[Path, str]:
@@ -193,6 +194,7 @@ def run_comfy_generate_job(
     changes: Changes,
     comfy_gate=None,
     run_id: str | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     # The preset, file or start file may have changed while queued.
     workflow = validate_comfy_generate_folder(
@@ -227,7 +229,7 @@ def run_comfy_generate_job(
         if on_progress:
             on_progress(str(folder), f"Generation {index} of {count}", done, count, dict(stats))
 
-    client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS)
+    client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=app_settings)
     try:
         bare, media_ref = _start_run(client, workflow, start, generator.job_tag)
         seeded = bool((bare or workflow).seed_nodes)

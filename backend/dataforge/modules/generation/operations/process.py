@@ -69,6 +69,7 @@ from dataforge.platform.comfy.workflows import (
 )
 from dataforge.platform.files.publish import publish_replacing, unlink_quietly
 from dataforge.platform.imaging.io import ImageReadError, load_image_for_edit
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import ComfyInputValue
 
 # Omit ``cancelled`` and a cancelled run looks complete.
@@ -371,6 +372,7 @@ def run_comfy_process_job(
     changes: Changes,
     run_id: str | None = None,
     comfy_gate: ComfyGate | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     validate_comfy_process_folder(
         folder,
@@ -392,7 +394,7 @@ def run_comfy_process_job(
     job_tag = uuid.uuid4().hex[:8]
     client_id = uuid.uuid4().hex
 
-    client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS)
+    client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=app_settings)
     counter = {"index": 0}
     # Empty means run the graph as saved.
     typed_prompt = prompt_text.strip()

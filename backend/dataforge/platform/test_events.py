@@ -17,7 +17,7 @@ events = EventHub()
 
 class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     async def test_publish_reaches_every_subscriber(self) -> None:
         with events.subscribe() as first, events.subscribe() as second:
@@ -100,7 +100,7 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
 
 class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
         self.service = TrainingService(events=events)
 
     @asynccontextmanager
@@ -147,7 +147,7 @@ def _job(provider: ExternalTrainer, name: str) -> ExternalJobResponse:
 
 class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
         self.service = TrainingService(events=events)
 
     async def test_the_revision_moves_only_when_the_content_changes(self) -> None:

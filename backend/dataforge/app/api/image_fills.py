@@ -57,10 +57,11 @@ def _fill_operation_gone() -> HTTPException:
 
 
 @router.get("/media/image-fill/presets", response_model=FillPresetsResponse)
-def read_fill_presets() -> FillPresetsResponse:
+def read_fill_presets(context: ContextDep) -> FillPresetsResponse:
     """Whether Fast and Quality can run on ComfyUI, and what each lacks."""
-    with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS) as client:
-        return FillPresetsResponse(presets=describe_fill_presets(client))
+    effective = context.settings.effective()
+    with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=effective) as client:
+        return FillPresetsResponse(presets=describe_fill_presets(client, app_settings=effective))
 
 
 @router.post("/media/image-fill", response_model=ImageFillOperationResponse)

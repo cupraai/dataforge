@@ -339,7 +339,7 @@ class _IsolatedTrash:
         self.trash_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_path.write_text(json.dumps(entries, indent=2), encoding="utf-8")
 
-    def send(self, path: Path) -> bool:
+    def send(self, path: Path, **_kw: Any) -> bool:
         self.files_dir.mkdir(parents=True, exist_ok=True)
         entries = self._load()
         slot = f"{len(entries) + 1:04d}_{path.name}"
@@ -351,7 +351,7 @@ class _IsolatedTrash:
         self._save(entries)
         return True
 
-    def restore(self, original: Path) -> bool:
+    def restore(self, original: Path, **_kw: Any) -> bool:
         wanted = os.path.normcase(str(original.resolve(strict=False)))
         entries = self._load()
         for index in range(len(entries) - 1, -1, -1):
@@ -715,7 +715,7 @@ def _comfy_mock_factory() -> Callable[[float], httpx.Client]:
             return httpx.Response(200, json={"queue_running": [], "queue_pending": []})
         return httpx.Response(404, json={"error": path})
 
-    def factory(_timeout: float) -> httpx.Client:
+    def factory(_timeout: float, **_kw: Any) -> httpx.Client:
         return mock_comfy_client(handler)
 
     return factory
@@ -1147,7 +1147,7 @@ def _run_worker_cli(config_path: Path) -> int:
             stack.enter_context(
                 patch("dataforge.platform.files.trash.restore_from_trash", trash.restore)
             )
-            stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
+            stack.enter_context(patch("dataforge.assets.changes.restore_from_trash", trash.restore))
 
         tracer = _MutationTracer(watched, crash_at=crash_at, log_path=steps_path)
         tracer.install(stack, writer=writer)
@@ -1194,7 +1194,6 @@ def _restart_and_recover_in_process(
             )
             stack.enter_context(patch("dataforge.assets.changes.delete_path", trash.send))
             stack.enter_context(patch("dataforge.assets.changes.restore_from_trash", trash.restore))
-            stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
         ctx = create_test_context(db_path=db_path)
         try:
             ctx.engine.initialize()

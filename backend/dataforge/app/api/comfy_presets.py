@@ -40,9 +40,11 @@ router = APIRouter()
 
 
 @router.get("/automation/comfy-showcase/loras", response_model=ComfyLorasResponse)
-def list_comfy_showcase_loras() -> ComfyLorasResponse:
+def list_comfy_showcase_loras(
+    context: AppContext = Depends(get_context),
+) -> ComfyLorasResponse:
     """Always a 200: a stopped ComfyUI is just unavailable."""
-    return list_comfy_loras()
+    return list_comfy_loras(settings=context.settings.effective())
 
 
 @router.get("/automation/comfy-showcase/sets", response_model=ComfyShowcaseSetsResponse)
@@ -76,7 +78,7 @@ def list_comfy_process_presets(
     context: AppContext = Depends(get_context),
 ) -> ComfyPresetsResponse:
     """And whether ComfyUI is answering."""
-    available = probe_available()
+    available = probe_available(context.settings.effective())
     context.service_status.record("comfy", context.settings.effective(), reachable=available)
     return ComfyPresetsResponse(
         presets=[
@@ -103,9 +105,11 @@ def list_comfy_process_presets(
 
 
 @router.get("/automation/comfy-process/logs", response_model=ComfyLogsResponse)
-def get_comfy_process_logs() -> ComfyLogsResponse:
+def get_comfy_process_logs(
+    context: AppContext = Depends(get_context),
+) -> ComfyLogsResponse:
     """Always a 200: a stopped or too-old ComfyUI is just unavailable."""
-    lines = read_log_lines()
+    lines = read_log_lines(settings=context.settings.effective())
     if lines is None:
         return ComfyLogsResponse(available=False)
 

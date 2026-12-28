@@ -669,7 +669,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             with (
                 patch(
                     "dataforge.modules.captions.operations.verify_captions.load_media_images",
-                    side_effect=lambda _path: MediaFrames(images=frames),
+                    side_effect=lambda _path, **_kw: MediaFrames(images=frames),
                 ),
                 patch(
                     "dataforge.modules.captions.operations.verify_captions.verify_caption",

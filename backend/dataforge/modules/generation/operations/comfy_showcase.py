@@ -70,6 +70,7 @@ from dataforge.platform.comfy.workflows import (
     generation_seed_nodes,
 )
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from dataforge.platform.settings import EffectiveSettings
 
 #: Counted apart from the generations, all of which are kept.
 SHEET_ERROR = "sheet_error"
@@ -129,6 +130,7 @@ class _ShowcaseRun:
         acquire_slot: SlotAcquirer | None = None,
         changes: Changes,
         run_id: str | None = None,
+        app_settings: EffectiveSettings | None = None,
     ) -> None:
         self.folder = folder
         self.plan = plan
@@ -136,6 +138,7 @@ class _ShowcaseRun:
         self.should_cancel = should_cancel
         self.changes = changes
         self.run_id = run_id
+        self._app_settings = app_settings
         self.workflow = replace(plan.workflow, seed_nodes=generation_seed_nodes(plan.workflow))
         self.generator = Generator(
             folder,
@@ -317,7 +320,7 @@ class _ShowcaseRun:
         self.results.insert(0, self.generator.success_row(sheet, ["Showcase sheet"]))
 
     def run(self) -> None:
-        client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS)
+        client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=self._app_settings)
         try:
             self.prepare(client)
             for entry in self.plan.entries:
@@ -340,6 +343,7 @@ def run_comfy_showcase_job(
     acquire_slot: SlotAcquirer | None = None,
     changes: Changes,
     run_id: str | None = None,
+    app_settings: EffectiveSettings | None = None,
     **params: object,
 ) -> dict[str, object]:
     del selected_paths
@@ -355,6 +359,7 @@ def run_comfy_showcase_job(
         acquire_slot=acquire_slot,
         changes=changes,
         run_id=run_id,
+        app_settings=app_settings,
     )
     showcase.run()
     stats = showcase.stats
@@ -451,6 +456,7 @@ def _run_comfy_showcase(
         acquire_slot=ctx.slot,
         changes=ctx.changes,
         run_id=ctx.run_id,
+        app_settings=ctx.settings,
         **settings.model_dump(),
     )
     return generation_result(raw)

@@ -29,7 +29,7 @@ def _events_app(context) -> FastAPI:
 class AppServerShutdownTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.context = create_context()
-        self.addCleanup(self.context.events.clear_subscribers_for_tests)
+        self.addCleanup(self.context.events.clear_subscribers)
 
     async def test_shutdown_ends_an_open_stream_instead_of_cancelling_it(self) -> None:
         config = uvicorn.Config(

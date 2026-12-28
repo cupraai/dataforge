@@ -67,10 +67,12 @@ def get_qwen_min_side_px(settings: EffectiveSettings | None = None) -> int:
 MediaKind = Literal["image", "video"]
 
 
-def video_frame_max_pixels_for_seconds(seconds: float | None) -> int:
+def video_frame_max_pixels_for_seconds(
+    seconds: float | None, *, settings: EffectiveSettings | None = None
+) -> int:
     """From 7s it lerps down to the 512px-side floor at the 15s span cap."""
-    configured = get_video_frame_max_pixels()
-    floor = min(configured, get_video_frame_min_pixels())
+    configured = get_video_frame_max_pixels(settings)
+    floor = min(configured, get_video_frame_min_pixels(settings))
     if seconds is None or not math.isfinite(seconds) or seconds <= VIDEO_FRAME_SCALE_START_SECONDS:
         return configured
     if seconds >= VIDEO_FRAME_SCALE_END_SECONDS:
@@ -80,7 +82,9 @@ def video_frame_max_pixels_for_seconds(seconds: float | None) -> int:
     return round(configured + (floor - configured) * t)
 
 
-def resize_for_qwen(image: Image.Image, max_pixels: int) -> Image.Image:
+def resize_for_qwen(
+    image: Image.Image, max_pixels: int, *, settings: EffectiveSettings | None = None
+) -> Image.Image:
     """Fit to ``max_pixels`` on Qwen's 32-pixel grid, keeping shape; the side floor wins."""
     width, height = image.size
     current_pixels = width * height
@@ -89,7 +93,7 @@ def resize_for_qwen(image: Image.Image, max_pixels: int) -> Image.Image:
 
     scale = (max_pixels / current_pixels) ** 0.5
     short_side = min(width, height)
-    min_side = get_qwen_min_side_px()
+    min_side = get_qwen_min_side_px(settings)
     if short_side * scale < min_side:
         scale = min(1.0, min_side / short_side)
     # Keeps a side scaled exactly onto the floor from rounding down a cell.
@@ -126,13 +130,15 @@ class MediaFrames:
         return self.timestamps[-1] if self.timestamps else None
 
 
-def keyframe_count_for_seconds(seconds: float | None) -> int:
+def keyframe_count_for_seconds(
+    seconds: float | None, *, settings: EffectiveSettings | None = None
+) -> int:
     """Frames worth sampling for this length; short clips keep the floor."""
     if seconds is None or not math.isfinite(seconds) or seconds <= 0:
         return VIDEO_KEYFRAME_COUNT
 
-    wanted = get_keyframes_per_second() * math.ceil(seconds) + 2
-    return min(max(wanted, VIDEO_KEYFRAME_COUNT), get_max_video_keyframes())
+    wanted = get_keyframes_per_second(settings) * math.ceil(seconds) + 2
+    return min(max(wanted, VIDEO_KEYFRAME_COUNT), get_max_video_keyframes(settings))
 
 
 def _video_fps(cap, cv2) -> float | None:
@@ -154,13 +160,27 @@ def _frames_within(fps: float | None, max_seconds: float | None) -> int | None:
     return max(1, math.floor(max_seconds * fps))
 
 
-def _capped(image: Image.Image, seconds: float | None = None) -> Image.Image:
+def _capped(
+    image: Image.Image,
+    seconds: float | None = None,
+    *,
+    settings: EffectiveSettings | None = None,
+) -> Image.Image:
     """Applied as read, so 4K frames are never held whole."""
-    return resize_for_qwen(image, max_pixels=video_frame_max_pixels_for_seconds(seconds))
+    return resize_for_qwen(
+        image,
+        max_pixels=video_frame_max_pixels_for_seconds(seconds, settings=settings),
+        settings=settings,
+    )
 
 
 def _read_frame_at(
-    cap, cv2, frame_index: int, seconds: float | None = None
+    cap,
+    cv2,
+    frame_index: int,
+    seconds: float | None = None,
+    *,
+    settings: EffectiveSettings | None = None,
 ) -> tuple[Image.Image, float] | None:
     """The time is read right after decoding the frame."""
     cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
@@ -168,7 +188,12 @@ def _read_frame_at(
     if not ok:
         return None
     presented = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0) / 1000
-    return _capped(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), seconds), presented
+    return (
+        _capped(
+            Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), seconds, settings=settings
+        ),
+        presented,
+    )
 
 
 def _frame_timestamps(
@@ -183,12 +208,22 @@ def _frame_timestamps(
     return None if fps is None else [index / fps for index in indices]
 
 
-def _seek_keyframes(cap, cv2, total_frames: int, count: int, fps: float | None) -> MediaFrames:
+def _seek_keyframes(
+    cap,
+    cv2,
+    total_frames: int,
+    count: int,
+    fps: float | None,
+    *,
+    settings: EffectiveSettings | None = None,
+) -> MediaFrames:
     """Ends on the real last frame."""
     seconds = _video_seconds(fps, total_frames)
     wanted = keyframe_indices(total_frames, count)
     captured = {
-        index: frame for index in wanted if (frame := _read_frame_at(cap, cv2, index, seconds))
+        index: frame
+        for index in wanted
+        if (frame := _read_frame_at(cap, cv2, index, seconds, settings=settings))
     }
 
     last_wanted = wanted[-1] if wanted else 0
@@ -197,7 +232,7 @@ def _seek_keyframes(cap, cv2, total_frames: int, count: int, fps: float | None) 
         floor = max(captured, default=-1)
         limit = max(floor, last_wanted - TAIL_SEEK_LIMIT)
         for index in range(last_wanted - 1, limit, -1):
-            frame = _read_frame_at(cap, cv2, index, seconds)
+            frame = _read_frame_at(cap, cv2, index, seconds, settings=settings)
             if frame is not None:
                 captured[index] = frame
                 break
@@ -209,7 +244,14 @@ def _seek_keyframes(cap, cv2, total_frames: int, count: int, fps: float | None) 
     )
 
 
-def _streamed_keyframes(cap, cv2, count: int, limit: int | None = None) -> MediaFrames:
+def _streamed_keyframes(
+    cap,
+    cv2,
+    count: int,
+    limit: int | None = None,
+    *,
+    settings: EffectiveSettings | None = None,
+) -> MediaFrames:
     """Untimed: the halving stride breaks timestamps."""
     kept: list[Image.Image] = []
     last: Image.Image | None = None
@@ -235,7 +277,9 @@ def _streamed_keyframes(cap, cv2, count: int, limit: int | None = None) -> Media
         kept.append(last)
 
     return MediaFrames(
-        images=[_capped(kept[index]) for index in keyframe_indices(len(kept), count)]
+        images=[
+            _capped(kept[index], settings=settings) for index in keyframe_indices(len(kept), count)
+        ]
     )
 
 
@@ -244,6 +288,7 @@ def extract_video_keyframes(
     count: int | None = None,
     *,
     max_seconds: float | None = VIDEO_MAX_SECONDS,
+    settings: EffectiveSettings | None = None,
 ) -> MediaFrames | None:
     """Evenly spaced, first and last included, over the opening ``max_seconds``.
 
@@ -262,7 +307,9 @@ def extract_video_keyframes(
         fps = _video_fps(cap, cv2)
         limit = _frames_within(fps, max_seconds)
         if total_frames <= 0:
-            streamed = _streamed_keyframes(cap, cv2, count or VIDEO_KEYFRAME_COUNT, limit)
+            streamed = _streamed_keyframes(
+                cap, cv2, count or VIDEO_KEYFRAME_COUNT, limit, settings=settings
+            )
             return streamed if streamed.images else None
 
         if limit is not None:
@@ -270,9 +317,9 @@ def extract_video_keyframes(
         resolved = (
             count
             if count is not None
-            else keyframe_count_for_seconds(_video_seconds(fps, total_frames))
+            else keyframe_count_for_seconds(_video_seconds(fps, total_frames), settings=settings)
         )
-        seeked = _seek_keyframes(cap, cv2, total_frames, resolved, fps)
+        seeked = _seek_keyframes(cap, cv2, total_frames, resolved, fps, settings=settings)
         return seeked if seeked.images else None
     finally:
         cap.release()

@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
-from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
+from dataforge.platform.settings import EffectiveSettings, SettingsStore, resolve_env_settings
 
 #: Smaller holders are left to "other": a browser tab's few megabytes say nothing.
 MIN_PROCESS_BYTES = 16 * 1024 * 1024
@@ -321,7 +321,8 @@ def service_ports(settings: EffectiveSettings | None = None) -> dict[int, str]:
 class GpuProcessMemoryCache:
     """Thread-safe cache of listening TCP ports and per-PID GPU process metadata."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, settings: SettingsStore | None = None) -> None:
+        self._settings = settings
         self._lock = threading.Lock()
         self._listeners: tuple[float, dict[int, set[int]]] | None = None
         #: ``pid -> (looked up at, display name, service)``.
@@ -369,10 +370,11 @@ class GpuProcessMemoryCache:
                     process = psutil.Process(pid)
                 except psutil.Error:
                     continue
+                active_settings = self._settings.effective() if self._settings is not None else None
                 cached = (
                     now,
                     _display_name(process),
-                    service_of(process, service_ports(), self._listening_ports()),
+                    service_of(process, service_ports(active_settings), self._listening_ports()),
                 )
                 with self._lock:
                     self._services[pid] = cached

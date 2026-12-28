@@ -45,16 +45,18 @@ class WindowsCounterTests(unittest.TestCase):
 
 
 class ServiceTests(unittest.TestCase):
-    @patch("dataforge.modules.system.gpu_memory.effective_settings")
-    def test_names_only_the_services_this_machine_runs(self, settings: MagicMock) -> None:
-        settings.return_value = SimpleNamespace(
+    def test_names_only_the_services_this_machine_runs(self) -> None:
+        settings = SimpleNamespace(
             vision_base_url="http://127.0.0.1:8888/v1",
             comfy_base_url="http://localhost:8188",
             ai_toolkit_base_url="http://192.0.2.50:8675",
             fizgig_base_url="http://127.0.0.1:8081",
         )
 
-        self.assertEqual(service_ports(), {8888: "Vision server", 8188: "ComfyUI", 8081: "Fizgig"})
+        self.assertEqual(
+            service_ports(settings),  # type: ignore[arg-type]
+            {8888: "Vision server", 8188: "ComfyUI", 8081: "Fizgig"},
+        )
 
     def test_a_worker_takes_the_service_of_the_server_that_started_it(self) -> None:
         # llama-server under the Python launcher that listens on the vision port.

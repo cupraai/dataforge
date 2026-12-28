@@ -25,7 +25,6 @@ import threading
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
-from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -49,7 +48,7 @@ from dataforge.assets.rename_journal import (
 from dataforge.platform.db import Database
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.files.publish import copy_creation_time, publish_replacing, unlink_quietly
-from dataforge.platform.files.trash import delete_path, restore_from_trash
+from dataforge.platform.files.trash import TrashService, delete_path, restore_from_trash
 from dataforge.platform.files.write import publish_new_file, retry_while_locked, write_bytes_atomic
 
 logger = logging.getLogger(__name__)
@@ -590,6 +589,10 @@ class FileChange:
         self._created_dirs: list[str] = []
         self._closed = False
 
+    @property
+    def trash_service(self) -> TrashService | None:
+        return self._manager.trash
+
     def record_created_dir(self, directory: Path) -> None:
         """Remember a newly created subdirectory so undo recovery can remove it when empty."""
         resolved = str(resolve_path(directory))
@@ -1071,7 +1074,9 @@ class FileChange:
             self._steps.append(step)
         self._persist()
 
-        recycled = (trasher if trasher is not None else delete_path)(path)
+        recycled = (
+            trasher(path) if trasher is not None else delete_path(path, trash=self._manager.trash)
+        )
         step["status"] = "done"
         self._persist()
         return recycled
@@ -1110,7 +1115,11 @@ class FileChange:
             self._steps.append(step)
         self._persist()
 
-        restored = (restorer if restorer is not None else restore_from_trash)(path)
+        restored = (
+            restorer(path)
+            if restorer is not None
+            else restore_from_trash(path, trash=self._manager.trash)
+        )
         step["after_target"] = (
             stamp_file(path).to_dict() if restored else FileStamp(exists=False).to_dict()
         )
@@ -1133,12 +1142,14 @@ class Changes:
         db: Database | None = None,
         claims: ClaimRegistry | None = None,
         companions: CompanionRegistry | None = None,
+        trash: TrashService | None = None,
         volume_id_of: Callable[[Path], str | None] | None = None,
         on_warning: Callable[[str], None] | None = None,
     ) -> None:
         self._db = db
         self._claims = claims
         self._companions_override = companions
+        self._trash = trash
         self._volume_id_fn = volume_id_of if volume_id_of is not None else os_volume_id
         self._on_warning = on_warning
         self._recover_lock = threading.Lock()
@@ -1147,6 +1158,10 @@ class Changes:
         self._folder_locks: dict[str, threading.Lock] = {}
         self._active_recovery_threads: list[threading.Thread] = []
         self._in_settlement = threading.local()
+
+    @property
+    def trash(self) -> TrashService | None:
+        return self._trash
 
     def _is_active(self, change_id: str) -> bool:
         with self._state_lock:
@@ -1539,11 +1554,9 @@ class Changes:
 
         threads: list[threading.Thread] = []
         for volume_id, rows in by_volume.items():
-            # Preserve caller's ContextVar (e.g. scoped AppContext) inside the recovery worker.
-            caller_ctx = copy_context()
             thread = threading.Thread(
-                target=caller_ctx.run,
-                args=(self._recover_volume_rows, volume_id, rows),
+                target=self._recover_volume_rows,
+                args=(volume_id, rows),
                 name=f"changes-recover-{volume_id[:16]}",
                 daemon=True,
             )
@@ -1775,7 +1788,7 @@ class Changes:
                 elif kind == "trash":
                     target = Path(step["target"])
                     if target.exists():
-                        delete_path(target)
+                        delete_path(target, trash=self._trash)
             return
 
         if half_move and matched_k < len(steps):
@@ -1843,17 +1856,17 @@ class Changes:
                 elif kind == "trash":
                     target = Path(step["target"])
                     if target.exists():
-                        delete_path(target)
+                        delete_path(target, trash=self._trash)
                 elif kind == "restore":
                     target = Path(step["target"])
                     if target.exists():
                         continue
-                    if restore_from_trash(target):
+                    if restore_from_trash(target, trash=self._trash):
                         owner_raw = step.get("owner_media")
                         if isinstance(owner_raw, str) and not self._is_owned_by_media(
                             Path(owner_raw), target
                         ):
-                            delete_path(target)
+                            delete_path(target, trash=self._trash)
         else:
             # Roll back newly created pre-commit files (such as an unreferenced `.bak`).
             for step in reversed(steps[:matched_k]):

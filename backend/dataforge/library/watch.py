@@ -65,7 +65,7 @@ class FolderWatchService:
         self._watches: OrderedDict[str, dict[str, float]] = OrderedDict()
 
     def _scan(self, folder: str) -> int | None:
-        # Runs on an executor thread without ContextVars, so resolve self._snapshots directly.
+        # Runs on an executor thread using this service's explicit snapshots instance.
         snap = self._snapshots.refresh(Path(folder))
         return None if snap is None else snap.revision
 

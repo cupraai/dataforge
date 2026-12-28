@@ -117,7 +117,7 @@ def delete_folder(
     context: AppContext = Depends(get_context),
 ) -> FolderDeleteResponse:
     folder = resolve_folder(path)
-    parent, recycled = delete_empty_folder(folder)
+    parent, recycled = delete_empty_folder(folder, trash=context.trash)
     # Otherwise a recreated folder would come back as a favorite.
     context.favorites.remove(str(folder))
     return FolderDeleteResponse(

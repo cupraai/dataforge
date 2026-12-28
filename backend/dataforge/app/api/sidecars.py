@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from dataforge.app.api.resolve import resolve_folder
+from dataforge.app.context import ContextDep
 from dataforge.assets.constants import (
     DUPLICATE_SIDECAR_SUFFIX,
     ISSUE_SIDECAR_SUFFIX,
@@ -42,7 +43,7 @@ def _sweep_names(scan: FolderScan, kind: SidecarKind) -> list[str]:
 
 
 @router.post("/sidecars/delete", response_model=SidecarDeleteResponse)
-def delete_sidecars(request: SidecarDeleteRequest) -> SidecarDeleteResponse:
+def delete_sidecars(request: SidecarDeleteRequest, context: ContextDep) -> SidecarDeleteResponse:
     """Delete every sidecar of ``kind``; media is untouched."""
     folder_path = resolve_folder(request.folder)
 
@@ -55,7 +56,7 @@ def delete_sidecars(request: SidecarDeleteRequest) -> SidecarDeleteResponse:
     recycled = trash_available(folder_path)
     for name in _sweep_names(scan, request.kind):
         try:
-            if not delete_path(scan.files[name].path):
+            if not delete_path(scan.files[name].path, trash=context.trash):
                 recycled = False
         except OSError:
             failed.append(name)
