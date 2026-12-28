@@ -249,7 +249,7 @@ def _cpu_times() -> tuple[int, int] | None:
             return _linux_cpu_times()
         if sys.platform == "darwin":
             return _macos_cpu_times()
-    except OSError, ValueError, IndexError:
+    except OSError, ValueError, IndexError, AttributeError:
         pass
     return None
 
@@ -259,7 +259,7 @@ class _CpuLoadTracker:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._previous_cpu_times = _cpu_times()
+        self._previous_cpu_times: tuple[int, int] | None = None
         self._last_cpu_load_percent: float | None = None
 
     def read(self) -> float | None:
