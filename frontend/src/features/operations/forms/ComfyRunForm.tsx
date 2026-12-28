@@ -1,5 +1,6 @@
 import { useId, useMemo } from "react";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { SeedField } from "@/features/operations/ComfyNumberFields";
 import { ComfyPresetMap } from "@/features/operations/ComfyPresetMap";
 import { ComfyPromptField } from "@/features/operations/ComfyPromptField";
 import { CustomInputField } from "@/features/operations/CustomInputField";
@@ -214,26 +215,14 @@ export function ComfyRunForm({
       {(!seedBlocked || (selectedPreset?.inputs.length ?? 0) > 0) && (
         <div className="job-form__cols">
           {!seedBlocked && (
-            <Field label="Seed">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  type="number"
-                  inputMode="numeric"
-                  value={value.seed}
-                  disabled={disabled}
-                  placeholder={
-                    generating
-                      ? "Random"
-                      : selectedPreset?.saved_seed !== null &&
-                          selectedPreset?.saved_seed !== undefined
-                        ? String(selectedPreset.saved_seed)
-                        : "Preset's own"
-                  }
-                  onChange={(event) => onChange({ seed: event.target.value })}
-                />
-              )}
-            </Field>
+            <SeedField
+              text={value.seed}
+              disabled={Boolean(disabled)}
+              placeholder={
+                generating ? "Random" : String(selectedPreset?.saved_seed ?? "Preset's own")
+              }
+              onChange={(seed) => onChange({ seed })}
+            />
           )}
           {selectedPreset?.inputs.map((input) => (
             <CustomInputField

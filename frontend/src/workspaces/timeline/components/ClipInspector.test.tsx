@@ -318,15 +318,15 @@ describe("ClipInspector", () => {
 
     await user.clear(speed);
     await user.type(speed, "1.15x{Enter}");
-    expect(setSpeed).toHaveBeenLastCalledWith(1.15);
+    expect(setSpeed).toHaveBeenLastCalledWith(1.15, true);
 
     await user.clear(speed);
     await user.type(speed, "9{Enter}");
-    expect(setSpeed).toHaveBeenLastCalledWith(4);
+    expect(setSpeed).toHaveBeenLastCalledWith(4, true);
 
     await user.clear(speed);
     await user.type(speed, "0.1{Enter}");
-    expect(setSpeed).toHaveBeenLastCalledWith(0.25);
+    expect(setSpeed).toHaveBeenLastCalledWith(0.25, true);
   });
 
   it("sets a video's speed, fit and transform and unlinks its sound", async () => {
@@ -345,8 +345,8 @@ describe("ClipInspector", () => {
       target: { value: "45" },
     });
 
-    expect(setSpeed).toHaveBeenCalledWith(2);
-    expect(setSpeed).toHaveBeenLastCalledWith(1.5);
+    expect(setSpeed).toHaveBeenCalledWith(2, true);
+    expect(setSpeed).toHaveBeenLastCalledWith(1.5, true);
     expect(unlink).toHaveBeenCalled();
     expect(edit).toHaveBeenCalledWith({ fit: "fill" }, true);
     expect(edit).toHaveBeenCalledWith(
@@ -446,7 +446,7 @@ describe("ClipInspector", () => {
     const field = screen.getByRole("textbox", { name: "Length" });
     await user.clear(field);
     await user.type(field, "3s{Enter}");
-    expect(setLength).toHaveBeenCalledWith(3);
+    expect(setLength).toHaveBeenCalledWith(3, true);
     unmount();
 
     const { edit } = renderInspector({ selection: [sound] });

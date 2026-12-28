@@ -15,6 +15,7 @@ import {
   scaleForTargetWidth,
   secondsForFrameCount,
   trimForLength,
+  volumePercent,
 } from "@/features/editing/video/videoEdit";
 import { VIDEO_FRAME_RATES } from "@/shared/constants";
 import {
@@ -392,6 +393,7 @@ export function VideoEditPanel({
               min={0}
               max={Math.max(0, edit.draft.trimEnd - MIN_TRIM_SECONDS)}
               step={0.01}
+              nudge={0.1}
               digits={2}
               value={edit.ready ? edit.draft.trimStart : 0}
               disabled={locked}
@@ -404,6 +406,7 @@ export function VideoEditPanel({
               min={edit.draft.trimStart + MIN_TRIM_SECONDS}
               max={edit.ready ? edit.duration : 0}
               step={0.01}
+              nudge={0.1}
               digits={2}
               value={edit.ready ? edit.draft.trimEnd : 0}
               disabled={locked}
@@ -572,7 +575,7 @@ export function VideoEditPanel({
             step={5}
             origin={100}
             value={Math.round(edit.draft.volume * 100)}
-            display={formatVolume(edit.draft.volume)}
+            unit={volumePercent}
             disabled={locked}
             onChange={(percent) => {
               const next = percent / 100;

@@ -7,9 +7,11 @@ import type { Change, Story } from "@/workspaces/studio/lib/story";
 /** Typing becomes one undo step, and is saved, once it rests this long. */
 const TYPING_REST_MS = 900;
 
-interface EditOptions {
+export interface EditOptions {
   /** Names the text being typed: more of it joins the same undo step. */
   typing?: string;
+  /** False while a number is being dragged: the edit that lets go makes it one undo step. */
+  final?: boolean;
   /** Tells what happened, with an Undo beside it. */
   done?: string;
 }
@@ -59,12 +61,16 @@ export function useStoryEdits(
     };
     return {
       read: () => presentRef.current,
-      edit: (change, { typing, done } = {}) => {
+      edit: (change, { typing, done, final = true } = {}) => {
         if (typingRef.current?.field !== typing) settle();
         const next = change(presentRef.current);
         if (next === presentRef.current) return;
         presentRef.current = next;
         say(done ? notice.done(done) : null);
+        if (!final) {
+          preview(next);
+          return;
+        }
         if (typing === undefined) {
           commit(next);
           return;

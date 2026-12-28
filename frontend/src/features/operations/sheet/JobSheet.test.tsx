@@ -311,6 +311,21 @@ describe("JobSheet", () => {
     });
   });
 
+  it("sends a number that is still being typed when Ctrl+Enter runs the job", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const { onStartJob } = renderSheet({ initialJob: "batch_rename" });
+
+    await user.type(screen.getByLabelText("Name stem"), "ridge");
+    const start = screen.getByRole("textbox", { name: "Start number" });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Run on/ })).toBeEnabled());
+    await user.clear(start);
+    await user.type(start, "7{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
+    expect(onStartJob.mock.calls[0][1]).toMatchObject({ start_number: 7 });
+  });
+
   it("renders live Find & replace word diff and disables Search in Append mode", async () => {
     const user = userEvent.setup();
     installMockBackend();

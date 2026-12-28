@@ -36,10 +36,9 @@
     white-space: nowrap;
   }
 
+  &--scrub,
   &__scrub {
-    cursor: ew-resize;
-    touch-action: none;
-    user-select: none;
+    @include scrub-handle;
   }
 
   &__input {
@@ -51,15 +50,16 @@
     border: 0;
     background: transparent;
     color: var(--text);
+    cursor: inherit;
     @include inherit-font;
     font-size: var(--text-sm);
     text-align: right;
     @include tabular-nums;
     @include focus-ring-none;
-  }
 
-  &--form &__input {
-    text-align: left;
+    &:focus {
+      cursor: text;
+    }
   }
 
   &__unit {

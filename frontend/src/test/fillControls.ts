@@ -13,6 +13,7 @@ export function makeFillControls(overrides: Partial<ImageFillControls> = {}): Im
     setBrushFraction: vi.fn<(fraction: number) => void>(),
     stepBrush: vi.fn<(direction: 1 | -1) => void>(),
     brushRadius: 32,
+    brushUnit: { format: () => "64 px", parse: () => null },
     addStroke: vi.fn<(stroke: FillStroke) => void>(),
     undoStroke: vi.fn<() => void>(),
     clearStrokes: vi.fn<() => void>(),

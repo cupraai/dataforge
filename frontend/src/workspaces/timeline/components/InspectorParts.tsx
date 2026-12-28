@@ -1,14 +1,14 @@
-import { useId, useRef, useState, type ReactNode } from "react";
-import type { SliderUnit } from "@/entities/edit/sliderUnits";
+import { useId, useRef, type ReactNode } from "react";
 import type { Clip } from "@/workspaces/timeline/lib/timeline";
-import { useChanged } from "@/shared/hooks/useChanged";
 import { iconRotateCcw, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import type { ValueUnit } from "@/shared/lib/numberText";
 import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Slider } from "@/shared/ui/Slider";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { ValueField } from "@/shared/ui/ValueField";
 
 /** ``final`` is false while a control is still being dragged; only the final edit is recorded. */
 export type ClipEdit = (patch: Partial<Clip>, final: boolean) => void;
@@ -133,7 +133,7 @@ interface InspectorSliderProps {
   min: number;
   max: number;
   step: number;
-  unit: SliderUnit;
+  unit: ValueUnit;
   onChange: (value: number, final: boolean) => void;
   /** The untouched value: the fill grows from it, and the reset button returns to it. */
   resting?: number;
@@ -144,8 +144,8 @@ interface InspectorSliderProps {
 }
 
 /**
- * One setting in one line: name, slider, value to type, and reset. A release or key records one
- * undo step; only a moved slider commits, or rounding would change the value and clear redo.
+ * One setting in one line: name, slider, value to type or drag, and reset. A release or key records
+ * one undo step; only a moved slider commits, or rounding would change the value and clear redo.
  */
 export function InspectorSlider({
   label,
@@ -215,7 +215,7 @@ export function InspectorSlider({
         step={step}
         unit={unit}
         mixed={mixed}
-        onCommit={(next) => onChange(next, true)}
+        onChange={onChange}
       />
       {changed ? (
         <IconButton
@@ -231,90 +231,5 @@ export function InspectorSlider({
       )}
       {trailing}
     </div>
-  );
-}
-
-/** ``value`` moved onto the slider's grid of steps and inside its range. */
-function snap(value: number, min: number, max: number, step: number): number {
-  const stepped = min + Math.round((value - min) / step) * step;
-  return Number(Math.min(max, Math.max(min, stepped)).toFixed(10));
-}
-
-/**
- * Typed value, clamped to the `step` grid when the field is left, which Enter does; Escape reverts
- * and arrows step.
- */
-export function ValueField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  mixed = false,
-  className,
-  onCommit,
-}: {
-  /** The field's accessible name. */
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit: SliderUnit;
-  mixed?: boolean;
-  className: string;
-  onCommit: (value: number) => void;
-}) {
-  const shown = mixed ? "" : unit.format(value);
-  const [text, setText] = useState(shown);
-  const [invalid, setInvalid] = useState(false);
-  if (useChanged(shown)) {
-    setText(shown);
-    setInvalid(false);
-  }
-
-  const apply = () => {
-    if (text.trim() === shown) return;
-    const parsed = unit.parse(text);
-    setInvalid(false);
-    if (parsed === null) return setText(shown);
-    const next = snap(parsed, min, max, step);
-    setText(unit.format(next));
-    onCommit(next);
-  };
-  return (
-    <input
-      className={className}
-      value={text}
-      placeholder={mixed ? "Mixed" : undefined}
-      aria-label={label}
-      aria-invalid={invalid || undefined}
-      spellCheck={false}
-      autoComplete="off"
-      onFocus={(event) => event.currentTarget.select()}
-      onChange={(event) => {
-        setText(event.target.value);
-        setInvalid(false);
-      }}
-      onBlur={apply}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          if (text.trim() !== shown && unit.parse(text) === null) setInvalid(true);
-          else event.currentTarget.blur();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          setText(shown);
-          setInvalid(false);
-        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-          event.preventDefault();
-          const delta = step * (event.shiftKey ? 10 : 1) * (event.key === "ArrowUp" ? 1 : -1);
-          const next = snap(value + delta, min, max, step);
-          if (next !== value) onCommit(next);
-        }
-      }}
-    />
   );
 }

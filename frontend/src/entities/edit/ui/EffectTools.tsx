@@ -5,6 +5,7 @@ import {
   compileColorTransform,
   effectGradient,
 } from "@/entities/edit/colorAdjust";
+import { wholePercent } from "@/entities/edit/sliderUnits";
 import type { StyleEffect } from "@/shared/types";
 import { EditorSliderRow } from "./EditPanelParts";
 import { GradedThumb, NEUTRAL_GRADIENT } from "./GradedThumb";
@@ -84,7 +85,7 @@ export function EffectTools({
         step={1}
         origin={100}
         value={strength}
-        display={`${strength}%`}
+        unit={wholePercent}
         disabled={disabled || !effect}
         onChange={(next) => effect && onChange({ ...effect, strength: next / 100 })}
       />

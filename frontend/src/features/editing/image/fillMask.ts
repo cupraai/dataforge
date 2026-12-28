@@ -1,4 +1,5 @@
 import { screenDeltaToSource, type Orientation, type Size } from "@/shared/geometry/crop";
+import { readScaled, type ValueUnit } from "@/shared/lib/numberText";
 import { swapsAxes } from "./imageEdit";
 
 /** Brush strokes in EXIF-oriented original pixels, rasterized at Generate; undo pops a stroke. */
@@ -22,9 +23,19 @@ export const BRUSH_MIN_FRACTION = 0.005;
 export const BRUSH_MAX_FRACTION = 0.15;
 export const BRUSH_DEFAULT_FRACTION = 0.03;
 export const BRUSH_FRACTION_STEP = 0.005;
+/** Fine enough for a width typed in pixels. */
+export const BRUSH_FIELD_STEP = 0.0001;
 
 export function brushRadiusPx(fraction: number, source: Size): number {
   return Math.max(1, Math.round(fraction * Math.min(source.width, source.height)));
+}
+
+/** The brush's size as it paints: how wide it is in the picture's own pixels. */
+export function brushWidth(source: Size): ValueUnit {
+  return {
+    format: (fraction) => `${brushRadiusPx(fraction, source) * 2} px`,
+    parse: readScaled(2 * Math.min(source.width, source.height)),
+  };
 }
 
 export interface ScreenRect {

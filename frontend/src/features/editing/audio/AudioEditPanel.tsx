@@ -1,14 +1,21 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { AudioEdit } from "@/features/editing/audio/useAudioEdit";
-import { AUDIO_LEVELS, AUDIO_TRIM_STEP, formatPitch } from "@/features/editing/audio/audioEdit";
+import {
+  AUDIO_LEVELS,
+  AUDIO_TRIM_STEP,
+  formatPitch,
+  semitones,
+} from "@/features/editing/audio/audioEdit";
 import {
   MIN_TRIM_SECONDS,
   TRIM_LENGTH_PRESETS,
   formatVolume,
   hasTrimLength,
   trimForLength,
+  volumePercent,
 } from "@/features/editing/video/videoEdit";
 import { formatDurationPrecise } from "@/shared/lib/format";
+import type { ValueUnit } from "@/shared/lib/numberText";
 import {
   AUDIO_EQ_MAX_DB,
   AUDIO_HIGH_CUT_MAX_HZ,
@@ -28,14 +35,12 @@ import {
 } from "@/shared/icons";
 import {
   FADE_CURVES,
-  formatDecibels,
-  formatHertz,
-  formatHighCut,
   highCutDial,
   highCutFromDial,
   isEqIdentity,
   lowCutFromDial,
 } from "@/entities/edit/audioEffects";
+import { decibels, highCut, lowCut, seconds, wholeStrength } from "@/entities/edit/sliderUnits";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
@@ -57,6 +62,12 @@ import {
 import { VideoEditTimeline } from "@/features/editing/video/VideoEditTimeline";
 
 type ToolId = "trim" | "fades" | "volume" | "speed" | "eq" | "clean";
+
+/** Fades move in tenths, so a second decimal would always be zero. */
+const FADE_SECONDS: ValueUnit = {
+  format: (value) => `${value.toFixed(1)} s`,
+  parse: seconds.parse,
+};
 
 const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
   { id: "trim", railLabel: "Trim", title: "Trim", icon: iconScissors },
@@ -315,6 +326,7 @@ export function AudioEditPanel({
               min={0}
               max={Math.max(0, draft.trimEnd - MIN_TRIM_SECONDS)}
               step={0.01}
+              nudge={0.1}
               digits={2}
               value={edit.ready ? draft.trimStart : 0}
               disabled={locked}
@@ -327,6 +339,7 @@ export function AudioEditPanel({
               min={draft.trimStart + MIN_TRIM_SECONDS}
               max={edit.ready ? edit.duration : 0}
               step={0.01}
+              nudge={0.1}
               digits={2}
               value={edit.ready ? draft.trimEnd : 0}
               disabled={locked}
@@ -375,7 +388,7 @@ export function AudioEditPanel({
             step={0.1}
             origin={0}
             value={Math.min(draft.fadeIn, maxFade)}
-            display={`${draft.fadeIn.toFixed(1)} s`}
+            unit={FADE_SECONDS}
             disabled={locked}
             onChange={edit.setFadeIn}
           />
@@ -386,7 +399,7 @@ export function AudioEditPanel({
             step={0.1}
             origin={0}
             value={Math.min(draft.fadeOut, maxFade)}
-            display={`${draft.fadeOut.toFixed(1)} s`}
+            unit={FADE_SECONDS}
             disabled={locked}
             onChange={edit.setFadeOut}
           />
@@ -415,7 +428,7 @@ export function AudioEditPanel({
             step={5}
             origin={100}
             value={Math.round(draft.volume * 100)}
-            display={formatVolume(draft.volume)}
+            unit={volumePercent}
             disabled={locked}
             onChange={(percent) => edit.setVolume(percent / 100)}
           />
@@ -445,7 +458,7 @@ export function AudioEditPanel({
             step={1}
             origin={0}
             value={draft.pitch}
-            display={`${formatPitch(draft.pitch)} st`}
+            unit={semitones}
             disabled={locked}
             onChange={edit.setPitch}
           />
@@ -462,7 +475,7 @@ export function AudioEditPanel({
             step={5}
             origin={0}
             value={draft.effects.low_cut}
-            display={formatHertz(draft.effects.low_cut)}
+            unit={lowCut}
             disabled={locked}
             onChange={(value) => edit.setEffects({ low_cut: lowCutFromDial(value) })}
           />
@@ -473,7 +486,7 @@ export function AudioEditPanel({
             step={100}
             origin={AUDIO_HIGH_CUT_MAX_HZ}
             value={highCutDial(draft.effects)}
-            display={formatHighCut(highCutDial(draft.effects))}
+            unit={highCut}
             disabled={locked}
             onChange={(value) => edit.setEffects({ high_cut: highCutFromDial(value) })}
           />
@@ -484,7 +497,7 @@ export function AudioEditPanel({
             step={0.5}
             origin={0}
             value={draft.effects.bass}
-            display={formatDecibels(draft.effects.bass)}
+            unit={decibels}
             disabled={locked}
             onChange={(bass) => edit.setEffects({ bass })}
           />
@@ -495,7 +508,7 @@ export function AudioEditPanel({
             step={0.5}
             origin={0}
             value={draft.effects.mid}
-            display={formatDecibels(draft.effects.mid)}
+            unit={decibels}
             disabled={locked}
             onChange={(mid) => edit.setEffects({ mid })}
           />
@@ -506,7 +519,7 @@ export function AudioEditPanel({
             step={0.5}
             origin={0}
             value={draft.effects.treble}
-            display={formatDecibels(draft.effects.treble)}
+            unit={decibels}
             disabled={locked}
             onChange={(treble) => edit.setEffects({ treble })}
           />
@@ -522,11 +535,7 @@ export function AudioEditPanel({
             step={1}
             origin={0}
             value={Math.round(draft.effects.noise_reduction * 100)}
-            display={
-              draft.effects.noise_reduction <= 0
-                ? "Off"
-                : `${Math.round(draft.effects.noise_reduction * 100)}%`
-            }
+            unit={wholeStrength}
             disabled={locked}
             onChange={(value) => edit.setEffects({ noise_reduction: value / 100 })}
           />

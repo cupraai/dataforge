@@ -6,6 +6,7 @@ import {
   isEffectsIdentity,
 } from "@/entities/edit/audioEffects";
 import { IDENTITY_EPSILON, sameNumber } from "@/shared/geometry/editSpec";
+import { readScaled, type ValueUnit } from "@/shared/lib/numberText";
 import type {
   AudioEditSpec,
   AudioEffects,
@@ -155,3 +156,8 @@ export function formatPitch(semitones: number): string {
   if (semitones === 0) return "0";
   return semitones > 0 ? `+${semitones}` : `−${-semitones}`;
 }
+
+export const semitones: ValueUnit = {
+  format: (value) => `${formatPitch(value)} st`,
+  parse: readScaled(1),
+};

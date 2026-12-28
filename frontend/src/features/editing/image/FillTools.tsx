@@ -1,6 +1,7 @@
 import { useContext, useId, type KeyboardEvent } from "react";
 import type { ImageFillControls } from "@/features/editing/image/useImageFill";
 import {
+  BRUSH_FIELD_STEP,
   BRUSH_FRACTION_STEP,
   BRUSH_MAX_FRACTION,
   BRUSH_MIN_FRACTION,
@@ -145,7 +146,8 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
             step={BRUSH_FRACTION_STEP}
             origin={BRUSH_MIN_FRACTION}
             value={fill.brushFraction}
-            display={`${fill.brushRadius * 2} px`}
+            fieldStep={BRUSH_FIELD_STEP}
+            unit={fill.brushUnit}
             disabled={paintLocked}
             onChange={fill.setBrushFraction}
           />

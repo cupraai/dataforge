@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { DRAFT_GESTURE_MS, useDraftHistory } from "./useDraftHistory";
@@ -55,6 +55,25 @@ describe("useDraftHistory", () => {
     act(() => void result.current.undo());
 
     expect(result.current.draft).toEqual({ brightness: 0 });
+  });
+
+  it("makes a drag one step, also when it rests on the way", () => {
+    const { result } = setup();
+
+    act(() => result.current.setDraft({ brightness: 5 }));
+    pause();
+    fireEvent.pointerDown(document.body);
+    for (const brightness of [10, 15, 20]) {
+      act(() => result.current.setDraft({ brightness }));
+      pause();
+    }
+    fireEvent.pointerUp(document.body);
+    act(() => result.current.setDraft({ brightness: 30 }));
+
+    act(() => void result.current.undo());
+    expect(result.current.draft).toEqual({ brightness: 20 });
+    act(() => void result.current.undo());
+    expect(result.current.draft).toEqual({ brightness: 5 });
   });
 
   it("drops what was undone once a new change is made", () => {

@@ -116,6 +116,18 @@ export function useEditorCommands({
     else if (final) state.commit(result.project);
     else state.preview(result.project);
   };
+  /**
+   * For a number that is typed or dragged: from the project before the drag, so what follows goes
+   * back as far as it came. A value that is refused leaves the last one that was not.
+   */
+  const applyNumber = (result: NotedResult, final: boolean) => {
+    if (result.project && !final) {
+      state.preview(result.project);
+      say(null);
+    } else if (!apply(result) && final) {
+      state.commit(project);
+    }
+  };
   const applyThenSelect = (result: NotedResult, next: EditorSelection) => {
     if (apply(result)) onSelect(next);
   };
@@ -268,11 +280,16 @@ export function useEditorCommands({
     editOnly: (patch: Partial<Clip>, final: boolean) => only && editClip(only, patch, final),
     editEach: (patch: (clip: Clip) => Partial<Clip> | null, final: boolean) =>
       applyLive(updateClips(project, ids, patch), final),
-    setEachLength: (seconds: number) => apply(setClipsLength(project, ids, seconds)),
-    setStart: (seconds: number) => only && apply(setClipStart(project, only.id, seconds)),
-    setSourceIn: (seconds: number) => only && apply(slipClip(project, only.id, seconds)),
-    setLength: (seconds: number) => only && apply(setClipLength(project, only.id, seconds)),
-    setSpeed: (speed: number) => only && apply(setClipSpeed(project, only.id, speed)),
+    setEachLength: (seconds: number, final: boolean) =>
+      applyNumber(setClipsLength(state.settled, ids, seconds), final),
+    setStart: (seconds: number, final: boolean) =>
+      only && applyNumber(setClipStart(state.settled, only.id, seconds), final),
+    setSourceIn: (seconds: number, final: boolean) =>
+      only && applyNumber(slipClip(state.settled, only.id, seconds), final),
+    setLength: (seconds: number, final: boolean) =>
+      only && applyNumber(setClipLength(state.settled, only.id, seconds), final),
+    setSpeed: (speed: number, final: boolean) =>
+      only && applyNumber(setClipSpeed(state.settled, only.id, speed), final),
     addDissolve: () => only && apply(addDissolve(project, only.id)),
     /** From the project before the drag, so what follows goes back as far as it came. */
     setDissolveLength: (id: string, seconds: number, final: boolean) =>

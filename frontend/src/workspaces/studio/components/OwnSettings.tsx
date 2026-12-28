@@ -21,7 +21,7 @@ export function OwnSettings({ prompt, open: { workflow, settings } }: OwnSetting
         setting={setting}
         value={prompt.inputs[setting.name]}
         fallback={sharedFallback(setting, workflow)}
-        onChange={(value) => editor.edit(setOwn(prompt.id, setting.name, value))}
+        onChange={(value, final) => editor.edit(setOwn(prompt.id, setting.name, value), { final })}
       />
     ));
 }

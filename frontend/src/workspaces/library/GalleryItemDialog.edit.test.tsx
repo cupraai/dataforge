@@ -136,7 +136,7 @@ describe("GalleryItemDialog", () => {
       dialog: HTMLElement,
       speed: string,
     ) {
-      const field = within(dialog).getByRole("textbox", { name: "Exact speed" });
+      const field = within(dialog).getByRole("textbox", { name: "Speed value" });
       await user.clear(field);
       await user.type(field, `${speed}{Enter}`);
     }
@@ -447,7 +447,7 @@ describe("GalleryItemDialog", () => {
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
       await waitFor(() => {
-        expect(within(dialog).getByRole("textbox", { name: "Exact speed" })).toHaveValue("2.00");
+        expect(within(dialog).getByRole("textbox", { name: "Speed value" })).toHaveValue("2.00×");
       });
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
 

@@ -53,7 +53,9 @@ export function FrameTab({
         step={0.1}
         nudge={0.5}
         value={clipValueAt(clip, property, at) * 100}
-        onChange={(value) => onEdit(setValueAt(clip, property, at, (value ?? 0) / 100), true)}
+        onChange={(value, final) =>
+          onEdit(setValueAt(clip, property, at, (value ?? 0) / 100), final)
+        }
       />
       <KeyframeButton {...common} property={property} label={`position ${label}`} />
     </>
@@ -157,8 +159,8 @@ export function FrameTab({
                 step={0.1}
                 nudge={0.5}
                 value={edges[edge] * 100}
-                onChange={(value) =>
-                  onEdit(cropPatch(withCropEdge(crop, edge, (value ?? 0) / 100)), true)
+                onChange={(value, final) =>
+                  onEdit(cropPatch(withCropEdge(crop, edge, (value ?? 0) / 100)), final)
                 }
               />
             ))}

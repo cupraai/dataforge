@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fittedSize, type FitSize } from "@/entities/edit/sizeFit";
+import { megapixels } from "@/entities/edit/sliderUnits";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { operationSampleQueryOptions } from "@/entities/operation/operationCatalog";
 import {
@@ -98,9 +99,9 @@ export function ResizeForm({ value, onChange, disabled }: OperationFormProps<"re
         step={0.05}
         rest={1}
         value={value.megapixels}
-        format={(megapixels) => `${megapixels.toFixed(2)} MP`}
+        {...megapixels}
         disabled={locked}
-        onChange={(megapixels) => onChange({ megapixels })}
+        onChange={(size) => onChange({ megapixels: size })}
       />
 
       <div className="job-form__cols">

@@ -462,9 +462,7 @@
   }
 
   &__value {
-    font-size: var(--text-sm);
     color: var(--text-subtle);
-    @include tabular-nums;
   }
 
   &--set &__value {
@@ -475,11 +473,6 @@
     grid-column: 1 / -1;
     width: 100%;
   }
-}
-
-.editor-speed {
-  display: grid;
-  gap: 0.625rem;
 }
 
 .editor-mask-list {

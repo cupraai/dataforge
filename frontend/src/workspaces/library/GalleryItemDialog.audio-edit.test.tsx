@@ -188,7 +188,7 @@ describe("GalleryItemDialog audio editing", () => {
     const { panel } = await openEditMode(user);
 
     await user.click(within(panel).getByRole("tab", { name: "Speed" }));
-    const field = within(panel).getByRole("textbox", { name: "Exact speed" });
+    const field = within(panel).getByRole("textbox", { name: "Speed value" });
     await user.clear(field);
     await user.type(field, "1.37{Enter}");
     await user.click(within(panel).getByRole("button", { name: "Apply" }));

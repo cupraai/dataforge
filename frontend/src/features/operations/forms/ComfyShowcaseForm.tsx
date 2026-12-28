@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { parseInput } from "@/entities/operation/comfyInputs";
+import { SeedField } from "@/features/operations/ComfyNumberFields";
 import { ComfyPromptField } from "@/features/operations/ComfyPromptField";
 import { CustomInputField } from "@/features/operations/CustomInputField";
 import {
@@ -258,28 +259,12 @@ export function ComfyShowcaseForm({
                         }
                       />
                       {selectedPreset?.accepts_generation_seed !== false && (
-                        <Field label="Seed">
-                          {(control) => (
-                            <TextInput
-                              {...control}
-                              type="number"
-                              inputMode="numeric"
-                              value={
-                                item.seed === null || item.seed === undefined
-                                  ? ""
-                                  : String(item.seed)
-                              }
-                              disabled={disabled}
-                              placeholder="Random"
-                              onChange={(event) => {
-                                const raw = event.target.value.trim();
-                                editItem(index, {
-                                  seed: raw && /^\d+$/.test(raw) ? Number(raw) : null,
-                                });
-                              }}
-                            />
-                          )}
-                        </Field>
+                        <SeedField
+                          text={String(item.seed ?? "")}
+                          disabled={Boolean(disabled)}
+                          placeholder="Random"
+                          onChange={(seed) => editItem(index, { seed: seed ? Number(seed) : null })}
+                        />
                       )}
                     </div>
 

@@ -839,8 +839,15 @@
   }
 }
 
+/// What a number is dragged by, see `useScrub`. A vertical swipe still scrolls the page.
+@mixin scrub-handle {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+
 /// A value that reads as text until it is pointed at or typed into.
-@mixin video-editor-quiet-input {
+@mixin quiet-input {
   min-width: 0;
   border: 0;
   border-radius: var(--radius-xs);

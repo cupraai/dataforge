@@ -24,6 +24,8 @@ import {
   specCropsEqual,
 } from "@/shared/geometry/editSpec";
 import { fittedSize } from "@/entities/edit/sizeFit";
+import { wholePercent } from "@/entities/edit/sliderUnits";
+import type { ValueUnit } from "@/shared/lib/numberText";
 import type {
   AutoAdjust,
   ColorAdjust,
@@ -306,3 +308,9 @@ export function specsEqual(a: VideoEditSpec, b: VideoEditSpec): boolean {
 export function formatVolume(volume: number): string {
   return volume === 0 ? "Mute" : `${Math.round(volume * 100)}%`;
 }
+
+/** The volume sliders' percentage. */
+export const volumePercent: ValueUnit = {
+  format: (value) => formatVolume(value / 100),
+  parse: (text) => (/^mute$/i.test(text.trim()) ? 0 : wholePercent.parse(text)),
+};

@@ -7,10 +7,11 @@ import {
   degrees,
   highCut,
   lowCut,
-  parseNumber,
   percent,
   seconds,
   strength,
+  wholePercent,
+  wholeStrength,
 } from "./sliderUnits";
 
 describe("sliderUnits", () => {
@@ -52,10 +53,10 @@ describe("sliderUnits", () => {
     expect(adjustUnit("hue").parse("-10°")).toBe(-10);
   });
 
-  it("refuses text that is not one number", () => {
-    for (const text of ["", "abc", "1.2.3", "5 - 3", "--1"]) {
-      expect(parseNumber(text)).toBeNull();
-    }
-    expect(percent.parse("half")).toBeNull();
+  it("reads shares that are stored as their percentage", () => {
+    expect(wholePercent.parse("35 %")).toBe(35);
+    expect(wholeStrength.format(0)).toBe("Off");
+    expect(wholeStrength.parse("Off")).toBe(0);
+    expect(wholeStrength.parse(wholeStrength.format(40))).toBe(40);
   });
 });

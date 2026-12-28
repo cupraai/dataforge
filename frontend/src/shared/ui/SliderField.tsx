@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { classNames } from "@/shared/lib/classNames";
 import { Slider } from "@/shared/ui/Slider";
+import { ValueField } from "@/shared/ui/ValueField";
 
 interface SliderFieldProps {
   label: string;
@@ -12,6 +13,8 @@ interface SliderFieldProps {
   rest?: number;
   /** The value as it reads beside the label, e.g. `2.00 MP`. */
   format: (value: number) => string;
+  /** Reads a typed value back; with it the value can be typed and dragged as well. */
+  parse?: (text: string) => number | null;
   disabled?: boolean;
   className?: string;
   onChange: (value: number) => void;
@@ -26,6 +29,7 @@ export function SliderField({
   step = 1,
   rest = min,
   format,
+  parse,
   disabled = false,
   className,
   onChange,
@@ -41,9 +45,23 @@ export function SliderField({
       <label htmlFor={id} className="slider-field__label">
         {label}
       </label>
-      <output htmlFor={id} className="slider-field__value">
-        {text}
-      </output>
+      {parse ? (
+        <ValueField
+          className="slider-field__value"
+          label={`${label} value`}
+          min={min}
+          max={max}
+          step={step}
+          unit={{ format, parse }}
+          value={value}
+          disabled={disabled}
+          onChange={(next) => onChange(next)}
+        />
+      ) : (
+        <output htmlFor={id} className="slider-field__value">
+          {text}
+        </output>
+      )}
       <Slider
         id={id}
         min={min}

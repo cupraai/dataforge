@@ -29,7 +29,7 @@ interface MultiClipInspectorProps {
   onTab: (tab: ClipTab) => void;
   onBatchEdit: BatchEdit;
   /** Sets the length of the selected stills and titles. */
-  onBatchLength: (seconds: number) => void;
+  onBatchLength: (seconds: number, final: boolean) => void;
   actions: ReactNode;
   /** Sound clips whose noise-reduced proxy is still rendering. */
   preparingSound: ReadonlySet<string>;
@@ -115,6 +115,7 @@ export function MultiClipInspector({
             {sized.length > 0 && (
               <Section title="Length of stills and titles">
                 <TimecodeField
+                  scrub
                   label="Length of the selected stills and titles"
                   className="video-editor__time-field"
                   value={sized[0].duration}

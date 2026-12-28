@@ -37,7 +37,7 @@ export function TextTab({
       step={0.1}
       nudge={0.5}
       value={title[key] * 100}
-      onChange={(value) => set({ [key]: (value ?? 50) / 100 }, true)}
+      onChange={(value, final) => set({ [key]: (value ?? 50) / 100 }, final)}
     />
   );
   return (

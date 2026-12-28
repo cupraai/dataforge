@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
+import type { EditOptions } from "@/workspaces/studio/hooks/useStoryEdits";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
 import { setMentions, setPerPrompt, setShared } from "@/workspaces/studio/lib/settings";
 import type { SlotGroup } from "@/workspaces/studio/lib/slots";
@@ -75,7 +76,9 @@ export function RenderSettings({
                   setting={setting}
                   value={workflow.inputs[setting.name]}
                   fallback={setting.fallback}
-                  onChange={(value) => editor.edit(setShared(workflow.id, setting.name, value))}
+                  onChange={(value, final) =>
+                    editor.edit(setShared(workflow.id, setting.name, value), { final })
+                  }
                 />
                 <Checkbox
                   label={
@@ -160,8 +163,8 @@ const FILE_NAME_HINT = `Can use ${STUDIO_FILE_NAME_FIELDS.map((field) => `{${fie
 /** What a render writes, and where. */
 function OutputChoices({ output, nextFile }: { output: StudioOutput; nextFile?: string }) {
   const { editor } = useStudio();
-  const set = (patch: Partial<StudioOutput>, typing?: string) =>
-    editor.edit((story) => ({ ...story, output: { ...story.output, ...patch } }), { typing });
+  const set = (patch: Partial<StudioOutput>, options?: EditOptions) =>
+    editor.edit((story) => ({ ...story, output: { ...story.output, ...patch } }), options);
   return (
     <section className="studio-settings__section">
       <div className="studio-settings__head">
@@ -176,7 +179,7 @@ function OutputChoices({ output, nextFile }: { output: StudioOutput; nextFile?: 
           min={1}
           max={MAX_STUDIO_TAKES_PER_RENDER}
           step={1}
-          onChange={(takesPerRender) => set({ takes: takesPerRender ?? 1 })}
+          onChange={(takesPerRender, final) => set({ takes: takesPerRender ?? 1 }, { final })}
         />
       </div>
       <Field label="File names" hint={FILE_NAME_HINT}>
@@ -188,7 +191,7 @@ function OutputChoices({ output, nextFile }: { output: StudioOutput; nextFile?: 
             maxLength={MAX_STUDIO_FILE_NAME_LENGTH}
             spellCheck={false}
             value={output.file_name}
-            onChange={(event) => set({ file_name: event.target.value }, "file names")}
+            onChange={(event) => set({ file_name: event.target.value }, { typing: "file names" })}
           />
         )}
       </Field>

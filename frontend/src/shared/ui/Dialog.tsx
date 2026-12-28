@@ -6,6 +6,7 @@ import { IconButton } from "./IconButton";
 import { DialogScope, type DialogScopeInfo } from "./DialogScope";
 import { DialogShell } from "./DialogShell";
 import type { GuardedAction } from "@/shared/hooks/useDiscardChanges";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { DialogSubmissionContext } from "./dialogSubmissionContext";
 import { DialogCancelContext } from "./dialogCancelContext";
@@ -72,6 +73,7 @@ export function Dialog({
   const confirm = () => {
     if (!busy && !confirmDisabled && !suspended && !parentSuspended) onConfirm?.();
   };
+  const confirmRef = useLatestRef(confirm);
 
   useLayoutEffect(() => {
     openedAtRef.current = performance.now();
@@ -102,7 +104,8 @@ export function Dialog({
           return;
         if (performance.now() - openedAtRef.current < OPEN_GRACE_MS) return;
         event.preventDefault();
-        confirm();
+        // The same key press may just have applied a number that was being typed.
+        confirmRef.current();
       }}
       busy={busy}
       suspended={suspended}

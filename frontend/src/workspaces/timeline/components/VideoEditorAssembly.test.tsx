@@ -6,6 +6,7 @@ import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { chooseClip, clipsNamed, pressKey, seekTo } from "@/test/videoEditor";
+import { scrub } from "@/test/scrub";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
 import * as api from "@/entities/project/api/videoProjects";
 
@@ -183,6 +184,35 @@ describe("VideoEditorWorkspace assembly", () => {
     pressKey(",");
     pressKey(",");
     expect(screen.getByRole("textbox", { name: "Start" })).toHaveValue("00:04:28");
+  });
+
+  it("drags a clip's times by frames, each drag one step to undo", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await select("still.png");
+    const field = (name: string) => screen.getByRole("textbox", { name });
+
+    scrub(field("Start"), 20, 40, 60);
+    expect(field("Start")).toHaveValue("00:06:15");
+    scrub(field("Length"), -40);
+    expect(field("Length")).toHaveValue("00:01:20");
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(field("Length")).toHaveValue("00:02:00");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(field("Start")).toHaveValue("00:06:00");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("keeps the last time that fits when a drag goes further than it can", async () => {
+    renderEditor();
+    await select("still.png");
+    const start = screen.getByRole("textbox", { name: "Start" });
+
+    // The shot before it ends at 4 s.
+    scrub(start, -240, -300);
+    expect(start).toHaveValue("00:04:00");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
   });
 
   it("copies a clip with its linked sound, pastes it at the playhead, then pastes its look", async () => {

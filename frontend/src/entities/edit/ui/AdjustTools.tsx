@@ -1,11 +1,7 @@
 import { useId, useMemo } from "react";
-import {
-  adjustRange,
-  compileColorTransform,
-  formatAdjustValue,
-  isAdjustIdentity,
-} from "@/entities/edit/colorAdjust";
+import { adjustRange, compileColorTransform, isAdjustIdentity } from "@/entities/edit/colorAdjust";
 import { ADJUST_GROUPS, type AdjustToolEntry } from "@/entities/edit/adjustGroups";
+import { adjustUnit, wholePercent } from "@/entities/edit/sliderUnits";
 import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { iconLoader2, iconWandSparkles } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -13,6 +9,7 @@ import type { StyleEffect } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { ColorGraph } from "@/shared/ui/ColorGraph";
 import { Slider } from "@/shared/ui/Slider";
+import { ValueField } from "@/shared/ui/ValueField";
 import { EditorSliderRow } from "./EditPanelParts";
 
 interface AdjustToolsProps {
@@ -37,8 +34,8 @@ function ToneSliderRow({
 }) {
   const id = useId();
   const range = adjustRange(tool.id);
+  const unit = adjustUnit(tool.id);
   const changed = Math.abs(value) > 1e-9;
-  const formatted = changed ? formatAdjustValue(tool.id, value) : "0";
 
   return (
     <div className={classNames("adjust-tools__row", changed && "adjust-tools__row--set")}>
@@ -54,7 +51,7 @@ function ToneSliderRow({
         size="sm"
         className="adjust-tools__slider"
         aria-label={tool.label}
-        aria-valuetext={formatted}
+        aria-valuetext={unit.format(value)}
         min={range.min}
         max={range.max}
         step={range.step}
@@ -63,9 +60,15 @@ function ToneSliderRow({
         disabled={disabled}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
       />
-      <output htmlFor={id} className="adjust-tools__value">
-        {formatted}
-      </output>
+      <ValueField
+        className="adjust-tools__value"
+        label={`${tool.label} value`}
+        {...range}
+        unit={unit}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
     </div>
   );
 }
@@ -116,7 +119,7 @@ export function AdjustTools({
           step={1}
           origin={0}
           value={Math.round(controls.auto.amount * 100)}
-          display={`${Math.round(controls.auto.amount * 100)}%`}
+          unit={wholePercent}
           disabled={disabled}
           onChange={(percent) => controls.setAutoAmount(percent / 100)}
         />

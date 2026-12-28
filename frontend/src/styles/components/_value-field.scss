@@ -1,0 +1,17 @@
+@use "../abstracts/mixins" as *;
+
+// The value beside a slider. Its text ends where a plain one would, past the field's padding.
+.value-field {
+  width: 4.5rem;
+  height: 1.375rem;
+  margin-inline-end: -0.3125rem;
+  padding: 0 0.3125rem;
+  @include quiet-input;
+  font-size: var(--text-sm);
+  text-align: right;
+  @include tabular-nums;
+
+  &:not(:focus, :disabled) {
+    @include scrub-handle;
+  }
+}

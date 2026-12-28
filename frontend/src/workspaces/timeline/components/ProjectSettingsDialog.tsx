@@ -1,6 +1,7 @@
-import { Field, TextInput } from "@/shared/ui/Field";
+import { Field } from "@/shared/ui/Field";
 import { IconButton } from "@/shared/ui/IconButton";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
+import { NumberField } from "@/shared/ui/NumberField";
 import { useState } from "react";
 import { VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES } from "@/shared/constants";
 import { iconArrowLeftRight, iconTriangleAlert } from "@/shared/icons";
@@ -103,6 +104,16 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
     });
   };
 
+  const numbers = (text: string, set: (text: string) => void) => ({
+    above: true,
+    value: Number(text) || null,
+    text,
+    placeholder: "",
+    onChange: (value: number | null) => set(value === null ? "" : String(value)),
+    onText: set,
+  });
+  const sides = { min: 16, max: 7680, nudge: 16, unit: "px" };
+
   const frame = { width: even(parsed.width), height: even(parsed.height) };
   const footnote =
     error ??
@@ -199,17 +210,7 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
             />
           </div>
           <div className="video-settings-dialog__size">
-            <Field label="Width">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  inputMode="numeric"
-                  value={width}
-                  end="px"
-                  onChange={(event) => setWidth(event.target.value)}
-                />
-              )}
-            </Field>
+            <NumberField label="Width" {...numbers(width, setWidth)} {...sides} />
             <IconButton
               icon={iconArrowLeftRight}
               label="Swap width and height"
@@ -219,17 +220,7 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
                 setHeight(width);
               }}
             />
-            <Field label="Height">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  inputMode="numeric"
-                  value={height}
-                  end="px"
-                  onChange={(event) => setHeight(event.target.value)}
-                />
-              )}
-            </Field>
+            <NumberField label="Height" {...numbers(height, setHeight)} {...sides} />
           </div>
           <div className="video-settings-dialog__pair">
             <DialogSelect
@@ -244,16 +235,14 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
               ]}
               onChange={chooseRate}
             />
-            <Field label="Frames per second">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  inputMode="decimal"
-                  value={rate}
-                  onChange={(event) => setRate(event.target.value)}
-                />
-              )}
-            </Field>
+            <NumberField
+              label="Frames per second"
+              {...numbers(rate, setRate)}
+              min={1}
+              max={120}
+              step={0.001}
+              nudge={1}
+            />
           </div>
           <Field label="Background" hint="Shows in gaps and around fitted pictures.">
             {(control) => (

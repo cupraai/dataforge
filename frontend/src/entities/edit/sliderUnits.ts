@@ -1,30 +1,7 @@
 import { AUDIO_HIGH_CUT_MAX_HZ } from "@/shared/constants";
 import { formatDecibels, formatHertz, formatHighCut } from "@/entities/edit/audioEffects";
 import { formatAdjustValue, type AdjustTool } from "@/entities/edit/colorAdjust";
-
-/** How an inspector slider shows its value, and reads one typed into its field back. */
-export interface SliderUnit {
-  format: (value: number) => string;
-  /** The value typed, in the slider's own scale; null when the text is not a number. */
-  parse: (text: string) => number | null;
-}
-
-const NUMBER = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*([a-z%°\s]*)$/i;
-
-/** A number with an optional unit after it: "−3 dB", "50%", "1,5 s" and "1.2k" all read. */
-export function parseNumber(text: string): { value: number; suffix: string } | null {
-  const match = NUMBER.exec(text.trim().replace(/−/g, "-").replace(",", "."));
-  if (!match) return null;
-  const value = Number(match[1]);
-  return Number.isFinite(value) ? { value, suffix: match[2].trim().toLowerCase() } : null;
-}
-
-function scaled(factor: number) {
-  return (text: string) => {
-    const parsed = parseNumber(text);
-    return parsed ? parsed.value / factor : null;
-  };
-}
+import { parseNumber, readScaled, type ValueUnit } from "@/shared/lib/numberText";
 
 /** "Off" or a number of hertz, where a k suffix ("1.2k", "1.2 kHz") means thousands. */
 function parseHertz(text: string, off: number): number | null {
@@ -35,48 +12,69 @@ function parseHertz(text: string, off: number): number | null {
 }
 
 /** A 0–1 value shown as a whole percentage. */
-export const percent: SliderUnit = {
+export const percent: ValueUnit = {
   format: (value) => `${Math.round(value * 100)}%`,
-  parse: scaled(100),
+  parse: readScaled(100),
 };
 
-export const seconds: SliderUnit = {
+/** A share that is stored as its percentage. */
+export const wholePercent: ValueUnit = {
+  format: (value) => `${Math.round(value)}%`,
+  parse: readScaled(1),
+};
+
+export const megapixels: ValueUnit = {
+  format: (value) => `${value.toFixed(2)} MP`,
+  parse: readScaled(1),
+};
+
+export const speed: ValueUnit = {
+  format: (value) => `${value.toFixed(2)}×`,
+  parse: readScaled(1),
+};
+
+export const seconds: ValueUnit = {
   format: (value) => `${value.toFixed(2)} s`,
-  parse: scaled(1),
+  parse: readScaled(1),
 };
 
-export const degrees: SliderUnit = {
+export const degrees: ValueUnit = {
   format: (value) => `${Math.round(value)}°`,
-  parse: scaled(1),
+  parse: readScaled(1),
 };
 
 /** A 0–1 strength shown as a plain 0–100 number, like the wand's amount. */
-export const amount: SliderUnit = {
+export const amount: ValueUnit = {
   format: (value) => String(Math.round(value * 100)),
-  parse: scaled(100),
+  parse: readScaled(100),
 };
 
-export const decibels: SliderUnit = { format: formatDecibels, parse: scaled(1) };
+export const decibels: ValueUnit = { format: formatDecibels, parse: readScaled(1) };
 
 /** The low cut's dial, which is off at its bottom end. */
-export const lowCut: SliderUnit = { format: formatHertz, parse: (text) => parseHertz(text, 0) };
+export const lowCut: ValueUnit = { format: formatHertz, parse: (text) => parseHertz(text, 0) };
 
 /** The high cut's dial, which is off at its top end. */
-export const highCut: SliderUnit = {
+export const highCut: ValueUnit = {
   format: formatHighCut,
   parse: (text) => parseHertz(text, AUDIO_HIGH_CUT_MAX_HZ),
 };
 
-/** A 0–1 strength where nothing reads as "Off". */
-export const strength: SliderUnit = {
-  format: (value) => (value === 0 ? "Off" : percent.format(value)),
-  parse: (text) => (text.trim().toLowerCase() === "off" ? 0 : percent.parse(text)),
-};
+/** A strength where nothing reads as "Off". */
+function offAtZero(unit: ValueUnit): ValueUnit {
+  return {
+    format: (value) => (value === 0 ? "Off" : unit.format(value)),
+    parse: (text) => (text.trim().toLowerCase() === "off" ? 0 : unit.parse(text)),
+  };
+}
+
+export const strength = offAtZero(percent);
+export const wholeStrength = offAtZero(wholePercent);
 
 /** A color tool as the gallery shows it: hue in degrees, the rest as -100 to +100. */
-export function adjustUnit(tool: AdjustTool): SliderUnit {
+export function adjustUnit(tool: AdjustTool): ValueUnit {
   return {
     format: (value) => formatAdjustValue(tool, value),
-    parse: scaled(tool === "hue" ? 1 : 100),
+    parse: readScaled(tool === "hue" ? 1 : 100),
   };
 }

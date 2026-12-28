@@ -12,6 +12,7 @@ import {
   STUDIO_REFERENCES,
 } from "@/test/openStudio";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { scrub } from "@/test/scrub";
 import { makePart, makePreset, makePrompt, makeReference, makeTake } from "@/test/studio";
 import { StudioWorkspace } from "./StudioWorkspace";
 
@@ -349,6 +350,29 @@ describe("the render settings", () => {
       per_prompt: ["Seed", "Steps"],
     });
     expect(promptsIn(story).map(({ inputs }) => inputs)).toEqual([{}, { Steps: 12 }]);
+  });
+
+  it("are dragged from the preset's own value, each drag one step to undo", async () => {
+    const { user, saved } = await openStudio({ items: [makePrompt("p1")] });
+    const steps = await settings().findByRole("textbox", { name: "Steps" });
+    const takes = settings().getByRole("textbox", { name: "Takes per render" });
+
+    scrub(steps, 8, 20);
+    expect(steps).toHaveValue("25");
+    scrub(takes, 4, 8);
+    expect(takes).toHaveValue("3");
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(takes).toHaveValue("1");
+    expect(steps).toHaveValue("25");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(steps).toHaveValue("");
+
+    // A seed is a random number, which dragging would only spoil.
+    const seed = within(row(1)).getByRole("textbox", { name: "Seed" });
+    scrub(seed, 40);
+    expect(seed).toHaveValue("");
+    expect((await saved()).workflows[0].inputs).toEqual({});
   });
 
   it("say when the preset is gone, and keep what the prompts have", async () => {

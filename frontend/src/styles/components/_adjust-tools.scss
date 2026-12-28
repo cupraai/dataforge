@@ -49,10 +49,8 @@
   }
 
   &__value {
-    text-align: right;
-    font-size: var(--text-sm);
+    width: calc(100% + 0.3125rem);
     color: var(--text-subtle);
-    @include tabular-nums;
   }
 
   &__row--set &__value {

@@ -8,6 +8,7 @@ import {
 } from "@/shared/geometry/crop";
 import { MAX_SPEED, MIN_SPEED, SCALE_PRESETS, SPEED_STEP } from "@/shared/geometry/editSpec";
 import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/entities/edit/mask";
+import { megapixels, speed } from "@/entities/edit/sliderUnits";
 import type { MaskRegionControls } from "@/entities/edit/useMaskRegions";
 import {
   iconFlipHorizontal,
@@ -25,6 +26,8 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Slider } from "@/shared/ui/Slider";
+import { ValueField } from "@/shared/ui/ValueField";
+import type { ValueUnit } from "@/shared/lib/numberText";
 import type { SizeFit } from "@/shared/types";
 
 /** Shared controls for the 330px editor tool panels and footer readouts. */
@@ -104,8 +107,9 @@ export function EditorSliderRow({
   min,
   max,
   step = 1,
+  fieldStep = step,
   origin,
-  display,
+  unit,
   disabled,
   onChange,
 }: {
@@ -114,8 +118,10 @@ export function EditorSliderRow({
   min: number;
   max: number;
   step?: number;
+  /** A finer step for the value beside the slider, where the slider's own is a coarse one. */
+  fieldStep?: number;
   origin?: number;
-  display: string;
+  unit: ValueUnit;
   disabled: boolean;
   onChange: (value: number) => void;
 }) {
@@ -128,15 +134,24 @@ export function EditorSliderRow({
       <label className="editor-slider__label" htmlFor={id}>
         {label}
       </label>
-      <output className="editor-slider__value" htmlFor={id}>
-        {display}
-      </output>
+      <ValueField
+        className="editor-slider__value"
+        label={`${label} value`}
+        min={min}
+        max={max}
+        step={fieldStep}
+        nudge={step}
+        unit={unit}
+        value={value}
+        disabled={disabled}
+        onChange={(next) => onChange(next)}
+      />
       <Slider
         id={id}
         size="sm"
         className="editor-slider__range"
         aria-label={label}
-        aria-valuetext={display}
+        aria-valuetext={unit.format(value)}
         min={min}
         max={max}
         step={step}
@@ -419,9 +434,9 @@ export function CropAndSizeTools({
             step={0.05}
             origin={1}
             value={fit.megapixels}
-            display={`${fit.megapixels.toFixed(2)} MP`}
+            unit={megapixels}
             disabled={disabled}
-            onChange={(megapixels) => onFit({ ...fit, megapixels })}
+            onChange={(size) => onFit({ ...fit, megapixels: size })}
           />
           <EditorField label="Multiple of (px)">
             <SegmentedControl
@@ -466,7 +481,7 @@ export function CropAndSizeTools({
   );
 }
 
-/** Speed slider + exact typed NumberField shared by Video and Audio editors. */
+/** The speed of the video and audio editors; its value takes finer steps than its slider. */
 export function SpeedControls({
   value,
   disabled,
@@ -477,31 +492,18 @@ export function SpeedControls({
   onChange: (speed: number) => void;
 }) {
   return (
-    <div className="editor-speed">
-      <EditorSliderRow
-        label="Speed"
-        min={MIN_SPEED}
-        max={MAX_SPEED}
-        step={0.05}
-        origin={1}
-        value={value}
-        display={`${value.toFixed(2)}×`}
-        disabled={disabled}
-        onChange={onChange}
-      />
-      <NumberField
-        label="Rate"
-        name="Exact speed"
-        unit="×"
-        min={MIN_SPEED}
-        max={MAX_SPEED}
-        step={SPEED_STEP}
-        digits={2}
-        value={value}
-        disabled={disabled}
-        onChange={(next) => next !== null && onChange(next)}
-      />
-    </div>
+    <EditorSliderRow
+      label="Speed"
+      min={MIN_SPEED}
+      max={MAX_SPEED}
+      step={0.05}
+      fieldStep={SPEED_STEP}
+      origin={1}
+      value={value}
+      unit={speed}
+      disabled={disabled}
+      onChange={onChange}
+    />
   );
 }
 

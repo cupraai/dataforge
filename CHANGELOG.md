@@ -19,11 +19,13 @@ version heading when a minor or major version is cut.
 - The anvil buddy is now made of blue-tinted steel, also in the browser tab, and has 38 animations, most of them longer than before. It joins in while jobs run, and plays scenes of its own on the loading screen, in empty folders, empty **Statistics**, empty Studio projects, and Studio prompts that are not rendered yet, in **Activity**, and when you clear a review queue. Press it several times in a row, or rest the pointer on it.
 - Opening large folders, syncing live updates, and previewing job plans are substantially faster: folders stay cached in live snapshots synced by revision deltas, job plans run on the server with instant previews on large selections, and **Auto-adjust** analysis runs in background worker processes so the UI stays responsive.
 - **Activity** shows active jobs, video exports, and external training runs together in one live list with shared progress updates.
+- Numbers can be dragged sideways to change them quickly, wherever a drag makes sense: the inputs of a ComfyUI preset, Studio's settings, and in the video editor and the quick editors every value beside a slider, clip times, speed, position, crop, and size. `Shift` is ten times faster, `Alt` ten times slower, `Escape` takes the drag back, and one drag is one step to undo. The values beside sliders in the quick editors can now be typed too, which replaces the separate **Rate** field. All numbers are aligned right and accept a decimal comma.
 - The video editor switches between **Timeline** and **Source** with tabs beside the project's name, like the gallery and Studio. **Source** can be opened before a file is picked.
 
 ### Fixed
 
 - File changes across edits, renames, moves, copies, imports, caption saves, candidate staging and acceptance, splits, watermarks, GIF conversions, and video editor exports/saves are now crash-safe: if DataForge stops mid-write, unfinished work settles cleanly on restart or when the folder is opened without damaging originals or leaving stray files behind.
+- `Ctrl+Enter` runs a job with the number you are still typing, instead of the one before it.
 - Video editor exports now match preview behavior when clip fade-ins and fade-outs overlap (using the lower level for both picture and sound), export size presets and file-size estimates in the export dialog cap at 7680 px to match actual exports, and **Edit captions**, **Backup captions**, and **Restore captions** plans count shared-stem captions once to match what runs.
 
 ## 0.22.0 - 2026-12-26

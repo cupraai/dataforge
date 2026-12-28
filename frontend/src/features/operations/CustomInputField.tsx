@@ -1,6 +1,7 @@
 import type { ComfyPresetInput } from "@/shared/types";
 import { DialogSelect } from "@/shared/ui/DialogSelect";
 import { Field, TextInput } from "@/shared/ui/Field";
+import { ComfyInputNumber } from "./ComfyNumberFields";
 
 type BooleanChoice = "" | "on" | "off";
 
@@ -29,14 +30,15 @@ export function CustomInputField({ input, text, disabled, onChange }: CustomInpu
     );
   }
 
-  const numeric = input.kind !== "text";
+  if (input.kind !== "text") {
+    return <ComfyInputNumber input={input} text={text} disabled={disabled} onChange={onChange} />;
+  }
+
   return (
-    <Field label={input.name} className={numeric ? undefined : "comfy-preset-fields__cell--wide"}>
+    <Field label={input.name} className="comfy-preset-fields__cell--wide">
       {(control) => (
         <TextInput
           {...control}
-          type={numeric ? "number" : "text"}
-          step={input.kind === "integer" ? 1 : numeric ? "any" : undefined}
           value={text}
           onChange={(event) => onChange(event.target.value)}
           placeholder={String(input.default)}

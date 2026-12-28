@@ -25,10 +25,10 @@ import { TimecodeField } from "@/entities/edit/ui/TimecodeField";
 const SPEED_PRESETS = [0.5, 1, 1.5, 2].map((value) => ({ value, label: `${value}×` }));
 
 export interface TimingActions {
-  setStart: (seconds: number) => void;
-  setSourceIn: (seconds: number) => void;
-  setLength: (seconds: number) => void;
-  setSpeed: (speed: number) => void;
+  setStart: (seconds: number, final: boolean) => void;
+  setSourceIn: (seconds: number, final: boolean) => void;
+  setLength: (seconds: number, final: boolean) => void;
+  setSpeed: (speed: number, final: boolean) => void;
   addDissolve: () => void;
   setDissolveLength: (transitionId: string, seconds: number, final: boolean) => void;
   removeDissolve: (transitionId: string) => void;
@@ -66,6 +66,7 @@ export function ClipTab({
           <label className="video-editor__time">
             <span>Start</span>
             <TimecodeField
+              scrub
               label="Start"
               className="video-editor__time-field"
               value={clip.start}
@@ -79,6 +80,7 @@ export function ClipTab({
                 <span>From</span>
               </Tooltip>
               <TimecodeField
+                scrub
                 label="From"
                 className="video-editor__time-field"
                 value={clip.source_in}
@@ -90,6 +92,7 @@ export function ClipTab({
           <label className="video-editor__time">
             <span>Length</span>
             <TimecodeField
+              scrub
               label="Length"
               className="video-editor__time-field"
               value={clip.duration}
@@ -112,14 +115,14 @@ export function ClipTab({
               min={MIN_SPEED}
               max={MAX_SPEED}
               step={SPEED_STEP}
-              onChange={(value) => value !== null && actions.setSpeed(value)}
+              onChange={(value, final) => value !== null && actions.setSpeed(value, final)}
             />
             <SegmentedControl
               label="Usual speeds"
               stretch
               value={SPEED_PRESETS.find(({ value }) => value === clip.speed)?.value ?? null}
               options={SPEED_PRESETS}
-              onChange={actions.setSpeed}
+              onChange={(value) => actions.setSpeed(value, true)}
             />
           </div>
         </Section>

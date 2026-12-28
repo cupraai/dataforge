@@ -4,10 +4,12 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
+import { useScrub } from "@/shared/hooks/useScrub";
 import { classNames } from "@/shared/lib/classNames";
+import { parseNumber, withDecimalPoint } from "@/shared/lib/numberText";
 
 interface NumberFieldProps {
   label?: string;
@@ -15,16 +17,21 @@ interface NumberFieldProps {
   name?: string;
   /** `null` when the field is empty. */
   value: number | null;
-  onChange: (value: number | null) => void;
+  /** `final` is false while the number is being dragged, so a drag can be one undo step. */
+  onChange: (value: number | null, final: boolean) => void;
   /** Takes typed text as it stands, for a caller that answers a bad value with `error`. */
   onCommitText?: (text: string) => void;
+  /** Takes the text with every key, for a form that shows what it leads to; `text` returns it. */
+  onText?: (text: string) => void;
   /** Shown in place of the formatted `value`, such as a text the caller refused. */
   text?: string;
   min?: number;
   max?: number;
   step?: number;
-  /** How far an arrow key or a scrub moves, where `step` would take too long. */
+  /** How far an arrow key or 4 px of a drag moves, where `step` would take too long. */
   nudge?: number;
+  /** Off for a number whose size means nothing, such as a seed, or one that saves at once. */
+  scrub?: boolean;
   /** Trailing unit inside the field, such as "px" or "s". */
   unit?: string;
   digits?: number;
@@ -37,12 +44,14 @@ interface NumberFieldProps {
   error?: ReactNode;
   /** Small action at the right end of the label row when `above` is set. */
   labelEnd?: ReactNode;
+  /** Shown while empty. When it is a number, keys and a drag start from it. */
   placeholder?: string;
   disabled?: boolean;
   className?: string;
 }
 
-const SCRUB_PX_PER_STEP = 4;
+/** What a number can look like while it is being typed. */
+const NUMBER_IN_PROGRESS = /^[+-]?\d*[.,]?\d*$/;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -54,21 +63,20 @@ function decimalsFor(step: number, digits?: number): number {
   return fraction ? fraction.length : 0;
 }
 
-/**
- * Numeric input that accepts typing, ArrowUp/ArrowDown stepping (Shift × 10), and horizontal
- * pointer scrubbing on its label.
- */
+/** A number to type, to step with ArrowUp and ArrowDown (Shift × 10), or to drag sideways. */
 export function NumberField({
   label,
   name,
   value,
   onChange,
   onCommitText,
+  onText,
   text,
   min = -Infinity,
   max = Infinity,
   step = 1,
   nudge = step,
+  scrub = true,
   unit,
   digits,
   id: givenId,
@@ -86,7 +94,7 @@ export function NumberField({
   const fieldId = givenId ?? autoId;
   const noteId = `${fieldId}-note`;
   const [draft, setDraft] = useState<string | null>(null);
-  const scrubStartRef = useRef<{ x: number; start: number } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const dp = decimalsFor(step, digits);
   const formatted = text ?? (value === null ? "" : value.toFixed(dp));
@@ -94,34 +102,32 @@ export function NumberField({
   const error = draft === null ? givenError : undefined;
   const note = error ?? hint;
 
-  const commitNumber = (raw: number) => {
-    const snapped = Math.round(raw / step) * step;
-    const clamped = clamp(snapped, min, max);
-    onChange(Number(clamped.toFixed(dp)));
-  };
+  const onGrid = (raw: number) => Number((Math.round(raw / step) * step).toFixed(dp));
+  const send = (raw: number, final: boolean) => onChange(clamp(onGrid(raw), min, max), final);
 
   const commitDraft = () => {
     if (draft === null) return;
-    const trimmed = draft.trim();
+    const trimmed = withDecimalPoint(draft.trim());
+    const parsed = parseNumber(trimmed);
     setDraft(null);
-    if (onCommitText) {
-      onCommitText(trimmed);
-      return;
-    }
-    if (trimmed === "") {
-      onChange(null);
-      return;
-    }
-    const parsed = Number.parseFloat(trimmed);
-    if (!Number.isNaN(parsed)) commitNumber(parsed);
+    if (onText) {
+      // A half-typed number reads as nothing to the form, and "2.5" may have to be whole.
+      const settled = parsed ? String(onGrid(parsed.value)) : "";
+      if (settled !== text) onText(settled);
+    } else if (onCommitText) onCommitText(trimmed);
+    else if (trimmed === "") onChange(null, true);
+    else if (parsed) send(parsed.value, true);
   };
 
+  const fallback = clamp(Number(placeholder) || 0, min, max);
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
-      event.currentTarget.blur();
+      const input = event.currentTarget;
+      // The same key may confirm the dialog around the field, which then needs the new value.
+      flushSync(() => input.blur());
       return;
     }
-    if (event.key === "Escape" && draft !== null) {
+    if (event.key === "Escape" && draft !== null && !onText) {
       event.stopPropagation();
       setDraft(null);
       return;
@@ -130,44 +136,31 @@ export function NumberField({
     if (!direction) return;
     event.preventDefault();
     setDraft(null);
-    const multiplier = event.shiftKey ? 10 : 1;
-    commitNumber((value ?? 0) + direction * nudge * multiplier);
+    send((value ?? fallback) + direction * nudge * (event.shiftKey ? 10 : 1), true);
   };
 
-  const handleScrubDown = (event: PointerEvent<HTMLLabelElement>) => {
-    if (disabled || event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    scrubStartRef.current = { x: event.clientX, start: value ?? 0 };
-  };
-
-  const handleScrubMove = (event: PointerEvent<HTMLLabelElement>) => {
-    const scrub = scrubStartRef.current;
-    if (!scrub) return;
-    const steps = Math.round((event.clientX - scrub.x) / SCRUB_PX_PER_STEP);
-    setDraft(null);
-    commitNumber(scrub.start + steps * nudge);
-  };
-
-  const handleScrubUp = (event: PointerEvent<HTMLLabelElement>) => {
-    if (!scrubStartRef.current) return;
-    scrubStartRef.current = null;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
+  const scrubProps = useScrub({
+    inputRef,
+    value,
+    fallback,
+    nudge,
+    disabled: disabled || !scrub,
+    onScrub: (raw, final) => {
+      setDraft(null);
+      send(raw, final);
+    },
+    onCancel: (before) => onChange(before, true),
+  });
+  const scrubs = scrub && !disabled;
 
   const labelElement = label ? (
     <label
+      {...(above ? scrubProps : undefined)}
       htmlFor={fieldId}
       className={classNames(
         above ? "field__label" : "number-field__label",
-        !disabled && "number-field__scrub",
+        above && scrubs && "number-field__scrub",
       )}
-      onPointerDown={handleScrubDown}
-      onPointerMove={handleScrubMove}
-      onPointerUp={handleScrubUp}
-      onPointerCancel={handleScrubUp}
     >
       {label}
     </label>
@@ -178,10 +171,11 @@ export function NumberField({
 
   const box = (
     <div
+      {...scrubProps}
       className={classNames(
         "number-field",
         size === "sm" && "number-field--sm",
-        above && "number-field--form",
+        scrubs && "number-field--scrub",
         Boolean(error) && "number-field--error",
         !above && className,
       )}
@@ -189,6 +183,7 @@ export function NumberField({
     >
       {!above && labelElement}
       <input
+        ref={inputRef}
         id={fieldId}
         type="text"
         inputMode="decimal"
@@ -202,7 +197,12 @@ export function NumberField({
         placeholder={placeholder}
         disabled={disabled}
         onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => setDraft(event.currentTarget.value)}
+        onChange={(event) => {
+          const typed = event.currentTarget.value;
+          if (onText && !NUMBER_IN_PROGRESS.test(typed)) return;
+          setDraft(typed);
+          onText?.(withDecimalPoint(typed));
+        }}
         onBlur={commitDraft}
         onKeyDown={handleKeyDown}
       />

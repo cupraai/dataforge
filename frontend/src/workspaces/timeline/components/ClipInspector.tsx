@@ -63,7 +63,7 @@ export interface InspectorActions extends TimingActions {
   edit: ClipEdit;
   /** Sets one value on every selected clip it applies to. */
   editEach: BatchEdit;
-  setEachLength: (seconds: number) => void;
+  setEachLength: (seconds: number, final: boolean) => void;
   editTrack: TrackEdit;
   editMix: MixEdit;
   /** Adding, changing or removing a marker. */

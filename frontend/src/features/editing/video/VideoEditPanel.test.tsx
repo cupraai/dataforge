@@ -114,11 +114,11 @@ describe("VideoEditPanel", () => {
 
       expect(tool("Trim")).toHaveAttribute("aria-selected", "true");
       expect(screen.getByRole("button", { name: "Start here" })).toBeInTheDocument();
-      expect(screen.queryByRole("textbox", { name: "Exact speed" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "Speed value" })).not.toBeInTheDocument();
 
       fireEvent.click(tool("Speed"));
 
-      expect(screen.getByRole("textbox", { name: "Exact speed" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Speed value" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Start here" })).not.toBeInTheDocument();
     });
 
@@ -199,13 +199,13 @@ describe("VideoEditPanel", () => {
       expect(edit.setTrimLength).toHaveBeenCalledWith(5);
     });
 
-    it("sets speed from exact Rate field or slider, and sets Frame rate", async () => {
+    it("sets speed from its value or slider, and sets Frame rate", async () => {
       const user = userEvent.setup();
       const edit = makeEdit();
       renderPanel(edit);
 
       fireEvent.click(tool("Speed"));
-      const field = screen.getByRole("textbox", { name: "Exact speed" });
+      const field = screen.getByRole("textbox", { name: "Speed value" });
       await user.clear(field);
       await user.type(field, "1.37{Enter}");
       expect(edit.setSpeed).toHaveBeenLastCalledWith(1.37);

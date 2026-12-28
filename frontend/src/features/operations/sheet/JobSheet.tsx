@@ -61,6 +61,7 @@ import { formatApiError } from "@/shared/api/http";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useFolderInstructions } from "@/entities/caption/useFolderInstructions";
 import { iconFolder, iconInfo, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -660,6 +661,7 @@ export function JobSheet({
     resolvedDrafts,
     selectedComfyRunPreset,
   ]);
+  const submitRef = useLatestRef(handleSubmit);
 
   /* ---------- Form context & right-column sample ---------- */
 
@@ -809,7 +811,8 @@ export function JobSheet({
           if (!matchesShortcut(event.nativeEvent, SHORTCUTS.runJob)) return;
           if (document.querySelector(".menu, .select__menu, .search-select__panel")) return;
           event.preventDefault();
-          void handleSubmit();
+          // The same key press may just have applied a number that was being typed.
+          void submitRef.current();
         }}
       >
         <header className="job-sheet__header">

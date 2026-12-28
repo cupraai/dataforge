@@ -127,7 +127,7 @@ The **Clip** tab sets **Start** (on the timeline), **From** (where in the file t
 - Seconds (`1.5s`).
 - Relative frame changes (`+12`, `-3`).
 
-Values land on the project's frame grid.
+Values land on the project's frame grid. **Start**, **From**, and **Length** also move frame by frame when you [drag them sideways](user-guide.md#layout).
 
 ### Copy clips and settings
 
@@ -148,7 +148,7 @@ Select a clip, on the timeline or by clicking it in the picture, and the inspect
 - **Effects** applies a built-in look at a chosen strength.
 - **Clip** sets times, speed, fades, and how the clip leads into the next one.
 
-Double-click a slider or its label to reset it.
+Double-click a slider or its label to reset it. Its value can be typed, or [dragged sideways](user-guide.md#layout) for finer steps than the slider.
 
 **Several clips.** With several clips selected, the tabs show the settings they share, such as fades, scale, opacity, volume, still or title length, or a saved grade, and change all of them as one step.
 

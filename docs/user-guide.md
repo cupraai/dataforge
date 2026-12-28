@@ -27,6 +27,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 - **Sidebar** (`Ctrl+B`). Holds **Starred**, **Video editor**, **Studio**, **Favorites** (drag to reorder), **Recent** folders with caption-coverage rings, **New folder**, and **Settings**. Below 1200 px wide it starts collapsed and opens over the workspace. Middle-click any folder in the sidebar, breadcrumbs, or gallery shelf to open it in a new browser tab.
 - **Status bar.** Runs along the bottom with file and caption counts, a live progress strip for active jobs (click to open **Activity**), Vision model and ComfyUI connection status, and live CPU, RAM, and GPU readings.
 - **Gallery shelf and inspector.** Subfolders, Studio projects, video editor drafts, and `.safetensors` models sit in a collapsible shelf above the media grid (or fill a folder overview when a folder holds only subfolders). Clicking a file docks the **Inspector** beside the gallery (drag its left edge to resize, or press `F` for full-bleed **Focus** view with a filmstrip).
+- **Numbers** in the editors, Studio, and job dialogs can be dragged sideways: right is more, left is less. Hold `Shift` to go ten times faster or `Alt` ten times slower, and press `Escape` to take the drag back. Click a number to type instead; `↑` and `↓` then step it. An empty field starts from the value it shows. Seeds and the fields in **Settings** are only typed.
 - **Quick actions** (`Ctrl+P`) finds jobs, workflows, review queues, folders, filters (**Filter: With issues**), views and sorts (**View: List**), and every Settings page. The starts of words match too: `acap` finds **Auto-caption**. The last row hands what you typed to the gallery search. Paste a folder path to go there. Press `?` for the [shortcut list](#keyboard-shortcuts).
 
 ### Find files
@@ -212,7 +213,7 @@ Open a file's editor (`E`), switch tools down the left vertical rail (`1`–`7`)
 - **Crop & size** holds the frame, orientation, and saved size together. The aspect starts at **Original**, so the frame keeps the file's shape until you pick another; **Free** unlocks it. **Crop** also takes exact **W** and **H** in source pixels, and under a locked aspect the other side follows. **Saved size** switches between **Keep**, **Scale**, **Long side**, and **MP** (megapixels on a pixel grid), or enter exact **Output** pixels.
 - **The footer** shows the file name, what **Apply** writes (dimensions with megapixels and, for videos and audio, duration — crossed-out original before the changed value), and removable change chips for every active edit. Click a chip to jump to its tool, or click its `×` to clear that change.
 - **Masks.** Drag directly on the picture or video to draw a new region (or click **Add region**), resize with eight handles, and set Blur, Pixelate, or Black per region.
-- **Undo before Apply.** `Ctrl+Z` / `Ctrl+Shift+Z` step through the changes since the editor opened or last applied; one slider drag is one step.
+- **Undo before Apply.** `Ctrl+Z` / `Ctrl+Shift+Z` step through the changes since the editor opened or last applied; one drag is one step.
 - **Save frame as JPG** writes a frame of a video, GIF, or animated WebP beside the source, named with its timestamp or frame number.
 - **Convert to MP4** turns a GIF or animated WebP into an MP4 at 24 fps and asks before overwriting an MP4 of the same name.
 

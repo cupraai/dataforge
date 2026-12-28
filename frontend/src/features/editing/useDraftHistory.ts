@@ -7,8 +7,9 @@ import {
   type HistoryStack,
 } from "@/entities/edit/historyCore";
 import { useChanged } from "@/shared/hooks/useChanged";
+import { gestureNow } from "@/shared/lib/gestureClock";
 
-/** Changes closer together than this are one gesture, such as one slider drag. */
+/** Changes closer together than this are one gesture, as are all of one drag. */
 export const DRAFT_GESTURE_MS = 500;
 
 /** Steps kept; the oldest fall off first. */
@@ -38,7 +39,7 @@ export function useDraftHistory<D>(
   scope: string | null,
   baseline: unknown,
   /** Injected: React's purity rule forbids `Date.now` called directly during render. */
-  now: () => number = Date.now,
+  now: () => number = gestureNow,
 ) {
   const [track, setTrack] = useState<Track<D>>(() => fresh(draft));
   const scopeChanged = useChanged(scope);

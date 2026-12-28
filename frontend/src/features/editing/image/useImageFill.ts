@@ -15,6 +15,7 @@ import {
   BRUSH_MAX_FRACTION,
   BRUSH_MIN_FRACTION,
   brushRadiusPx,
+  brushWidth,
   hasPaint,
   rasterizeFillMask,
   type BrushMode,
@@ -22,6 +23,7 @@ import {
 } from "@/features/editing/image/fillMask";
 import { ApiError, formatApiError } from "@/shared/api/http";
 import { MAX_IMAGE_FILLS } from "@/shared/constants";
+import type { ValueUnit } from "@/shared/lib/numberText";
 import { useOptionalServerEvent } from "@/shared/events/serverEvents";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -74,6 +76,8 @@ export interface ImageFillControls {
   stepBrush: (direction: 1 | -1) => void;
   /** In original pixels. */
   brushRadius: number;
+  /** Shows a brush fraction as the width it paints, and reads one back. */
+  brushUnit: ValueUnit;
   /** A finished stroke; the overlay draws the one in progress itself. */
   addStroke: (stroke: FillStroke) => void;
   undoStroke: () => void;
@@ -398,6 +402,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
     setBrushFraction,
     stepBrush,
     brushRadius: sized ? brushRadiusPx(brushFraction, source) : 0,
+    brushUnit: brushWidth(source),
     addStroke,
     undoStroke,
     clearStrokes,

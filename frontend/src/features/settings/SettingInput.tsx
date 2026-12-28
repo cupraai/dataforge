@@ -176,6 +176,7 @@ function NumberSetting({
       step={field.kind === "decimal" ? 0.1 : 1}
       nudge={field.step}
       unit={field.unit}
+      scrub={false}
       placeholder={String(state.fallback)}
       error={text === refusal?.text ? refusal.message : undefined}
       value={Number.isFinite(typed) ? typed : state.value}
