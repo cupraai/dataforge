@@ -258,6 +258,35 @@ describe("useSubfolderStats", () => {
     expect(fetchStats).toHaveBeenCalledTimes(2);
   });
 
+  it("merges an in-flight stats response across an item-only delta revision bump", async () => {
+    let settleSecond: (stats: SubfolderStatsResponse) => void = () => {};
+    const second = new Promise<SubfolderStatsResponse>((resolve) => {
+      settleSecond = resolve;
+    });
+    const fetchStats = vi
+      .spyOn(api, "fetchSubfolderStats")
+      .mockResolvedValueOnce(statsWith(3))
+      .mockReturnValueOnce(second);
+
+    const { view, reload } = renderWithFolder(makeFolder([makeSubfolder()], 10));
+    await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2));
+
+    // Item-only delta bumps revision without blanking counts or invalidating stats.
+    await reload({ ...view.result.current!, revision: 11 });
+    await act(async () => {
+      settleSecond(statsWith(7));
+    });
+
+    await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(7));
+    expect(view.result.current?.revision).toBe(11);
+    expect(fetchStats).toHaveBeenCalledTimes(2);
+  });
+
   it("recounts a full reload without blanking the counts it carried over", async () => {
     let settleSecond: (stats: SubfolderStatsResponse) => void = () => {};
     const second = new Promise<SubfolderStatsResponse>((resolve) => {

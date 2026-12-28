@@ -88,6 +88,7 @@ async function readFolder(
   if (
     current &&
     current !== held &&
+    current.revision !== held.revision &&
     folderKey(current.path) === folderKey(fresh.path) &&
     current.revision > fresh.revision
   ) {
@@ -152,7 +153,10 @@ export async function prefetchFolder(queryClient: QueryClient, path: string): Pr
  * until the fresh stats response lands.
  */
 export function invalidateSubfolderStats(queryClient: QueryClient, path: string): void {
-  void queryClient.invalidateQueries({ queryKey: folderKeys.statsPrefix(path) });
+  const queryKey = folderKeys.statsPrefix(path);
+  // TanStack Query skips cancelRefetch when data is undefined, so abort in-flight stats first.
+  void queryClient.cancelQueries({ queryKey }, { silent: true, revert: false });
+  void queryClient.invalidateQueries({ queryKey });
 }
 
 /**
@@ -301,12 +305,23 @@ export function subfolderStatsQueryOptions(path: string, cover: FolderCoverOrder
       if (signal.aborted) return subfolders;
       const stats = new Map(subfolders.map((entry) => [entry.path, entry]));
 
-      client.setQueryData<FolderResponse>(folderKeys.folder(path), (folder) =>
-        folder && (startedRevision === undefined || folder.revision === startedRevision)
-          ? mergeSubfolderStats(folder, stats)
-          : folder,
-      );
-      client.setQueryData(folderKeys.coverOrder(path), cover);
+      let merged = false;
+      client.setQueryData<FolderResponse>(folderKeys.folder(path), (folder) => {
+        if (!folder) return folder;
+        // Skip writing older stats into a newer blank reload before React's effect refetches;
+        // still merge across item-only deltas where counts remain populated.
+        const hasBlankCounts = folder.subfolders.some((entry) => entry.file_count == null);
+        if (
+          startedRevision !== undefined &&
+          folder.revision !== startedRevision &&
+          hasBlankCounts
+        ) {
+          return folder;
+        }
+        merged = true;
+        return mergeSubfolderStats(folder, stats);
+      });
+      if (merged) client.setQueryData(folderKeys.coverOrder(path), cover);
       return subfolders;
     },
   });

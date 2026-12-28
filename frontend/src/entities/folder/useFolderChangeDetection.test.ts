@@ -349,4 +349,44 @@ describe("useFolderChangeDetection", () => {
     expect(settled?.revision).toBe(11);
     expect(settled?.items[0].description).toBe("Local draft");
   });
+
+  it("keeps a post-restart full reload even when held is patched in place mid-flight", async () => {
+    const preRestart: FolderResponse = { ...held, revision: 500 };
+    let resolveFull!: (listing: FolderResponse) => void;
+    vi.mocked(api.fetchFolderChanges).mockResolvedValueOnce({
+      full: true,
+      revision: 1,
+      changed: [],
+      removed: [],
+      stale_subfolders: [],
+    });
+    vi.spyOn(preferences, "loadFolderContents").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFull = resolve;
+        }),
+    );
+    const { client } = renderDetection({ seed: false });
+    client.setQueryData(folderKeys.folder(PATH), preRestart);
+
+    const readPromise = client.query({ ...folderQueryOptions(PATH), staleTime: 0 });
+    await flush();
+
+    // An in-place patch or stats merge replaces the object reference at the old revision 500.
+    client.setQueryData(folderKeys.folder(PATH), {
+      ...preRestart,
+      items: [{ ...preRestart.items[0], description: "Old draft" }, ...preRestart.items.slice(1)],
+    });
+
+    await act(async () => {
+      resolveFull({
+        ...held,
+        revision: 1,
+        subfolders: held.subfolders.map((entry) => ({ ...entry, file_count: null })),
+      });
+      await readPromise;
+    });
+
+    expect(heldRevision(client)).toBe(1);
+  });
 });
