@@ -9,10 +9,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from dataforge.assets.changes import current_changes
 from dataforge.assets.constants import DUPLICATE_SIDECAR_SUFFIX
 from dataforge.assets.scan import FolderScan
 from dataforge.assets.stat_cache import cached_by_stat
-from dataforge.platform.files.write import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -90,20 +90,25 @@ def duplicate_finding_from_sidecar(
 def save_duplicate_finding(media_path: Path, finding: DuplicateFinding | None) -> None:
     sidecar_path = duplicate_file_path(media_path)
 
-    if finding is None:
-        sidecar_path.unlink(missing_ok=True)
-        return
+    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+        if finding is None:
+            if sidecar_path.is_file():
+                change.remove(sidecar_path, commit_point=True)
+            return
 
-    payload = {
-        "group": finding.group,
-        "max_distance": finding.max_distance,
-        "threshold": finding.threshold,
-    }
-    write_text_atomic(sidecar_path, json.dumps(payload, indent=2) + "\n")
+        payload = {
+            "group": finding.group,
+            "max_distance": finding.max_distance,
+            "threshold": finding.threshold,
+        }
+        change.write(sidecar_path, json.dumps(payload, indent=2) + "\n", commit_point=True)
 
 
 def delete_duplicate_file(media_path: Path) -> None:
-    duplicate_file_path(media_path).unlink(missing_ok=True)
+    sidecar_path = duplicate_file_path(media_path)
+    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+        if sidecar_path.is_file():
+            change.remove(sidecar_path, commit_point=True)
 
 
 def group_duplicate_findings(scan: FolderScan) -> dict[str, list[tuple[Path, DuplicateFinding]]]:

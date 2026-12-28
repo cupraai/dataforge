@@ -450,6 +450,101 @@ class SettleClaimTests(unittest.TestCase):
                 with self.assertRaises(MediaBusyError):
                     accept_candidate(fixture.media)
 
+    def test_reject_refuses_when_candidate_is_claimed_and_closes_journal(self) -> None:
+        from dataforge.assets.changes import current_changes
+
+        with CandidateFolder() as fixture:
+            with claimed_elsewhere(fixture.candidate, activity="stage"):
+                with self.assertRaises(MediaBusyError):
+                    reject_candidate(fixture.media)
+
+            reject_candidate(fixture.media)
+            self.assertFalse(fixture.candidate.exists())
+            self.assertEqual(current_changes().list_rows(), [])
+
+    def test_same_extension_accept_crash_with_stale_finishes_forward(self) -> None:
+        from dataforge.assets.changes import FileStamp, current_changes, os_volume_id, stamp_file
+
+        with CandidateFolder() as fixture:
+            folder = fixture.folder.resolve()
+            staging = (folder / STAGING_DIR_NAME).resolve()
+            media = (folder / "photo.png").resolve()
+            candidate = (staging / "photo.png").resolve()
+            sidecar_path = candidate_sidecar_path(candidate)
+            temp_path = media.with_name(f"{media.name}{COMFY_TEMP_SUFFIX}")
+            stale_path = media.with_name(f"{media.name}{COMFY_STALE_SUFFIX}")
+
+            expected_new = candidate.read_bytes()
+            before_media = stamp_file(media)
+            before_cand = stamp_file(candidate)
+            before_sidecar = stamp_file(sidecar_path)
+            temp_path.write_bytes(expected_new)
+            staged_stamp = stamp_file(temp_path)
+            # Simulate crash right after moving live file to stale before placing staged file.
+            media.replace(stale_path)
+
+            changes = current_changes()
+            vol_folder = os_volume_id(folder) or "unknown"
+            vol_staging = os_volume_id(staging) or "unknown"
+            changes._ensure_table()
+            changes._insert_row(
+                "test-accept-stale",
+                folder,
+                vol_folder,
+                "settle",
+                "replace",
+                None,
+                {
+                    "folders": [str(folder), str(staging)],
+                    "volumes": {str(folder): vol_folder, str(staging): vol_staging},
+                    "initial": {
+                        str(media): before_media.to_dict(),
+                        str(candidate): before_cand.to_dict(),
+                        str(sidecar_path): before_sidecar.to_dict(),
+                    },
+                    "steps": [
+                        {
+                            "seq": 0,
+                            "kind": "replace",
+                            "status": "started",
+                            "target": str(media),
+                            "staged": str(temp_path),
+                            "stale": str(stale_path),
+                            "keep_created": False,
+                            "before_target": before_media.to_dict(),
+                            "staged_stamp": staged_stamp.to_dict(),
+                            "after_target": None,
+                        },
+                        {
+                            "seq": 1,
+                            "kind": "trash",
+                            "status": "planned",
+                            "target": str(candidate),
+                            "before_target": before_cand.to_dict(),
+                            "after_target": FileStamp(exists=False).to_dict(),
+                        },
+                        {
+                            "seq": 2,
+                            "kind": "trash",
+                            "status": "planned",
+                            "target": str(sidecar_path),
+                            "before_target": before_sidecar.to_dict(),
+                            "after_target": FileStamp(exists=False).to_dict(),
+                        },
+                    ],
+                    "created_dirs": [],
+                },
+            )
+
+            changes.recover(wait=True)
+
+            self.assertEqual(media.read_bytes(), expected_new)
+            self.assertFalse(temp_path.exists())
+            self.assertFalse(stale_path.exists())
+            self.assertFalse(candidate.exists())
+            self.assertFalse(sidecar_path.exists())
+            self.assertEqual(changes.list_rows(), [])
+
 
 class CandidateStateTests(unittest.TestCase):
     def test_state_reports_the_record_that_produced_the_candidate(self) -> None:

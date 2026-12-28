@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import FileChange, current_changes
 from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_SIDECAR_EXTENSIONS,
@@ -30,7 +30,6 @@ from dataforge.modules.captions.wire import (
     CaptionStatus,
 )
 from dataforge.platform.errors import ConflictError
-from dataforge.platform.files.write import write_bytes_atomic, write_text_atomic
 
 
 class CaptionConflictError(ConflictError):
@@ -98,7 +97,7 @@ def caption_path_for(
     return folder / candidate
 
 
-def _caption_claim_paths(media_path: Path, extra: Path | None = None) -> list[Path]:
+def caption_claim_paths(media_path: Path, extra: Path | None = None) -> list[Path]:
     paths = [media_path.parent / f"{media_path.stem}{ext}" for ext in CAPTION_SIDECAR_EXTENSIONS]
     if extra is not None and extra not in paths:
         paths.append(extra)
@@ -343,7 +342,7 @@ def build_caption_response(media_path: Path) -> dict[str, object]:
     }
 
 
-def _caption_bytes(text: str, trailing_newline: bool) -> bytes:
+def encode_caption_bytes(text: str, *, trailing_newline: bool = True) -> bytes:
     """Encoded as a text-mode write would, so its revision is known before the write."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     content = normalized + ("\n" if normalized and trailing_newline else "")
@@ -364,6 +363,7 @@ class CaptionUndo(NamedTuple):
 type CaptionJournal = Callable[[CaptionUndo], None]
 
 _journal: ContextVar[CaptionJournal | None] = ContextVar("caption_journal", default=None)
+_active_undo_change: ContextVar[FileChange | None] = ContextVar("caption_undo_change", default=None)
 
 
 @contextmanager
@@ -376,16 +376,23 @@ def journal_caption_writes(journal: CaptionJournal) -> Generator[None]:
         _journal.reset(token)
 
 
-def _replace_caption(
+@contextmanager
+def batch_caption_undo_change(change: FileChange) -> Generator[None]:
+    """Share one :class:`FileChange` across a multi-file caption undo batch on this thread."""
+    token = _active_undo_change.set(change)
+    try:
+        yield
+    finally:
+        _active_undo_change.reset(token)
+
+
+def _validate_caption_replace(
     media_path: Path,
     caption_path: Path,
-    data: bytes,
     *,
     base_revision: str | None,
-    journal: CaptionJournal | None,
-    before_write: Callable[[Path], None] | None = None,
-) -> CaptionUndo:
-    """The caller holds the caption's claim."""
+) -> bytes | None:
+    """Verify ``media_path`` exists and ``caption_path`` still matches ``base_revision``."""
     if not media_path.is_file():
         raise CaptionConflictError(f"{media_path.name} was moved or deleted")
     try:
@@ -402,6 +409,21 @@ def _replace_caption(
         ) from exc
     if (None if previous is None else caption_revision(previous)) != base_revision:
         raise CaptionConflictError(f"The caption of {media_path.name} changed since it was loaded")
+    return previous
+
+
+def _replace_caption(
+    media_path: Path,
+    caption_path: Path,
+    data: bytes,
+    *,
+    base_revision: str | None,
+    journal: CaptionJournal | None,
+    change: FileChange,
+    before_write: Callable[[Path], None] | None = None,
+) -> CaptionUndo:
+    """The caller holds the caption's claim and active :class:`FileChange`."""
+    previous = _validate_caption_replace(media_path, caption_path, base_revision=base_revision)
 
     if before_write is not None and previous is not None:
         before_write(caption_path)
@@ -409,7 +431,7 @@ def _replace_caption(
     undo = CaptionUndo(media_path, caption_path, previous, caption_revision(data))
     if journal is not None:
         journal(undo)
-    write_bytes_atomic(caption_path, data)
+    change.write(caption_path, data, commit_point=True)
     return undo
 
 
@@ -423,17 +445,21 @@ def save_caption(
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
 ) -> dict[str, object]:
     """Raises :class:`CaptionConflictError` if the caption changed since ``base_revision``."""
-    with claim(_caption_claim_paths(media_path), "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    issue_path = issue_file_path(media_path) if resolve_issue else None
+    claim_paths = caption_claim_paths(media_path, issue_path)
+    with current_changes().begin(
+        claim_paths, "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
+    ) as change:
         caption_path = caption_path_for(media_path, new_extension=new_extension)
-        _replace_caption(
-            media_path,
-            caption_path,
-            _caption_bytes(text, trailing_newline),
-            base_revision=base_revision,
-            journal=None,
-        )
-        if resolve_issue:
-            delete_issue_file(media_path)
+        data = encode_caption_bytes(text, trailing_newline=trailing_newline)
+        _validate_caption_replace(media_path, caption_path, base_revision=base_revision)
+        remove_issue = issue_path is not None and issue_path.is_file()
+        if remove_issue and issue_path is not None:
+            change.plan_write(caption_path, data, commit_point=True)
+            change.plan_remove(issue_path)
+        change.write(caption_path, data, commit_point=True)
+        if remove_issue and issue_path is not None:
+            change.remove(issue_path)
         return build_caption_response(media_path)
 
 
@@ -447,14 +473,20 @@ def save_caption_undoably(
     before_write: Callable[[Path], None] | None = None,
 ) -> CaptionUndo:
     """:func:`save_caption` for jobs; inside :func:`journal_caption_writes` it is journaled."""
-    with claim(_caption_claim_paths(media_path), "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with current_changes().begin(
+        caption_claim_paths(media_path),
+        "caption",
+        wait_s=CAPTION_CLAIM_WAIT_SECONDS,
+        direction="replace",
+    ) as change:
         caption_path = caption_path_for(media_path, new_extension=new_extension)
         return _replace_caption(
             media_path,
             caption_path,
-            _caption_bytes(text, trailing_newline),
+            encode_caption_bytes(text, trailing_newline=trailing_newline),
             base_revision=base_revision,
             journal=_journal.get(),
+            change=change,
             before_write=before_write,
         )
 
@@ -467,27 +499,57 @@ def put_back_caption_bytes(
     remove_shadowing: bool = False,
 ) -> CaptionUndo:
     """Write ``data`` over whatever ``caption_path`` holds, undoably, as a restore does."""
-    with claim(
-        _caption_claim_paths(media_path, caption_path),
+    with current_changes().begin(
+        caption_claim_paths(media_path, caption_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
-    ):
+        direction="replace",
+    ) as change:
         current = read_caption_file(caption_path)
         journal = _journal.get()
-        undo = _replace_caption(
-            media_path, caption_path, data, base_revision=current.revision, journal=journal
+        previous = _validate_caption_replace(
+            media_path, caption_path, base_revision=current.revision
         )
+        shadowing: Path | None = None
+        shadowing_bytes: bytes | None = None
         if remove_shadowing and caption_path.suffix.lower() != CAPTION_SIDECAR_EXTENSIONS[0]:
-            shadowing = media_path.parent / f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}"
-            if shadowing != caption_path and shadowing.is_file():
+            candidate = media_path.parent / f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}"
+            if candidate != caption_path and candidate.is_file():
+                shadowing = candidate
                 try:
-                    old_bytes = shadowing.read_bytes()
+                    shadowing_bytes = candidate.read_bytes()
                 except OSError:
-                    old_bytes = None
-                if journal is not None and old_bytes is not None:
-                    journal(CaptionUndo(media_path, shadowing, old_bytes, None))
-                shadowing.unlink(missing_ok=True)
+                    shadowing_bytes = None
+
+        undo = CaptionUndo(media_path, caption_path, previous, caption_revision(data))
+        if journal is not None:
+            journal(undo)
+            if shadowing is not None and shadowing_bytes is not None:
+                journal(CaptionUndo(media_path, shadowing, shadowing_bytes, None))
+
+        if shadowing is not None:
+            change.plan_write(caption_path, data, commit_point=True)
+            change.plan_remove(shadowing)
+        change.write(caption_path, data, commit_point=True)
+        if shadowing is not None:
+            change.remove(shadowing)
         return undo
+
+
+def _apply_caption_restore(undo: CaptionUndo, change: FileChange) -> bool:
+    caption_path = undo.caption_path
+    current = read_caption_file(caption_path)
+    if current.read_error == "access":
+        raise PermissionError(f"{caption_path.name} could not be read, so it was not restored")
+    if current.revision == (None if undo.previous is None else caption_revision(undo.previous)):
+        return True
+    if current.revision != undo.revision:
+        return False
+    if undo.previous is None:
+        change.remove(caption_path, commit_point=True)
+    else:
+        change.write(caption_path, undo.previous, commit_point=True)
+    return True
 
 
 def restore_caption(undo: CaptionUndo) -> bool:
@@ -495,24 +557,17 @@ def restore_caption(undo: CaptionUndo) -> bool:
 
     A write the job never got to leaves the caption as it was, which counts as restored.
     """
+    active_change = _active_undo_change.get()
+    if active_change is not None:
+        return _apply_caption_restore(undo, active_change)
     caption_path = undo.caption_path
-    with claim(
-        _caption_claim_paths(undo.media_path, caption_path),
+    with current_changes().begin(
+        caption_claim_paths(undo.media_path, caption_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
-    ):
-        current = read_caption_file(caption_path)
-        if current.read_error == "access":
-            raise PermissionError(f"{caption_path.name} could not be read, so it was not restored")
-        if current.revision == (None if undo.previous is None else caption_revision(undo.previous)):
-            return True
-        if current.revision != undo.revision:
-            return False
-        if undo.previous is None:
-            caption_path.unlink(missing_ok=True)
-        else:
-            write_bytes_atomic(caption_path, undo.previous)
-    return True
+        direction="replace",
+    ) as change:
+        return _apply_caption_restore(undo, change)
 
 
 def issue_file_path(media_path: Path) -> Path:
@@ -522,10 +577,12 @@ def issue_file_path(media_path: Path) -> Path:
 
 def delete_issue_file(media_path: Path) -> None:
     issue_path = issue_file_path(media_path)
-    with claim([issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with current_changes().begin(
+        [issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
+    ) as change:
         if not issue_path.is_file():
             return
-        issue_path.unlink(missing_ok=True)
+        change.remove(issue_path, commit_point=True)
 
 
 _TYPOGRAPHIC_QUOTES = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"'})
@@ -659,7 +716,9 @@ def save_issue_findings(
 ) -> None:
     """Replace one source's findings, keeping the other's; ``revision`` marks them stale later."""
     issue_path = issue_file_path(media_path)
-    with claim([issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with current_changes().begin(
+        [issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
+    ) as change:
         stored = _issues_from_file(issue_path)
         stored.findings[source] = _NORMALIZERS[source](findings)
         stored.checked.pop(source, None)
@@ -669,9 +728,9 @@ def save_issue_findings(
 
         if not payload:
             if issue_path.is_file():
-                issue_path.unlink(missing_ok=True)
+                change.remove(issue_path, commit_point=True)
             return
 
         if stored.checked:
             payload["checked"] = stored.checked
-        write_text_atomic(issue_path, json.dumps(payload, indent=2) + "\n")
+        change.write(issue_path, json.dumps(payload, indent=2) + "\n", commit_point=True)

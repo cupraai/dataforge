@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from dataforge.assets.probe.video_frames import read_video_frames
 from dataforge.engine.messages import count_stats, plural_message
@@ -140,7 +141,7 @@ def run_check_quality_job(
             save_quality_findings(
                 media_path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns
             )
-        except OSError as exc:
+        except (OSError, MediaBusyError) as exc:
             return FileOutcome.counted("write_error", exc)
         if not findings:
             return FileOutcome.counted("success")

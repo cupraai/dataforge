@@ -6,6 +6,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import httpx
 
 from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS

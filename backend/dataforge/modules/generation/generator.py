@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from collections.abc import Generator as AbstractGenerator
 from collections.abc import Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
 from PIL import Image, UnidentifiedImageError
 
+from dataforge.assets.changes import Changes, Direction, FileChange, current_changes
+from dataforge.assets.claims import ClaimActivity, MediaBusyError
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIXES,
     IMAGE_EXTENSIONS,
@@ -21,15 +24,16 @@ from dataforge.assets.constants import (
 )
 from dataforge.assets.numbered_files import (
     NameConflict,
+    name_is_free,
     next_number,
     number_of,
-    publish_numbered,
+    numbered_stem,
     temporary_file,
 )
 from dataforge.assets.probe.video_frames import validate_candidate_media
 from dataforge.engine.operation import RunResult, SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ShouldCancel
-from dataforge.modules.captions.files import CaptionConflictError, save_caption
+from dataforge.modules.captions.files import encode_caption_bytes
 from dataforge.modules.captions.wire import CaptionSidecarExtension
 from dataforge.modules.generation.constants import MAX_COMFY_GENERATE_PREFIX_LENGTH
 from dataforge.platform.comfy.client import (
@@ -160,6 +164,43 @@ class RunOutcome:
     message: str | None = None
 
 
+@contextmanager
+def open_numbered_change(
+    folder: Path,
+    prefix: str,
+    suffix: str,
+    first: int,
+    activity: ClaimActivity,
+    *,
+    direction: Direction = "create",
+    caption_ext: CaptionSidecarExtension | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
+) -> AbstractGenerator[tuple[Path, Path | None, FileChange]]:
+    """Reserve the first free numbered filename and open a :class:`FileChange` covering it."""
+    active_changes = changes if changes is not None else current_changes()
+    number = first
+    for _ in range(1000):
+        if name_is_free(folder, prefix, number):
+            stem = numbered_stem(prefix, number)
+            destination = folder / f"{stem}{suffix}"
+            caption_path = folder / f"{stem}{caption_ext}" if caption_ext is not None else None
+            claim_paths = [destination, caption_path] if caption_path is not None else [destination]
+            try:
+                with active_changes.begin(
+                    claim_paths, activity, run_id=run_id, direction=direction
+                ) as change:
+                    if not name_is_free(folder, prefix, number):
+                        number += 1
+                        continue
+                    yield destination, caption_path, change
+                    return
+            except MediaBusyError:
+                pass
+        number += 1
+    raise NameConflict(f'No free file name was found after "{numbered_stem(prefix, first)}".')
+
+
 class Generator:
     """Submits runs of one workflow and publishes what each writes, numbered in order."""
 
@@ -171,12 +212,16 @@ class Generator:
         prefix: str,
         should_cancel: ShouldCancel | None,
         acquire_slot: SlotAcquirer | None = None,
+        changes: Changes | None = None,
+        run_id: str | None = None,
     ) -> None:
         self.folder = folder
         self.workflow = workflow
         self.prefix = prefix
         self.should_cancel = should_cancel
         self.acquire_slot = acquire_slot
+        self.changes = changes
+        self.run_id = run_id
         self.job_tag = uuid.uuid4().hex[:8]
         self.client_id = uuid.uuid4().hex
         self.next_number = next_number(folder, prefix)
@@ -221,40 +266,52 @@ class Generator:
                 should_cancel=self.should_cancel,
             )
 
-            # Checked for the whole batch first, so a bad format writes none of it.
-            suffixes = [Path(ref["filename"]).suffix.lower() for ref in refs]
-            for suffix in suffixes:
-                if suffix not in COMFY_CANDIDATE_SUFFIXES:
-                    allowed = ", ".join(COMFY_CANDIDATE_SUFFIXES)
-                    raise ComfyError(
-                        f'The workflow returned a "{suffix}" file, which DataForge does not '
-                        f"save. Set the output node's format to one of {allowed}."
-                    )
+        # Checked for the whole batch first, so a bad format writes none of it.
+        suffixes = [Path(ref["filename"]).suffix.lower() for ref in refs]
+        for suffix in suffixes:
+            if suffix not in COMFY_CANDIDATE_SUFFIXES:
+                allowed = ", ".join(COMFY_CANDIDATE_SUFFIXES)
+                raise ComfyError(
+                    f'The workflow returned a "{suffix}" file, which DataForge does not '
+                    f"save. Set the output node's format to one of {allowed}."
+                )
 
-            for ref, suffix in zip(refs, suffixes, strict=True):
-                written.append(self._save(client, ref, suffix, run.caption_text))
+        for ref, suffix in zip(refs, suffixes, strict=True):
+            written.append(self._save(client, ref, suffix, run.caption_text))
 
     def _save(
         self, client: httpx.Client, ref: dict[str, str], suffix: str, caption_text: str | None
     ) -> Path:
-        with temporary_file(self.folder) as temp_path:
-            download_view_to(client, ref, temp_path, should_cancel=self.should_cancel)
-            _check_output(temp_path, suffix)
-            destination = publish_numbered(
-                temp_path, self.folder, self.prefix, suffix, self.next_number, "generate"
-            )
+        caption_ext = _caption_extension(caption_text) if caption_text else None
+        direction: Direction = "replace" if caption_text else "create"
+        with open_numbered_change(
+            self.folder,
+            self.prefix,
+            suffix,
+            self.next_number,
+            "generate",
+            direction=direction,
+            caption_ext=caption_ext,
+            changes=self.changes,
+            run_id=self.run_id,
+        ) as (destination, caption_path, change):
+            with temporary_file(self.folder) as temp_path:
+                download_view_to(client, ref, temp_path, should_cancel=self.should_cancel)
+                _check_output(temp_path, suffix)
+                change.create(
+                    destination,
+                    temp_path,
+                    rollback_on_abort=caption_path is not None,
+                )
+
+            if caption_path is not None and caption_text:
+                caption_bytes = encode_caption_bytes(caption_text, trailing_newline=True)
+                try:
+                    change.write(caption_path, caption_bytes, commit_point=True)
+                except OSError as exc:
+                    self.caption_failures[destination] = f"No caption written: {exc}"
 
         self.next_number = number_of(destination) + 1
-        if caption_text:
-            try:
-                save_caption(
-                    destination,
-                    caption_text,
-                    base_revision=None,
-                    new_extension=_caption_extension(caption_text),
-                )
-            except (CaptionConflictError, OSError) as exc:
-                self.caption_failures[destination] = f"No caption written: {exc}"
         return destination
 
     def attempt(self, client: httpx.Client, index: int, run: GenerationRun) -> RunOutcome:

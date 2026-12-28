@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
+from dataforge.assets.changes import current_changes
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, CAPTION_SIDECAR_EXTENSIONS
 from dataforge.engine.scope import list_folder_media
+from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.files import is_caption_sidecar_name
-from dataforge.platform.files.write import copy_file_atomic
+from dataforge.platform.files.publish import unlink_quietly
+
+
+def _replace_direct(staged: Path, target: Path, _stale: Path) -> None:
+    os.replace(staged, target)
 
 
 def caption_backup_dir(folder: Path) -> Path:
@@ -36,7 +44,17 @@ def back_up_caption(caption: Path, backup_dir: Path) -> bool:
     target = backup_dir / caption.name
     if target.exists() and not target.is_file():
         raise OSError(f"Caption backup path is not a file: {target.name}")
-    copy_file_atomic(caption, target)
+    with current_changes().begin(
+        [target], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
+    ) as change:
+        descriptor, temp_name = tempfile.mkstemp(prefix=".write-", suffix=".tmp", dir=backup_dir)
+        os.close(descriptor)
+        temp_path = Path(temp_name)
+        try:
+            shutil.copy2(caption, temp_path)
+            change.replace(target, temp_path, publish=_replace_direct)
+        finally:
+            unlink_quietly(temp_path)
     return True
 
 

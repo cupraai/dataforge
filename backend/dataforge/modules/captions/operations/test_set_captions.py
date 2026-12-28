@@ -148,7 +148,7 @@ class SetCaptionsJobTests(unittest.TestCase):
             write_media(root, "photo.png")
 
             with patch(
-                "dataforge.modules.captions.files.write_bytes_atomic",
+                "dataforge.assets.changes.write_bytes_atomic",
                 side_effect=OSError("disk full"),
             ):
                 result = run_set_captions_job(root, caption="Caption text.", overwrite=True)

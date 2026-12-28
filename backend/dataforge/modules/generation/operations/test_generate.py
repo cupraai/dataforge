@@ -9,6 +9,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import httpx
 from PIL import Image
 
@@ -603,6 +607,208 @@ class EmbeddedSourceTests(unittest.TestCase):
                 )
 
         self.assertIn("no longer there", str(caught.exception))
+
+
+class GenerationChangesRecoveryTests(unittest.TestCase):
+    """POSIX hardlink and mid-caption crash-recovery cases for ComfyUI generation."""
+
+    def _insert_open_row(
+        self,
+        folder: Path,
+        *,
+        direction: str,
+        initial: dict[str, dict[str, object]],
+        steps: list[dict[str, object]],
+    ) -> None:
+        from dataforge.assets.changes import current_changes, os_volume_id
+
+        changes = current_changes()
+        resolved = folder.resolve()
+        vol = os_volume_id(resolved) or "unknown"
+        changes._ensure_table()
+        changes._insert_row(
+            f"test-gen-{direction}",
+            resolved,
+            vol,
+            "generate",
+            direction,  # type: ignore[arg-type]
+            None,
+            {
+                "folders": [str(resolved)],
+                "volumes": {str(resolved): vol},
+                "initial": initial,
+                "steps": steps,
+                "created_dirs": [],
+            },
+        )
+
+    def test_posix_hardlink_cut_with_caption_rolls_back_image_and_temp(self) -> None:
+        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+
+        with Workspace() as workspace:
+            folder = workspace.folder.resolve()
+            image = folder / "gen_0001.png"
+            temp = folder / ".generate-abc123.tmp"
+            payload = png_bytes()
+            temp.write_bytes(payload)
+            # Simulate POSIX publish_new_file leaving both target and hardlinked temp on disk.
+            image.write_bytes(payload)
+            staged_stamp = stamp_file(image)
+
+            self._insert_open_row(
+                folder,
+                direction="replace",
+                initial={str(image): FileStamp(exists=False).to_dict()},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "started",
+                        "target": str(image),
+                        "staged": str(temp),
+                        "rollback_remove": True,
+                        "before_target": FileStamp(exists=False).to_dict(),
+                        "staged_stamp": staged_stamp.to_dict(),
+                        "after_target": None,
+                    }
+                ],
+            )
+
+            current_changes().recover(wait=True)
+
+            self.assertEqual(workspace.names(), [])
+            self.assertEqual(current_changes().list_rows(), [])
+
+    def test_posix_unlink_cut_before_caption_rolls_back_image(self) -> None:
+        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+
+        with Workspace() as workspace:
+            folder = workspace.folder.resolve()
+            image = folder / "gen_0001.png"
+            temp = folder / ".generate-abc123.tmp"
+            image.write_bytes(png_bytes())
+            staged_stamp = stamp_file(image)
+
+            self._insert_open_row(
+                folder,
+                direction="replace",
+                initial={str(image): FileStamp(exists=False).to_dict()},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "started",
+                        "target": str(image),
+                        "staged": str(temp),
+                        "rollback_remove": True,
+                        "before_target": FileStamp(exists=False).to_dict(),
+                        "staged_stamp": staged_stamp.to_dict(),
+                        "after_target": None,
+                    }
+                ],
+            )
+
+            current_changes().recover(wait=True)
+
+            self.assertEqual(workspace.names(), [])
+            self.assertEqual(current_changes().list_rows(), [])
+
+    def test_posix_hardlink_cut_without_caption_keeps_image_and_removes_temp(self) -> None:
+        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+
+        with Workspace() as workspace:
+            folder = workspace.folder.resolve()
+            image = folder / "gen_0001.png"
+            temp = folder / ".generate-abc123.tmp"
+            payload = png_bytes()
+            temp.write_bytes(payload)
+            image.write_bytes(payload)
+            staged_stamp = stamp_file(image)
+
+            self._insert_open_row(
+                folder,
+                direction="create",
+                initial={str(image): FileStamp(exists=False).to_dict()},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "started",
+                        "target": str(image),
+                        "staged": str(temp),
+                        "rollback_remove": False,
+                        "before_target": FileStamp(exists=False).to_dict(),
+                        "staged_stamp": staged_stamp.to_dict(),
+                        "after_target": None,
+                    }
+                ],
+            )
+
+            current_changes().recover(wait=True)
+
+            self.assertEqual(workspace.names(), ["gen_0001.png"])
+            self.assertEqual(image.read_bytes(), payload)
+            self.assertEqual(current_changes().list_rows(), [])
+
+    def test_crash_after_caption_lands_keeps_both_image_and_caption(self) -> None:
+        import base64
+        import hashlib
+
+        from dataforge.assets.changes import FileStamp, current_changes, stamp_file
+
+        with Workspace() as workspace:
+            folder = workspace.folder.resolve()
+            image = folder / "gen_0001.png"
+            caption = folder / "gen_0001.txt"
+            image.write_bytes(png_bytes())
+            caption_raw = b"Golden mountain lake.\n"
+            caption.write_bytes(caption_raw)
+            img_stamp = stamp_file(image)
+            cap_expected = FileStamp(
+                exists=True,
+                size=len(caption_raw),
+                mtime_ns=0,
+                sha256=hashlib.sha256(caption_raw).hexdigest(),
+            )
+
+            self._insert_open_row(
+                folder,
+                direction="replace",
+                initial={
+                    str(image): FileStamp(exists=False).to_dict(),
+                    str(caption): FileStamp(exists=False).to_dict(),
+                },
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "done",
+                        "target": str(image),
+                        "staged": str(folder / ".generate-abc123.tmp"),
+                        "rollback_remove": True,
+                        "before_target": FileStamp(exists=False).to_dict(),
+                        "staged_stamp": img_stamp.to_dict(),
+                        "after_target": img_stamp.to_dict(),
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "write",
+                        "status": "started",
+                        "target": str(caption),
+                        "commit_point": True,
+                        "content_b64": base64.b64encode(caption_raw).decode("ascii"),
+                        "before_target": FileStamp(exists=False).to_dict(),
+                        "staged_stamp": cap_expected.to_dict(),
+                        "after_target": None,
+                    },
+                ],
+            )
+
+            current_changes().recover(wait=True)
+
+            self.assertEqual(workspace.names(), ["gen_0001.png", "gen_0001.txt"])
+            self.assertEqual(caption.read_bytes(), caption_raw)
+            self.assertEqual(current_changes().list_rows(), [])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,7 @@
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import json
 import tempfile
 import unittest

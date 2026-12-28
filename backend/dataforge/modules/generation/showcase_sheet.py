@@ -14,8 +14,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MOTION_EXTENSIONS
-from dataforge.assets.numbered_files import next_number, publish_numbered, temporary_file
+from dataforge.assets.numbered_files import next_number, temporary_file
 from dataforge.assets.probe.video import probe_source
 from dataforge.engine.runner import ShouldCancel
 from dataforge.modules.generation.constants import (
@@ -25,6 +26,7 @@ from dataforge.modules.generation.constants import (
     MAX_SHEET_SECONDS,
     MAX_SHEET_VIDEO_SIDE,
 )
+from dataforge.modules.generation.generator import open_numbered_change
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, run_ffmpeg
 from dataforge.platform.fonts import resolve_watermark_font
@@ -383,6 +385,8 @@ def make_showcase_sheet(
     *,
     should_cancel: ShouldCancel | None,
     report: Callable[[str], None],
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> Path:
     """Writes the next free ``<prefix>_0001`` in ``folder``. Raises ``FfmpegCancelled``."""
     font_path = resolve_watermark_font()
@@ -392,13 +396,23 @@ def make_showcase_sheet(
         measure=_measure(font_path),
         max_side=MAX_SHEET_VIDEO_SIDE if grid.moving else MAX_SHEET_IMAGE_SIDE,
     )
-    with temporary_file(folder) as temp_path:
+    suffix = ".mp4" if grid.moving else ".png"
+    with (
+        open_numbered_change(
+            folder,
+            prefix,
+            suffix,
+            next_number(folder, prefix),
+            "sheet",
+            direction="create",
+            changes=changes,
+            run_id=run_id,
+        ) as (destination, _caption_path, change),
+        temporary_file(folder) as temp_path,
+    ):
         if grid.moving:
-            suffix = ".mp4"
             _encode_video_sheet(grid, layout, font_path, temp_path, should_cancel, report)
         else:
-            suffix = ".png"
             compose_image_sheet(grid, layout, font_path).save(temp_path, format="PNG")
-        return publish_numbered(
-            temp_path, folder, prefix, suffix, next_number(folder, prefix), "sheet"
-        )
+        change.create(destination, temp_path)
+    return destination

@@ -7,8 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
+from dataforge.assets.changes import current_changes
+from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.wire import InstructionFileResponse, InstructionFileState
-from dataforge.platform.files.write import write_text_atomic
 
 
 def find_instruction_file(folder: Path, filename: str) -> Path | None:
@@ -105,9 +106,12 @@ def describe_instruction_file(
 def save_instruction_file(folder: Path, filename: str, text: str) -> None:
     path = folder / filename
 
-    if not text.strip():
-        if path.is_file():
-            path.unlink()
-        return
+    with current_changes().begin(
+        [path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
+    ) as change:
+        if not text.strip():
+            if path.is_file():
+                change.remove(path, commit_point=True)
+            return
 
-    write_text_atomic(path, text.strip() + "\n")
+        change.write(path, text.strip() + "\n", commit_point=True)

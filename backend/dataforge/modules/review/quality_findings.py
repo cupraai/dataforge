@@ -14,10 +14,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from dataforge.assets.changes import current_changes
 from dataforge.assets.constants import QUALITY_SIDECAR_SUFFIX
 from dataforge.assets.stat_cache import cached_by_stat
 from dataforge.modules.review.wire import QualityFinding
-from dataforge.platform.files.write import write_text_atomic
 
 
 @dataclass(frozen=True)
@@ -102,15 +102,20 @@ def save_quality_findings(
     No findings removes the sidecar, so a clean file carries nothing.
     """
     sidecar_path = quality_file_path(media_path)
-    if not findings:
-        sidecar_path.unlink(missing_ok=True)
-        return
-    payload = {
-        "checked": {"size": size, "mtime_ns": mtime_ns},
-        "findings": [finding.model_dump(mode="json") for finding in findings],
-    }
-    write_text_atomic(sidecar_path, json.dumps(payload, indent=2) + "\n")
+    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+        if not findings:
+            if sidecar_path.is_file():
+                change.remove(sidecar_path, commit_point=True)
+            return
+        payload = {
+            "checked": {"size": size, "mtime_ns": mtime_ns},
+            "findings": [finding.model_dump(mode="json") for finding in findings],
+        }
+        change.write(sidecar_path, json.dumps(payload, indent=2) + "\n", commit_point=True)
 
 
 def delete_quality_file(media_path: Path) -> None:
-    quality_file_path(media_path).unlink(missing_ok=True)
+    sidecar_path = quality_file_path(media_path)
+    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+        if sidecar_path.is_file():
+            change.remove(sidecar_path, commit_point=True)

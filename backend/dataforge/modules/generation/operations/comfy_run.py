@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from dataforge.assets.candidate_pairing import candidate_name_for
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import STAGING_DIR_NAME
 from dataforge.engine.messages import count_stats, plural_message
 from dataforge.engine.operation import (
@@ -146,8 +147,9 @@ def run_comfy_run_job(
     mode: ComfyRunMode | None = None,
     start_path: str | None = None,
     acquire_slot: SlotAcquirer | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
-    slot_kwargs = {"acquire_slot": acquire_slot} if acquire_slot is not None else {}
     # The preset may have changed kind while queued; each half revalidates the rest.
     if _generates_or_refuse(preset, source, mode, edits_only=edits_only):
         return run_comfy_generate_job(
@@ -163,7 +165,9 @@ def run_comfy_run_job(
             caption_from_prompt=caption_from_prompt,
             source=source,
             start_path=start_path,
-            **slot_kwargs,
+            acquire_slot=acquire_slot,
+            changes=changes,
+            run_id=run_id,
         )
     return run_comfy_process_job(
         folder,
@@ -175,7 +179,9 @@ def run_comfy_run_job(
         inputs=inputs,
         overwrite_candidates=overwrite_candidates,
         selected_paths=selected_paths,
-        **slot_kwargs,
+        acquire_slot=acquire_slot,
+        changes=changes,
+        run_id=run_id,
     )
 
 
@@ -484,6 +490,8 @@ def _run_comfy_run(
         mode=settings.mode,
         start_path=settings.start_path,
         acquire_slot=ctx.slot,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
     )
     return generation_result(raw)
 

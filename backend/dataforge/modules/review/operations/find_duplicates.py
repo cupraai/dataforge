@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import extract_video_keyframes, load_image_rgb, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
@@ -236,7 +237,7 @@ def run_find_duplicates_job(
     for media_path in hashes:
         try:
             save_duplicate_finding(media_path, findings.get(media_path))
-        except OSError as exc:
+        except (OSError, MediaBusyError) as exc:
             logger.warning("Failed to write duplicate sidecar for %s: %s", media_path.name, exc)
             stats["write_error"] = stats.get("write_error", 0) + 1
 

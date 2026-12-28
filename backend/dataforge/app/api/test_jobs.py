@@ -447,9 +447,7 @@ class JobUndoTests(unittest.TestCase):
                 journal_caption_writes(
                     lambda undo: job_manager._journal_undo_record(job.id, undo_record(undo))
                 ),
-                patch(
-                    "dataforge.modules.captions.files.write_bytes_atomic", die_on_the_second_write
-                ),
+                patch("dataforge.assets.changes.write_bytes_atomic", die_on_the_second_write),
                 suppress(ProcessKilled),
             ):
                 run_set_captions_job(root, caption="Replaced.", overwrite=True)

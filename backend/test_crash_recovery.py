@@ -130,72 +130,6 @@ KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
     ("delete", "replace:out:photo.txt#1"): KnownCrashFailure(
         "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
     ),
-    # Candidate staging (T3.6)
-    ("candidate_staging", "download:staging/photo.png.comfy-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "comfy_run has no startup recovery hook to sweep .comfy-tmp."
-    ),
-    ("candidate_staging", "replace:staging/photo.png#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Candidate staged without its .comfy.json metadata sidecar."
-    ),
-    ("candidate_staging", "write:staging/.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "Stray .write-*.tmp left in staging/ without .comfy.json."
-    ),
-    # Candidate accept (T3.6)
-    ("candidate_accept", "copy2:photo.png.comfy-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "No startup sweep cleans candidate-accept .comfy-tmp."
-    ),
-    ("candidate_accept", "replace:photo.png#1"): KnownCrashFailure(
-        "partial_state",
-        "T3.6",
-        "Candidate published before edit state, source, and staging cleanup.",
-    ),
-    ("candidate_accept", "unlink:photo.jpg.bak#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Edit backup removed before .edit.json, findings, and source."
-    ),
-    ("candidate_accept", "unlink:photo.jpg.edit.json#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Edit record removed before quality/issue/source/staging cleanup."
-    ),
-    ("candidate_accept", "unlink:photo.jpg.quality.json#1"): KnownCrashFailure(
-        "partial_state",
-        "T3.6",
-        "Quality sidecar removed before issue migration and source removal.",
-    ),
-    ("candidate_accept", "replace:photo.png.issue.json#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Issue sidecar migrated before old source and staging removal."
-    ),
-    ("candidate_accept", "unlink:photo.jpg#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Old source removed while staged candidate files remain."
-    ),
-    ("candidate_accept", "unlink:staging/photo.png#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Staged candidate removed while staging .comfy.json remains."
-    ),
-    # ComfyUI generation (T3.6)
-    ("comfy_generation", "download:.generate-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "comfy_run has no startup sweep for .generate-*.tmp."
-    ),
-    ("comfy_generation", "publish:gen_0001.png#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Generated image published before its prompt caption was written."
-    ),
-    ("comfy_generation", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "Stray .write-*.tmp left while caption was not yet published."
-    ),
-    # Caption save (T3.6)
-    ("caption_save", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "No startup sweep removes stray caption .write-*.tmp."
-    ),
-    ("caption_save", "replace:photo.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "Caption updated before resolve_issue deleted .issue.json."
-    ),
-    # Caption undo (T3.6)
-    ("caption_undo", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.6", "No startup sweep removes stray undo .write-*.tmp."
-    ),
-    ("caption_undo", "replace:alpha.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.6", "First caption restored before second caption in batch undo."
-    ),
-    ("caption_undo", "write:.write-tmp#2"): KnownCrashFailure(
-        "stray_files", "T3.6", "Stray .write-*.tmp left during second caption restore."
-    ),
     # Split video (T3.7; cuts 1 and 2 already recover via recover_split_video_folder)
     ("split_video", "unlink:clips/clip_001.mp4#1"): KnownCrashFailure(
         "partial_state", "T3.7", "Previous clip deleted before new split clips were published."
@@ -239,16 +173,6 @@ if os.name != "nt":
     # POSIX publish_new_file uses os.link + unlink, adding intermediate stray-temp cuts.
     KNOWN_CRASH_FAILURES.update(
         {
-            ("comfy_generation", "publish:gen_0001.png#1"): KnownCrashFailure(
-                "stray_files",
-                "T3.6",
-                "Hardlinked .generate-*.tmp not yet unlinked; caption missing.",
-            ),
-            ("comfy_generation", "unlink:.generate-tmp#1"): KnownCrashFailure(
-                "partial_state",
-                "T3.6",
-                "Generated image published before prompt caption written.",
-            ),
             ("export", "unlink:.write-tmp#1"): KnownCrashFailure(
                 "stray_files", "T3.8", "Snapshot and caption written before MP4 published."
             ),
