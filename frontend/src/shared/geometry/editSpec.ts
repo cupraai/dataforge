@@ -7,6 +7,12 @@ export const SCALE_PRESETS = [1, 0.75, 0.5, 0.25] as const;
 
 export const MIN_SCALE = 0.05;
 
+/** What a browser previews through `playbackRate`, as backend schemas bound it. */
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 4;
+/** Typed speeds land on hundredths, as precise as the field shows them. */
+export const SPEED_STEP = 0.01;
+
 export const IDENTITY_EPSILON = 1e-9;
 
 export function clamp(value: number, low: number, high: number): number {

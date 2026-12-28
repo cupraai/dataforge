@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { describe, expect, it } from "vite-plus/test";
 import type { VideoProjectSourceInfo } from "@/shared/types";
@@ -5,7 +6,6 @@ import {
   addTrack,
   clipEnd,
   deleteClips,
-  formatTimecode,
   duplicateClips,
   EPSILON,
   MIN_CLIP_SECONDS,

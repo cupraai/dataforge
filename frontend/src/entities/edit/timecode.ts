@@ -34,3 +34,19 @@ export function formatClockSeconds(seconds: number): string {
   const hours = Math.floor(minutes / 60);
   return hours === 0 ? `${minutes} min ${secs}` : `${hours} h ${minutes % 60} min ${secs}`;
 }
+
+export function formatTimecode(seconds: number, frameRate?: number): string {
+  const safe = Math.max(0, seconds);
+  const two = (value: number) => String(value).padStart(2, "0");
+  if (!frameRate) {
+    return `${two(Math.floor(safe / 60))}:${two(Math.floor(safe % 60))}`;
+  }
+  const perSecond = Math.max(1, Math.round(frameRate));
+  const frames = Math.round(safe * frameRate);
+  const whole = Math.floor(frames / perSecond);
+  const frame = frames - whole * perSecond;
+  const minutes = Math.floor(whole / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = `${two(minutes % 60)}:${two(whole % 60)}:${two(frame)}`;
+  return hours > 0 ? `${two(hours)}:${rest}` : rest;
+}

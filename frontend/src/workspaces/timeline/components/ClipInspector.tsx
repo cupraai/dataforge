@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import type { ReactNode, Ref } from "react";
 import { useClipSample } from "@/workspaces/timeline/hooks/useClipSample";
 import type { ProjectTab } from "@/workspaces/timeline/hooks/useEditorLayout";
@@ -13,7 +14,6 @@ import type { PreviewEngine, SourceLocation } from "@/workspaces/timeline/lib/pr
 import {
   clipEnd,
   clipLabel,
-  formatTimecode,
   trackById,
   type Clip,
   type EditResult,

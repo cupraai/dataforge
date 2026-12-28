@@ -720,6 +720,26 @@ describe("useImageEdit", () => {
       expect(applyMock.mock.calls[0][0]).toBe(PHOTO);
       await act(async () => release(EDITED));
     });
+
+    it("keeps painted fill strokes when applying a non-identity edit", async () => {
+      const { result } = await renderReady();
+
+      act(() => result.current.setFillActive(true));
+      act(() => {
+        result.current.fill.addStroke({
+          mode: "paint",
+          radius: 24,
+          points: [{ x: 100, y: 100 }],
+        });
+      });
+      expect(result.current.fill.strokes).toHaveLength(1);
+
+      act(() => result.current.rotateClockwise());
+      await act(async () => result.current.apply());
+
+      await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+      expect(result.current.fill.strokes).toHaveLength(1);
+    });
   });
 
   describe("revert", () => {

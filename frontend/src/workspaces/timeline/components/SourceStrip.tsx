@@ -1,7 +1,8 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { filmstripUrl } from "@/entities/project/api/videoProjects";
 import type { SourceRange } from "@/workspaces/timeline/lib/sourceMonitor";
-import { formatTimecode, MIN_CLIP_SECONDS, snapToFrame } from "@/workspaces/timeline/lib/timeline";
+import { MIN_CLIP_SECONDS, snapToFrame } from "@/workspaces/timeline/lib/timeline";
 import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 import { galleryItemWaveformUrl, mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";

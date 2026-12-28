@@ -1,7 +1,7 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
 import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { useAllVideoProjects } from "@/entities/project/useVideoProjectList";
-import { formatTimecode } from "@/workspaces/timeline/lib/timeline";
 import { formatApiError } from "@/shared/api/http";
 import { iconClapperboard, iconTriangleAlert } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

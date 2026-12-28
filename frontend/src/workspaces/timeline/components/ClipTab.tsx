@@ -10,7 +10,7 @@ import {
   type Clip,
   type Project,
 } from "@/workspaces/timeline/lib/timeline";
-import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/editing/video/videoEdit";
+import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/shared/geometry/editSpec";
 import { iconUnlink } from "@/shared/icons";
 import { FADE_CURVES } from "@/entities/edit/audioEffects";
 import type { VideoProjectTransition } from "@/shared/types";

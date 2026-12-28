@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { memo } from "react";
 import {
   clipValueAt,
@@ -7,12 +8,7 @@ import {
 } from "@/workspaces/timeline/lib/keyframes";
 import type { SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import { percent, seconds } from "@/entities/edit/sliderUnits";
-import {
-  clipEnd,
-  formatTimecode,
-  type Clip,
-  type TimeRange,
-} from "@/workspaces/timeline/lib/timeline";
+import { clipEnd, type Clip, type TimeRange } from "@/workspaces/timeline/lib/timeline";
 import { iconCircleAlert, iconType } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";

@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import {
   useEffect,
   useImperativeHandle,
@@ -19,7 +20,6 @@ import {
   clipEnd,
   clipLabel,
   EPSILON,
-  formatTimecode,
   moveTrack,
   projectDuration,
   removeTrack,

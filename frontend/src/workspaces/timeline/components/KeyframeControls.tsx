@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { useRef, type PointerEvent } from "react";
 import {
   clipValueAt,
@@ -12,7 +13,7 @@ import {
   type AnimatedProperty,
 } from "@/workspaces/timeline/lib/keyframes";
 import type { SliderUnit } from "@/entities/edit/sliderUnits";
-import { clipEnd, formatTimecode, type Clip } from "@/workspaces/timeline/lib/timeline";
+import { clipEnd, type Clip } from "@/workspaces/timeline/lib/timeline";
 import { iconChevronLeft, iconChevronRight, iconDiamond } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectEasing } from "@/shared/types";

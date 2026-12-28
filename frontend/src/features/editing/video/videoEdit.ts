@@ -33,12 +33,6 @@ import type {
   VideoFrameRate,
 } from "@/shared/types";
 
-/** What a browser previews through `playbackRate`, as backend/schemas.py bounds it. */
-export const MIN_SPEED = 0.25;
-export const MAX_SPEED = 4;
-/** Typed speeds land on hundredths, as precise as the field shows them. */
-export const SPEED_STEP = 0.01;
-
 /** Output lengths in seconds, the clip lengths video trainers commonly take. */
 export const TRIM_LENGTH_PRESETS = [3, 4, 5, 7, 9] as const;
 

@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import {
   useCallback,
   useEffect,
@@ -17,7 +18,7 @@ import {
   type SourceRange,
   type SourceTransport,
 } from "@/workspaces/timeline/lib/sourceMonitor";
-import { formatTimecode, snapToFrame } from "@/workspaces/timeline/lib/timeline";
+import { snapToFrame } from "@/workspaces/timeline/lib/timeline";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconChevronDown,

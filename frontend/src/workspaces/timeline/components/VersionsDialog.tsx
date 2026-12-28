@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { Field, TextInput } from "@/shared/ui/Field";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -17,7 +18,7 @@ import {
   listVideoProjectVersions,
   saveVideoProjectVersion,
 } from "@/entities/project/api/videoProjects";
-import { formatTimecode, type Project } from "@/workspaces/timeline/lib/timeline";
+import { type Project } from "@/workspaces/timeline/lib/timeline";
 import { groupVersionsByDay } from "@/workspaces/timeline/lib/versionDays";
 
 const VIDEO_PROJECT_VERSIONS_QUERY_KEY = ["video-project-versions"] as const;

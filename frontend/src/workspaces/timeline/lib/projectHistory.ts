@@ -1,3 +1,10 @@
+import {
+  emptyHistoryStack,
+  pushHistoryStep,
+  redoHistoryStep,
+  undoHistoryStep,
+  type HistoryStack,
+} from "@/entities/edit/historyCore";
 import type { Project } from "./timeline";
 
 export const HISTORY_LIMIT = 200;
@@ -6,16 +13,14 @@ export const HISTORY_LIMIT = 200;
  * Undo by whole-project snapshots, so every edit is undoable without its own inverse.
  * No-op commits record nothing; a gesture settles as one step; dev freezes snapshots.
  */
-export interface ProjectHistory {
-  past: readonly Project[];
+export interface ProjectHistory extends HistoryStack<Project> {
   present: Project;
-  future: readonly Project[];
   /** Where the gesture being previewed started; null when none is. */
   gestureBase: Project | null;
 }
 
 export function startHistory(project: Project): ProjectHistory {
-  return { past: [], present: freezeInDev(project), future: [], gestureBase: null };
+  return { ...emptyHistoryStack<Project>(), present: freezeInDev(project), gestureBase: null };
 }
 
 /** The project as it stands once any gesture in progress is set aside: what saves write. */
@@ -35,9 +40,8 @@ export function commitEdit(history: ProjectHistory, next: Project): ProjectHisto
   const before = settledProject(history);
   if (sameValue(next, before)) return { ...history, present: before, gestureBase: null };
   return {
-    past: [...history.past, before].slice(-HISTORY_LIMIT),
+    ...pushHistoryStep(history, before, HISTORY_LIMIT),
     present: freezeInDev(next),
-    future: [],
     gestureBase: null,
   };
 }
@@ -48,24 +52,22 @@ export function settleGesture(history: ProjectHistory): ProjectHistory {
 
 export function undoEdit(history: ProjectHistory): ProjectHistory {
   const settled = settleGesture(history);
-  const previous = settled.past.at(-1);
-  if (!previous) return settled;
+  const transition = undoHistoryStep(settled, settled.present, { futureOrder: "queue" });
+  if (!transition) return settled;
   return {
-    past: settled.past.slice(0, -1),
-    present: previous,
-    future: [settled.present, ...settled.future],
+    ...transition.stack,
+    present: transition.value,
     gestureBase: null,
   };
 }
 
 export function redoEdit(history: ProjectHistory): ProjectHistory {
   const settled = settleGesture(history);
-  const following = settled.future[0];
-  if (!following) return settled;
+  const transition = redoHistoryStep(settled, settled.present, { futureOrder: "queue" });
+  if (!transition) return settled;
   return {
-    past: [...settled.past, settled.present],
-    present: following,
-    future: settled.future.slice(1),
+    ...transition.stack,
+    present: transition.value,
     gestureBase: null,
   };
 }
