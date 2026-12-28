@@ -388,7 +388,7 @@ function mockStemKey(name: string): string {
 function syntheticGalleryItem(filePath: string, folderPath: string): GalleryItem {
   const name = folderLeafName(filePath);
   const lower = name.toLowerCase();
-  const mediaType: GalleryItem["media_type"] = /\.(wav|mp3|flac|ogg|m4a|aac)$/.test(lower)
+  const mediaType: GalleryItem["file"]["media_type"] = /\.(wav|mp3|flac|ogg|m4a|aac)$/.test(lower)
     ? "audio"
     : /\.(mp4|mov|mkv|webm|m4v|avi)$/.test(lower)
       ? "video"
@@ -396,11 +396,13 @@ function syntheticGalleryItem(filePath: string, folderPath: string): GalleryItem
         ? "gif"
         : "image";
   return mediaItem(name, folderPath, {
-    path: filePath,
-    media_type: mediaType,
-    width: mediaType === "audio" ? null : 1024,
-    height: mediaType === "audio" ? null : 1024,
-    duration: mediaType === "video" || mediaType === "audio" ? 8 : null,
+    file: {
+      path: filePath,
+      media_type: mediaType,
+      width: mediaType === "audio" ? null : 1024,
+      height: mediaType === "audio" ? null : 1024,
+      duration: mediaType === "video" || mediaType === "audio" ? 8 : null,
+    },
   });
 }
 
@@ -440,15 +442,15 @@ function buildMockOperationPlan(
   let actionCount = 0;
 
   for (const item of items) {
-    const isAudio = item.media_type === "audio" || item.media_type === "model";
+    const isAudio = item.file.media_type === "audio" || item.file.media_type === "model";
     const key = isAudio ? "audio" : classify(item);
-    files.push({ name: item.name, effect: key, text: null });
+    files.push({ name: item.file.name, effect: key, text: null });
     fileCounts.set(key, (fileCounts.get(key) ?? 0) + 1);
     const active = Boolean(byKey.get(key)?.active);
     if (isAudio) {
       stemCounts.set("audio", (stemCounts.get("audio") ?? 0) + 1);
     } else if (opts.sharedStem) {
-      const stem = mockStemKey(item.name);
+      const stem = mockStemKey(item.file.name);
       if (!seenStems.has(stem)) {
         seenStems.add(stem);
         stemCounts.set(key, (stemCounts.get(key) ?? 0) + 1);
@@ -1165,13 +1167,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const path = url.searchParams.get("path") ?? "";
       const item = Object.values(folderResponses)
         .flatMap((folderData) => folderData?.items ?? [])
-        .find((entry) => entry.path === path);
-      if (!item?.has_candidate) {
+        .find((entry) => entry.file.path === path);
+      if (!item?.candidate.has_candidate) {
         return jsonResponse({ detail: "No candidate for this file" }, 404);
       }
       return jsonResponse({
         path,
-        candidate_path: item.candidate_name ?? item.name,
+        candidate_path: item.candidate.name ?? item.file.name,
         has_candidate: true,
         preset: "Upscale",
         prompt_id: null,
@@ -1197,10 +1199,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const path = url.searchParams.get("path") ?? "";
       const accepted = url.pathname.endsWith("/accept");
       for (const folderData of Object.values(folderResponses)) {
-        const item = folderData?.items.find((entry) => entry.path === path);
+        const item = folderData?.items.find((entry) => entry.file.path === path);
         if (item) {
-          item.has_candidate = false;
-          item.candidate_name = null;
+          item.candidate.has_candidate = false;
+          item.candidate.name = null;
         }
       }
       return jsonResponse({
@@ -1378,23 +1380,26 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         folderResponses[
           Object.keys(folderResponses).find(
             (key) =>
-              key !== "undefined" && folderResponses[key]?.items.some((item) => item.path === path),
+              key !== "undefined" &&
+              folderResponses[key]?.items.some((item) => item.file.path === path),
           ) ?? ""
         ];
-      const item = folderData?.items.find((entry) => entry.path === path);
+      const item = folderData?.items.find((entry) => entry.file.path === path);
 
       const caption: CaptionSaveResponse = {
-        description: item?.description ?? null,
-        has_description: item?.has_description ?? false,
-        has_caption_file: item?.has_caption_file ?? false,
-        caption_status: item?.caption_status ?? "none",
-        caption_revision: item?.caption_revision ?? null,
-        caption_read_error: item?.caption_read_error ?? null,
-        caption_extension: item?.has_caption_file ? (item.caption_extension ?? ".txt") : null,
-        caption_file: path.replace(/\.[^.]+$/, item?.caption_extension ?? ".txt"),
-        issue_fixes: item?.issue_fixes ?? [],
-        rule_findings: item?.rule_findings ?? [],
-        has_issue_file: item?.has_issue_file ?? false,
+        description: item?.caption.description ?? null,
+        has_description: item?.caption.has_description ?? false,
+        has_caption_file: item?.caption.has_caption_file ?? false,
+        caption_status: item?.caption.status ?? "none",
+        caption_revision: item?.caption.revision ?? null,
+        caption_read_error: item?.caption.read_error ?? null,
+        caption_extension: item?.caption.has_caption_file
+          ? (item.caption.extension ?? ".txt")
+          : null,
+        caption_file: path.replace(/\.[^.]+$/, item?.caption.extension ?? ".txt"),
+        issue_fixes: item?.review.issue_fixes ?? [],
+        rule_findings: item?.review.rule_findings ?? [],
+        has_issue_file: item?.review.has_issue_file ?? false,
       };
       return jsonResponse(caption);
     }
@@ -1409,8 +1414,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       // Like the server: a save names the revision it was edited from, or is refused.
       const current = Object.values(folderResponses)
         .flatMap((folderData) => folderData?.items ?? [])
-        .find((entry) => entry.path === path);
-      if ((current?.caption_revision ?? null) !== (body.base_revision ?? null)) {
+        .find((entry) => entry.file.path === path);
+      if ((current?.caption.revision ?? null) !== (body.base_revision ?? null)) {
         return jsonResponse(
           { detail: "The caption changed since it was loaded", code: "caption_conflict" },
           409,
@@ -1418,33 +1423,33 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
       const savedRevision = `caption-${nextMockRevision()}`;
       // Like the server: an existing .json caption is written in place, a new one is a .txt.
-      const captionExtension = current?.caption_extension ?? ".txt";
+      const captionExtension = current?.caption.extension ?? ".txt";
 
       for (const folderData of Object.values(folderResponses)) {
         if (!folderData) continue;
-        const item = folderData.items.find((entry) => entry.path === path);
+        const item = folderData.items.find((entry) => entry.file.path === path);
         if (!item) continue;
         savedItem = item;
-        item.caption_revision = savedRevision;
-        item.caption_read_error = null;
-        item.caption_extension = captionExtension;
+        item.caption.revision = savedRevision;
+        item.caption.read_error = null;
+        item.caption.extension = captionExtension;
 
-        item.description = hasDescription ? text : null;
-        item.has_description = hasDescription;
-        item.has_caption_file = true;
-        item.caption_status = hasDescription ? "text" : "empty";
+        item.caption.description = hasDescription ? text : null;
+        item.caption.has_description = hasDescription;
+        item.caption.has_caption_file = true;
+        item.caption.status = hasDescription ? "text" : "empty";
 
         if (resolveIssue) {
-          item.issue_fixes = [];
-          item.rule_findings = [];
-          item.has_issue_file = false;
+          item.review.issue_fixes = [];
+          item.review.rule_findings = [];
+          item.review.has_issue_file = false;
         }
       }
 
       const issueFields = {
-        issue_fixes: savedItem?.issue_fixes ?? [],
-        rule_findings: savedItem?.rule_findings ?? [],
-        has_issue_file: savedItem?.has_issue_file ?? false,
+        issue_fixes: savedItem?.review.issue_fixes ?? [],
+        rule_findings: savedItem?.review.rule_findings ?? [],
+        has_issue_file: savedItem?.review.has_issue_file ?? false,
       };
 
       return jsonResponse({
@@ -1500,7 +1505,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
 
       const destinationFolder = folderResponses[destination];
-      const existingNames = new Set(destinationFolder?.items.map((item) => item.name) ?? []);
+      const existingNames = new Set(destinationFolder?.items.map((item) => item.file.name) ?? []);
       const eligible: string[] = [];
       const conflicts: string[] = [];
       const skipped: string[] = [];
@@ -1556,7 +1561,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         const fileName = normalizedPath.split(/[/\\]/).pop() ?? "";
         const parent = normalizedPath.replace(/[/\\][^/\\]+$/, "");
         const existingIndex = destinationFolder.items.findIndex(
-          (item) => item.name.toLowerCase() === fileName.toLowerCase(),
+          (item) => item.file.name.toLowerCase() === fileName.toLowerCase(),
         );
 
         if (parent === destination) {
@@ -1571,7 +1576,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         let sourceFolder: FolderResponse | undefined;
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
-          const index = folderData.items.findIndex((entry) => entry.path === normalizedPath);
+          const index = folderData.items.findIndex((entry) => entry.file.path === normalizedPath);
           if (index >= 0) {
             sourceFolder = folderData;
             const item = isCopy ? folderData.items[index] : folderData.items.splice(index, 1)[0];
@@ -1581,13 +1586,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
               destinationFolder.items.splice(existingIndex, 1);
             }
 
-            const destinationPath = `${destination.replace(/[/\\]+$/, "")}\\${item.name}`;
-            destinationFolder.items.push({ ...item, path: destinationPath });
+            const destinationPath = `${destination.replace(/[/\\]+$/, "")}\\${item.file.name}`;
+            destinationFolder.items.push({
+              ...item,
+              file: { ...item.file, path: destinationPath },
+            });
             destinationFolder.item_count = destinationFolder.items.length;
 
-            const files = [item.name];
-            if (item.has_caption_file) {
-              files.push(item.name.replace(/\.[^.]+$/, ".txt"));
+            const files = [item.file.name];
+            if (item.caption.has_caption_file) {
+              files.push(item.file.name.replace(/\.[^.]+$/, ".txt"));
             }
 
             transferred.push({
@@ -1612,17 +1620,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const stem = url.searchParams.get("name") ?? "";
 
       for (const folderData of Object.values(folderResponses)) {
-        const item = folderData?.items.find((entry) => entry.path === path);
+        const item = folderData?.items.find((entry) => entry.file.path === path);
         if (!folderData || !item) continue;
 
-        const renamedName = `${stem}${item.name.slice(item.name.lastIndexOf("."))}`;
-        if (folderData.items.some((entry) => entry !== item && entry.name === renamedName)) {
+        const renamedName = `${stem}${item.file.name.slice(item.file.name.lastIndexOf("."))}`;
+        if (folderData.items.some((entry) => entry !== item && entry.file.name === renamedName)) {
           return jsonResponse({ detail: `"${renamedName}" already exists in this folder.` }, 409);
         }
 
-        const renamedPath = `${path.slice(0, path.length - item.name.length)}${renamedName}`;
-        item.name = renamedName;
-        item.path = renamedPath;
+        const renamedPath = `${path.slice(0, path.length - item.file.name.length)}${renamedName}`;
+        item.file.name = renamedName;
+        item.file.path = renamedPath;
         return jsonResponse({ source: path, destination: renamedPath });
       }
 
@@ -1636,8 +1644,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         key === "undefined" || !data
           ? []
           : data.items.filter((item) => {
-              if (item.starred_at == null || seen.has(item.path)) return false;
-              seen.add(item.path);
+              if (item.file.starred_at == null || seen.has(item.file.path)) return false;
+              seen.add(item.file.path);
               return true;
             }),
       );
@@ -1650,13 +1658,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const failed: StarFailure[] = [];
       for (const star of body.stars) {
         const listed = Object.values(folderResponses).flatMap(
-          (data) => data?.items.filter((entry) => entry.path === star.path) ?? [],
+          (data) => data?.items.filter((entry) => entry.file.path === star.path) ?? [],
         );
         if (listed.length === 0 && star.starred_at) {
           failed.push({ path: star.path, detail: `${folderLeafName(star.path)} no longer exists` });
           continue;
         }
-        for (const entry of listed) entry.starred_at = star.starred_at;
+        for (const entry of listed) entry.file.starred_at = star.starred_at;
         stars.push(star);
       }
       return jsonResponse({ stars, failed });
@@ -1673,7 +1681,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       }
       recycleBin.delete(path);
       for (const entry of entries) {
-        entry.item.starred_at = starredAt ?? null;
+        entry.item.file.starred_at = starredAt ?? null;
         entry.folderData.items.splice(entry.index, 0, entry.item);
         entry.folderData.item_count = entry.folderData.items.length;
         entry.folderData.revision = nextMockRevision();
@@ -1694,16 +1702,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
 
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
-          const index = folderData.items.findIndex((entry) => entry.path === path);
+          const index = folderData.items.findIndex((entry) => entry.file.path === path);
           if (index < 0) continue;
           const item = folderData.items[index];
           if (recycledEntries.length === 0) {
-            starredAt = item.starred_at ?? null;
-            if (item.has_caption_file) {
-              deleted.push(item.name.replace(/\.[^.]+$/, ".txt"));
+            starredAt = item.file.starred_at ?? null;
+            if (item.caption.has_caption_file) {
+              deleted.push(item.file.name.replace(/\.[^.]+$/, ".txt"));
             }
           }
-          item.starred_at = null;
+          item.file.starred_at = null;
           folderData.items.splice(index, 1);
           folderData.item_count = folderData.items.length;
           folderData.revision = nextMockRevision();
@@ -1769,7 +1777,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const settings = body.settings ?? {};
       const folderData = folderResponses[folderPath];
       const folderItems = folderData?.items ?? [];
-      const itemByPath = new Map(folderItems.map((entry) => [entry.path, entry]));
+      const itemByPath = new Map(folderItems.map((entry) => [entry.file.path, entry]));
       const scopedItems: GalleryItem[] = Array.isArray(body.paths)
         ? body.paths.map(
             (filePath) => itemByPath.get(filePath) ?? syntheticGalleryItem(filePath, folderPath),
@@ -1801,20 +1809,20 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           }
           const captioned = scopedItems.filter(
             (item) =>
-              item.media_type !== "audio" &&
-              item.media_type !== "model" &&
-              item.has_description &&
-              item.caption_status !== "unreadable",
+              item.file.media_type !== "audio" &&
+              item.file.media_type !== "model" &&
+              item.caption.has_description &&
+              item.caption.status !== "unreadable",
           );
           const matchedPaths: string[] = [];
           const samples: Array<{ name: string; before: string; after: string }> = [];
           for (const item of captioned) {
-            const before = item.description ?? "";
+            const before = item.caption.description ?? "";
             const edited = apply(before);
             if (edited !== null) {
-              matchedPaths.push(item.path);
+              matchedPaths.push(item.file.path);
               if (samples.length < 3) {
-                samples.push({ name: item.name, before, after: edited.trim() });
+                samples.push({ name: item.file.name, before, after: edited.trim() });
               }
             }
           }
@@ -1851,26 +1859,26 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           };
           for (const [path, backup] of Object.entries(backups)) {
             if (scopedSet && !scopedSet.has(path)) continue;
-            const item = scopedItems.find((entry) => entry.path === path);
+            const item = scopedItems.find((entry) => entry.file.path === path);
             if (!item) {
               if (!scopedSet) preview.orphaned += 1;
               continue;
             }
             preview.total += 1;
-            const current = item.description?.trim() || null;
+            const current = item.caption.description?.trim() || null;
             if ((current ?? "") === backup) {
               preview.unchanged += 1;
-              preview.unchanged_paths.push(item.path);
+              preview.unchanged_paths.push(item.file.path);
               continue;
             }
             preview[current === null ? "missing" : "changed"] += 1;
             preview.samples.push({
-              name: item.name,
-              path: item.path,
+              name: item.file.name,
+              path: item.file.path,
               backup,
               current,
               error: null,
-              revision: item.caption_revision ?? null,
+              revision: item.caption.revision ?? null,
             });
           }
           return jsonResponse(preview);
@@ -1933,12 +1941,12 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 },
               ],
               (item) => {
-                if (captionFormat === "ideogram" && item.media_type === "video") {
+                if (captionFormat === "ideogram" && item.file.media_type === "video") {
                   return "unsupported";
                 }
-                if (item.caption_status === "unreadable") return "unsupported";
-                if (!item.has_description) return "from_scratch";
-                const text = item.description?.trim() ?? "";
+                if (item.caption.status === "unreadable") return "unsupported";
+                if (!item.caption.has_description) return "from_scratch";
+                const text = item.caption.description?.trim() ?? "";
                 if (text.length < 30) return "draft";
                 return "keep";
               },
@@ -1966,8 +1974,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                   { key: "keep", tone: "dim", label: "Keep the existing caption" },
                 ],
             (item) => {
-              if (item.caption_status === "unreadable") return overwrite ? "over" : "keep";
-              const text = item.description ?? "";
+              if (item.caption.status === "unreadable") return overwrite ? "over" : "keep";
+              const text = item.caption.description ?? "";
               const ideogramText = mockIdeogramDescription(text);
               const effective = ideogramText !== null ? ideogramText : text.trim();
               if (!effective) return clearing ? "keep" : "write";
@@ -1999,10 +2007,14 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "keep", tone: "dim", label: "No match" },
               ],
               (item) => {
-                if (!apply || !item.has_description || item.caption_status === "unreadable") {
+                if (
+                  !apply ||
+                  !item.caption.has_description ||
+                  item.caption.status === "unreadable"
+                ) {
                   return "keep";
                 }
-                return apply(item.description ?? "") !== null ? "write" : "keep";
+                return apply(item.caption.description ?? "") !== null ? "write" : "keep";
               },
               { problem: error, sharedStem: true },
             ),
@@ -2020,7 +2032,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "keep", tone: "dim", label: "Skip, no caption" },
               ],
               (item) =>
-                item.has_description && item.caption_status !== "unreadable" ? "write" : "keep",
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
               { problem, sharedStem: true },
             ),
           );
@@ -2035,7 +2049,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "keep", tone: "dim", label: "Skip, no caption" },
               ],
               (item) =>
-                item.has_description && item.caption_status !== "unreadable" ? "write" : "keep",
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
               { problem: visionProblem },
             ),
           );
@@ -2053,7 +2069,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "keep", tone: "dim", label: "Skip, no caption" },
               ],
               (item) =>
-                item.has_description && item.caption_status !== "unreadable" ? "write" : "keep",
+                item.caption.has_description && item.caption.status !== "unreadable"
+                  ? "write"
+                  : "keep",
               { problem },
             ),
           );
@@ -2067,7 +2085,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "write", tone: "run", label: "Copy", active: true },
                 { key: "skip", tone: "dim", label: "Skip, no caption" },
               ],
-              (item) => (item.has_caption_file ? "write" : "skip"),
+              (item) => (item.caption.has_caption_file ? "write" : "skip"),
               { sharedStem: true },
             ),
           );
@@ -2090,7 +2108,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
               ),
             );
           }
-          const mediaPaths = new Set(scopedItems.map((item) => item.path));
+          const mediaPaths = new Set(scopedItems.map((item) => item.file.path));
           const orphaned = Array.isArray(body.paths)
             ? 0
             : backupEntries.filter(([path]) => !mediaPaths.has(path)).length;
@@ -2107,9 +2125,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "skip", tone: "dim", label: "Not in the backup" },
               ],
               (item) => {
-                if (!(item.path in backups)) return "skip";
-                const current = item.description?.trim() || "";
-                return current === backups[item.path] ? "keep" : "write";
+                if (!(item.file.path in backups)) return "skip";
+                const current = item.caption.description?.trim() || "";
+                return current === backups[item.file.path] ? "keep" : "write";
               },
               { note, sharedStem: true },
             ),
@@ -2134,9 +2152,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                     { key: "skip", tone: "dim", label: "Not a video" },
                   ],
               (item) => {
-                if (item.media_type !== "video") return "skip";
-                if (resetTrim) return item.has_backup ? "write" : "keep";
-                return (item.duration ?? 0) > maxSeconds ? "write" : "keep";
+                if (item.file.media_type !== "video") return "skip";
+                if (resetTrim) return item.edit.has_backup ? "write" : "keep";
+                return (item.file.duration ?? 0) > maxSeconds ? "write" : "keep";
               },
             ),
           );
@@ -2194,17 +2212,18 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "length", tone: "attn", label: "Clip too short or too long", active: true },
               ],
               (item) => {
-                const isVideo = item.media_type === "video";
-                if (!isVideo && !mockHasExt(item.name, MOCK_TRAINER_IMAGE_EXTS)) return "small";
-                if (item.width && item.height) {
+                const isVideo = item.file.media_type === "video";
+                if (!isVideo && !mockHasExt(item.file.name, MOCK_TRAINER_IMAGE_EXTS))
+                  return "small";
+                if (item.file.width && item.file.height) {
                   const target = isVideo ? videoResolution : resolution;
-                  if (item.width * item.height < target * target * 0.92) return "small";
+                  if (item.file.width * item.file.height < target * target * 0.92) return "small";
                 }
                 if (
                   isVideo &&
-                  item.duration !== null &&
-                  item.duration !== undefined &&
-                  (item.duration < minSeconds || item.duration > maxSeconds)
+                  item.file.duration !== null &&
+                  item.file.duration !== undefined &&
+                  (item.file.duration < minSeconds || item.file.duration > maxSeconds)
                 ) {
                   return "length";
                 }
@@ -2231,8 +2250,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 },
               ],
               (item) => {
-                if (!mockHasExt(item.name, MOCK_EDITABLE_EXTS)) return "unsupported";
-                if (reset && !item.has_backup) return "keep";
+                if (!mockHasExt(item.file.name, MOCK_EDITABLE_EXTS)) return "unsupported";
+                if (reset && !item.edit.has_backup) return "keep";
                 return "write";
               },
             ),
@@ -2293,16 +2312,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                   },
                 ],
             (item) => {
-              const isVideo = mockHasExt(item.name, VIDEO_EDIT_EXTENSIONS);
-              if (!isVideo && !mockHasExt(item.name, IMAGE_EDIT_EXTENSIONS)) return "unsupported";
-              const source = sources?.[item.path];
-              const unknown = item.has_backup && !sources;
+              const isVideo = mockHasExt(item.file.name, VIDEO_EDIT_EXTENSIONS);
+              if (!isVideo && !mockHasExt(item.file.name, IMAGE_EDIT_EXTENSIONS))
+                return "unsupported";
+              const source = sources?.[item.file.path];
+              const unknown = item.edit.has_backup && !sources;
               if (resetSize) {
                 const resized = Boolean(source && (source.scale !== 1 || Boolean(source.fit)));
                 return resized || unknown ? "shrink" : "keep";
               }
-              const width = source?.width ?? item.width;
-              const height = source?.height ?? item.height;
+              const width = source?.width ?? item.file.width;
+              const height = source?.height ?? item.file.height;
               if (!width || !height || problem !== null) return "unsupported";
               if (unknown) unknownCount += 1;
               const frame = { width, height };
@@ -2371,7 +2391,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "write", tone: "run", label: "Split", active: true },
                 { key: "skip", tone: "dim", label: "Not a video" },
               ],
-              (item) => (mockHasExt(item.name, VIDEO_EXTENSIONS) ? "write" : "skip"),
+              (item) => (mockHasExt(item.file.name, VIDEO_EXTENSIONS) ? "write" : "skip"),
               { problem },
             ),
           );
@@ -2405,7 +2425,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                   rare: true,
                 },
               ],
-              (item) => (mockHasExt(item.name, MOCK_WATERMARK_EXTS) ? "write" : "unsupported"),
+              (item) => (mockHasExt(item.file.name, MOCK_WATERMARK_EXTS) ? "write" : "unsupported"),
               { problem },
             ),
           );
@@ -2419,7 +2439,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "write", tone: "run", label: "Strip", active: true },
                 { key: "skip", tone: "dim", label: "Nothing to strip" },
               ],
-              (item) => (mockHasExt(item.name, MOCK_EDITABLE_EXTS) ? "write" : "skip"),
+              (item) => (mockHasExt(item.file.name, MOCK_EDITABLE_EXTS) ? "write" : "skip"),
             ),
           );
         }
@@ -2465,7 +2485,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
             return jsonResponse({
               problem,
               files: scopedItems.map((item) => ({
-                name: item.name,
+                name: item.file.name,
                 effect: "unused",
                 text: "Not used by this run",
               })),
@@ -2494,8 +2514,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
                 { key: "skip", tone: "dim", label: "Skip, the preset cannot load it" },
               ],
               (item) => {
-                if (item.media_type !== "gif" && item.media_type !== expectedKind) return "skip";
-                if (item.has_candidate && !overwriteCandidates) return "keep";
+                if (item.file.media_type !== "gif" && item.file.media_type !== expectedKind)
+                  return "skip";
+                if (item.candidate.has_candidate && !overwriteCandidates) return "keep";
                 return "write";
               },
               { problem },
@@ -2542,7 +2563,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           return jsonResponse({
             problem,
             files: scopedItems.map((item) => ({
-              name: item.name,
+              name: item.file.name,
               effect: "unused",
               text: "Not used by this job",
             })),
@@ -2703,16 +2724,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const renameItem = (folderPath: string, fromName: string, toName: string) => {
     const pathKey = normalizeFolderKey(folderPath);
     const data = pathKey ? folderResponses[pathKey] : undefined;
-    const item = data?.items.find((entry) => entry.name === fromName);
+    const item = data?.items.find((entry) => entry.file.name === fromName);
     if (!pathKey || !data || !item) {
       throw new Error(`No item named ${fromName} in ${folderPath}`);
     }
 
-    const removedPath = item.path;
+    const removedPath = item.file.path;
     const since = data.revision;
 
-    item.name = toName;
-    item.path = `${pathKey.replace(/[/\\]+$/, "")}\\${toName}`;
+    item.file.name = toName;
+    item.file.path = `${pathKey.replace(/[/\\]+$/, "")}\\${toName}`;
     data.revision = nextMockRevision();
 
     const report: FolderChangesResponse = {

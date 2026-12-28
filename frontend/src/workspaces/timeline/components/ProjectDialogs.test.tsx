@@ -285,7 +285,7 @@ describe("FilesDialog", () => {
         project={project}
         statuses={[]}
         problems={[]}
-        items={[makeItem("take2.mp4", { media_type: "video" }), makeItem("sunset.jpg")]}
+        items={[makeItem("take2.mp4", { file: { media_type: "video" } }), makeItem("sunset.jpg")]}
         busy={false}
         converting={new Set()}
         {...props}

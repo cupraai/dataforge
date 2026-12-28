@@ -11,9 +11,9 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import { MediaBrowser } from "./MediaBrowser";
 
 const ITEMS = [
-  makeItem("beach.mp4", { media_type: "video", duration: 65 }),
+  makeItem("beach.mp4", { file: { media_type: "video", duration: 65 } }),
   makeItem("sunset.jpg"),
-  makeItem("tone.wav", { media_type: "audio", duration: 2 }),
+  makeItem("tone.wav", { file: { media_type: "audio", duration: 2 } }),
   makeItem("notes.txt"),
 ];
 const [BEACH, SUNSET, TONE] = ITEMS;
@@ -25,7 +25,7 @@ function Harness(props: Partial<ComponentProps<typeof MediaBrowser>>) {
   return (
     <MediaBrowser
       items={ITEMS}
-      uses={new Map([[BEACH.path, 2]])}
+      uses={new Map([[BEACH.file.path, 2]])}
       view={view}
       onView={setView}
       picks={picks}
@@ -86,9 +86,9 @@ describe("MediaBrowser", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(SUNSET);
     expect(onAdd).not.toHaveBeenCalled();
     await user.keyboard("{Shift>}{Enter}{/Shift}");
-    expect(onAdd).toHaveBeenLastCalledWith([SUNSET.path], false);
+    expect(onAdd).toHaveBeenLastCalledWith([SUNSET.file.path], false);
     await user.dblClick(file("beach.mp4"));
-    expect(onAdd).toHaveBeenLastCalledWith([BEACH.path], false);
+    expect(onAdd).toHaveBeenLastCalledWith([BEACH.file.path], false);
   });
 
   it("adds or inserts what is picked, in the order it was picked", async () => {
@@ -97,7 +97,7 @@ describe("MediaBrowser", () => {
 
     await user.click(file("tone.wav"));
     await user.click(screen.getByRole("button", { name: "Insert" }));
-    expect(onAdd).toHaveBeenLastCalledWith([TONE.path], true);
+    expect(onAdd).toHaveBeenLastCalledWith([TONE.file.path], true);
 
     onOpen.mockClear();
     await user.keyboard("{Control>}");
@@ -107,7 +107,7 @@ describe("MediaBrowser", () => {
     expect(onOpen).not.toHaveBeenCalled();
     expect(file("beach.mp4")).toHaveAccessibleName("beach.mp4, number 2, on the timeline");
     await user.click(screen.getByRole("button", { name: "Add 2 in order" }));
-    expect(onAdd).toHaveBeenLastCalledWith([TONE.path, BEACH.path], false);
+    expect(onAdd).toHaveBeenLastCalledWith([TONE.file.path, BEACH.file.path], false);
   });
 
   it("picks everything between two files with Shift, in the direction of the click", async () => {
@@ -119,7 +119,10 @@ describe("MediaBrowser", () => {
     await user.keyboard("{/Shift}");
     await user.click(screen.getByRole("button", { name: "Add 3 in order" }));
 
-    expect(onAdd).toHaveBeenLastCalledWith([TONE.path, SUNSET.path, BEACH.path], false);
+    expect(onAdd).toHaveBeenLastCalledWith(
+      [TONE.file.path, SUNSET.file.path, BEACH.file.path],
+      false,
+    );
   });
 
   it("drags every picked file at once, or just the one that is not picked", async () => {
@@ -142,16 +145,16 @@ describe("MediaBrowser", () => {
 
     expect(drag("beach.mp4")).toHaveBeenCalledWith(
       SOURCE_DRAG_TYPE,
-      JSON.stringify([TONE.path, BEACH.path]),
+      JSON.stringify([TONE.file.path, BEACH.file.path]),
     );
     // The timeline reads the kinds and lengths while the pointer is still on its way.
     expect(draggedSources()).toEqual([
-      { path: TONE.path, kind: "audio", duration: 2 },
-      { path: BEACH.path, kind: "video", duration: 65 },
+      { path: TONE.file.path, kind: "audio", duration: 2 },
+      { path: BEACH.file.path, kind: "video", duration: 65 },
     ]);
     expect(drag("sunset.jpg")).toHaveBeenCalledWith(
       SOURCE_DRAG_TYPE,
-      JSON.stringify([SUNSET.path]),
+      JSON.stringify([SUNSET.file.path]),
     );
   });
 

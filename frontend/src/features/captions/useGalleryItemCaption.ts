@@ -14,6 +14,18 @@ type CaptionFields = Pick<
 >;
 
 /** Identifies what the listing shows, so a changed revision with unchanged text still syncs. */
+function captionFieldsOf(
+  item: GalleryItem,
+): CaptionFields & Pick<CaptionSaveResponse, "caption_read_error"> {
+  return {
+    description: item.caption.description ?? null,
+    has_description: item.caption.has_description,
+    caption_status: item.caption.status,
+    caption_revision: item.caption.revision ?? null,
+    caption_read_error: item.caption.read_error ?? null,
+  };
+}
+
 function itemCaptionRevision(item: CaptionFields): string {
   return JSON.stringify({
     description: item.description,
@@ -70,7 +82,7 @@ export function useGalleryItemCaption({
     serverRevisionsRef.current.set(path, fields.caption_revision ?? null);
   }, []);
 
-  const itemPath = item?.path;
+  const itemPath = item?.file.path;
   const itemPathRef = useRef(itemPath);
   // Read by effects and async saves; layout effects run before any effect of this render.
   useLayoutEffect(() => {
@@ -84,7 +96,7 @@ export function useGalleryItemCaption({
     setReplacingPath(itemPath);
     setReplacingUnreadable(false);
   }
-  const itemRevision = item ? itemCaptionRevision(item) : null;
+  const itemRevision = item ? itemCaptionRevision(captionFieldsOf(item)) : null;
 
   const persistCaption = useCallback(
     async (payload: CaptionSavePayload) => {
@@ -159,9 +171,9 @@ export function useGalleryItemCaption({
     staleRevisionsRef.current = null;
     // The listing's caption shows at once; the read below replaces it, so this is server sync.
     // oxlint-disable-next-line react-hooks/set-state-in-effect -- adopts server state with the fetch
-    adoptServerCaption(itemPath, item);
+    adoptServerCaption(itemPath, captionFieldsOf(item));
     // A model file takes no caption; the server refuses to read one for it.
-    if (!isCaptionable(item)) return;
+    if (!isCaptionable(item.file)) return;
 
     const requestId = next();
 
@@ -218,16 +230,16 @@ export function useGalleryItemCaption({
       return;
     }
 
-    const incomingCaption = item.description ?? "";
+    const incomingCaption = item.caption.description ?? "";
     const current = captionRef.current;
     if (current === incomingCaption || current.trim() === incomingCaption) {
       // Our own save echoed back: keep the buffer, take the revision.
-      rememberServerRevision(itemPath, item);
-      setReadError(item.caption_read_error ?? null);
+      rememberServerRevision(itemPath, captionFieldsOf(item));
+      setReadError(item.caption.read_error ?? null);
       return;
     }
 
-    adoptServerCaption(itemPath, item);
+    adoptServerCaption(itemPath, captionFieldsOf(item));
   }, [
     adoptServerCaption,
     hasUnsavedChanges,
@@ -246,7 +258,7 @@ export function useGalleryItemCaption({
       setCaption(value);
       if (!autoSave) return;
       // Persist trimmed so server echoes match backend normalization; the local buffer keeps exact input.
-      scheduleSave({ path: item.path, text: value.trim() });
+      scheduleSave({ path: item.file.path, text: value.trim() });
     },
     [autoSave, captionLocked, item, scheduleSave],
   );
@@ -254,7 +266,7 @@ export function useGalleryItemCaption({
   /** Throws away the draft and shows the caption as it is on disk now. */
   const reloadCaption = useCallback(async (): Promise<boolean> => {
     if (!item) return false;
-    const path = item.path;
+    const path = item.file.path;
     let fresh: CaptionSaveResponse;
     try {
       fresh = await fetchCaption(path);
@@ -273,7 +285,7 @@ export function useGalleryItemCaption({
   /** Saves the draft over whatever the caption became meanwhile. */
   const overwriteCaption = useCallback(async (): Promise<boolean> => {
     if (!item) return false;
-    const path = item.path;
+    const path = item.file.path;
     let fresh: CaptionSaveResponse;
     try {
       fresh = await fetchCaption(path);
@@ -290,7 +302,7 @@ export function useGalleryItemCaption({
   /** Saves the caption as it stands and clears the file's findings; null on success. */
   const resolveIssue = useCallback(async (): Promise<string | null> => {
     if (!item || captionLocked) return "The caption cannot be saved right now.";
-    const path = item.path;
+    const path = item.file.path;
     if (autoSave && !(await flushPendingSave())) {
       return "The caption could not be saved, so the issue was not resolved.";
     }
@@ -338,7 +350,9 @@ export function useGalleryItemCaption({
     saveState,
     saveError,
     conflict: saveState === "conflict",
-    hasUnsavedChanges: item ? hasUnsavedChanges({ path: item.path, text: caption.trim() }) : false,
+    hasUnsavedChanges: item
+      ? hasUnsavedChanges({ path: item.file.path, text: caption.trim() })
+      : false,
     handleCaptionChange,
     retrySave,
     saving,
@@ -354,7 +368,7 @@ export function useGalleryItemCaption({
     baseRevisionFor: (path: string) => serverRevisionsRef.current.get(path) ?? null,
     discardCaptionChanges: () => {
       discardPendingSave();
-      if (item) adoptServerCaption(item.path, item);
+      if (item) adoptServerCaption(item.file.path, captionFieldsOf(item));
     },
   };
 }

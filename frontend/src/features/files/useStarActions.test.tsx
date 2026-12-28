@@ -24,7 +24,7 @@ const EARLIER = "2026-01-02T03:04:05+00:00";
 const SERVER_TIME = "2026-02-03T04:05:06+00:00";
 
 const beach = mediaItem("beach.jpg", HOME_PATH);
-const lake = mediaItem("lake.png", VACATION_PATH, { starred_at: EARLIER });
+const lake = mediaItem("lake.png", VACATION_PATH, { file: { starred_at: EARLIER } });
 
 function setup(starredView = false) {
   const client = createTestQueryClient();
@@ -42,7 +42,9 @@ function setup(starredView = false) {
   const folderItem = () =>
     client.getQueryData<FolderResponse>(folderKeys.folder(HOME_PATH))?.items[0];
   const starredPaths = () =>
-    client.getQueryData<StarredResponse>(starredKeys.listing)?.items.map((entry) => entry.path);
+    client
+      .getQueryData<StarredResponse>(starredKeys.listing)
+      ?.items.map((entry) => entry.file.path);
   return { ...hook, client, folderItem, starredPaths };
 }
 
@@ -62,13 +64,13 @@ describe("useStarActions", () => {
 
     act(() => result.current.toggleStar(beach));
 
-    const planned = folderItem()?.starred_at;
+    const planned = folderItem()?.file.starred_at;
     expect(planned).toEqual(expect.any(String));
-    expect(updateMock).toHaveBeenCalledWith([{ path: beach.path, starred_at: planned }]);
+    expect(updateMock).toHaveBeenCalledWith([{ path: beach.file.path, starred_at: planned }]);
     await act(async () =>
-      answer({ stars: [{ path: beach.path, starred_at: SERVER_TIME }], failed: [] }),
+      answer({ stars: [{ path: beach.file.path, starred_at: SERVER_TIME }], failed: [] }),
     );
-    expect(folderItem()?.starred_at).toBe(SERVER_TIME);
+    expect(folderItem()?.file.starred_at).toBe(SERVER_TIME);
   });
 
   it("puts the star back as it was when the request fails", async () => {
@@ -77,7 +79,7 @@ describe("useStarActions", () => {
 
     await act(async () => result.current.toggleStar(beach));
 
-    expect(folderItem()?.starred_at ?? null).toBeNull();
+    expect(folderItem()?.file.starred_at ?? null).toBeNull();
     expect(await screen.findByText(/Could not star beach\.jpg/)).toBeInTheDocument();
   });
 
@@ -92,12 +94,12 @@ describe("useStarActions", () => {
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
     await waitFor(() =>
-      expect(updateMock).toHaveBeenLastCalledWith([{ path: lake.path, starred_at: EARLIER }]),
+      expect(updateMock).toHaveBeenLastCalledWith([{ path: lake.file.path, starred_at: EARLIER }]),
     );
     const restored = client.getQueryData<StarredResponse>(starredKeys.listing)?.items;
-    expect(restored?.map((entry: GalleryItem) => [entry.path, entry.starred_at])).toEqual([
-      [lake.path, EARLIER],
-    ]);
+    expect(restored?.map((entry: GalleryItem) => [entry.file.path, entry.file.starred_at])).toEqual(
+      [[lake.file.path, EARLIER]],
+    );
   });
 
   it("recounts the parent of a starred file only when folder cards show starred files", async () => {
@@ -107,7 +109,9 @@ describe("useStarActions", () => {
     client.setQueryData(statsKey, []);
 
     client.setQueryData(folderKeys.coverOrder(HOME_PATH), "oldest");
-    await act(async () => result.current.toggleStar({ ...lake, starred_at: null }));
+    await act(async () =>
+      result.current.toggleStar({ ...lake, file: { ...lake.file, starred_at: null } }),
+    );
     expect(client.getQueryState(statsKey)?.isInvalidated).toBe(false);
 
     client.setQueryData(folderKeys.coverOrder(HOME_PATH), "starred");
@@ -117,26 +121,28 @@ describe("useStarActions", () => {
 
   it("stars only the files not starred yet", async () => {
     updateMock.mockResolvedValue({
-      stars: [{ path: beach.path, starred_at: SERVER_TIME }],
+      stars: [{ path: beach.file.path, starred_at: SERVER_TIME }],
       failed: [],
     });
     const { result } = setup();
 
     await act(() => result.current.setStarred([beach, lake], true));
 
-    expect(updateMock).toHaveBeenCalledWith([{ path: beach.path, starred_at: expect.any(String) }]);
+    expect(updateMock).toHaveBeenCalledWith([
+      { path: beach.file.path, starred_at: expect.any(String) },
+    ]);
   });
 
   it("keeps the star a file had when the server refuses to change it", async () => {
     updateMock.mockResolvedValue({
       stars: [],
-      failed: [{ path: beach.path, detail: "beach.jpg no longer exists" }],
+      failed: [{ path: beach.file.path, detail: "beach.jpg no longer exists" }],
     });
     const { result, folderItem } = setup();
 
     await act(async () => result.current.toggleStar(beach));
 
-    expect(folderItem()?.starred_at ?? null).toBeNull();
+    expect(folderItem()?.file.starred_at ?? null).toBeNull();
     expect(await screen.findByText(/beach\.jpg no longer exists/)).toBeInTheDocument();
   });
 
@@ -153,7 +159,7 @@ describe("useStarActions", () => {
     expect(mixed.result.current.selectionStarred).toBe(false);
     await act(async () => mixed.result.current.starSelection());
     expect(updateMock).toHaveBeenLastCalledWith([
-      { path: beach.path, starred_at: expect.any(String) },
+      { path: beach.file.path, starred_at: expect.any(String) },
     ]);
 
     const starred = renderHook(
@@ -162,6 +168,6 @@ describe("useStarActions", () => {
     );
     expect(starred.result.current.selectionStarred).toBe(true);
     await act(async () => starred.result.current.starSelection());
-    expect(updateMock).toHaveBeenLastCalledWith([{ path: lake.path, starred_at: null }]);
+    expect(updateMock).toHaveBeenLastCalledWith([{ path: lake.file.path, starred_at: null }]);
   });
 });

@@ -1,12 +1,12 @@
 import { animationFrameUrl, mediaUrl, thumbnailUrl } from "@/entities/asset/api/media";
-import type { GalleryItem } from "@/shared/types";
+import type { GalleryItemFile } from "@/shared/types";
 
 const GALLERY_THUMBNAIL_WIDTH = 400;
 /** The server's widest thumbnail; the viewer stretches an audio waveform across its stage. */
 const VIEWER_WAVEFORM_WIDTH = 1200;
 
-type MediaSource = Pick<GalleryItem, "path" | "modified_at" | "size">;
-type ThumbnailSource = MediaSource & Pick<GalleryItem, "media_type">;
+type MediaSource = Pick<GalleryItemFile, "path" | "modified_at" | "size">;
+type ThumbnailSource = MediaSource & Pick<GalleryItemFile, "media_type">;
 
 /** Version token so an in-place edit (same path) is never served from cache. */
 export function mediaCacheKey(

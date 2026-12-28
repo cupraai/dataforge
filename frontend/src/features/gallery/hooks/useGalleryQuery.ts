@@ -131,7 +131,13 @@ export function useGalleryQuery(
   }, [clearPicks, setFilters, viewKey]);
 
   // Regex matching runs in a worker under a time budget; every filter below reads its answer.
-  const searchTexts = useMemo(() => regexSearchTexts(items), [items]);
+  const searchTexts = useMemo(
+    () =>
+      regexSearchTexts(
+        items.map((item) => ({ name: item.file.name, description: item.caption.description })),
+      ),
+    [items],
+  );
   const trimmedFilterQuery = filterQuery.trim();
   const regexPattern =
     searchRegex && trimmedFilterQuery && !searchRegexError(trimmedFilterQuery)

@@ -3,7 +3,9 @@ import { computeDatasetStats } from "./datasetStats";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 
 function captioned(name: string, description: string) {
-  return mediaItem(name, HOME_PATH, { description, has_description: true, caption_status: "text" });
+  return mediaItem(name, HOME_PATH, {
+    caption: { description: description, has_description: true, status: "text" },
+  });
 }
 
 describe("computeDatasetStats", () => {
@@ -11,15 +13,14 @@ describe("computeDatasetStats", () => {
     const stats = computeDatasetStats(
       [
         mediaItem("clip.mp4", HOME_PATH, {
-          created_at: "2026-06-03T12:00:00",
-          modified_at: "2026-09-01T12:00:00",
+          file: { created_at: "2026-06-03T12:00:00", modified_at: "2026-09-01T12:00:00" },
         }),
-        mediaItem("photo.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
-        mediaItem("audio.wav", HOME_PATH, { created_at: "2026-06-03T15:00:00" }),
-        mediaItem("loop.gif", HOME_PATH, { created_at: "2026-06-03T18:00:00" }),
-        mediaItem("previous.png", HOME_PATH, { created_at: "2026-05-31T23:59:59" }),
-        mediaItem("next.png", HOME_PATH, { created_at: "2026-07-01T00:00:00" }),
-        mediaItem("last-year.png", HOME_PATH, { created_at: "2025-06-03T12:00:00" }),
+        mediaItem("photo.png", HOME_PATH, { file: { created_at: "2026-06-01T12:00:00" } }),
+        mediaItem("audio.wav", HOME_PATH, { file: { created_at: "2026-06-03T15:00:00" } }),
+        mediaItem("loop.gif", HOME_PATH, { file: { created_at: "2026-06-03T18:00:00" } }),
+        mediaItem("previous.png", HOME_PATH, { file: { created_at: "2026-05-31T23:59:59" } }),
+        mediaItem("next.png", HOME_PATH, { file: { created_at: "2026-07-01T00:00:00" } }),
+        mediaItem("last-year.png", HOME_PATH, { file: { created_at: "2025-06-03T12:00:00" } }),
       ],
       "day",
       new Date(2026, 5, 15, 12),
@@ -38,12 +39,12 @@ describe("computeDatasetStats", () => {
   it("counts only the current year in all twelve monthly buckets", () => {
     const stats = computeDatasetStats(
       [
-        mediaItem("january.png", HOME_PATH, { created_at: "2026-01-01T00:00:00" }),
-        mediaItem("june.png", HOME_PATH, { created_at: "2026-06-03T12:00:00" }),
-        mediaItem("december.png", HOME_PATH, { created_at: "2026-12-31T23:59:59" }),
-        mediaItem("previous.png", HOME_PATH, { created_at: "2025-12-31T23:59:59" }),
-        mediaItem("next.png", HOME_PATH, { created_at: "2027-01-01T00:00:00" }),
-        mediaItem("same-month.png", HOME_PATH, { created_at: "2025-06-03T12:00:00" }),
+        mediaItem("january.png", HOME_PATH, { file: { created_at: "2026-01-01T00:00:00" } }),
+        mediaItem("june.png", HOME_PATH, { file: { created_at: "2026-06-03T12:00:00" } }),
+        mediaItem("december.png", HOME_PATH, { file: { created_at: "2026-12-31T23:59:59" } }),
+        mediaItem("previous.png", HOME_PATH, { file: { created_at: "2025-12-31T23:59:59" } }),
+        mediaItem("next.png", HOME_PATH, { file: { created_at: "2027-01-01T00:00:00" } }),
+        mediaItem("same-month.png", HOME_PATH, { file: { created_at: "2025-06-03T12:00:00" } }),
       ],
       "month",
       new Date(2026, 5, 15, 12),
@@ -61,9 +62,9 @@ describe("computeDatasetStats", () => {
   it("keeps every year and empty intervening years in yearly buckets", () => {
     const stats = computeDatasetStats(
       [
-        mediaItem("a.png", HOME_PATH, { created_at: "2026-01-01T12:00:00" }),
-        mediaItem("b.png", HOME_PATH, { created_at: "2024-12-31T12:00:00" }),
-        mediaItem("c.png", HOME_PATH, { created_at: "2026-12-31T12:00:00" }),
+        mediaItem("a.png", HOME_PATH, { file: { created_at: "2026-01-01T12:00:00" } }),
+        mediaItem("b.png", HOME_PATH, { file: { created_at: "2024-12-31T12:00:00" } }),
+        mediaItem("c.png", HOME_PATH, { file: { created_at: "2026-12-31T12:00:00" } }),
       ],
       "year",
       new Date(2026, 5, 15, 12),
@@ -80,8 +81,8 @@ describe("computeDatasetStats", () => {
   it("retains automatic grouping while applying the current calendar period", () => {
     const stats = computeDatasetStats(
       [
-        mediaItem("a.png", HOME_PATH, { created_at: "2026-01-01T12:00:00" }),
-        mediaItem("b.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
+        mediaItem("a.png", HOME_PATH, { file: { created_at: "2026-01-01T12:00:00" } }),
+        mediaItem("b.png", HOME_PATH, { file: { created_at: "2026-06-01T12:00:00" } }),
       ],
       undefined,
       new Date(2026, 5, 15, 12),
@@ -94,9 +95,9 @@ describe("computeDatasetStats", () => {
   it("includes leap day and excludes adjacent months in daily buckets", () => {
     const stats = computeDatasetStats(
       [
-        mediaItem("before.png", HOME_PATH, { created_at: "2024-01-31T23:59:59" }),
-        mediaItem("leap.png", HOME_PATH, { created_at: "2024-02-29T12:00:00" }),
-        mediaItem("after.png", HOME_PATH, { created_at: "2024-03-01T00:00:00" }),
+        mediaItem("before.png", HOME_PATH, { file: { created_at: "2024-01-31T23:59:59" } }),
+        mediaItem("leap.png", HOME_PATH, { file: { created_at: "2024-02-29T12:00:00" } }),
+        mediaItem("after.png", HOME_PATH, { file: { created_at: "2024-03-01T00:00:00" } }),
       ],
       "day",
       new Date(2024, 1, 15, 12),
@@ -110,9 +111,9 @@ describe("computeDatasetStats", () => {
 
   it("counts missing and invalid creation dates without falling back to modification dates", () => {
     const stats = computeDatasetStats([
-      mediaItem("missing.png", HOME_PATH, { modified_at: "2026-06-01T12:00:00Z" }),
-      mediaItem("null.png", HOME_PATH, { created_at: null }),
-      mediaItem("invalid.png", HOME_PATH, { created_at: "invalid" }),
+      mediaItem("missing.png", HOME_PATH, { file: { modified_at: "2026-06-01T12:00:00Z" } }),
+      mediaItem("null.png", HOME_PATH, { file: { created_at: null } }),
+      mediaItem("invalid.png", HOME_PATH, { file: { created_at: "invalid" } }),
     ]);
 
     expect(stats.creationTimeline).toEqual([]);
@@ -128,7 +129,7 @@ describe("computeDatasetStats", () => {
       day: "numeric",
     });
     const stats = computeDatasetStats(
-      [mediaItem("photo.png", HOME_PATH, { created_at: timestamp })],
+      [mediaItem("photo.png", HOME_PATH, { file: { created_at: timestamp } })],
       "day",
       new Date(timestamp),
     );
@@ -143,7 +144,7 @@ describe("computeDatasetStats", () => {
     const stats = computeDatasetStats([
       captioned("one.png", "a dog"),
       mediaItem("two.png", HOME_PATH),
-      mediaItem("three.png", HOME_PATH, { has_issue_file: true }),
+      mediaItem("three.png", HOME_PATH, { review: { has_issue_file: true } }),
     ]);
 
     expect(stats).toMatchObject({ total: 3, captioned: 1 });
@@ -209,16 +210,16 @@ describe("computeDatasetStats", () => {
 
   it("buckets known aspect ratios and leaves unknown dimensions out", () => {
     const stats = computeDatasetStats([
-      mediaItem("square.png", HOME_PATH, { width: 1024, height: 1024 }),
-      mediaItem("four-three.png", HOME_PATH, { width: 1440, height: 1080 }),
-      mediaItem("three-two.png", HOME_PATH, { width: 1500, height: 1000 }),
-      mediaItem("wide.png", HOME_PATH, { width: 1920, height: 1080 }),
-      mediaItem("three-four.png", HOME_PATH, { width: 1080, height: 1440 }),
-      mediaItem("two-three.png", HOME_PATH, { width: 1000, height: 1500 }),
-      mediaItem("tall.png", HOME_PATH, { width: 1080, height: 1920 }),
-      mediaItem("ultrawide.png", HOME_PATH, { width: 2560, height: 1080 }),
-      mediaItem("panorama.png", HOME_PATH, { width: 3000, height: 1000 }),
-      mediaItem("clip.mkv", HOME_PATH, { width: null, height: null }),
+      mediaItem("square.png", HOME_PATH, { file: { width: 1024, height: 1024 } }),
+      mediaItem("four-three.png", HOME_PATH, { file: { width: 1440, height: 1080 } }),
+      mediaItem("three-two.png", HOME_PATH, { file: { width: 1500, height: 1000 } }),
+      mediaItem("wide.png", HOME_PATH, { file: { width: 1920, height: 1080 } }),
+      mediaItem("three-four.png", HOME_PATH, { file: { width: 1080, height: 1440 } }),
+      mediaItem("two-three.png", HOME_PATH, { file: { width: 1000, height: 1500 } }),
+      mediaItem("tall.png", HOME_PATH, { file: { width: 1080, height: 1920 } }),
+      mediaItem("ultrawide.png", HOME_PATH, { file: { width: 2560, height: 1080 } }),
+      mediaItem("panorama.png", HOME_PATH, { file: { width: 3000, height: 1000 } }),
+      mediaItem("clip.mkv", HOME_PATH, { file: { width: null, height: null } }),
     ]);
 
     expect(stats.aspectRatios).toEqual([
@@ -236,7 +237,7 @@ describe("computeDatasetStats", () => {
 
   it("snaps near-square images to 1:1 rather than inventing a fourth-odd ratio", () => {
     const stats = computeDatasetStats([
-      mediaItem("almost.png", HOME_PATH, { width: 1024, height: 1000 }),
+      mediaItem("almost.png", HOME_PATH, { file: { width: 1024, height: 1000 } }),
     ]);
 
     expect(stats.aspectRatios.find((bucket) => bucket.label === "1:1")?.count).toBe(1);

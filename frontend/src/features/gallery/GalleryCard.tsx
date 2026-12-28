@@ -57,7 +57,7 @@ function stateMarksFor(item: GalleryItem): CardMark[] {
   if (isStarred(item)) {
     marks.push({ key: "starred", icon: iconStar, label: "Starred", variant: "starred" });
   }
-  if (item.has_issue_file) {
+  if (item.review.has_issue_file) {
     marks.push({
       key: "issue",
       icon: iconMessageSquareWarning,
@@ -68,10 +68,10 @@ function stateMarksFor(item: GalleryItem): CardMark[] {
   if (hasQualityFindings(item)) {
     marks.push({ key: "quality", icon: iconOctagonAlert, label: "Quality", variant: "quality" });
   }
-  if (item.has_duplicate_file) {
+  if (item.review.has_duplicate_file) {
     marks.push({ key: "duplicate", icon: iconCopyCheck, label: "Duplicate", variant: "duplicate" });
   }
-  if (item.has_candidate) {
+  if (item.candidate.has_candidate) {
     marks.push({
       key: "candidate",
       icon: iconSquareSplitHorizontal,
@@ -79,10 +79,10 @@ function stateMarksFor(item: GalleryItem): CardMark[] {
       variant: "candidate",
     });
   }
-  if (item.has_backup) {
+  if (item.edit.has_backup) {
     marks.push({ key: "edited", icon: iconPencil, label: "Edited", variant: "edited" });
   }
-  if (item.has_watermarked_copy) {
+  if (item.edit.has_watermarked_copy) {
     marks.push({
       key: "watermarked",
       icon: iconStamp,
@@ -147,30 +147,30 @@ export const GalleryCard = memo(function GalleryCard({
     const intent = selectionIntentFor(event, selectionMode);
 
     if (intent === "range" && onExtendSelect) {
-      onExtendSelect(item.path);
+      onExtendSelect(item.file.path);
       return;
     }
     if (intent !== "open" && onToggleSelect) {
-      onToggleSelect(item.path);
+      onToggleSelect(item.file.path);
       return;
     }
-    onSelect(item.path);
+    onSelect(item.file.path);
   };
 
   const handlePickClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     if (event.shiftKey && onExtendSelect) {
-      onExtendSelect(item.path);
+      onExtendSelect(item.file.path);
       return;
     }
-    onToggleSelect?.(item.path);
+    onToggleSelect?.(item.file.path);
   };
 
   const marks = badges === "hidden" ? [] : stateMarksFor(item);
   const marksOnPic =
     marks.length > 0 && (badges === "full" || (displayMode === "small" && badges === "compact"));
   const marksInline = displayMode === "large" && badges === "compact" && marks.length > 0;
-  const mediaLength = formatDurationSeconds(item.duration);
+  const mediaLength = formatDurationSeconds(item.file.duration);
   const mediaTag = itemIsVideo
     ? { icon: iconPlay, label: mediaLength || "Video" }
     : itemIsAudio
@@ -180,10 +180,10 @@ export const GalleryCard = memo(function GalleryCard({
         : null;
 
   const meta =
-    displayMode === "large" && item.width && item.height
+    displayMode === "large" && item.file.width && item.file.height
       ? [
-          showAspectRatio && formatAspectRatio(item.width, item.height),
-          showMegapixels && formatMegapixels(item.width, item.height),
+          showAspectRatio && formatAspectRatio(item.file.width, item.file.height),
+          showMegapixels && formatMegapixels(item.file.width, item.file.height),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -214,11 +214,13 @@ export const GalleryCard = memo(function GalleryCard({
         {...hoverHandlers}
         onClick={handleClick}
         onDoubleClick={() => {
-          if (!selectionMode) onOpenFocus?.(item.path);
+          if (!selectionMode) onOpenFocus?.(item.file.path);
         }}
         onDragStart={(event) => event.preventDefault()}
         aria-label={
-          selectionMode ? `${selected ? "Deselect" : "Select"} ${item.name}` : `View ${item.name}`
+          selectionMode
+            ? `${selected ? "Deselect" : "Select"} ${item.file.name}`
+            : `View ${item.file.name}`
         }
         aria-pressed={selectionMode ? selected : undefined}
       >
@@ -226,11 +228,11 @@ export const GalleryCard = memo(function GalleryCard({
           <div
             className={classNames(
               "card__media",
-              (item.width ?? 0) > 0 && (item.height ?? 0) > 0 && "card__media--fitted",
+              (item.file.width ?? 0) > 0 && (item.file.height ?? 0) > 0 && "card__media--fitted",
               itemIsAudio && "card__media--audio",
             )}
           >
-            <GalleryCardMedia item={item} previewing={previewing} />
+            <GalleryCardMedia item={item.file} previewing={previewing} />
             {mediaTag && (
               <span className="card__tag" aria-hidden="true">
                 {mediaTag.icon && <Icon icon={mediaTag.icon} className="card__tag-icon" />}
@@ -256,7 +258,7 @@ export const GalleryCard = memo(function GalleryCard({
         {displayMode === "large" && (
           <div className="card__body">
             <span className="card__head">
-              <MiddleTruncate text={item.name} className="card__title" />
+              <MiddleTruncate text={item.file.name} className="card__title" />
               {marksInline && (
                 <span className="card__marks card__marks--inline">
                   {marks.map((mark) => (
@@ -273,12 +275,12 @@ export const GalleryCard = memo(function GalleryCard({
               )}
               {meta && <span className="card__meta">{meta}</span>}
             </span>
-            {captionLines === 0 ? null : item.description ? (
+            {captionLines === 0 ? null : item.caption.description ? (
               <p
                 className="card__description"
                 style={{ "--card-caption-lines": captionLines } as CSSProperties}
               >
-                {captionPreviewText(item.description)}
+                {captionPreviewText(item.caption.description)}
               </p>
             ) : captionDisplay ? (
               <div
@@ -297,7 +299,7 @@ export const GalleryCard = memo(function GalleryCard({
           type="button"
           role="checkbox"
           className={classNames("card__pick", selected && "card__pick--selected")}
-          aria-label={`Select ${item.name}`}
+          aria-label={`Select ${item.file.name}`}
           aria-checked={selected}
           tabIndex={selectionMode || selected ? 0 : -1}
           onClick={handlePickClick}

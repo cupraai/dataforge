@@ -15,8 +15,8 @@ export function galleryItemOpenOutcome(
   filteredItems: readonly GalleryItem[],
   path: string,
 ): GalleryItemOpenOutcome {
-  if (filteredItems.some((item) => item.path === path)) return "opened";
-  return images.some((item) => item.path === path) ? "hidden" : "missing";
+  if (filteredItems.some((item) => item.file.path === path)) return "opened";
+  return images.some((item) => item.file.path === path) ? "hidden" : "missing";
 }
 
 export function useGalleryItemDialog(
@@ -45,7 +45,7 @@ export function useGalleryItemDialog(
   const rawSelectedPath = isResetting ? null : storedSelectedPath;
   const rawNavigationPaths = isResetting ? null : storedNavigationPaths;
 
-  const present = useMemo(() => new Set(images.map((item) => item.path)), [images]);
+  const present = useMemo(() => new Set(images.map((item) => item.file.path)), [images]);
   const missingSelected = Boolean(rawSelectedPath && !present.has(rawSelectedPath));
 
   // A folder push can drop the open item before its delete request returns: advance, never close.
@@ -62,7 +62,7 @@ export function useGalleryItemDialog(
   const dialogItems = useMemo(() => {
     if (!dialogNavigationPaths) return [];
     // One lookup table per listing: a find per path is quadratic on a 10k-item folder.
-    const byPath = new Map(images.map((item) => [item.path, item]));
+    const byPath = new Map(images.map((item) => [item.file.path, item]));
     return dialogNavigationPaths
       .map((path) => byPath.get(path))
       .filter((item): item is GalleryItem => item != null);
@@ -70,7 +70,7 @@ export function useGalleryItemDialog(
 
   const selectedIndex = useMemo(() => {
     if (!selectedPath) return -1;
-    return dialogItems.findIndex((item) => item.path === selectedPath);
+    return dialogItems.findIndex((item) => item.file.path === selectedPath);
   }, [dialogItems, selectedPath]);
 
   const openGalleryItem = useCallback(
@@ -78,10 +78,12 @@ export function useGalleryItemDialog(
       // A path outside the listing would read as a just-deleted item and open its neighbour.
       if (galleryItemOpenOutcome(images, filteredItems, path) !== "opened") return;
       // Media and model files sit in separate sections, so paging stays within the opened one's.
-      const opensModel = isModel(filteredItems.find((item) => item.path === path)!);
+      const opensModel = isModel(filteredItems.find((item) => item.file.path === path)!.file);
       openInStore(
         path,
-        filteredItems.filter((item) => isModel(item) === opensModel).map((item) => item.path),
+        filteredItems
+          .filter((item) => isModel(item.file) === opensModel)
+          .map((item) => item.file.path),
       );
     },
     [images, filteredItems, openInStore],
@@ -90,19 +92,19 @@ export function useGalleryItemDialog(
   const goToPrevious = useCallback(() => {
     if (!selectedPath || selectedIndex < 0 || dialogItems.length === 0) return;
     const nextIndex = (selectedIndex - 1 + dialogItems.length) % dialogItems.length;
-    setSelectedPath(dialogItems[nextIndex].path);
+    setSelectedPath(dialogItems[nextIndex].file.path);
   }, [dialogItems, selectedIndex, selectedPath, setSelectedPath]);
 
   const goToNext = useCallback(() => {
     if (!selectedPath || selectedIndex < 0 || dialogItems.length === 0) return;
     const nextIndex = (selectedIndex + 1) % dialogItems.length;
-    setSelectedPath(dialogItems[nextIndex].path);
+    setSelectedPath(dialogItems[nextIndex].file.path);
   }, [dialogItems, selectedIndex, selectedPath, setSelectedPath]);
 
   const goToIndex = useCallback(
     (index: number) => {
       const target = dialogItems[index];
-      if (target) setSelectedPath(target.path);
+      if (target) setSelectedPath(target.file.path);
     },
     [dialogItems, setSelectedPath],
   );

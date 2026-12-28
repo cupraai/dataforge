@@ -9,7 +9,7 @@ import {
   iconVideo,
   type AppIcon,
 } from "@/shared/icons";
-import type { GalleryItem } from "@/shared/types";
+import type { GalleryItemFile } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
@@ -17,11 +17,11 @@ import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 const PREVIEW_PLAYBACK_RATE = 2;
 
 type MediaItem = Pick<
-  GalleryItem,
+  GalleryItemFile,
   "path" | "modified_at" | "size" | "media_type" | "name" | "placeholder_color"
 >;
 
-const PLACEHOLDER_ICONS: Record<GalleryItem["media_type"], AppIcon> = {
+const PLACEHOLDER_ICONS: Record<GalleryItemFile["media_type"], AppIcon> = {
   image: iconImage,
   gif: iconFileImage,
   video: iconVideo,

@@ -10,34 +10,31 @@ import { emptyAutomationSettings } from "@/entities/operation/automationPreferen
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
+import type { GalleryItem } from "@/shared/types";
 
 const FOLDER = HOME_PATH;
 
 const SUNSET = mediaItem("sunset.png", FOLDER, {
-  width: 1920,
-  height: 1080,
-  has_description: true,
-  has_caption_file: true,
-  description: "Golden hour over the lake",
-  modified_at: "2026-01-01T10:00:00Z",
+  file: { width: 1920, height: 1080, modified_at: "2026-01-01T10:00:00Z" },
+  caption: {
+    has_description: true,
+    has_caption_file: true,
+    description: "Golden hour over the lake",
+  },
 });
 const BEACH = mediaItem("beach.jpg", FOLDER, {
-  width: 2400,
-  height: 1600,
-  has_description: false,
-  has_caption_file: false,
-  description: "",
-  modified_at: "2026-01-02T10:00:00Z",
+  file: { width: 2400, height: 1600, modified_at: "2026-01-02T10:00:00Z" },
+  caption: { has_description: false, has_caption_file: false, description: "" },
 });
 const WAVES = mediaItem("waves.mp4", FOLDER, {
-  media_type: "video",
-  width: 1280,
-  height: 720,
-  duration: 8.5,
-  has_description: false,
-  has_caption_file: false,
-  description: "",
-  modified_at: "2026-01-03T10:00:00Z",
+  file: {
+    media_type: "video",
+    width: 1280,
+    height: 720,
+    duration: 8.5,
+    modified_at: "2026-01-03T10:00:00Z",
+  },
+  caption: { has_description: false, has_caption_file: false, description: "" },
 });
 
 function renderSheet(overrides: Partial<JobSheetProps> = {}) {
@@ -120,7 +117,7 @@ describe("JobSheet", () => {
   it("counts audio, shows it as skipped and never sends it", async () => {
     const user = userEvent.setup();
     installMockBackend();
-    const voice = mediaItem("voice.wav", FOLDER, { media_type: "audio" });
+    const voice = mediaItem("voice.wav", FOLDER, { file: { media_type: "audio" } });
     const { onStartJob } = renderSheet({
       initialJob: "batch_rename",
       folderItems: [SUNSET, BEACH, WAVES, voice],
@@ -136,7 +133,7 @@ describe("JobSheet", () => {
     await waitFor(() => expect(runButton).toBeEnabled());
     await user.click(runButton);
     await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
-    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path]);
+    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.file.path]);
   });
 
   it("sends ComfyUI only the files the preset can load, as the preview says", async () => {
@@ -164,12 +161,12 @@ describe("JobSheet", () => {
     await user.click(await screen.findByRole("button", { name: "Run on 2 files" }));
 
     await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
-    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path, BEACH.path]);
+    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.file.path, BEACH.file.path]);
   });
 
   it("leaves skipped audio out of the example names", () => {
     installMockBackend();
-    const voice = mediaItem("voice.wav", FOLDER, { media_type: "audio" });
+    const voice = mediaItem("voice.wav", FOLDER, { file: { media_type: "audio" } });
     const items = [SUNSET, BEACH, WAVES, voice];
     renderSheet({
       initialJob: "batch_rename",
@@ -183,7 +180,10 @@ describe("JobSheet", () => {
 
   it("quotes the description of a JSON draft, not its JSON", () => {
     const description = JSON.stringify({ high_level_description: "A lake at dawn." });
-    const draftItem = { ...SUNSET, has_description: true, description };
+    const draftItem: GalleryItem = {
+      ...SUNSET,
+      caption: { ...SUNSET.caption, has_description: true, description },
+    };
     const sampleContext = {
       folderPath: FOLDER,
       folderItems: [draftItem],
@@ -303,8 +303,8 @@ describe("JobSheet", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => {
       expect(onStartJob).toHaveBeenCalledExactlyOnceWith("strip_metadata", {}, [
-        SUNSET.path,
-        BEACH.path,
+        SUNSET.file.path,
+        BEACH.file.path,
       ]);
     });
   });
@@ -330,7 +330,7 @@ describe("JobSheet", () => {
 
   it("previews an edited file from its original size", async () => {
     installMockBackend({
-      resizeSources: { [SUNSET.path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
+      resizeSources: { [SUNSET.file.path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
     });
     const settings = emptyAutomationSettings(FOLDER);
     settings.resize = { megapixels: 1, multiple: 16, mode: "larger", frame_rate: null };
@@ -338,7 +338,13 @@ describe("JobSheet", () => {
       initialJob: "resize",
       settings,
       // An earlier run left it small, so its listed size alone would need nothing.
-      selectedItems: [{ ...SUNSET, width: 960, height: 544, has_backup: true }],
+      selectedItems: [
+        {
+          ...SUNSET,
+          file: { ...SUNSET.file, width: 960, height: 544 },
+          edit: { ...SUNSET.edit, has_backup: true },
+        },
+      ],
     });
 
     const dialog = screen.getByRole("dialog", { name: "Resize" });
@@ -351,7 +357,7 @@ describe("JobSheet", () => {
   it("preserves remembered resize settings when Reset size to the original is checked", async () => {
     const user = userEvent.setup();
     installMockBackend({
-      resizeSources: { [SUNSET.path]: { width: 3840, height: 2160, fit: null, scale: 0.5 } },
+      resizeSources: { [SUNSET.file.path]: { width: 3840, height: 2160, fit: null, scale: 0.5 } },
     });
     const settings = emptyAutomationSettings(FOLDER);
     settings.resize = { megapixels: 1.5, multiple: 16, mode: "both", frame_rate: 24 };
@@ -359,8 +365,8 @@ describe("JobSheet", () => {
       initialJob: "resize",
       settings,
       selectedItems: [],
-      folderItems: [{ ...SUNSET, has_backup: true }, BEACH],
-      viewItems: [{ ...SUNSET, has_backup: true }, BEACH],
+      folderItems: [{ ...SUNSET, edit: { ...SUNSET.edit, has_backup: true } }, BEACH],
+      viewItems: [{ ...SUNSET, edit: { ...SUNSET.edit, has_backup: true } }, BEACH],
     });
 
     const dialog = screen.getByRole("dialog", { name: "Resize" });
@@ -389,7 +395,7 @@ describe("JobSheet", () => {
   it("shows live watermark preview, queue wording, and generating showcase figure", async () => {
     const user = userEvent.setup();
     installMockBackend();
-    const portrait = mediaItem("portrait.png", FOLDER, { width: 1080, height: 1920 });
+    const portrait = mediaItem("portrait.png", FOLDER, { file: { width: 1080, height: 1920 } });
     const { unmount } = renderSheet({
       initialJob: "watermark",
       selectedItems: [SUNSET, portrait],

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, type MediaItemOverrides } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -90,7 +90,7 @@ describe("GalleryItemDialog", () => {
       return { ...view, props };
     }
 
-    function imageItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
+    function imageItem(overrides: MediaItemOverrides = {}): GalleryItem {
       return makeItem("sunset.png", overrides);
     }
 
@@ -118,7 +118,7 @@ describe("GalleryItemDialog", () => {
 
       it("asks nothing about a video being edited", async () => {
         const user = userEvent.setup();
-        renderDialog(makeItem("clip.mp4", { media_type: "video" }));
+        renderDialog(makeItem("clip.mp4", { file: { media_type: "video" } }));
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
         await user.click(within(dialog).getByRole("button", { name: "Edit clip.mp4" }));
@@ -137,7 +137,7 @@ describe("GalleryItemDialog", () => {
       });
 
       it("is withheld for a non-editable image", async () => {
-        renderDialog(makeItem("loop.gif", { media_type: "gif" }));
+        renderDialog(makeItem("loop.gif", { file: { media_type: "gif" } }));
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
         expect(
@@ -310,7 +310,7 @@ describe("GalleryItemDialog", () => {
         "%s leaves edits intact when already at its destination",
         async (key, index, count) => {
           const user = userEvent.setup();
-          const other = imageItem({ name: "other.png", path: `${HOME_PATH}\\other.png` });
+          const other = imageItem({ file: { name: "other.png", path: `${HOME_PATH}\\other.png` } });
           const onGoTo = vi.fn<(index: number) => void>();
           const { props } = renderDialog(imageItem(), {
             items: [imageItem(), other].slice(0, count),
@@ -376,7 +376,10 @@ describe("GalleryItemDialog", () => {
         await openEditMode(user);
 
         rerender(
-          <GalleryItemDialog {...props} items={[makeItem("loop.gif", { media_type: "gif" })]} />,
+          <GalleryItemDialog
+            {...props}
+            items={[makeItem("loop.gif", { file: { media_type: "gif" } })]}
+          />,
         );
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
@@ -484,7 +487,7 @@ describe("GalleryItemDialog", () => {
             adjust: { ...RESTING_ADJUST },
           },
         });
-        renderDialog(imageItem({ has_backup: true }));
+        renderDialog(imageItem({ edit: { has_backup: true } }));
         const dialog = await openEditMode(user);
 
         await user.click(await within(dialog).findByRole("button", { name: "Revert" }));

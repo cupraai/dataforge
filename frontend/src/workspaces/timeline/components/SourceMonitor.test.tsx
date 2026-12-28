@@ -10,7 +10,7 @@ import { SourceMonitor } from "./SourceMonitor";
 
 type MonitorProps = ComponentProps<typeof SourceMonitor>;
 
-const VIDEO = makeItem("clip.mp4", { media_type: "video", duration: 4 });
+const VIDEO = makeItem("clip.mp4", { file: { media_type: "video", duration: 4 } });
 
 /** Holds the marked part as the editor does. */
 function Harness({ range: start, onRange, ...props }: MonitorProps) {
@@ -133,7 +133,7 @@ describe("SourceMonitor", () => {
 
   it("draws a sound's wave, and shows a still without anything to play", () => {
     const sound = renderSource({
-      item: makeItem("tone.wav", { media_type: "audio", duration: 2 }),
+      item: makeItem("tone.wav", { file: { media_type: "audio", duration: 2 } }),
     });
     expect(sound.container.querySelector(".video-editor__source-waveform")).not.toBeNull();
     expect(screen.getByRole("slider", { name: "Source position" })).toBeInTheDocument();

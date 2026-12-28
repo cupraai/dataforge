@@ -92,18 +92,21 @@ export function SourceStrip({
     <div ref={boxRef} className="video-editor__strip video-editor__strip--file">
       <span className="video-editor__strip-film">
         {audio ? (
-          <AudioWaveform src={galleryItemWaveformUrl(item)} className="video-editor__strip-wave" />
+          <AudioWaveform
+            src={galleryItemWaveformUrl(item.file)}
+            className="video-editor__strip-wave"
+          />
         ) : (
           known &&
           width > 0 && (
             <img
               src={filmstripUrl(
-                item.path,
+                item.file.path,
                 0,
                 duration,
                 frames,
                 FRAME_HEIGHT,
-                mediaCacheKey(item.modified_at, item.size) ?? "",
+                mediaCacheKey(item.file.modified_at, item.file.size) ?? "",
               )}
               alt=""
               draggable={false}

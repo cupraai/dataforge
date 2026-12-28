@@ -185,7 +185,7 @@ describe("ported native caption and rename forms", () => {
     const { requestsTo } = installMockBackend({
       editSamples: [
         {
-          name: SUNSET.name,
+          name: SUNSET.file.name,
           before: "Golden hour over the lake",
           after: "Warm sunset glowing across the calm lake",
           error: null,
@@ -207,7 +207,7 @@ describe("ported native caption and rename forms", () => {
     await waitFor(() => expect(dryRunBtn).toBeEnabled());
     await user.click(dryRunBtn);
 
-    expect(await within(dialog).findByText(SUNSET.name)).toBeInTheDocument();
+    expect(await within(dialog).findByText(SUNSET.file.name)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Dry run again" })).toBeInTheDocument();
     expect(requestsTo(sampleUrl, "POST")).toHaveLength(1);
 
@@ -309,7 +309,7 @@ describe("ported native caption and rename forms", () => {
   it("plans check_caption_rules and backup_captions via /plan and starts generically", async () => {
     const user = userEvent.setup();
     const { requestsTo } = installMockBackend({
-      captionBackups: { [SUNSET.path]: "Earlier caption" },
+      captionBackups: { [SUNSET.file.path]: "Earlier caption" },
     });
     const lintStartUrl = `/api/operations/check_caption_rules/start?path=${encodeURIComponent(FOLDER)}`;
     const backupStartUrl = `/api/operations/backup_captions/start?path=${encodeURIComponent(FOLDER)}`;
@@ -346,7 +346,7 @@ describe("ported native caption and rename forms", () => {
   it("runs restore_captions /plan and preview /sample, restores one caption, and tolerates sample errors", async () => {
     const user = userEvent.setup();
     const { requestsTo } = installMockBackend({
-      captionBackups: { [SUNSET.path]: "Earlier mountain caption" },
+      captionBackups: { [SUNSET.file.path]: "Earlier mountain caption" },
     });
     const planUrl = `/api/operations/restore_captions/plan?path=${encodeURIComponent(FOLDER)}`;
     const sampleUrl = `/api/operations/restore_captions/sample?path=${encodeURIComponent(FOLDER)}`;
@@ -354,7 +354,7 @@ describe("ported native caption and rename forms", () => {
     const first = renderNativeSheet("restore_captions");
     const dialog = screen.getByRole("dialog", { name: "Restore captions" });
     expect(await within(dialog).findByRole("button", { name: "Run on 1 file" })).toBeEnabled();
-    expect(await within(dialog).findByText(SUNSET.name)).toBeInTheDocument();
+    expect(await within(dialog).findByText(SUNSET.file.name)).toBeInTheDocument();
     expect(requestsTo(sampleUrl, "POST")).toHaveLength(1);
 
     // Restoring a single caption saves it and invalidates both /plan and /sample.
@@ -368,7 +368,7 @@ describe("ported native caption and rename forms", () => {
 
     // Sample failure still shows Try again while /plan keeps the primary button enabled.
     const { fetchMock } = installMockBackend({
-      captionBackups: { [SUNSET.path]: "Earlier mountain caption" },
+      captionBackups: { [SUNSET.file.path]: "Earlier mountain caption" },
     });
     const baseFetch = fetchMock.getMockImplementation();
     vi.stubGlobal(

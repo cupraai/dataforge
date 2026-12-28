@@ -1,45 +1,33 @@
 import { describe, expect, it } from "vite-plus/test";
+import { mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 import { countResolvableIssues, flaggedCaptionPhrases, listResolvableIssueItems } from "./issues";
 
-function item(overrides: Partial<GalleryItem> = {}): GalleryItem {
-  return {
-    name: "photo.png",
-    path: "C:\\Photos\\photo.png",
-    description: "A caption",
-    has_description: true,
-    has_caption_file: true,
-    issue_fixes: ['Replace "a blue lake" with "a snow-covered mountain peak".'],
-    rule_findings: [],
-    has_issue_file: true,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "text",
-    media_type: "image",
+function item(overrides: MediaItemOverrides = {}): GalleryItem {
+  return mediaItem(overrides.file?.name ?? "photo.png", "C:\\Photos", {
     ...overrides,
-  };
+    caption: {
+      description: "A caption",
+      has_description: true,
+      has_caption_file: true,
+      status: "text",
+      ...overrides.caption,
+    },
+    review: {
+      issue_fixes: ['Replace "a blue lake" with "a snow-covered mountain peak".'],
+      has_issue_file: true,
+      ...overrides.review,
+    },
+  });
 }
 
 describe("listResolvableIssueItems", () => {
   it("includes every media type with an issue file", () => {
     const items = [
       item(),
-      item({ name: "clip.mp4", path: "C:\\Photos\\clip.mp4", media_type: "video" }),
-      item({ name: "loop.gif", path: "C:\\Photos\\loop.gif", media_type: "gif" }),
-      item({
-        name: "plain.png",
-        has_issue_file: false,
-        has_duplicate_file: false,
-        quality_findings: [],
-        has_backup: false,
-        has_candidate: false,
-        has_watermarked_copy: false,
-        issue_fixes: [],
-        rule_findings: [],
-      }),
+      item({ file: { name: "clip.mp4", path: "C:\\Photos\\clip.mp4", media_type: "video" } }),
+      item({ file: { name: "loop.gif", path: "C:\\Photos\\loop.gif", media_type: "gif" } }),
+      item({ file: { name: "plain.png" }, review: { has_issue_file: false, issue_fixes: [] } }),
     ];
 
     expect(listResolvableIssueItems(items)).toHaveLength(3);

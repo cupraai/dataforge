@@ -26,13 +26,13 @@ export function QualityFindings({
   onKeep,
   onReview,
 }: QualityFindingsProps) {
-  const findings = item.quality_findings;
+  const findings = item.review.quality_findings;
   const summary =
     findings.length === 1 ? "1 quality finding" : `${findings.length} quality findings`;
 
   return (
     <FindingsCard
-      label={`Quality findings for ${item.name}`}
+      label={`Quality findings for ${item.file.name}`}
       summary={summary}
       actions={
         <>

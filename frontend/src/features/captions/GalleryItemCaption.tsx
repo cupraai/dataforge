@@ -117,12 +117,12 @@ export function GalleryItemCaption({
   leaveFailure,
 }: GalleryItemCaptionProps) {
   const { caption, saveState, conflict } = editor;
-  const { issue_fixes: issueFixes, rule_findings: ruleFindings } = item;
+  const { issue_fixes: issueFixes, rule_findings: ruleFindings } = item.review;
   const [jsonNoteExpanded, setJsonNoteExpanded] = useState(false);
 
   // On a conflict, what the file holds now, so Reload and Overwrite are not chosen blind.
   const [diskCaption, setDiskCaption] = useState<{ path: string; text: string } | null>(null);
-  const itemPath = item.path;
+  const itemPath = item.file.path;
   useEffect(() => {
     if (!conflict) return;
     let current = true;
@@ -153,7 +153,7 @@ export function GalleryItemCaption({
     [backupText, caption, showingBackupDiff],
   );
   const backupDate = formatShortDate(backupCreatedAt);
-  const json = isJsonCaption(caption, item.caption_extension);
+  const json = isJsonCaption(caption, item.caption.extension);
   const ideogram = json && editsAsIdeogram(caption);
   const jsonNote = json ? jsonCaptionNote(caption) : null;
   const words = useMemo(() => countWords(caption), [caption]);
@@ -176,7 +176,7 @@ export function GalleryItemCaption({
     saveState: conflict ? ("error" as const) : saveState,
     searchQuery,
     searchRegex,
-    "aria-label": `Caption for ${item.name}`,
+    "aria-label": `Caption for ${item.file.name}`,
     "aria-invalid": saveState === "error" || conflict,
     onChange: editor.handleCaptionChange,
     editable: !leaving && !editor.captionLocked,
@@ -205,8 +205,8 @@ export function GalleryItemCaption({
               pressed={showingBackupDiff}
               label={
                 showingBackupDiff
-                  ? `Back to editing the caption for ${item.name}`
-                  : `Compare the caption for ${item.name} with its backup`
+                  ? `Back to editing the caption for ${item.file.name}`
+                  : `Compare the caption for ${item.file.name} with its backup`
               }
               tooltip={
                 showingBackupDiff
@@ -223,7 +223,7 @@ export function GalleryItemCaption({
               icon={iconMessageSquareSparkle}
               size="xs"
               variant="ghost"
-              label={`Auto-caption ${item.name}`}
+              label={`Auto-caption ${item.file.name}`}
               tooltip="Auto-caption this file"
               disabled={busy || leaving}
               onClick={onAutoCaption}
@@ -261,7 +261,7 @@ export function GalleryItemCaption({
             <JsonCaptionEditor
               {...editorProps}
               // Fresh editor per item: CodeMirror maps selection through a document swap.
-              key={item.path}
+              key={item.file.path}
               ref={editorRef}
               className="gallery-item-dialog__caption-cm gallery-item-dialog__caption-cm--json"
               picture={picture}
@@ -273,7 +273,7 @@ export function GalleryItemCaption({
           ) : (
             <CaptionEditor
               {...editorProps}
-              key={item.path}
+              key={item.file.path}
               className="gallery-item-dialog__caption-cm"
               completions={completions}
               highlightTerms={flaggedPhrases}
@@ -346,7 +346,7 @@ export function GalleryItemCaption({
           <div
             className="gallery-item-dialog__caption-compare"
             role="region"
-            aria-label={`Caption compared with its backup for ${item.name}`}
+            aria-label={`Caption compared with its backup for ${item.file.name}`}
             tabIndex={0}
           >
             <div className="gallery-item-dialog__caption-compare-body">
@@ -374,7 +374,7 @@ export function GalleryItemCaption({
                 size="xs"
                 icon={iconArchiveRestore}
                 disabled={busy || !canRestoreBackup}
-                aria-label={`Restore the backed up caption for ${item.name}`}
+                aria-label={`Restore the backed up caption for ${item.file.name}`}
                 onClick={() => {
                   if (backupCaption === null) return;
                   editor.handleCaptionChange(backupCaption);
@@ -407,7 +407,7 @@ export function GalleryItemCaption({
         <div
           className="gallery-item-dialog__caption-conflict"
           role="region"
-          aria-label={`Your caption compared with the file on disk for ${item.name}`}
+          aria-label={`Your caption compared with the file on disk for ${item.file.name}`}
           tabIndex={0}
         >
           {conflictDiskText === caption.trim() ? (

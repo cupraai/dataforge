@@ -338,7 +338,8 @@ export function FolderReviewView({
 
   const issueItems = useMemo(() => items.filter(isResolvableIssueItem), [items]);
   const qualityItems = useMemo(
-    () => items.filter((item) => hasQualityFindings(item) && !settledQualityPaths.has(item.path)),
+    () =>
+      items.filter((item) => hasQualityFindings(item) && !settledQualityPaths.has(item.file.path)),
     [items, settledQualityPaths],
   );
 
@@ -347,7 +348,8 @@ export function FolderReviewView({
     const filtered: DuplicateGroup[] = [];
     for (const group of raw) {
       if (group.members.length === 0) continue;
-      if (reviewPaths && !group.members.some((member) => reviewPaths.has(member.path))) continue;
+      if (reviewPaths && !group.members.some((member) => reviewPaths.has(member.file.path)))
+        continue;
       filtered.push(group);
     }
     return filtered;
@@ -414,11 +416,11 @@ export function FolderReviewView({
 
   const activeKey =
     activeQueue === "issues"
-      ? activeIssueItem?.path
+      ? activeIssueItem?.file.path
       : activeQueue === "duplicates"
         ? activeDuplicateGroup?.group
         : activeQueue === "quality"
-          ? activeQualityItem?.path
+          ? activeQualityItem?.file.path
           : activeCandidateEntry?.path;
 
   if (useChanged(`${activeQueue}:${activeKey ?? ""}`)) {
@@ -434,12 +436,12 @@ export function FolderReviewView({
     setAppliedFocusKey(focusReadyKey);
     let found = -1;
     if (activeQueue === "issues") {
-      found = issueItems.findIndex((item) => item.path === focusPath);
+      found = issueItems.findIndex((item) => item.file.path === focusPath);
     } else if (activeQueue === "quality") {
-      found = qualityItems.findIndex((item) => item.path === focusPath);
+      found = qualityItems.findIndex((item) => item.file.path === focusPath);
     } else if (activeQueue === "duplicates") {
       found = duplicateGroups.findIndex((group) =>
-        group.members.some((member) => member.path === focusPath),
+        group.members.some((member) => member.file.path === focusPath),
       );
     } else if (activeQueue === "candidates") {
       found = candidateEntries.findIndex((entry) => entry.path === focusPath);
@@ -471,16 +473,18 @@ export function FolderReviewView({
     if (!activeDuplicateGroup || !duplicateGroupRanked) return null;
     if (
       keeperSelection?.groupId === activeDuplicateGroup.group &&
-      duplicateGroupRanked.sorted.some((member) => member.path === keeperSelection.path)
+      duplicateGroupRanked.sorted.some((member) => member.file.path === keeperSelection.path)
     ) {
       return keeperSelection.path;
     }
-    return duplicateGroupRanked.suggestion?.path ?? duplicateGroupRanked.sorted[0]?.path ?? null;
+    return (
+      duplicateGroupRanked.suggestion?.path ?? duplicateGroupRanked.sorted[0]?.file.path ?? null
+    );
   }, [activeDuplicateGroup, duplicateGroupRanked, keeperSelection]);
 
   const activeKeeper = useMemo(
     () =>
-      duplicateGroupRanked?.sorted.find((member) => member.path === selectedKeeperPath) ??
+      duplicateGroupRanked?.sorted.find((member) => member.file.path === selectedKeeperPath) ??
       duplicateGroupRanked?.sorted[0] ??
       null,
     [duplicateGroupRanked, selectedKeeperPath],
@@ -488,14 +492,18 @@ export function FolderReviewView({
   const activeKeeperIndex = useMemo(
     () =>
       duplicateGroupRanked && activeKeeper
-        ? duplicateGroupRanked.sorted.findIndex((member) => member.path === activeKeeper.path)
+        ? duplicateGroupRanked.sorted.findIndex(
+            (member) => member.file.path === activeKeeper.file.path,
+          )
         : 0,
     [activeKeeper, duplicateGroupRanked],
   );
   const activeDiscardMembers = useMemo(
     () =>
       duplicateGroupRanked && activeKeeper
-        ? duplicateGroupRanked.sorted.filter((member) => member.path !== activeKeeper.path)
+        ? duplicateGroupRanked.sorted.filter(
+            (member) => member.file.path !== activeKeeper.file.path,
+          )
         : [],
     [activeKeeper, duplicateGroupRanked],
   );
@@ -513,9 +521,9 @@ export function FolderReviewView({
           ? (activeCandidateEntry?.candidate ?? activeCandidateEntry?.source ?? undefined)
           : undefined;
   const hasComfyWorkflow = useComfyWorkflowFlag(
-    activeWorkflowMedia?.path,
+    activeWorkflowMedia?.file.path,
     activeWorkflowMedia
-      ? mediaCacheKey(activeWorkflowMedia.modified_at, activeWorkflowMedia.size)
+      ? mediaCacheKey(activeWorkflowMedia.file.modified_at, activeWorkflowMedia.file.size)
       : undefined,
   );
 
@@ -599,7 +607,7 @@ export function FolderReviewView({
   const handleResolveIssue = useCallback(async () => {
     const target = activeIssueItem;
     if (!target || inFlightRef.current || issueCaption.captionLocked) return;
-    const settleKey = `issue:${target.path}`;
+    const settleKey = `issue:${target.file.path}`;
     if (settledKeysRef.current.has(settleKey)) return;
 
     inFlightRef.current = true;
@@ -607,12 +615,12 @@ export function FolderReviewView({
     setActionError(null);
 
     try {
-      const result = await saveCaption(target.path, issueCaption.caption.trim(), {
-        baseRevision: issueCaption.baseRevisionFor(target.path),
+      const result = await saveCaption(target.file.path, issueCaption.caption.trim(), {
+        baseRevision: issueCaption.baseRevisionFor(target.file.path),
         resolveIssue: true,
       });
       settledKeysRef.current.add(settleKey);
-      onCaptionSaved(target.path, result);
+      onCaptionSaved(target.file.path, result);
       markDone("issues");
     } catch (caught) {
       setActionError(
@@ -645,7 +653,7 @@ export function FolderReviewView({
             groups: current.groups.flatMap((group) => {
               if (group.group !== groupId) return [group];
               const members = paths
-                ? group.members.filter((member) => !paths.includes(member.path))
+                ? group.members.filter((member) => !paths.includes(member.file.path))
                 : [];
               return members.length > 1 ? [{ ...group, members }] : [];
             }),
@@ -669,7 +677,7 @@ export function FolderReviewView({
       try {
         const result = await resolveDuplicateGroup(
           keepPath,
-          discardMembers.map((member) => member.path),
+          discardMembers.map((member) => member.file.path),
         );
         notifyDeleteLeftovers(result.deletes);
         notifyDeleteUndo(result.deletes, () => {
@@ -689,7 +697,7 @@ export function FolderReviewView({
         settledKeysRef.current.add(settleKey);
         await dropDuplicates(group.group);
         markDone("duplicates");
-        await onItemsDeleted(discardMembers.map((member) => member.path));
+        await onItemsDeleted(discardMembers.map((member) => member.file.path));
       } catch (caught) {
         setActionError(formatApiError(caught));
       } finally {
@@ -711,12 +719,16 @@ export function FolderReviewView({
     if (!activeDuplicateGroup || !activeKeeper || activeDiscardMembers.length === 0) return;
     if (inFlightRef.current) return;
     if (deletesToTrash) {
-      void executeResolveDuplicate(activeDuplicateGroup, activeKeeper.path, activeDiscardMembers);
+      void executeResolveDuplicate(
+        activeDuplicateGroup,
+        activeKeeper.file.path,
+        activeDiscardMembers,
+      );
     } else {
       setConfirm({
         kind: "duplicate-permanent",
         group: activeDuplicateGroup,
-        keepPath: activeKeeper.path,
+        keepPath: activeKeeper.file.path,
         discard: activeDiscardMembers,
       });
     }
@@ -739,7 +751,7 @@ export function FolderReviewView({
     setActionError(null);
 
     try {
-      const result = await dismissDuplicateGroup(group.members.map((member) => member.path));
+      const result = await dismissDuplicateGroup(group.members.map((member) => member.file.path));
       if (result.failed.length > 0) {
         setActionError(`Could not clear the finding for ${result.failed.join(", ")}.`);
         return;
@@ -760,7 +772,7 @@ export function FolderReviewView({
   const handleKeepQuality = useCallback(async () => {
     const target = activeQualityItem;
     if (!target || inFlightRef.current) return;
-    const settleKey = `quality:${target.path}`;
+    const settleKey = `quality:${target.file.path}`;
     if (settledKeysRef.current.has(settleKey)) return;
 
     inFlightRef.current = true;
@@ -768,13 +780,13 @@ export function FolderReviewView({
     setActionError(null);
 
     try {
-      const result = await dismissQualityFindings([target.path]);
+      const result = await dismissQualityFindings([target.file.path]);
       if (result.failed.length > 0) {
-        setActionError(`Could not clear the findings for ${target.name}.`);
+        setActionError(`Could not clear the findings for ${target.file.name}.`);
         return;
       }
       settledKeysRef.current.add(settleKey);
-      setSettledQualityPaths((current) => new Set(current).add(target.path));
+      setSettledQualityPaths((current) => new Set(current).add(target.file.path));
       markDone("quality");
       await onRefreshFolder();
     } catch (caught) {
@@ -801,7 +813,7 @@ export function FolderReviewView({
   const executeDeleteQuality = useCallback(
     async (target: GalleryItem) => {
       if (inFlightRef.current) return;
-      const settleKey = `quality:${target.path}`;
+      const settleKey = `quality:${target.file.path}`;
       if (settledKeysRef.current.has(settleKey)) return;
 
       inFlightRef.current = true;
@@ -810,23 +822,23 @@ export function FolderReviewView({
       setActionError(null);
 
       try {
-        const result = await deleteMedia(target.path);
+        const result = await deleteMedia(target.file.path);
         settledKeysRef.current.add(settleKey);
-        setSettledQualityPaths((current) => new Set(current).add(target.path));
+        setSettledQualityPaths((current) => new Set(current).add(target.file.path));
         notifyDeleteLeftovers([result]);
         notifyDeleteUndo([result], () => {
           settledKeysRef.current.delete(settleKey);
           setSettledQualityPaths((current) => {
             const next = new Set(current);
-            next.delete(target.path);
+            next.delete(target.file.path);
             return next;
           });
           void onRefreshFolder();
         });
         markDone("quality");
-        await onItemsDeleted([target.path]);
+        await onItemsDeleted([target.file.path]);
       } catch (caught) {
-        setActionError(`Could not delete ${target.name}: ${formatApiError(caught)}`);
+        setActionError(`Could not delete ${target.file.name}: ${formatApiError(caught)}`);
       } finally {
         inFlightRef.current = false;
         setPending(null);
@@ -858,7 +870,7 @@ export function FolderReviewView({
         // By its staged path: a result in another format renames the source it is paired by.
         await queryClient.cancelQueries({ queryKey: candidatesQueryKey });
         queryClient.setQueryData<GalleryItem[]>(candidatesQueryKey, (staged) =>
-          staged?.filter((item) => item.path !== entry.candidate.path),
+          staged?.filter((item) => item.file.path !== entry.candidate.file.path),
         );
         markDone("candidates");
         await onRefreshFolder();
@@ -875,7 +887,7 @@ export function FolderReviewView({
   const requestAcceptCandidate = useCallback(() => {
     const entry = activeCandidateEntry;
     if (!entry || inFlightRef.current || isOrphanedCandidate(entry)) return;
-    if (entry.source?.has_backup === true) {
+    if (entry.source?.edit.has_backup === true) {
       setConfirm({ kind: "candidate-discard-edit", entry });
       return;
     }
@@ -932,7 +944,7 @@ export function FolderReviewView({
         const member = digit ? duplicateGroupRanked.sorted[digit - 1] : undefined;
         if (!member) return;
         event.preventDefault();
-        setKeeperSelection({ groupId: activeDuplicateGroup.group, path: member.path });
+        setKeeperSelection({ groupId: activeDuplicateGroup.group, path: member.file.path });
         return;
       }
 
@@ -1133,7 +1145,7 @@ export function FolderReviewView({
             {activeQueue === "issues" &&
               issueItems.map((item, idx) => (
                 <QueueListButton
-                  key={item.path}
+                  key={item.file.path}
                   item={item}
                   subtitle={issueSubtitle(item)}
                   active={idx === clampedIndex}
@@ -1161,9 +1173,9 @@ export function FolderReviewView({
             {activeQueue === "quality" &&
               qualityItems.map((item, idx) => (
                 <QueueListButton
-                  key={item.path}
+                  key={item.file.path}
                   item={item}
-                  subtitle={qualitySummary(item.quality_findings)}
+                  subtitle={qualitySummary(item.review.quality_findings)}
                   active={idx === clampedIndex}
                   disabled={busy}
                   onClick={() => goTo(idx)}
@@ -1178,7 +1190,7 @@ export function FolderReviewView({
                     key={entry.path}
                     item={thumbItem}
                     title={entry.name}
-                    subtitle={entry.source?.candidate_preset ?? "Pending candidate"}
+                    subtitle={entry.source?.candidate.preset ?? "Pending candidate"}
                     active={idx === clampedIndex}
                     disabled={busy}
                     onClick={() => goTo(idx)}
@@ -1383,8 +1395,8 @@ export function FolderReviewView({
 
       {comfyWorkflowTarget && (
         <ComfyWorkflowDialog
-          mediaPath={comfyWorkflowTarget.path}
-          mediaName={comfyWorkflowTarget.name}
+          mediaPath={comfyWorkflowTarget.file.path}
+          mediaName={comfyWorkflowTarget.file.name}
           onGenerate={onGenerateFromWorkflow}
           onClose={() => setComfyWorkflowTarget(null)}
         />
@@ -1393,9 +1405,9 @@ export function FolderReviewView({
       {confirm?.kind === "duplicate-permanent" && (
         <ConfirmDialog
           title={`Delete ${pluralize(confirm.discard.length, "file")}?`}
-          description={`${confirm.discard.map((member) => member.name).join(", ")} will be deleted permanently. This drive has no ${trashName()}, so it cannot be undone. ${
-            confirm.group.members.find((member) => member.path === confirm.keepPath)?.name ??
-            "The kept file"
+          description={`${confirm.discard.map((member) => member.file.name).join(", ")} will be deleted permanently. This drive has no ${trashName()}, so it cannot be undone. ${
+            confirm.group.members.find((member) => member.file.path === confirm.keepPath)?.file
+              .name ?? "The kept file"
           } is kept.`}
           confirmLabel="Delete permanently"
           confirmVariant="danger"
@@ -1411,8 +1423,8 @@ export function FolderReviewView({
 
       {confirm?.kind === "quality-delete" && (
         <DeleteFilesDialog
-          paths={[confirm.item.path]}
-          fileName={confirm.item.name}
+          paths={[confirm.item.file.path]}
+          fileName={confirm.item.file.name}
           busy={busy}
           onConfirm={() => void executeDeleteQuality(confirm.item)}
           onCancel={() => {
@@ -1478,10 +1490,10 @@ function QueueListButton({
           <Icon icon={iconAudioLines} />
         </span>
       ) : (
-        <img src={galleryItemThumbnailPreviewUrl(item)} alt="" loading="lazy" />
+        <img src={galleryItemThumbnailPreviewUrl(item.file)} alt="" loading="lazy" />
       )}
       <span className="folder-review__item-text">
-        <strong>{title ?? item.name}</strong>
+        <strong>{title ?? item.file.name}</strong>
         <small>{subtitle}</small>
       </span>
     </button>

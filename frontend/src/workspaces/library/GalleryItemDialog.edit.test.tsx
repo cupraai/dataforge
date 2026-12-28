@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, type MediaItemOverrides } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -93,8 +93,11 @@ describe("GalleryItemDialog", () => {
       return props;
     }
 
-    function videoItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
-      return makeItem("clip.mp4", { media_type: "video", ...overrides });
+    function videoItem(overrides: MediaItemOverrides = {}): GalleryItem {
+      return makeItem("clip.mp4", {
+        ...overrides,
+        file: { media_type: "video", ...overrides.file },
+      });
     }
 
     it("names a video the browser cannot play, and converts it in place", async () => {
@@ -156,7 +159,7 @@ describe("GalleryItemDialog", () => {
       });
 
       it("drops a mode the file cannot take", async () => {
-        const item = makeItem("photo.png", { media_type: "image" });
+        const item = makeItem("photo.png", { file: { media_type: "image" } });
         renderDialog(item, { openIntent: { mode: "frame" } });
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing photo.png" });
@@ -262,7 +265,7 @@ describe("GalleryItemDialog", () => {
     it("keeps the transport working after navigating with the mode sticky", async () => {
       // Video remounts on item and mode; listeners bound only to mode were left on a discarded element.
       const user = userEvent.setup();
-      const items = [videoItem(), makeItem("second.mp4", { media_type: "video" })];
+      const items = [videoItem(), makeItem("second.mp4", { file: { media_type: "video" } })];
       const props = {
         items,
         index: 0,
@@ -294,7 +297,7 @@ describe("GalleryItemDialog", () => {
     it("re-seeds from the item it navigated to, not the one it left", async () => {
       // Fetch must wait for duration: seeding against NaN collapsed the timeline to 0:00-0:00.
       const user = userEvent.setup();
-      const items = [videoItem(), makeItem("second.mp4", { media_type: "video" })];
+      const items = [videoItem(), makeItem("second.mp4", { file: { media_type: "video" } })];
       const props = {
         items,
         index: 0,
@@ -365,7 +368,7 @@ describe("GalleryItemDialog", () => {
           adjust: { ...RESTING_ADJUST },
         },
       });
-      renderDialog(videoItem({ has_backup: true }));
+      renderDialog(videoItem({ edit: { has_backup: true } }));
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
@@ -381,7 +384,7 @@ describe("GalleryItemDialog", () => {
 
     it("forgets the shape when navigation lands on another video", async () => {
       const user = userEvent.setup();
-      const items = [videoItem(), makeItem("second.mp4", { media_type: "video" })];
+      const items = [videoItem(), makeItem("second.mp4", { file: { media_type: "video" } })];
       const props = {
         items,
         index: 0,
@@ -439,7 +442,7 @@ describe("GalleryItemDialog", () => {
           adjust: { ...RESTING_ADJUST },
         },
       });
-      renderDialog(videoItem({ has_backup: true }));
+      renderDialog(videoItem({ edit: { has_backup: true } }));
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
@@ -482,7 +485,7 @@ describe("GalleryItemDialog", () => {
       });
 
       it("starts the next video as loud as the native controls left the last", async () => {
-        const items = [videoItem(), makeItem("other.mp4", { media_type: "video" })];
+        const items = [videoItem(), makeItem("other.mp4", { file: { media_type: "video" } })];
         const props = dialogProps(items[0], { items });
         const { rerender } = renderWithProviders(<GalleryItemDialog {...props} />);
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
@@ -629,7 +632,12 @@ describe("GalleryItemDialog", () => {
       const { rerender } = renderWithProviders(<GalleryItemDialog {...props} />);
       const dialog = await openEditMode(user);
 
-      rerender(<GalleryItemDialog {...props} items={[{ ...item, has_backup: true }]} />);
+      rerender(
+        <GalleryItemDialog
+          {...props}
+          items={[{ ...item, edit: { ...item.edit, has_backup: true } }]}
+        />,
+      );
 
       expect(
         within(dialog).queryByText("The timeline loads with the video."),
@@ -681,7 +689,7 @@ describe("GalleryItemDialog", () => {
         has_backup: true,
         spec: null,
       });
-      renderDialog(videoItem({ has_backup: true }));
+      renderDialog(videoItem({ edit: { has_backup: true } }));
       const dialog = await openEditMode(user);
 
       await user.click(await within(dialog).findByRole("button", { name: "Revert" }));

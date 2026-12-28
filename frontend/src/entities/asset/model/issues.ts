@@ -1,7 +1,7 @@
 import type { GalleryItem } from "@/shared/types";
 
 export function isResolvableIssueItem(item: GalleryItem): boolean {
-  return item.has_issue_file;
+  return item.review.has_issue_file;
 }
 
 export function listResolvableIssueItems(items: GalleryItem[]): GalleryItem[] {
@@ -21,7 +21,7 @@ interface IssueGroup {
 
 /** Without a record of the caption a check read, nothing can be said either way. */
 function checkedEarlierCaption(item: GalleryItem, checked: string | null | undefined): boolean {
-  return checked != null && checked !== item.caption_revision;
+  return checked != null && checked !== item.caption.revision;
 }
 
 export function cleanFindings(findings: readonly string[] | undefined): string[] {
@@ -39,12 +39,12 @@ export function issueGroups(
     {
       label: resolved ? "Applied changes" : "Suggested changes",
       entries: fixes,
-      stale: !resolved && checkedEarlierCaption(item, item.issue_fixes_revision),
+      stale: !resolved && checkedEarlierCaption(item, item.review.issue_fixes_revision),
     },
     {
       label: "Rule hits",
       entries: ruleHits,
-      stale: !resolved && checkedEarlierCaption(item, item.rule_findings_revision),
+      stale: !resolved && checkedEarlierCaption(item, item.review.rule_findings_revision),
     },
   ];
   return groups.filter((group) => group.entries.length > 0);

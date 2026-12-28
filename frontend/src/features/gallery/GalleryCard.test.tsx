@@ -11,36 +11,48 @@ import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { GalleryCard } from "./GalleryCard";
 
 const captionedItem: GalleryItem = {
-  name: "sunset.png",
-  path: `${HOME_PATH}\\sunset.png`,
-  description: "Golden hour over the harbour",
-  has_description: true,
-  has_caption_file: true,
-  issue_fixes: [],
-  rule_findings: [],
-  has_issue_file: false,
-  has_duplicate_file: false,
-  quality_findings: [],
-  has_backup: false,
-  has_candidate: false,
-  has_watermarked_copy: false,
-  caption_status: "text",
-  media_type: "image",
-  width: 1920,
-  height: 1080,
-  size: 2_516_582,
-  modified_at: "2026-06-19T12:00:00.000Z",
+  file: {
+    name: "sunset.png",
+    path: `${HOME_PATH}\\sunset.png`,
+    media_type: "image",
+    width: 1920,
+    height: 1080,
+    size: 2_516_582,
+    modified_at: "2026-06-19T12:00:00.000Z",
+  },
+  caption: {
+    description: "Golden hour over the harbour",
+    has_description: true,
+    has_caption_file: true,
+    status: "text",
+  },
+  edit: { has_backup: false, has_watermarked_copy: false },
+  review: {
+    issue_fixes: [],
+    rule_findings: [],
+    has_issue_file: false,
+    has_duplicate_file: false,
+    quality_findings: [],
+  },
+  candidate: { has_candidate: false },
+  model: {},
 };
 
 const uncaptionedItem: GalleryItem = {
   ...captionedItem,
-  name: "clip.mp4",
-  path: `${HOME_PATH}\\clip.mp4`,
-  description: null,
-  has_description: false,
-  has_caption_file: false,
-  caption_status: "none",
-  media_type: "video",
+  file: {
+    ...captionedItem.file,
+    name: "clip.mp4",
+    path: `${HOME_PATH}\\clip.mp4`,
+    media_type: "video",
+  },
+  caption: {
+    ...captionedItem.caption,
+    description: null,
+    has_description: false,
+    has_caption_file: false,
+    status: "none",
+  },
 };
 
 describe("GalleryCard", () => {
@@ -51,11 +63,14 @@ describe("GalleryCard", () => {
   });
 
   it("shows only the description of an Ideogram JSON caption", () => {
-    const item = {
+    const item: GalleryItem = {
       ...captionedItem,
-      description:
-        '{"high_level_description": "Golden hour over the harbour", ' +
-        '"compositional_deconstruction": {"background": "", "elements": []}}',
+      caption: {
+        ...captionedItem.caption,
+        description:
+          '{"high_level_description": "Golden hour over the harbour", ' +
+          '"compositional_deconstruction": {"background": "", "elements": []}}',
+      },
     };
     const { container } = render(
       <GalleryCard item={item} onSelect={vi.fn<(path: string) => void>()} />,
@@ -96,7 +111,10 @@ describe("GalleryCard", () => {
   });
 
   it("hides the status pill too when captions are off, keeping the seam", () => {
-    const empty = { ...uncaptionedItem, has_caption_file: true, caption_status: "empty" as const };
+    const empty = {
+      ...uncaptionedItem,
+      caption: { ...uncaptionedItem.caption, has_caption_file: true, status: "empty" as const },
+    };
     const { container, rerender } = render(
       <GalleryCard
         item={uncaptionedItem}
@@ -115,12 +133,15 @@ describe("GalleryCard", () => {
   });
 
   it("keeps the badges and media tag over the media when captions are off", () => {
-    const item = {
+    const item: GalleryItem = {
       ...uncaptionedItem,
-      has_issue_file: true,
-      has_candidate: true,
-      has_duplicate_file: true,
-      quality_findings: [],
+      candidate: { has_candidate: true },
+      review: {
+        ...uncaptionedItem.review,
+        has_issue_file: true,
+        has_duplicate_file: true,
+        quality_findings: [],
+      },
     };
     const { container } = render(
       <GalleryCard
@@ -231,7 +252,7 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...uncaptionedItem, has_issue_file: true }}
+        item={{ ...uncaptionedItem, review: { ...uncaptionedItem.review, has_issue_file: true } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -245,7 +266,7 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...captionedItem, has_candidate: true }}
+        item={{ ...captionedItem, candidate: { has_candidate: true } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -259,7 +280,10 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...captionedItem, has_backup: true, has_watermarked_copy: true }}
+        item={{
+          ...captionedItem,
+          edit: { ...captionedItem.edit, has_backup: true, has_watermarked_copy: true },
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -273,7 +297,11 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...captionedItem, has_issue_file: true, has_candidate: true }}
+        item={{
+          ...captionedItem,
+          review: { ...captionedItem.review, has_issue_file: true },
+          candidate: { ...captionedItem.candidate, has_candidate: true },
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -287,8 +315,8 @@ describe("GalleryCard", () => {
   });
 
   it.each([
-    ["issue", { has_issue_file: true }],
-    ["candidate", { has_candidate: true }],
+    ["issue", { review: { ...uncaptionedItem.review, has_issue_file: true } }],
+    ["candidate", { candidate: { has_candidate: true } }],
   ])("shows a lone %s mark on the picture", (variant, flags) => {
     const { container } = render(
       <GalleryCard
@@ -310,7 +338,10 @@ describe("GalleryCard", () => {
         badges="full"
         item={{
           ...captionedItem,
-          quality_findings: [{ check: "noise", severity, message: "Noisy." }],
+          review: {
+            ...captionedItem.review,
+            quality_findings: [{ check: "noise", severity, message: "Noisy." }],
+          },
         }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -325,7 +356,10 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...captionedItem, has_issue_file: true, has_duplicate_file: true }}
+        item={{
+          ...captionedItem,
+          review: { ...captionedItem.review, has_issue_file: true, has_duplicate_file: true },
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -340,7 +374,11 @@ describe("GalleryCard", () => {
     (displayMode) => {
       const { container, rerender } = render(
         <GalleryCard
-          item={{ ...uncaptionedItem, has_backup: true, has_issue_file: true }}
+          item={{
+            ...uncaptionedItem,
+            edit: { ...uncaptionedItem.edit, has_backup: true },
+            review: { ...uncaptionedItem.review, has_issue_file: true },
+          }}
           onSelect={vi.fn<(path: string) => void>()}
           displayMode={displayMode}
         />,
@@ -365,7 +403,7 @@ describe("GalleryCard", () => {
   it("labels a video tag with the clip length when it is known", () => {
     const { container, rerender } = render(
       <GalleryCard
-        item={{ ...uncaptionedItem, duration: 12.4 }}
+        item={{ ...uncaptionedItem, file: { ...uncaptionedItem.file, duration: 12.4 } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -374,7 +412,7 @@ describe("GalleryCard", () => {
 
     rerender(
       <GalleryCard
-        item={{ ...uncaptionedItem, duration: null }}
+        item={{ ...uncaptionedItem, file: { ...uncaptionedItem.file, duration: null } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -385,12 +423,15 @@ describe("GalleryCard", () => {
   it("tags audio with its length, and never as a video", () => {
     const audio: GalleryItem = {
       ...uncaptionedItem,
-      name: "voice.wav",
-      path: `${HOME_PATH}\\voice.wav`,
-      media_type: "audio",
-      width: null,
-      height: null,
-      duration: 75,
+      file: {
+        ...uncaptionedItem.file,
+        name: "voice.wav",
+        path: `${HOME_PATH}\\voice.wav`,
+        media_type: "audio",
+        width: null,
+        height: null,
+        duration: 75,
+      },
     };
     const { container, rerender } = render(
       <GalleryCard item={audio} onSelect={vi.fn<(path: string) => void>()} />,
@@ -401,7 +442,7 @@ describe("GalleryCard", () => {
 
     rerender(
       <GalleryCard
-        item={{ ...audio, duration: null }}
+        item={{ ...audio, file: { ...audio.file, duration: null } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -428,7 +469,7 @@ describe("GalleryCard", () => {
 
     rerender(
       <GalleryCard
-        item={{ ...captionedItem, width: null }}
+        item={{ ...captionedItem, file: { ...captionedItem.file, width: null } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -447,7 +488,7 @@ describe("GalleryCard", () => {
     const { container } = render(
       <GalleryCard
         badges="full"
-        item={{ ...captionedItem, has_candidate: true }}
+        item={{ ...captionedItem, candidate: { has_candidate: true } }}
         onSelect={vi.fn<(path: string) => void>()}
         displayMode="small"
       />,
@@ -459,7 +500,7 @@ describe("GalleryCard", () => {
   it("moves compact badges inline beside the filename on large cards", () => {
     const { container } = render(
       <GalleryCard
-        item={{ ...captionedItem, has_candidate: true }}
+        item={{ ...captionedItem, candidate: { has_candidate: true } }}
         onSelect={vi.fn<(path: string) => void>()}
         badges="compact"
       />,
@@ -474,7 +515,7 @@ describe("GalleryCard", () => {
   it("keeps a clip's length and the GIF tag even when badges are compact", () => {
     const { container, rerender } = render(
       <GalleryCard
-        item={{ ...uncaptionedItem, duration: 84 }}
+        item={{ ...uncaptionedItem, file: { ...uncaptionedItem.file, duration: 84 } }}
         onSelect={vi.fn<(path: string) => void>()}
         displayMode="small"
         badges="compact"
@@ -485,7 +526,7 @@ describe("GalleryCard", () => {
 
     rerender(
       <GalleryCard
-        item={{ ...uncaptionedItem, duration: null }}
+        item={{ ...uncaptionedItem, file: { ...uncaptionedItem.file, duration: null } }}
         onSelect={vi.fn<(path: string) => void>()}
         displayMode="small"
         badges="compact"
@@ -495,7 +536,10 @@ describe("GalleryCard", () => {
 
     rerender(
       <GalleryCard
-        item={{ ...captionedItem, name: "loop.gif", media_type: "gif" }}
+        item={{
+          ...captionedItem,
+          file: { ...captionedItem.file, name: "loop.gif", media_type: "gif" },
+        }}
         onSelect={vi.fn<(path: string) => void>()}
         displayMode="small"
         badges="compact"
@@ -509,10 +553,10 @@ describe("GalleryCard", () => {
       <GalleryCard
         item={{
           ...uncaptionedItem,
-          duration: 84,
-          has_backup: true,
-          has_issue_file: true,
-          has_candidate: true,
+          file: { ...uncaptionedItem.file, duration: 84 },
+          edit: { ...uncaptionedItem.edit, has_backup: true },
+          review: { ...uncaptionedItem.review, has_issue_file: true },
+          candidate: { ...uncaptionedItem.candidate, has_candidate: true },
         }}
         onSelect={vi.fn<(path: string) => void>()}
         badges="hidden"
@@ -566,7 +610,7 @@ describe("GalleryCard", () => {
       });
       const video = preview(container);
       expect(video).not.toBeNull();
-      expect(video?.getAttribute("src")).toBe(galleryItemMediaUrl(uncaptionedItem));
+      expect(video?.getAttribute("src")).toBe(galleryItemMediaUrl(uncaptionedItem.file));
       expect(video?.muted).toBe(true);
       expect(play).toHaveBeenCalled();
     });
@@ -616,7 +660,9 @@ describe("GalleryCard", () => {
         vi.advanceTimersByTime(400);
       });
 
-      expect(preview(container)?.getAttribute("src")).toBe(galleryItemMediaUrl(uncaptionedItem));
+      expect(preview(container)?.getAttribute("src")).toBe(
+        galleryItemMediaUrl(uncaptionedItem.file),
+      );
     });
 
     it("never mounts when the pointer leaves before the delay", () => {
@@ -659,10 +705,19 @@ describe("GalleryCard", () => {
     it.each([
       [
         "a matroska video",
-        { ...uncaptionedItem, name: "clip.mkv", path: `${HOME_PATH}\\clip.mkv` },
+        {
+          ...uncaptionedItem,
+          file: { ...uncaptionedItem.file, name: "clip.mkv", path: `${HOME_PATH}\\clip.mkv` },
+        },
       ],
       ["an image", captionedItem],
-      ["a GIF", { ...captionedItem, name: "loop.gif", media_type: "gif" as const }],
+      [
+        "a GIF",
+        {
+          ...captionedItem,
+          file: { ...captionedItem.file, name: "loop.gif", media_type: "gif" as const },
+        },
+      ],
     ])("never previews %s", (_label, item) => {
       const { container } = render(
         <GalleryCard item={item} onSelect={vi.fn<(path: string) => void>()} />,
@@ -703,7 +758,7 @@ describe("GalleryCard", () => {
       const { container } = render(
         <GalleryCard item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
       );
-      const card = screen.getByRole("button", { name: `View ${captionedItem.name}` });
+      const card = screen.getByRole("button", { name: `View ${captionedItem.file.name}` });
 
       fireEvent.mouseEnter(card);
       act(() => card.focus());
@@ -753,7 +808,7 @@ describe("GalleryCard", () => {
       await user.click(screen.getByRole("button", { name: "Open" }));
       await user.click(screen.getByRole("button", { name: "Delete" }));
 
-      expect(onSelect).toHaveBeenCalledWith(captionedItem.path);
+      expect(onSelect).toHaveBeenCalledWith(captionedItem.file.path);
       expect(onAction).toHaveBeenCalledWith("delete", captionedItem);
     });
 
@@ -818,7 +873,10 @@ describe("GalleryCard", () => {
 });
 
 describe("GalleryCard star", () => {
-  const starredItem: GalleryItem = { ...captionedItem, starred_at: "2026-01-02T03:04:05+00:00" };
+  const starredItem: GalleryItem = {
+    ...captionedItem,
+    file: { ...captionedItem.file, starred_at: "2026-01-02T03:04:05+00:00" },
+  };
 
   function renderStarCard(
     item: GalleryItem,

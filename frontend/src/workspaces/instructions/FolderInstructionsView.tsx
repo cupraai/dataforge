@@ -94,7 +94,7 @@ function computeRuleMatches(
   items: readonly GalleryItem[],
 ): Array<{ label: string; count: number }> {
   const hits: Array<{ label: string; count: number }> = [];
-  const captioned = items.filter((item) => item.description);
+  const captioned = items.filter((item) => item.caption.description);
   const terms = [...yamlText.matchAll(/match:\s*\[?([^\]\n]+)/g)]
     .flatMap((match) => match[1].split(",").map((term) => term.trim().replace(/^["']|["']$/g, "")))
     .filter((term) => term.replace(/\*/g, "").length > 0);
@@ -107,14 +107,16 @@ function computeRuleMatches(
       `\\b${escapeRegex(term.replace(/\*$/, ""))}${term.endsWith("*") ? "\\w*" : ""}\\b`,
       "i",
     );
-    const count = captioned.filter((item) => pattern.test(item.description ?? "")).length;
+    const count = captioned.filter((item) => pattern.test(item.caption.description ?? "")).length;
     hits.push({ label: term, count });
   }
   const minMatch = /^\s*min:\s*(\d+)/m.exec(yamlText);
   if (minMatch) {
     const min = Number(minMatch[1]);
     if (min > 0) {
-      const count = captioned.filter((item) => wordCount(item.description ?? "") < min).length;
+      const count = captioned.filter(
+        (item) => wordCount(item.caption.description ?? "") < min,
+      ).length;
       hits.push({ label: `fewer than ${min} words`, count });
     }
   }
@@ -122,7 +124,9 @@ function computeRuleMatches(
   if (maxMatch) {
     const max = Number(maxMatch[1]);
     if (max > 0) {
-      const count = captioned.filter((item) => wordCount(item.description ?? "") > max).length;
+      const count = captioned.filter(
+        (item) => wordCount(item.caption.description ?? "") > max,
+      ).length;
       hits.push({ label: `more than ${max} words`, count });
     }
   }

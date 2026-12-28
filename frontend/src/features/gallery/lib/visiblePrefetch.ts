@@ -35,8 +35,8 @@ export function collectGalleryPreviewTargets(
   for (let index = start; index <= end; index += 1) {
     for (const item of rowAt(index)) {
       targets.push({
-        url: galleryItemThumbnailPreviewUrl(item, epoch),
-        fallbackUrl: galleryItemThumbnailFallbackUrl(item),
+        url: galleryItemThumbnailPreviewUrl(item.file, epoch),
+        fallbackUrl: galleryItemThumbnailFallbackUrl(item.file),
         priority: index >= visMin && index <= visMax ? "visible" : "prefetch",
       });
     }

@@ -1,26 +1,16 @@
-import { HOME_PATH } from "./fixtures";
+import { HOME_PATH, mediaItem, type MediaItemOverrides } from "./fixtures";
 import type { GalleryItem } from "@/shared/types";
 
-export function makeItem(name: string, overrides: Partial<GalleryItem> = {}): GalleryItem {
-  return {
-    name,
-    path: `${HOME_PATH}\\${name}`,
-    description: "Golden hour over the lake",
-    has_description: true,
-    has_caption_file: true,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "text",
-    media_type: "image",
-    modified_at: "2026-03-15T14:30:00.000Z",
-    width: 1920,
-    height: 1080,
+export function makeItem(name: string, overrides: MediaItemOverrides = {}): GalleryItem {
+  return mediaItem(name, HOME_PATH, {
     ...overrides,
-  };
+    file: { modified_at: "2026-03-15T14:30:00.000Z", ...overrides.file },
+    caption: {
+      description: "Golden hour over the lake",
+      has_description: true,
+      has_caption_file: true,
+      status: "text",
+      ...overrides.caption,
+    },
+  });
 }

@@ -2,10 +2,10 @@ import { AUDIO_EXTENSIONS } from "@/shared/constants";
 import type { GalleryItem } from "@/shared/types";
 
 function isAudioOrModel(item: GalleryItem): boolean {
-  const lower = item.name.toLowerCase();
+  const lower = item.file.name.toLowerCase();
   return (
-    item.media_type === "audio" ||
-    item.media_type === "model" ||
+    item.file.media_type === "audio" ||
+    item.file.media_type === "model" ||
     AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext))
   );
 }
@@ -21,10 +21,10 @@ export function renamePreviewOrder(items: readonly GalleryItem[]): GalleryItem[]
     .filter((item) => !isAudioOrModel(item))
     .slice()
     .sort((a, b) => {
-      const timeA = a.modified_at ? Date.parse(a.modified_at) : 0;
-      const timeB = b.modified_at ? Date.parse(b.modified_at) : 0;
+      const timeA = a.file.modified_at ? Date.parse(a.file.modified_at) : 0;
+      const timeB = b.file.modified_at ? Date.parse(b.file.modified_at) : 0;
       if (timeA !== timeB) return timeA - timeB;
-      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      return a.file.name.toLowerCase().localeCompare(b.file.name.toLowerCase());
     });
 }
 

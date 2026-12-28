@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, type MediaItemOverrides } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -23,13 +23,13 @@ vi.mock("@/shared/lib/defer", () => ({
 
 function captionResponse(item: GalleryItem): CaptionSaveResponse {
   return {
-    description: item.description,
-    has_description: item.has_description,
-    has_caption_file: item.has_caption_file,
-    caption_status: item.caption_status,
-    caption_revision: item.caption_revision ?? null,
+    description: item.caption.description ?? null,
+    has_description: item.caption.has_description,
+    has_caption_file: item.caption.has_caption_file,
+    caption_status: item.caption.status,
+    caption_revision: item.caption.revision ?? null,
     caption_read_error: null,
-    caption_extension: item.caption_extension ?? null,
+    caption_extension: item.caption.extension ?? null,
     caption_file: "",
     issue_fixes: [],
     rule_findings: [],
@@ -39,10 +39,13 @@ function captionResponse(item: GalleryItem): CaptionSaveResponse {
 
 async function renderCaption(
   description: string,
-  overrides: Partial<GalleryItem> = {},
+  overrides: MediaItemOverrides = {},
   options: Partial<EditorOptions> = {},
 ) {
-  const item = makeItem("lighthouse.png", { description, caption_revision: "r1", ...overrides });
+  const item = makeItem("lighthouse.png", {
+    ...overrides,
+    caption: { description, revision: "r1", ...overrides.caption },
+  });
   vi.spyOn(captionsApi, "fetchCaption").mockResolvedValue(captionResponse(item));
   const saveCaption = vi
     .spyOn(captionsApi, "saveCaption")
@@ -82,7 +85,7 @@ describe("GalleryItemDialog JSON captions", () => {
   it("shows where the JSON breaks and still saves it", async () => {
     const user = userEvent.setup();
     const { dialog, editor, saveCaption } = await renderCaption('{"a": 1}', {
-      caption_extension: ".json",
+      caption: { extension: ".json" },
     });
     expect(within(dialog).queryByText(/Invalid JSON/)).not.toBeInTheDocument();
 
@@ -104,7 +107,7 @@ describe("GalleryItemDialog JSON captions", () => {
   });
 
   it("draws an Ideogram caption's boxes over the image", async () => {
-    const { dialog } = await renderCaption(BOXED_CAPTION, { caption_extension: ".json" });
+    const { dialog } = await renderCaption(BOXED_CAPTION, { caption: { extension: ".json" } });
 
     const boxes = dialog.querySelectorAll<HTMLElement>(".ideogram-boxes__box");
     expect(boxes).toHaveLength(1);
@@ -117,7 +120,7 @@ describe("GalleryItemDialog JSON captions", () => {
   it("draws no boxes while the editor setting is off", async () => {
     const { dialog } = await renderCaption(
       BOXED_CAPTION,
-      { caption_extension: ".json" },
+      { caption: { extension: ".json" } },
       { showIdeogramBoxes: false },
     );
 

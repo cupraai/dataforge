@@ -45,7 +45,7 @@ function resizeFrame(
   item: GalleryItem,
   sources: Readonly<Record<string, ResizeSource>> | undefined,
 ): FitSize | null {
-  const { width, height } = sources?.[item.path] ?? item;
+  const { width, height } = sources?.[item.file.path] ?? item.file;
   return width && height ? { width, height } : null;
 }
 
@@ -158,8 +158,8 @@ export function ResizeSample({
   plan,
 }: OperationSampleProps<"resize">) {
   const hasEdited =
-    activeItems.some((item) => item.has_backup) ||
-    (context.scopedItems ?? context.folderItems).some((item) => item.has_backup);
+    activeItems.some((item) => item.edit.has_backup) ||
+    (context.scopedItems ?? context.folderItems).some((item) => item.edit.has_backup);
   const sampleQuery = useQuery({
     ...operationSampleQueryOptions(
       "resize",
@@ -180,15 +180,15 @@ export function ResizeSample({
     })
     .slice(0, 6)
     .map(({ item, frame }) => {
-      const isVideo = hasAnyExtension(item.name, VIDEO_EDIT_EXTENSIONS);
+      const isVideo = hasAnyExtension(item.file.name, VIDEO_EDIT_EXTENSIONS);
       const target = fittedSize(frame, fit, isVideo) ?? frame;
       return {
-        key: item.path,
+        key: item.file.path,
         before: (
           <>
-            <span>{item.name}</span>
+            <span>{item.file.name}</span>
             <span className="job-ba__sub">
-              {`${frame.width} × ${frame.height}${sources?.[item.path] ? ", original" : ""}`}
+              {`${frame.width} × ${frame.height}${sources?.[item.file.path] ? ", original" : ""}`}
             </span>
           </>
         ),

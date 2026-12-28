@@ -15,28 +15,30 @@ import { renderHookWithQueryClient } from "@/test/queryClient";
 
 function item(
   name: string,
-  mediaType: GalleryItem["media_type"],
+  mediaType: GalleryItem["file"]["media_type"],
   hasDescription: boolean,
   hasIssue: boolean,
   hasDuplicate = false,
   hasCandidate = false,
 ): GalleryItem {
   return {
-    name,
-    path: `C:\\Photos\\${name}`,
-    description: hasDescription ? "caption" : null,
-    has_description: hasDescription,
-    has_caption_file: hasDescription,
-    issue_fixes: hasIssue ? ["Mention the mountain peak."] : [],
-    rule_findings: [],
-    has_issue_file: hasIssue,
-    has_duplicate_file: hasDuplicate,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: hasCandidate,
-    has_watermarked_copy: false,
-    caption_status: hasDescription ? "text" : "none",
-    media_type: mediaType,
+    file: { name: name, path: `C:\\Photos\\${name}`, media_type: mediaType },
+    caption: {
+      description: hasDescription ? "caption" : null,
+      has_description: hasDescription,
+      has_caption_file: hasDescription,
+      status: hasDescription ? "text" : "none",
+    },
+    edit: { has_backup: false, has_watermarked_copy: false },
+    review: {
+      issue_fixes: hasIssue ? ["Mention the mountain peak."] : [],
+      rule_findings: [],
+      has_issue_file: hasIssue,
+      has_duplicate_file: hasDuplicate,
+      quality_findings: [],
+    },
+    candidate: { has_candidate: hasCandidate },
+    model: {},
   };
 }
 
@@ -81,7 +83,7 @@ describe("useGalleryQuery", () => {
       { initialProps: { sort: "name-asc" as SortOption } },
     );
 
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual([
       "a.png",
       "b.jpg",
       "c.mp4",
@@ -91,7 +93,7 @@ describe("useGalleryQuery", () => {
     rerender({ sort: "name-desc" });
 
     expect(result.current.sort).toBe("name-desc");
-    expect(result.current.filteredItems[0]?.name).toBe("d.mp4");
+    expect(result.current.filteredItems[0]?.file.name).toBe("d.mp4");
   });
 
   it("scopes caption filter counts by the active media type filter", () => {
@@ -225,7 +227,7 @@ describe("useGalleryQuery", () => {
       result.current.setFileFilter("duplicates");
     });
 
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual([
       "dup-cap-shot.mp4",
       "dup-cap-shot.png",
       "dup-uncap-shot.png",
@@ -250,7 +252,9 @@ describe("useGalleryQuery", () => {
 
     expect(result.current.filter).toBe("uncaptioned");
     expect(result.current.fileFilter).toBe("duplicates");
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual(["dup-uncap-shot.png"]);
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual([
+      "dup-uncap-shot.png",
+    ]);
   });
 
   it("clears all three filter axes at once but leaves the search alone", () => {
@@ -314,10 +318,19 @@ describe("useGalleryQuery", () => {
   });
 
   it("narrows the gallery and every menu count by a range", () => {
-    const clips = [
-      { ...item("short.mp4", "video", true, false), duration: 1 },
-      { ...item("mid.mp4", "video", false, false), duration: 3 },
-      { ...item("long.mp4", "video", true, false), duration: 9 },
+    const clips: GalleryItem[] = [
+      {
+        ...item("short.mp4", "video", true, false),
+        file: { ...item("short.mp4", "video", true, false).file, duration: 1 },
+      },
+      {
+        ...item("mid.mp4", "video", false, false),
+        file: { ...item("mid.mp4", "video", false, false).file, duration: 3 },
+      },
+      {
+        ...item("long.mp4", "video", true, false),
+        file: { ...item("long.mp4", "video", true, false).file, duration: 9 },
+      },
       item("still.png", "image", true, false),
     ];
     const { result } = renderHookWithQueryClient(() => useQueryInFolder(clips));
@@ -326,7 +339,7 @@ describe("useGalleryQuery", () => {
       result.current.setRange("duration", { min: 2, max: 10 });
     });
 
-    expect(result.current.filteredItems.map((entry) => entry.name).sort()).toEqual([
+    expect(result.current.filteredItems.map((entry) => entry.file.name).sort()).toEqual([
       "long.mp4",
       "mid.mp4",
     ]);
@@ -472,7 +485,7 @@ describe("useGalleryQuery", () => {
       result.current.setFileFilter("duplicates");
     });
 
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual([
       "both.png",
       "dup-only.png",
     ]);
@@ -482,7 +495,7 @@ describe("useGalleryQuery", () => {
     });
 
     expect(result.current.fileFilter).toBe("candidates");
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual([
       "both.png",
       "cand-only.png",
     ]);
@@ -503,7 +516,7 @@ describe("useGalleryQuery regex search", () => {
     act(() => {
       result.current.setSearchQuery("a[.]png");
     });
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual(["a.png"]);
+    expect(result.current.filteredItems.map((entry) => entry.file.name)).toEqual(["a.png"]);
     expect(result.current.filterEmptyState?.title).not.toBe("Invalid regular expression");
   });
 

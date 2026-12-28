@@ -36,11 +36,8 @@ const PROJECT: VideoProjectSummary = {
 };
 
 const MODEL = mediaItem("portrait_lora.safetensors", "C:\\dataset", {
-  model_kind: "lora",
-  size: 1024 * 1024 * 64,
-  modified_at: "2026-10-12T10:00:00Z",
-  width: null,
-  height: null,
+  file: { size: 1024 * 1024 * 64, modified_at: "2026-10-12T10:00:00Z", width: null, height: null },
+  model: { kind: "lora" },
 });
 
 describe("GalleryShelf", () => {

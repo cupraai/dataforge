@@ -9,10 +9,14 @@ function makeItems(count: number) {
     const portrait = index % 3 === 1;
     const square = index % 3 === 2;
     return mediaItem(`photo_${index}.jpg`, HOME_PATH, {
-      width: portrait ? 900 : square ? 1200 : 1600,
-      height: portrait ? 1600 : square ? 1200 : 900,
-      description: index % 5 === 0 ? null : `Caption for photo ${index} with mountain light.`,
-      has_description: index % 5 !== 0,
+      file: {
+        width: portrait ? 900 : square ? 1200 : 1600,
+        height: portrait ? 1600 : square ? 1200 : 900,
+      },
+      caption: {
+        description: index % 5 === 0 ? null : `Caption for photo ${index} with mountain light.`,
+        has_description: index % 5 !== 0,
+      },
     });
   });
 }

@@ -4,7 +4,9 @@ import { buildCaptionVocabulary } from "./captionVocabulary";
 import type { GalleryItem } from "@/shared/types";
 
 function captioned(name: string, description: string): GalleryItem {
-  return makeItem(name, { description, has_description: true, caption_status: "text" });
+  return makeItem(name, {
+    caption: { description: description, has_description: true, status: "text" },
+  });
 }
 
 function labels(entries: ReturnType<typeof buildCaptionVocabulary>): string[] {
@@ -58,7 +60,9 @@ describe("buildCaptionVocabulary", () => {
 
   it("ignores uncaptioned files", () => {
     const entries = buildCaptionVocabulary([
-      makeItem("blank.png", { description: null, has_description: false, caption_status: "none" }),
+      makeItem("blank.png", {
+        caption: { description: null, has_description: false, status: "none" },
+      }),
       captioned("a.png", "harbour"),
     ]);
 

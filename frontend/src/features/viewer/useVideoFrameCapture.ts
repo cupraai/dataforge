@@ -68,7 +68,7 @@ export function useVideoFrameCapture(options: UseVideoFrameCaptureOptions): Vide
   const displayTime = presentedTime ?? sliderTime;
 
   // Scrubber only; a save in flight against the previous item must run its own finally.
-  if (useChanged(item?.path)) {
+  if (useChanged(item?.file.path)) {
     setDuration(Number.NaN);
     setSliderTimeState(0);
     setPresentedTime(null);
@@ -148,7 +148,7 @@ export function useVideoFrameCapture(options: UseVideoFrameCaptureOptions): Vide
     if (!video || !currentItem || !destination) return;
 
     // Snapshotted so an item swap mid-upload cannot retarget the write.
-    const sourcePath = currentItem.path;
+    const sourcePath = currentItem.file.path;
     const targetTime = clampFrameTime(sliderTimeRef.current, durationRef.current);
     // Named from the requested time so a failure before the seek still has a filename.
     let target = videoFrameTargetName(sourcePath, targetTime);

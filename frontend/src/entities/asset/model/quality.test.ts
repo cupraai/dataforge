@@ -9,7 +9,7 @@ const CUT: QualityFinding = { check: "scene_cut", severity: "error", message: "C
 
 describe("quality findings", () => {
   it("filters and counts only flagged files", () => {
-    const flagged = mediaItem("soft.png", "C:/set", { quality_findings: [SOFT] });
+    const flagged = mediaItem("soft.png", "C:/set", { review: { quality_findings: [SOFT] } });
     const clean = mediaItem("clean.png", "C:/set");
 
     expect(applyFileFilter([flagged, clean], "quality")).toEqual([flagged]);

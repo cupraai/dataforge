@@ -143,7 +143,7 @@ export function parseSortOption(value: string): SortOption {
 }
 
 function compareNames(a: GalleryItem, b: GalleryItem): number {
-  return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
+  return a.file.name.localeCompare(b.file.name, "en", { sensitivity: "base" });
 }
 
 function timestamp(value: string | null | undefined): number | null {
@@ -153,27 +153,27 @@ function timestamp(value: string | null | undefined): number | null {
 }
 
 function modifiedTimestamp(item: GalleryItem): number {
-  return timestamp(item.modified_at) ?? 0;
+  return timestamp(item.file.modified_at) ?? 0;
 }
 
 /** Filesystems without a birthtime (most Linux ones) fall back to the modified time. */
 function createdTimestamp(item: GalleryItem): number {
-  return timestamp(item.created_at) ?? modifiedTimestamp(item);
+  return timestamp(item.file.created_at) ?? modifiedTimestamp(item);
 }
 
 function fileSize(item: GalleryItem): number {
-  return item.size ?? 0;
+  return item.file.size ?? 0;
 }
 
 function totalMegapixels(item: GalleryItem): number {
-  const width = item.width ?? 0;
-  const height = item.height ?? 0;
+  const width = item.file.width ?? 0;
+  const height = item.file.height ?? 0;
   if (width <= 0 || height <= 0) return 0;
   return (width * height) / 1_000_000;
 }
 
 function videoDuration(item: GalleryItem): number {
-  return durationSeconds(item.duration) ?? 0;
+  return durationSeconds(item.file.duration) ?? 0;
 }
 
 type NumericSort = Exclude<SortOption, `name-${string}` | `starred-${string}`>;
@@ -196,7 +196,7 @@ const NUMERIC_SORT: Record<NumericSort, (item: GalleryItem) => number> = {
 /** Starred files first in either direction, by star time; the unstarred follow by name. */
 function sortByStarTime(items: GalleryItem[], descending: boolean): GalleryItem[] {
   return items
-    .map((item) => ({ item, starred: timestamp(item.starred_at) }))
+    .map((item) => ({ item, starred: timestamp(item.file.starred_at) }))
     .sort((left, right) => {
       if (left.starred === null || right.starred === null) {
         return (
@@ -283,11 +283,13 @@ export function filterBySearch(
 
   const matcher = regex ? regexMatcher(trimmed, regexMatches) : null;
 
-  return items.filter((item) => matchesSearchQuery(trimmed, matcher, item.name, item.description));
+  return items.filter((item) =>
+    matchesSearchQuery(trimmed, matcher, item.file.name, item.caption.description),
+  );
 }
 
 export function applyItemFilter(items: GalleryItem[], filter: ItemFilter): GalleryItem[] {
-  if (filter === "captioned") return items.filter((item) => item.has_description);
+  if (filter === "captioned") return items.filter((item) => item.caption.has_description);
   if (filter === "issue") return items.filter(isResolvableIssueItem);
   if (filter === "uncaptioned") return items.filter(isUncaptionedItem);
   return items;
@@ -296,7 +298,7 @@ export function applyItemFilter(items: GalleryItem[], filter: ItemFilter): Galle
 const FILE_FILTER_TESTS: Record<FileFilterKind, (item: GalleryItem) => boolean> = {
   starred: isStarred,
   edited: isEditedItem,
-  watermarked: (item) => item.has_watermarked_copy,
+  watermarked: (item) => item.edit.has_watermarked_copy,
   duplicates: isDuplicateItem,
   quality: hasQualityFindings,
   candidates: isCandidateItem,
@@ -321,7 +323,7 @@ export function countFileFilters(items: GalleryItem[]): Record<FileFilter, numbe
 }
 
 export function matchesMediaTypeFilter(item: GalleryItem, filter: MediaTypeFilter): boolean {
-  if (filter === "image") return item.media_type === "image";
+  if (filter === "image") return item.file.media_type === "image";
   if (filter === "video") return isMotion(item);
   if (filter === "audio") return isAudio(item);
   return true;
@@ -335,12 +337,12 @@ export function applyMediaTypeFilter(items: GalleryItem[], filter: MediaTypeFilt
 /** Measured as Statistics measures it; `null` when the file has none. */
 export function rangeValue(item: GalleryItem, axis: RangeAxis): number | null {
   if (axis === "caption_length") {
-    return item.caption_status === "text" && item.description ? captionLength(item) : null;
+    return item.caption.status === "text" && item.caption.description ? captionLength(item) : null;
   }
-  if (axis === "duration") return isVideo(item) ? durationSeconds(item.duration) : null;
+  if (axis === "duration") return isVideo(item) ? durationSeconds(item.file.duration) : null;
   if (isAudio(item)) return null;
-  const width = item.width ?? 0;
-  const height = item.height ?? 0;
+  const width = item.file.width ?? 0;
+  const height = item.file.height ?? 0;
   return width > 0 && height > 0 ? (width * height) / 1_000_000 : null;
 }
 
@@ -416,9 +418,9 @@ export function formatRange(axis: RangeAxis, range: GalleryRange): string {
 
 /** Dotted lowercase file extension (e.g. `".png"`), or null when the name has none. */
 export function itemExtension(item: GalleryItem): string | null {
-  const dot = item.name.lastIndexOf(".");
+  const dot = item.file.name.lastIndexOf(".");
   if (dot <= 0) return null;
-  return item.name.slice(dot).toLowerCase();
+  return item.file.name.slice(dot).toLowerCase();
 }
 
 export function applyAspectRatioFilter(
@@ -428,11 +430,11 @@ export function applyAspectRatioFilter(
   if (!aspectRatio) return items;
   return items.filter(
     (item) =>
-      item.width != null &&
-      item.height != null &&
-      item.width > 0 &&
-      item.height > 0 &&
-      aspectRatioLabel(item.width, item.height) === aspectRatio,
+      item.file.width != null &&
+      item.file.height != null &&
+      item.file.width > 0 &&
+      item.file.height > 0 &&
+      aspectRatioLabel(item.file.width, item.file.height) === aspectRatio,
   );
 }
 
@@ -444,7 +446,7 @@ export interface GallerySize {
 
 export function applySizeFilter(items: GalleryItem[], size: GallerySize | null): GalleryItem[] {
   if (!size) return items;
-  return items.filter((item) => item.width === size.width && item.height === size.height);
+  return items.filter((item) => item.file.width === size.width && item.file.height === size.height);
 }
 
 export function applyExtensionFilter(
@@ -504,11 +506,11 @@ function countBy<T>(items: T[], predicate: (item: T) => boolean): number {
 
 /** The backup an edit leaves behind is what marks a file as changed. */
 export function isEditedItem(item: GalleryItem): boolean {
-  return item.has_backup;
+  return item.edit.has_backup;
 }
 
 export function countCaptioned(items: GalleryItem[]): number {
-  return countBy(items, (item) => item.has_description);
+  return countBy(items, (item) => item.caption.has_description);
 }
 
 export function countIssues(items: GalleryItem[]): number {

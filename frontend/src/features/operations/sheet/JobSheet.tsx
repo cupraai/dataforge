@@ -214,7 +214,7 @@ export function JobSheet({
   const pinnedItems = useMemo(() => {
     if (!pinnedPaths) return null;
     const set = new Set(pinnedPaths);
-    return folderItems.filter((item) => set.has(item.path));
+    return folderItems.filter((item) => set.has(item.file.path));
   }, [folderItems, pinnedPaths]);
 
   const effectiveScope: ScopeChoice =
@@ -236,7 +236,7 @@ export function JobSheet({
   const activePaths = useMemo<string[] | undefined>(() => {
     if (pinnedPaths) return [...pinnedPaths];
     if (effectiveScope === "folder") return undefined;
-    return jobEligibleItems(activeItems).map((item) => item.path);
+    return jobEligibleItems(activeItems).map((item) => item.file.path);
   }, [activeItems, effectiveScope, pinnedPaths]);
 
   /* ---------- Service queries (only enabled for jobs that need them) ---------- */
@@ -450,7 +450,7 @@ export function JobSheet({
     if (generatingOp) return undefined;
     if (pinnedPaths) return [...pinnedPaths];
     if (effectiveScope === "folder") return undefined;
-    return activeItems.map((item) => item.path);
+    return activeItems.map((item) => item.file.path);
   }, [activeItems, effectiveScope, generatingOp, pinnedPaths]);
 
   const serverPlanHasScope =
@@ -633,7 +633,7 @@ export function JobSheet({
       } else {
         const eligible = jobEligibleItems(activeItems);
         const loadable = eligible.filter((item) => comfyPresetLoads(selectedComfyRunPreset, item));
-        if (loadable.length < eligible.length) paths = loadable.map((item) => item.path);
+        if (loadable.length < eligible.length) paths = loadable.map((item) => item.file.path);
       }
     } else if (activeJob === "comfy_showcase") {
       paths = undefined;

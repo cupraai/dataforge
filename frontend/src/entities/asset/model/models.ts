@@ -9,7 +9,7 @@ export function splitModels(items: readonly GalleryItem[]): {
 } {
   const media: GalleryItem[] = [];
   const models: GalleryItem[] = [];
-  for (const item of items) (isModel(item) ? models : media).push(item);
+  for (const item of items) (isModel(item.file) ? models : media).push(item);
   return { media, models };
 }
 

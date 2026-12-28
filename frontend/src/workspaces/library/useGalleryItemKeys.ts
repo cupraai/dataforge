@@ -138,7 +138,7 @@ export function useGalleryItemKeys({
       }
       if (onToggleSelect && matchesShortcut(event, SHORTCUTS.toggleSelectItem)) {
         event.preventDefault();
-        onToggleSelect(item.path);
+        onToggleSelect(item.file.path);
         return true;
       }
       if (onMarkResolved && matchesShortcut(event, SHORTCUTS.markResolved)) {
@@ -238,7 +238,7 @@ export function useGalleryItemKeys({
           void flushPendingSave();
           return;
         }
-        if (fromCaptionEditor(event)) onFocusCaptionOf(items[(index + 1) % items.length].path);
+        if (fromCaptionEditor(event)) onFocusCaptionOf(items[(index + 1) % items.length].file.path);
         void leave(onNext);
         return;
       }
@@ -246,7 +246,7 @@ export function useGalleryItemKeys({
         event.preventDefault();
         const target = jumpTo("uncaptioned", 1);
         if (target < 0) void flushPendingSave();
-        else if (fromCaptionEditor(event)) onFocusCaptionOf(items[target].path);
+        else if (fromCaptionEditor(event)) onFocusCaptionOf(items[target].file.path);
         return;
       }
       // A mask surface claims arrows and Delete by preventing the default.

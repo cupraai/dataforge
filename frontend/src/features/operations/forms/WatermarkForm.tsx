@@ -304,15 +304,22 @@ function WatermarkedPreviewBox({
   value: OperationDrafts["watermark"];
   imageUrl: string | null;
 }) {
-  const thumb = optionalThumbnailUrl(item.path, 480, mediaCacheKey(item.modified_at, item.size));
+  const thumb = optionalThumbnailUrl(
+    item.file.path,
+    480,
+    mediaCacheKey(item.file.modified_at, item.file.size),
+  );
   const showText = value.text_enabled && Boolean(value.text.trim());
   const showImage = value.image_enabled && Boolean(imageUrl);
   return (
     <div className="job-wm-box" style={{ "--wm-margin": WATERMARK_MARGIN_SCALE } as CSSProperties}>
       <img
         src={thumb}
-        alt={item.name}
-        style={{ aspectRatio: item.width && item.height ? item.width / item.height : undefined }}
+        alt={item.file.name}
+        style={{
+          aspectRatio:
+            item.file.width && item.file.height ? item.file.width / item.file.height : undefined,
+        }}
       />
       {showImage && imageUrl && (
         <div
@@ -363,13 +370,17 @@ export function WatermarkSample({
   plan,
 }: OperationSampleProps<"watermark">) {
   if (plan.actionCount === 0) return null;
-  const images = activeItems.filter((item) => item.media_type === "image");
+  const images = activeItems.filter((item) => item.file.media_type === "image");
   const wide =
-    images.find((item) => item.width && item.height && item.width / item.height > 1.15) ??
-    images[0];
+    images.find(
+      (item) => item.file.width && item.file.height && item.file.width / item.file.height > 1.15,
+    ) ?? images[0];
   const tall = images.find(
     (item) =>
-      item.path !== wide?.path && item.width && item.height && item.width / item.height < 0.9,
+      item.file.path !== wide?.file.path &&
+      item.file.width &&
+      item.file.height &&
+      item.file.width / item.file.height < 0.9,
   );
   const storedImage = context.watermarkStoredImage;
   const imageUrl = context.pickedPng

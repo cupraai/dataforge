@@ -26,9 +26,9 @@ function reservedHeight(items: GalleryItem[]): string | undefined {
 describe("GalleryUniformGrid", () => {
   it("reserves exact 48px row heights for every list row", () => {
     const items = [
-      mediaItem("sunset.png", HOME_PATH, { description: "Golden hour" }),
-      mediaItem("beach.jpg", HOME_PATH, { description: null }),
-      mediaItem("waves.mp4", HOME_PATH, { description: "Ocean surf" }),
+      mediaItem("sunset.png", HOME_PATH, { caption: { description: "Golden hour" } }),
+      mediaItem("beach.jpg", HOME_PATH, { caption: { description: null } }),
+      mediaItem("waves.mp4", HOME_PATH, { caption: { description: "Ocean surf" } }),
     ];
 
     expect(reservedHeight(items)).toBe(`${items.length * GALLERY_LIST_ROW_PX}px`);

@@ -72,7 +72,7 @@ export function useGallerySession({
   // Prune paths gone from disk; filters never prune, `visibleSelectedPaths` scopes to the view.
   useEffect(() => {
     if (selectedPathsList.length === 0) return;
-    const present = new Set(items.map((item) => item.path));
+    const present = new Set(items.map((item) => item.file.path));
     const stale = selectedPathsList.filter((path) => !present.has(path));
     if (stale.length > 0) {
       removeSelectedPaths(stale);
@@ -82,7 +82,7 @@ export function useGallerySession({
   const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(viewKey);
   const query = useGalleryQuery(items, folderQueryChoices, viewKey);
   const { searchQuery, searchRegex, sort } = query;
-  const modelNames = useMemo(() => models.map((model) => model.name), [models]);
+  const modelNames = useMemo(() => models.map((model) => model.file.name), [models]);
   const trimmedSearch = searchQuery.trim();
   const modelRegex = useRegexSearch(
     searchRegex && trimmedSearch && !searchRegexError(trimmedSearch) ? trimmedSearch : null,
@@ -109,8 +109,8 @@ export function useGallerySession({
   const visibleSelectedPaths = useMemo(() => {
     const visible = new Set<string>();
     for (const item of query.filteredItems) {
-      if (selectedPaths.has(item.path)) {
-        visible.add(item.path);
+      if (selectedPaths.has(item.file.path)) {
+        visible.add(item.file.path);
       }
     }
     return visible;
@@ -120,7 +120,7 @@ export function useGallerySession({
 
   const getJobPaths = useCallback((): string[] | undefined => {
     if (!selectionMode || visibleSelectedCount === 0)
-      return jobEligibleItems(query.filteredItems).map((item) => item.path);
+      return jobEligibleItems(query.filteredItems).map((item) => item.file.path);
     return jobEligiblePaths(visibleSelectedPaths);
   }, [query.filteredItems, selectionMode, visibleSelectedCount, visibleSelectedPaths]);
 
@@ -223,7 +223,7 @@ export function useGallerySession({
   const handleExtendSelectionTo = useCallback(
     (path: string) => {
       selectPathRange(
-        filteredItemsRef.current.map((item) => item.path),
+        filteredItemsRef.current.map((item) => item.file.path),
         path,
       );
     },
@@ -231,7 +231,7 @@ export function useGallerySession({
   );
 
   const handleSelectAllPaths = useCallback(() => {
-    selectAllPaths(query.filteredItems.map((item) => item.path));
+    selectAllPaths(query.filteredItems.map((item) => item.file.path));
   }, [query.filteredItems, selectAllPaths]);
 
   /** Scopes the next job to exactly these files. Filters still narrow what a job receives. */
@@ -243,11 +243,12 @@ export function useGallerySession({
   );
 
   // A model has no media to expand, so it stays in the inspector whatever the saved layout.
-  const focusView = savedFocusView && !(selectedIndex >= 0 && isModel(dialogItems[selectedIndex]));
+  const focusView =
+    savedFocusView && !(selectedIndex >= 0 && isModel(dialogItems[selectedIndex].file));
 
   const handleInvertSelection = useCallback(() => {
     if (!selectionMode) return;
-    invertSelectedPaths(query.filteredItems.map((item) => item.path));
+    invertSelectedPaths(query.filteredItems.map((item) => item.file.path));
   }, [invertSelectedPaths, query.filteredItems, selectionMode]);
 
   return {

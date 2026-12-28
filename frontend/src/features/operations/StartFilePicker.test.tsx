@@ -11,13 +11,10 @@ const FOLDER = "C:\\renders";
 /** The oldest first, as a folder sorted by name lists them. */
 const IMAGES = ["a", "b", "c", "d", "e", "f"].map((name, index) =>
   mediaItem(`${name}.png`, FOLDER, {
-    modified_at: `2026-03-0${index + 1}T10:00:00Z`,
-    size: 100,
-    width: 640,
-    height: 480,
+    file: { modified_at: `2026-03-0${index + 1}T10:00:00Z`, size: 100, width: 640, height: 480 },
   }),
 );
-const CLIP = mediaItem("clip.mp4", FOLDER, { duration: 65 });
+const CLIP = mediaItem("clip.mp4", FOLDER, { file: { duration: 65 } });
 
 function renderPicker(
   options: { items?: GalleryItem[]; kind?: ComfySourceKind; value?: string | null } = {},

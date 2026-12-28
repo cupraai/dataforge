@@ -103,7 +103,7 @@ export function GalleryMasonry({
   );
 
   const indexByPath = useMemo(
-    () => new Map(items.map((item, index) => [item.path, index])),
+    () => new Map(items.map((item, index) => [item.file.path, index])),
     [items],
   );
   useInspectedCardAnchor(
@@ -176,7 +176,7 @@ export function GalleryMasonry({
         <div className="gallery-virtual__inner" style={{ height: `${packed.totalHeight}px` }}>
           {visibleCards.map((card) => (
             <MasonryCard
-              key={card.item.path}
+              key={card.item.file.path}
               card={card}
               columnWidth={columnWidth}
               captionLines={captionLines}
@@ -187,8 +187,8 @@ export function GalleryMasonry({
               onSelect={onSelect}
               onOpenFocus={onOpenFocus}
               selectionMode={selectionMode}
-              selected={selectedPaths.has(card.item.path)}
-              inspected={inspectedPath === card.item.path}
+              selected={selectedPaths.has(card.item.file.path)}
+              inspected={inspectedPath === card.item.file.path}
               onToggleSelect={toggleSelectedPath}
               onExtendSelect={extendSelectionTo}
               cardActions={cardActions}

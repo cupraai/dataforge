@@ -14,7 +14,7 @@ import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { HOME_PATH, homeFolder, vacationFolder, VACATION_PATH } from "@/test/fixtures";
 import { createTestQueryClient, queryWrapper, renderHookWithQueryClient } from "@/test/queryClient";
 import { renderHook } from "@testing-library/react";
-import type { FolderChangesResponse, FolderResponse } from "@/shared/types";
+import type { FolderChangesResponse, FolderResponse, GalleryItem } from "@/shared/types";
 import { useFolderNavigation } from "./useFolderNavigation";
 
 /** jsdom has no layout, so `.main` needs a writable `scrollTop` to observe. */
@@ -203,12 +203,15 @@ describe("useFolderNavigation", () => {
   it("applies a delta to the cached listing instead of relisting", async () => {
     const { result } = await renderAtHome();
     const [first] = homeFolder.items;
-    const renamed = { ...first, name: "renamed.png", path: `${HOME_PATH}\\renamed.png` };
+    const renamed: GalleryItem = {
+      ...first,
+      file: { ...first.file, name: "renamed.png", path: `${HOME_PATH}\\renamed.png` },
+    };
     vi.spyOn(api, "fetchFolderChanges").mockResolvedValue({
       full: false,
       revision: 12,
       changed: [renamed],
-      removed: [first.path],
+      removed: [first.file.path],
       stale_subfolders: [],
     });
     const listings = vi.mocked(folderPreferences.loadFolderContents).mock.calls.length;
@@ -218,9 +221,9 @@ describe("useFolderNavigation", () => {
     });
 
     await waitFor(() => expect(result.current.folder?.revision).toBe(12));
-    const paths = result.current.folder?.items.map((item) => item.path);
-    expect(paths).toContain(renamed.path);
-    expect(paths).not.toContain(first.path);
+    const paths = result.current.folder?.items.map((item) => item.file.path);
+    expect(paths).toContain(renamed.file.path);
+    expect(paths).not.toContain(first.file.path);
     expect(folderPreferences.loadFolderContents).toHaveBeenCalledTimes(listings);
   });
 

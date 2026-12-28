@@ -2,7 +2,7 @@ import { QUALITY_CHECK_LABELS } from "@/shared/constants";
 import type { GalleryItem, QualityFinding } from "@/shared/types";
 
 export function hasQualityFindings(item: GalleryItem): boolean {
-  return item.quality_findings.length > 0;
+  return item.review.quality_findings.length > 0;
 }
 
 export function countQualityFindings(items: readonly GalleryItem[]): number {

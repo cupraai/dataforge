@@ -72,7 +72,9 @@ const take: VideoProjectSourceInfo = {
   has_audio: false,
 };
 
-const TAKE = makeItem("take2.mp4", { path: take.path, media_type: "video", duration: 10 });
+const TAKE = makeItem("take2.mp4", {
+  file: { path: take.path, media_type: "video", duration: 10 },
+});
 
 function renderEditor(items = [TAKE]) {
   renderWithProviders(
@@ -237,8 +239,8 @@ describe("VideoEditorWorkspace assembly", () => {
       path === still.path ? still : take,
     );
     renderEditor([
-      makeItem("sky.png", { path: still.path }),
-      makeItem("take2.mp4", { path: take.path, media_type: "video", duration: 10 }),
+      makeItem("sky.png", { file: { path: still.path } }),
+      makeItem("take2.mp4", { file: { path: take.path, media_type: "video", duration: 10 } }),
     ]);
     await seekTo(240, "00:08:00");
 
@@ -281,7 +283,9 @@ describe("VideoEditorWorkspace assembly", () => {
   it("offers a clip's actions on a right-click and leads to its file", async () => {
     const user = userEvent.setup();
     renderEditor([
-      makeItem("clip.mp4", { path: "C:\\media\\clip.mp4", media_type: "video", duration: 4 }),
+      makeItem("clip.mp4", {
+        file: { path: "C:\\media\\clip.mp4", media_type: "video", duration: 4 },
+      }),
     ]);
     await seekTo(60, "00:02:00");
 

@@ -72,9 +72,15 @@ export function BatchRenameSample({
   const ordered = useMemo(() => renamePreviewOrder(activeItems), [activeItems]);
   if (plan.actionCount === 0 || ordered.length === 0) return null;
   const rows = ordered.slice(0, 7).map((item, index) => ({
-    key: item.path,
-    before: item.name,
-    after: formatRenameTarget(value.stem, value.start_number, index, ordered.length, item.name),
+    key: item.file.path,
+    before: item.file.name,
+    after: formatRenameTarget(
+      value.stem,
+      value.start_number,
+      index,
+      ordered.length,
+      item.file.name,
+    ),
   }));
   return <JobBeforeAfterTable rows={rows} />;
 }

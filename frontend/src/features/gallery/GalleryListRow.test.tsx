@@ -6,36 +6,48 @@ import type { GalleryItem } from "@/shared/types";
 import { GalleryListRow } from "./GalleryListRow";
 
 const captionedItem: GalleryItem = {
-  name: "sunset.png",
-  path: `${HOME_PATH}\\sunset.png`,
-  description: "Golden hour over the harbour",
-  has_description: true,
-  has_caption_file: true,
-  issue_fixes: [],
-  rule_findings: [],
-  has_issue_file: false,
-  has_duplicate_file: false,
-  quality_findings: [],
-  has_backup: false,
-  has_candidate: false,
-  has_watermarked_copy: false,
-  caption_status: "text",
-  media_type: "image",
-  width: 1920,
-  height: 1080,
-  size: 2_516_582,
-  modified_at: "2026-06-19T12:00:00.000Z",
+  file: {
+    name: "sunset.png",
+    path: `${HOME_PATH}\\sunset.png`,
+    media_type: "image",
+    width: 1920,
+    height: 1080,
+    size: 2_516_582,
+    modified_at: "2026-06-19T12:00:00.000Z",
+  },
+  caption: {
+    description: "Golden hour over the harbour",
+    has_description: true,
+    has_caption_file: true,
+    status: "text",
+  },
+  edit: { has_backup: false, has_watermarked_copy: false },
+  review: {
+    issue_fixes: [],
+    rule_findings: [],
+    has_issue_file: false,
+    has_duplicate_file: false,
+    quality_findings: [],
+  },
+  candidate: { has_candidate: false },
+  model: {},
 };
 
 const uncaptionedVideo: GalleryItem = {
   ...captionedItem,
-  name: "clip.mp4",
-  path: `${HOME_PATH}\\clip.mp4`,
-  description: null,
-  has_description: false,
-  has_caption_file: false,
-  caption_status: "none",
-  media_type: "video",
+  file: {
+    ...captionedItem.file,
+    name: "clip.mp4",
+    path: `${HOME_PATH}\\clip.mp4`,
+    media_type: "video",
+  },
+  caption: {
+    ...captionedItem.caption,
+    description: null,
+    has_description: false,
+    has_caption_file: false,
+    status: "none",
+  },
 };
 
 async function tooltipOf(icon: Element | null | undefined): Promise<string | null> {
@@ -93,7 +105,7 @@ describe("GalleryListRow", () => {
       (cell) => cell.textContent,
     );
     expect(cells.slice(0, 3)).toEqual([
-      String(captionedItem.description!.length),
+      String(captionedItem.caption.description!.length),
       "1920 × 1080",
       "2.4 MB",
     ]);
@@ -105,11 +117,8 @@ describe("GalleryListRow", () => {
       <GalleryListRow
         item={{
           ...captionedItem,
-          description: null,
-          width: null,
-          height: null,
-          size: null,
-          modified_at: null,
+          file: { ...captionedItem.file, width: null, height: null, size: null, modified_at: null },
+          caption: { ...captionedItem.caption, description: null },
         }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -125,10 +134,13 @@ describe("GalleryListRow", () => {
       <GalleryListRow
         item={{
           ...uncaptionedVideo,
-          media_type: "audio",
-          width: null,
-          height: null,
-          duration: 5.4,
+          file: {
+            ...uncaptionedVideo.file,
+            media_type: "audio",
+            width: null,
+            height: null,
+            duration: 5.4,
+          },
         }}
         timed
         onSelect={vi.fn<(path: string) => void>()}
@@ -152,7 +164,10 @@ describe("GalleryListRow", () => {
   it("reduces badges to icon markers that keep their label as a tooltip", async () => {
     const { container } = render(
       <GalleryListRow
-        item={{ ...uncaptionedVideo, has_issue_file: true, has_duplicate_file: true }}
+        item={{
+          ...uncaptionedVideo,
+          review: { ...uncaptionedVideo.review, has_issue_file: true, has_duplicate_file: true },
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -167,7 +182,7 @@ describe("GalleryListRow", () => {
   it("marks a candidate", async () => {
     const { container } = render(
       <GalleryListRow
-        item={{ ...captionedItem, has_candidate: true }}
+        item={{ ...captionedItem, candidate: { has_candidate: true } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -181,7 +196,7 @@ describe("GalleryListRow", () => {
   it("marks an edited file so a stored original is visible without opening it", async () => {
     const { container } = render(
       <GalleryListRow
-        item={{ ...captionedItem, has_backup: true }}
+        item={{ ...captionedItem, edit: { ...captionedItem.edit, has_backup: true } }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
@@ -196,8 +211,8 @@ describe("GalleryListRow", () => {
     const onSelect = vi.fn<(path: string) => void>();
     render(<GalleryListRow item={captionedItem} onSelect={onSelect} />);
 
-    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.name}` }));
-    expect(onSelect).toHaveBeenCalledWith(captionedItem.path);
+    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.file.name}` }));
+    expect(onSelect).toHaveBeenCalledWith(captionedItem.file.path);
   });
 
   it("toggles selection directly from its checkbox or from clicking the row in selection mode", () => {
@@ -207,8 +222,8 @@ describe("GalleryListRow", () => {
       <GalleryListRow item={captionedItem} onSelect={onSelect} onToggleSelect={onToggleSelect} />,
     );
 
-    fireEvent.click(screen.getByRole("checkbox", { name: `Select ${captionedItem.name}` }));
-    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.path);
+    fireEvent.click(screen.getByRole("checkbox", { name: `Select ${captionedItem.file.name}` }));
+    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.file.path);
     expect(onSelect).not.toHaveBeenCalled();
 
     rerender(
@@ -220,7 +235,7 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: `Select ${captionedItem.name}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Select ${captionedItem.file.name}` }));
     expect(onToggleSelect).toHaveBeenCalledTimes(2);
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -237,11 +252,11 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.name}` }), {
+    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.file.name}` }), {
       ctrlKey: true,
     });
 
-    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.path);
+    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.file.path);
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -258,11 +273,11 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.name}` }), {
+    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.file.name}` }), {
       shiftKey: true,
     });
 
-    expect(onExtendSelect).toHaveBeenCalledWith(captionedItem.path);
+    expect(onExtendSelect).toHaveBeenCalledWith(captionedItem.file.path);
     expect(onToggleSelect).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -271,11 +286,11 @@ describe("GalleryListRow", () => {
     const onSelect = vi.fn<(path: string) => void>();
     render(<GalleryListRow item={captionedItem} onSelect={onSelect} />);
 
-    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.name}` }), {
+    fireEvent.click(screen.getByRole("button", { name: `View ${captionedItem.file.name}` }), {
       ctrlKey: true,
     });
 
-    expect(onSelect).toHaveBeenCalledWith(captionedItem.path);
+    expect(onSelect).toHaveBeenCalledWith(captionedItem.file.path);
   });
 
   it("marks a selected row for assistive tech and styling", () => {
@@ -288,12 +303,11 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    const row = screen.getByRole("button", { name: `Deselect ${captionedItem.name}` });
+    const row = screen.getByRole("button", { name: `Deselect ${captionedItem.file.name}` });
     expect(row).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("checkbox", { name: `Select ${captionedItem.name}` })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(
+      screen.getByRole("checkbox", { name: `Select ${captionedItem.file.name}` }),
+    ).toHaveAttribute("aria-checked", "true");
     expect(container.querySelector(".gallery-list-row--selected")).toBeInTheDocument();
   });
 });

@@ -44,7 +44,7 @@ export function FilesDialog({
 }: FilesDialogProps) {
   const sourceOf = (id: string) => project.sources.find((source) => source.id === id);
   const replacements = (source: VideoProjectSource) => {
-    const candidates = items.filter((item) => editorMediaKind(item.name) === source.kind);
+    const candidates = items.filter((item) => editorMediaKind(item.file.name) === source.kind);
     return (
       <Select
         size="sm"
@@ -57,8 +57,8 @@ export function FilesDialog({
           {candidates.length > 0 ? "Replace with..." : `No ${source.kind} files here`}
         </option>
         {candidates.map((item) => (
-          <option key={item.path} value={item.path}>
-            {item.name}
+          <option key={item.file.path} value={item.file.path}>
+            {item.file.name}
           </option>
         ))}
       </Select>

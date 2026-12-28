@@ -103,7 +103,7 @@ export const CARD_ACTION_COMMANDS: readonly CardActionCommand[] = [
     action: "star",
     label: "Star",
     icon: iconStar,
-    applies: (item) => !isModel(item),
+    applies: (item) => !isModel(item.file),
     title: (context) => (isStarred(context.item) ? "Unstar" : "Star"),
   }),
   defineCardAction({
@@ -112,7 +112,7 @@ export const CARD_ACTION_COMMANDS: readonly CardActionCommand[] = [
     icon: iconMaximize2,
     applies: anyItem,
     requiresActionHandler: false,
-    run: (context) => context.onOpen(context.item.path),
+    run: (context) => context.onOpen(context.item.file.path),
   }),
   defineCardAction({
     action: "open_in_video_editor",
@@ -142,11 +142,11 @@ export const CARD_ACTION_COMMANDS: readonly CardActionCommand[] = [
     action: "copy_caption",
     label: "Copy caption",
     icon: iconCopy,
-    applies: (item) => Boolean(item.description),
+    applies: (item) => Boolean(item.caption.description),
     requiresActionHandler: false,
     title: (context) => (context.copied ? context.copiedLabel : "Copy caption"),
     commandIcon: (context) => (context.copied ? iconCheck : iconCopy),
-    run: (context) => context.onCopyCaption(context.item.description ?? ""),
+    run: (context) => context.onCopyCaption(context.item.caption.description ?? ""),
   }),
   defineCardAction({
     action: "copy_file",

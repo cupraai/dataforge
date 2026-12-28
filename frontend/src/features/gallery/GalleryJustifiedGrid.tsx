@@ -70,7 +70,7 @@ export function GalleryJustifiedGrid({
   );
 
   const indexByPath = useMemo(
-    () => new Map(items.map((item, index) => [item.path, index])),
+    () => new Map(items.map((item, index) => [item.file.path, index])),
     [items],
   );
   useInspectedCardAnchor(
@@ -139,7 +139,7 @@ export function GalleryJustifiedGrid({
         <div className="gallery-virtual__inner" style={{ height: `${packed.totalHeight}px` }}>
           {visibleCells.map((cell) => (
             <div
-              key={cell.item.path}
+              key={cell.item.file.path}
               className="gallery-justified-item"
               style={
                 {
@@ -159,8 +159,8 @@ export function GalleryJustifiedGrid({
                 captionLines={0}
                 badges={badges}
                 selectionMode={selectionMode}
-                selected={selectedPaths.has(cell.item.path)}
-                inspected={inspectedPath === cell.item.path}
+                selected={selectedPaths.has(cell.item.file.path)}
+                inspected={inspectedPath === cell.item.file.path}
                 onToggleSelect={toggleSelectedPath}
                 onExtendSelect={extendSelectionTo}
                 cardActions={cardActions}

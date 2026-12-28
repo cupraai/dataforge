@@ -12,13 +12,13 @@ const FULL_CAPTION_CHARS = 420;
 const MIN_HEIGHT = 0.22;
 
 export function galleryItemStripTone(item: GalleryItem): StripTone {
-  if (item.has_issue_file || hasQualityFindings(item) || item.has_duplicate_file) {
+  if (item.review.has_issue_file || hasQualityFindings(item) || item.review.has_duplicate_file) {
     return "attn";
   }
-  if (item.has_candidate) {
+  if (item.candidate.has_candidate) {
     return "cand";
   }
-  if (!item.has_description) {
+  if (!item.caption.has_description) {
     return "none";
   }
   return "ok";
@@ -26,15 +26,15 @@ export function galleryItemStripTone(item: GalleryItem): StripTone {
 
 function stripDetail(item: GalleryItem): string {
   const parts: string[] = [];
-  if (item.description) {
+  if (item.caption.description) {
     parts.push(`${formatCount(captionLength(item))} characters`);
   } else {
-    parts.push(item.caption_status === "empty" ? "Empty caption" : "No caption");
+    parts.push(item.caption.status === "empty" ? "Empty caption" : "No caption");
   }
-  if (item.has_issue_file) parts.push("Caption issue");
+  if (item.review.has_issue_file) parts.push("Caption issue");
   else if (hasQualityFindings(item)) parts.push("Quality finding");
-  else if (item.has_duplicate_file) parts.push("Duplicate");
-  else if (item.has_candidate) parts.push("Candidate");
+  else if (item.review.has_duplicate_file) parts.push("Duplicate");
+  else if (item.candidate.has_candidate) parts.push("Candidate");
   return parts.join(" · ");
 }
 
@@ -49,14 +49,14 @@ export function galleryItemToStripTick(item: GalleryItem): StripTick {
   return {
     height,
     tone,
-    name: item.name,
+    name: item.file.name,
     detail: stripDetail(item),
     thumbnailUrl: isAudio(item)
       ? undefined
       : optionalThumbnailUrl(
-          item.path,
+          item.file.path,
           STRIP_THUMB_WIDTH,
-          mediaCacheKey(item.modified_at, item.size),
+          mediaCacheKey(item.file.modified_at, item.file.size),
         ),
   };
 }

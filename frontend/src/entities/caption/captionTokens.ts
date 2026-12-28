@@ -52,6 +52,6 @@ export function tokenizeCaptionWords(caption: string): string[] {
 /** Captions of real media, in folder order. */
 export function mediaCaptions(items: GalleryItem[]): string[] {
   return items
-    .filter((item) => item.caption_status === "text" && item.description)
-    .map((item) => item.description as string);
+    .filter((item) => item.caption.status === "text" && item.caption.description)
+    .map((item) => item.caption.description as string);
 }

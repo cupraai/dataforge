@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, type MediaItemOverrides } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -23,17 +23,23 @@ vi.mock("@/entities/asset/api/modelInfo", () => ({
 
 const fetchModelInfoMock = vi.mocked(modelInfoApi.fetchModelInfo);
 
-function modelItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
+function modelItem(overrides: MediaItemOverrides = {}): GalleryItem {
   return makeItem("subject_000001500.safetensors", {
-    media_type: "model",
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    caption_status: "none",
-    width: null,
-    height: null,
-    size: 150 * 1024 ** 2,
     ...overrides,
+    file: {
+      media_type: "model",
+      width: null,
+      height: null,
+      size: 150 * 1024 ** 2,
+      ...overrides.file,
+    },
+    caption: {
+      description: null,
+      has_description: false,
+      has_caption_file: false,
+      status: "none",
+      ...overrides.caption,
+    },
   });
 }
 
@@ -145,7 +151,7 @@ describe("GalleryItemDialog for a model file", () => {
   it("names the listed kind before the header is read", async () => {
     fetchModelInfoMock.mockReturnValue(new Promise(() => {}));
 
-    renderDialog(modelItem({ model_kind: "text_encoder" }));
+    renderDialog(modelItem({ model: { kind: "text_encoder" } }));
 
     expect(await screen.findByText(/^Text encoder · /)).toBeInTheDocument();
   });
@@ -155,12 +161,12 @@ describe("GalleryItemDialog for a model file", () => {
     const onShowcase = vi.fn<() => void>();
     fetchModelInfoMock.mockReturnValue(new Promise(() => {}));
 
-    const { unmount } = renderDialog(modelItem({ model_kind: "lora" }), onShowcase);
+    const { unmount } = renderDialog(modelItem({ model: { kind: "lora" } }), onShowcase);
     await user.click(await screen.findByRole("button", { name: "Showcase..." }));
     expect(onShowcase).toHaveBeenCalledOnce();
     unmount();
 
-    renderDialog(modelItem({ model_kind: "vae" }), onShowcase);
+    renderDialog(modelItem({ model: { kind: "vae" } }), onShowcase);
     expect(await screen.findByText(/^VAE · /)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Showcase..." })).not.toBeInTheDocument();
   });

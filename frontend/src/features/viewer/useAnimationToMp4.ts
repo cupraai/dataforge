@@ -36,7 +36,7 @@ export function useAnimationToMp4(options: UseAnimationToMp4Options): AnimationT
   const conflictSourceRef = useRef<string | null>(null);
 
   // Prompt belongs to the item that raised it; a conversion in flight runs its own finally.
-  const itemPath = options.item?.path;
+  const itemPath = options.item?.file.path;
   if (useChanged(itemPath)) setConflict(null);
   useEffect(() => {
     conflictSourceRef.current = null;
@@ -54,7 +54,7 @@ export function useAnimationToMp4(options: UseAnimationToMp4Options): AnimationT
           if (!overwrite) {
             const state = await fetchAnimationToMp4State(sourcePath);
             if (state.target_exists) {
-              if (optionsRef.current.item?.path !== sourcePath) return;
+              if (optionsRef.current.item?.file.path !== sourcePath) return;
               conflictSourceRef.current = sourcePath;
               if (mountedRef.current) setConflict(pathBaseName(state.target));
               return;
@@ -86,7 +86,7 @@ export function useAnimationToMp4(options: UseAnimationToMp4Options): AnimationT
     const current = optionsRef.current.item;
     if (!current) return;
 
-    start(current.path, false);
+    start(current.file.path, false);
   }, [optionsRef, start]);
 
   const confirmOverwrite = useCallback(() => {

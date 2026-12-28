@@ -11,6 +11,12 @@ import type {
   ExternalTrainer,
   FolderResponse,
   GalleryItem,
+  GalleryItemCandidate,
+  GalleryItemCaption,
+  GalleryItemEdit,
+  GalleryItemFile,
+  GalleryItemModel,
+  GalleryItemReview,
   Job,
   SystemPerformance,
 } from "@/shared/types";
@@ -22,40 +28,66 @@ export const VACATION_PATH = `${HOME_PATH}\\Vacation`;
 
 export const EMPTY_PATH = `${HOME_PATH}\\Empty`;
 
-const MEDIA_TYPE_BY_EXTENSION: Record<string, GalleryItem["media_type"]> = {
+const MEDIA_TYPE_BY_EXTENSION: Record<string, GalleryItemFile["media_type"]> = {
   ...Object.fromEntries(VIDEO_EXTENSIONS.map((extension) => [extension, "video"])),
   ...Object.fromEntries(AUDIO_EXTENSIONS.map((extension) => [extension, "audio"])),
   ...Object.fromEntries(MODEL_EXTENSIONS.map((extension) => [extension, "model"])),
   [GIF_EXTENSION]: "gif",
 };
 
+export interface MediaItemOverrides {
+  file?: Partial<GalleryItemFile>;
+  caption?: Partial<GalleryItemCaption>;
+  edit?: Partial<GalleryItemEdit>;
+  review?: Partial<GalleryItemReview>;
+  candidate?: Partial<GalleryItemCandidate>;
+  model?: Partial<GalleryItemModel>;
+}
+
 export function mediaItem(
   name: string,
   folder: string,
-  options: Partial<GalleryItem> = {},
+  options: MediaItemOverrides = {},
 ): GalleryItem {
   const path = `${folder}\\${name}`;
   const dot = name.lastIndexOf(".");
   const extension = dot > 0 ? name.slice(dot).toLowerCase() : "";
   return {
-    name,
-    path,
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "none",
-    media_type: MEDIA_TYPE_BY_EXTENSION[extension] ?? "image",
-    width: 1920,
-    height: 1080,
-    ...options,
+    file: {
+      name,
+      path,
+      media_type: MEDIA_TYPE_BY_EXTENSION[extension] ?? "image",
+      width: 1920,
+      height: 1080,
+      ...options.file,
+    },
+    caption: {
+      description: null,
+      has_description: false,
+      has_caption_file: false,
+      status: "none",
+      ...options.caption,
+    },
+    edit: {
+      has_backup: false,
+      has_watermarked_copy: false,
+      ...options.edit,
+    },
+    review: {
+      issue_fixes: [],
+      rule_findings: [],
+      has_issue_file: false,
+      has_duplicate_file: false,
+      quality_findings: [],
+      ...options.review,
+    },
+    candidate: {
+      has_candidate: false,
+      ...options.candidate,
+    },
+    model: {
+      ...options.model,
+    },
   };
 }
 
@@ -149,10 +181,12 @@ export const homeFolder: FolderResponse = {
   ],
   items: [
     mediaItem("sunset.png", HOME_PATH, {
-      description: "Golden hour over the lake",
-      has_description: true,
-      has_caption_file: true,
-      caption_status: "text",
+      caption: {
+        description: "Golden hour over the lake",
+        has_description: true,
+        has_caption_file: true,
+        status: "text",
+      },
     }),
     mediaItem("beach.jpg", HOME_PATH),
     mediaItem("waves.mp4", HOME_PATH),
@@ -179,10 +213,12 @@ export const vacationFolder: FolderResponse = {
   subfolders: [],
   items: [
     mediaItem("lake.png", VACATION_PATH, {
-      description: "Mountain lake",
-      has_description: true,
-      has_caption_file: true,
-      caption_status: "text",
+      caption: {
+        description: "Mountain lake",
+        has_description: true,
+        has_caption_file: true,
+        status: "text",
+      },
     }),
   ],
   has_sysprompt: false,

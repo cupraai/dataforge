@@ -10,12 +10,12 @@ import {
   withCardAction,
 } from "./cardActions";
 
-const IMAGE = makeItem("photo.png", { media_type: "image" });
-const VIDEO = makeItem("clip.mp4", { media_type: "video" });
-const MATROSKA = makeItem("clip.mkv", { media_type: "video" });
-const GIF = makeItem("loop.gif", { media_type: "gif" });
-const AUDIO = makeItem("voice.wav", { media_type: "audio" });
-const MODEL = makeItem("style.safetensors", { media_type: "model" });
+const IMAGE = makeItem("photo.png", { file: { media_type: "image" } });
+const VIDEO = makeItem("clip.mp4", { file: { media_type: "video" } });
+const MATROSKA = makeItem("clip.mkv", { file: { media_type: "video" } });
+const GIF = makeItem("loop.gif", { file: { media_type: "gif" } });
+const AUDIO = makeItem("voice.wav", { file: { media_type: "audio" } });
+const MODEL = makeItem("style.safetensors", { file: { media_type: "model" } });
 
 function applies(item: GalleryItem, action: GalleryCardAction): boolean {
   return cardActionsFor(item, [action], false).includes(action);
@@ -45,17 +45,23 @@ describe("cardActionsFor", () => {
   });
 
   it("offers Copy caption only with a caption", () => {
-    expect(applies(makeItem("a.png", { description: "A lake" }), "copy_caption")).toBe(true);
-    expect(applies(makeItem("a.png", { description: "" }), "copy_caption")).toBe(false);
+    expect(applies(makeItem("a.png", { caption: { description: "A lake" } }), "copy_caption")).toBe(
+      true,
+    );
+    expect(applies(makeItem("a.png", { caption: { description: "" } }), "copy_caption")).toBe(
+      false,
+    );
   });
 
   it("offers the review actions only on files that need them", () => {
     const flagged = makeItem("a.png", {
-      has_issue_file: true,
-      issue_fixes: ["A fix"],
-      has_candidate: true,
-      has_duplicate_file: true,
-      quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
+      review: {
+        has_issue_file: true,
+        issue_fixes: ["A fix"],
+        has_duplicate_file: true,
+        quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
+      },
+      candidate: { has_candidate: true },
     });
 
     expect(applies(flagged, "resolve_issue")).toBe(true);
@@ -101,8 +107,8 @@ describe("CARD_ACTION_COMMANDS", () => {
     const onCopyCaption = vi.fn<(text: string) => void>();
     const onAction = vi.fn<(action: GalleryCardAction, item: GalleryItem) => void>();
     const starredItem = makeItem("photo.png", {
-      description: "Golden hour",
-      starred_at: "2026-01-01T00:00:00Z",
+      file: { starred_at: "2026-01-01T00:00:00Z" },
+      caption: { description: "Golden hour" },
     });
 
     const resolved = resolveCommands(CARD_ACTION_COMMANDS, {
@@ -129,7 +135,7 @@ describe("CARD_ACTION_COMMANDS", () => {
 
     resolved.forEach((cmd) => cmd.run());
     expect(onAction).toHaveBeenNthCalledWith(1, "star", starredItem);
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(starredItem.path);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(starredItem.file.path);
     expect(onCopyCaption).toHaveBeenCalledExactlyOnceWith("Golden hour");
     expect(onAction).toHaveBeenNthCalledWith(2, "delete", starredItem);
 

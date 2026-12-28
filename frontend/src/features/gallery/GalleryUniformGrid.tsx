@@ -46,13 +46,13 @@ export function GalleryUniformGrid({
     gap: layout.gap,
     overscan: layout.overscan,
     scrollMargin,
-    getItemKey: (index) => items[index]?.path ?? index,
+    getItemKey: (index) => items[index]?.file.path ?? index,
     indexAttribute: "data-row-index",
     enabled: items.length > 0,
   });
 
   const indexByPath = useMemo(
-    () => new Map(items.map((item, index) => [item.path, index])),
+    () => new Map(items.map((item, index) => [item.file.path, index])),
     [items],
   );
   useInspectedCardAnchor(
@@ -112,12 +112,12 @@ export function GalleryUniformGrid({
                 style={{ top: `${virtualRow.start - scrollMargin}px` }}
               >
                 <GalleryListRow
-                  inspected={inspectedPath === item.path}
+                  inspected={inspectedPath === item.file.path}
                   item={item}
                   onSelect={onSelect}
                   onOpenFocus={onOpenFocus}
                   selectionMode={selectionMode}
-                  selected={selectedPaths.has(item.path)}
+                  selected={selectedPaths.has(item.file.path)}
                   onToggleSelect={toggleSelectedPath}
                   onExtendSelect={extendSelectionTo}
                   captionPreview={captionPreview}

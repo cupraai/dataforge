@@ -24,10 +24,10 @@ export function useMediaResolution() {
   const getResolution = useCallback(
     (item: GalleryItem | undefined): MediaResolution | undefined => {
       if (!item) return undefined;
-      if (item.width && item.height) {
-        return { width: item.width, height: item.height };
+      if (item.file.width && item.file.height) {
+        return { width: item.file.width, height: item.file.height };
       }
-      return resolutions[item.path];
+      return resolutions[item.file.path];
     },
     [resolutions],
   );

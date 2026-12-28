@@ -30,8 +30,12 @@ export interface JobOutcomePlan {
 }
 
 function itemThumbnail(item: GalleryItem): string | undefined {
-  if (item.media_type === "audio" || item.media_type === "model") return undefined;
-  return optionalThumbnailUrl(item.path, 160, mediaCacheKey(item.modified_at, item.size));
+  if (item.file.media_type === "audio" || item.file.media_type === "model") return undefined;
+  return optionalThumbnailUrl(
+    item.file.path,
+    160,
+    mediaCacheKey(item.file.modified_at, item.file.size),
+  );
 }
 
 export function makeOutcomeTick(
@@ -43,7 +47,7 @@ export function makeOutcomeTick(
   return {
     height: active ? 0.95 : 0.35,
     tone,
-    name: item.name,
+    name: item.file.name,
     detail,
     thumbnailUrl: itemThumbnail(item),
   };
@@ -81,13 +85,13 @@ export function operationPlanToOutcomePlan(
     byExactName.get(name) ?? byLowerName.get(name.toLowerCase());
 
   const activeItems = items.filter((item) => {
-    const entry = lookup(item.name);
+    const entry = lookup(item.file.name);
     return Boolean(entry && legendByKey.get(entry.effect)?.active);
   });
 
   return {
     tick: (item) => {
-      const entry = lookup(item.name);
+      const entry = lookup(item.file.name);
       const bucket = entry ? legendByKey.get(entry.effect) : undefined;
       const tone: LegendTone = bucket?.tone ?? "dim";
       const active = Boolean(bucket?.active);

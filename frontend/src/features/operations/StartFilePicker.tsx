@@ -24,17 +24,20 @@ const ROW_ESTIMATE = 176;
 const ROW_GAP = 8;
 
 function matchesKind(item: GalleryItem, kind: ComfySourceKind): boolean {
-  if (kind === "image") return item.media_type === "image";
-  return item.media_type === "video" || item.media_type === "gif";
+  if (kind === "image") return item.file.media_type === "image";
+  return item.file.media_type === "video" || item.file.media_type === "gif";
 }
 
 function dimensions(item: GalleryItem): string | null {
-  return item.width && item.height ? `${item.width} × ${item.height}` : null;
+  return item.file.width && item.file.height ? `${item.file.width} × ${item.file.height}` : null;
 }
 
 /** Newest first: a start file is usually one just made for the showcase. */
 function newestFirst(a: GalleryItem, b: GalleryItem): number {
-  return (b.modified_at ?? "").localeCompare(a.modified_at ?? "") || a.name.localeCompare(b.name);
+  return (
+    (b.file.modified_at ?? "").localeCompare(a.file.modified_at ?? "") ||
+    a.file.name.localeCompare(b.file.name)
+  );
 }
 
 interface TileGridProps {
@@ -73,7 +76,7 @@ function TileGrid({
     estimateSize: () => ROW_ESTIMATE,
     gap: ROW_GAP,
     overscan: 2,
-    getItemKey: (index) => rowCacheKey(rows[index] ?? []),
+    getItemKey: (index) => rowCacheKey((rows[index] ?? []).map((item) => item.file)),
   });
 
   // Keeps the keyboard's tile in view, and opens on the chosen one.
@@ -106,19 +109,19 @@ function TileGrid({
             >
               {(rows[row.index] ?? []).map((item, column) => {
                 const index = row.index * START_FILE_COLUMNS + column;
-                const chosen = item.path === value;
+                const chosen = item.file.path === value;
                 return (
                   /* oxlint-disable-next-line
                      jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                      -- activedescendant option; the search field keeps focus */
                   <div
-                    key={item.path}
+                    key={item.file.path}
                     id={optionId(index)}
                     role="option"
                     aria-selected={chosen}
                     aria-setsize={items.length}
                     aria-posinset={index + 1}
-                    aria-label={item.name}
+                    aria-label={item.file.name}
                     className={classNames(
                       "start-file-picker__tile",
                       index === active && "start-file-picker__tile--active",
@@ -130,14 +133,18 @@ function TileGrid({
                     <span className="start-file-picker__media">
                       {/* The gallery's own thumbnail, so it is usually cached already. */}
                       <img
-                        src={galleryThumbnailPreviewUrl(item.path, item.modified_at, item.size)}
+                        src={galleryThumbnailPreviewUrl(
+                          item.file.path,
+                          item.file.modified_at,
+                          item.file.size,
+                        )}
                         alt=""
                         loading="lazy"
                         draggable={false}
                       />
-                      {item.duration != null && (
+                      {item.file.duration != null && (
                         <span className="start-file-picker__duration">
-                          {formatDurationSeconds(item.duration)}
+                          {formatDurationSeconds(item.file.duration)}
                         </span>
                       )}
                       {chosen && (
@@ -146,7 +153,7 @@ function TileGrid({
                         </span>
                       )}
                     </span>
-                    <MiddleTruncate text={item.name} className="start-file-picker__name" />
+                    <MiddleTruncate text={item.file.name} className="start-file-picker__name" />
                   </div>
                 );
               })}
@@ -190,21 +197,23 @@ export function StartFilePicker({ kind, value, items, disabled, onChange }: Star
     searchProps,
     handleRootKeyDown,
   } = useSearchPopup({
-    opensAt: () => candidates.findIndex((item) => item.path === value),
+    opensAt: () => candidates.findIndex((item) => item.file.path === value),
   });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const matches = useMemo(
     () =>
-      needle ? candidates.filter((item) => item.name.toLowerCase().includes(needle)) : candidates,
+      needle
+        ? candidates.filter((item) => item.file.name.toLowerCase().includes(needle))
+        : candidates,
     [candidates, needle],
   );
 
   const pick = (item: GalleryItem) => {
-    onChange(item.path);
+    onChange(item.file.path);
     close();
   };
 
-  const chosen = value === null ? null : items.find((item) => item.path === value);
+  const chosen = value === null ? null : items.find((item) => item.file.path === value);
   const name = value === null ? null : folderLeafName(value);
 
   const total = `${candidates.length} ${candidates.length === 1 ? kind : noun}`;

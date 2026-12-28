@@ -15,7 +15,8 @@ export function useQualityKeep(item: GalleryItem | undefined, onKept: (() => voi
 
   const keep = useCallback(async () => {
     if (!item || keepingPath !== null) return;
-    const { path, name, quality_findings: findings } = item;
+    const { path, name } = item.file;
+    const findings = item.review.quality_findings;
     setKeepingPath(path);
     setFailure(null);
     try {
@@ -33,10 +34,10 @@ export function useQualityKeep(item: GalleryItem | undefined, onKept: (() => voi
     }
   }, [item, keepingPath, onKept]);
 
-  const path = item?.path;
+  const path = item?.file.path;
   return {
     shown: Boolean(
-      item && hasQualityFindings(item) && kept.get(item.path) !== item.quality_findings,
+      item && hasQualityFindings(item) && kept.get(item.file.path) !== item.review.quality_findings,
     ),
     keeping: keepingPath !== null && keepingPath === path,
     error: failure && failure.path === path ? failure.message : null,

@@ -104,17 +104,16 @@ describe("Operation UI registry and contract", () => {
 
   it("orders and formats rename preview targets, skipping audio", () => {
     const files = [
-      mediaItem("z.png", HOME_PATH, { modified_at: "2026-01-01T00:00:00Z" }),
-      mediaItem("b.png", HOME_PATH, { modified_at: "2026-01-02T00:00:00Z" }),
-      mediaItem("A.png", HOME_PATH, { modified_at: "2026-01-02T00:00:00Z" }),
+      mediaItem("z.png", HOME_PATH, { file: { modified_at: "2026-01-01T00:00:00Z" } }),
+      mediaItem("b.png", HOME_PATH, { file: { modified_at: "2026-01-02T00:00:00Z" } }),
+      mediaItem("A.png", HOME_PATH, { file: { modified_at: "2026-01-02T00:00:00Z" } }),
       mediaItem("voice.wav", HOME_PATH, {
-        media_type: "audio",
-        modified_at: "2025-01-01T00:00:00Z",
+        file: { media_type: "audio", modified_at: "2025-01-01T00:00:00Z" },
       }),
     ];
 
     const ordered = renamePreviewOrder(files);
-    expect(ordered.map((entry) => entry.name)).toEqual(["z.png", "A.png", "b.png"]);
+    expect(ordered.map((entry) => entry.file.name)).toEqual(["z.png", "A.png", "b.png"]);
     expect(formatRenameTarget("alpine", 1, 0, 3, "z.png")).toBe("alpine_001.png");
     expect(formatRenameTarget("alpine", 998, 2, 3, "B.JPG")).toBe("alpine_1000.jpg");
   });
@@ -284,9 +283,9 @@ describe("Operation UI registry and contract", () => {
   });
 
   it("adapts a server OperationPlan (legend once, per-file effect) into a JobOutcomePlan", () => {
-    const clip = mediaItem("Clip.MP4", HOME_PATH, { media_type: "video", duration: 9 });
-    const still = mediaItem("photo.png", HOME_PATH, { media_type: "image" });
-    const audio = mediaItem("voice.wav", HOME_PATH, { media_type: "audio" });
+    const clip = mediaItem("Clip.MP4", HOME_PATH, { file: { media_type: "video", duration: 9 } });
+    const still = mediaItem("photo.png", HOME_PATH, { file: { media_type: "image" } });
+    const audio = mediaItem("voice.wav", HOME_PATH, { file: { media_type: "audio" } });
     const serverPlan: OperationPlan = {
       problem: null,
       files: [

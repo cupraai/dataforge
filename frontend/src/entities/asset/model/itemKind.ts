@@ -9,7 +9,7 @@ import {
   VIDEO_PROJECT_VIDEO_EXTENSIONS,
   WEBP_EXTENSION,
 } from "@/shared/constants";
-import type { GalleryItem } from "@/shared/types";
+import type { GalleryItem, GalleryItemFile } from "@/shared/types";
 
 const VIDEO_EXTENSION_SET = new Set<string>(VIDEO_EXTENSIONS);
 const AUDIO_EXTENSION_SET = new Set<string>(AUDIO_EXTENSIONS);
@@ -26,7 +26,7 @@ function extensionOfName(name: string): string | null {
 }
 
 function extensionOf(item: GalleryItem): string | null {
-  return extensionOfName(item.name);
+  return extensionOfName(item.file.name);
 }
 
 export function isVideoName(name: string): boolean {
@@ -36,11 +36,11 @@ export function isVideoName(name: string): boolean {
 
 /** Narrower than isMotion: a GIF animates in an <img>, and a <video> would show nothing. */
 export function isVideo(item: GalleryItem): boolean {
-  if (item.media_type) {
-    return item.media_type === "video";
+  if (item.file.media_type) {
+    return item.file.media_type === "video";
   }
 
-  return isVideoName(item.name);
+  return isVideoName(item.file.name);
 }
 
 export function isAudioName(name: string): boolean {
@@ -50,11 +50,11 @@ export function isAudioName(name: string): boolean {
 
 /** Listed, playable and editable in place; no job takes audio. */
 export function isAudio(item: GalleryItem): boolean {
-  if (item.media_type) {
-    return item.media_type === "audio";
+  if (item.file.media_type) {
+    return item.file.media_type === "audio";
   }
 
-  return isAudioName(item.name);
+  return isAudioName(item.file.name);
 }
 
 export function isModelName(name: string): boolean {
@@ -63,7 +63,7 @@ export function isModelName(name: string): boolean {
 }
 
 /** A weights file: listed apart from media and inspected; never captioned or given to a job. */
-export function isModel(item: Pick<GalleryItem, "media_type" | "name">): boolean {
+export function isModel(item: Pick<GalleryItemFile, "media_type" | "name">): boolean {
   if (item.media_type) {
     return item.media_type === "model";
   }
@@ -72,7 +72,7 @@ export function isModel(item: Pick<GalleryItem, "media_type" | "name">): boolean
 }
 
 /** Whether the item takes a caption: everything listed but model files. */
-export function isCaptionable(item: Pick<GalleryItem, "media_type" | "name">): boolean {
+export function isCaptionable(item: Pick<GalleryItemFile, "media_type" | "name">): boolean {
   return !isModel(item);
 }
 
@@ -118,8 +118,8 @@ export function isEditableImage(item: GalleryItem): boolean {
 }
 
 export function isGif(item: GalleryItem): boolean {
-  if (item.media_type) {
-    return item.media_type === "gif";
+  if (item.file.media_type) {
+    return item.file.media_type === "gif";
   }
 
   return extensionOf(item) === GIF_EXTENSION;
@@ -139,6 +139,6 @@ export function mediaLabelFor(item: GalleryItem): string {
   if (isGif(item)) return "GIF";
   if (isVideo(item)) return "video";
   if (isAudio(item)) return "audio";
-  if (isModel(item)) return "model";
+  if (isModel(item.file)) return "model";
   return "image";
 }

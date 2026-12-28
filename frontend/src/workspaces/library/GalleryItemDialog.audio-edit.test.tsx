@@ -91,7 +91,9 @@ describe("GalleryItemDialog audio editing", () => {
     restoreMedia = undefined;
   });
 
-  function renderDialog(item: GalleryItem = makeItem("voice.wav", { media_type: "audio" })) {
+  function renderDialog(
+    item: GalleryItem = makeItem("voice.wav", { file: { media_type: "audio" } }),
+  ) {
     const onCopied = vi.fn<() => void | Promise<void>>();
     renderWithProviders(
       <GalleryItemDialog
@@ -151,8 +153,8 @@ describe("GalleryItemDialog audio editing", () => {
   it("keeps the whole length on coming back to a file through another kind of item", async () => {
     const user = userEvent.setup();
     const items = [
-      makeItem("voice.wav", { media_type: "audio" }),
-      makeItem("photo.png", { media_type: "image" }),
+      makeItem("voice.wav", { file: { media_type: "audio" } }),
+      makeItem("photo.png", { file: { media_type: "image" } }),
     ];
     const props = {
       items,
@@ -225,7 +227,9 @@ describe("GalleryItemDialog audio editing", () => {
       spec: savedSpec({ trim_start: 1, trim_end: 5 }),
     });
     const user = userEvent.setup();
-    renderDialog(makeItem("voice.wav", { media_type: "audio", has_backup: true }));
+    renderDialog(
+      makeItem("voice.wav", { file: { media_type: "audio" }, edit: { has_backup: true } }),
+    );
     const { panel } = await openEditMode(user);
 
     await waitFor(() =>

@@ -30,56 +30,89 @@ vi.mock("@/entities/asset/model/captionStatus", async (importOriginal) => {
 const cardRenderSpy = vi.mocked(captionStatus.getCardModifierClass);
 
 const imageItem: GalleryItem = {
-  name: "sunset.png",
-  path: `${HOME_PATH}\\sunset.png`,
-  description: "Golden hour",
-  has_description: true,
-  has_caption_file: true,
-  issue_fixes: [],
-  rule_findings: [],
-  has_issue_file: false,
-  has_duplicate_file: false,
-  quality_findings: [],
-  has_backup: false,
-  has_candidate: false,
-  has_watermarked_copy: false,
-  caption_status: "text",
-  media_type: "image",
-  width: 1920,
-  height: 1080,
+  file: {
+    name: "sunset.png",
+    path: `${HOME_PATH}\\sunset.png`,
+    media_type: "image",
+    width: 1920,
+    height: 1080,
+  },
+  caption: {
+    description: "Golden hour",
+    has_description: true,
+    has_caption_file: true,
+    status: "text",
+  },
+  edit: { has_backup: false, has_watermarked_copy: false },
+  review: {
+    issue_fixes: [],
+    rule_findings: [],
+    has_issue_file: false,
+    has_duplicate_file: false,
+    quality_findings: [],
+  },
+  candidate: { has_candidate: false },
+  model: {},
 };
 
 const videoItem: GalleryItem = {
-  name: "clip.mp4",
-  path: `${HOME_PATH}\\clip.mp4`,
-  description: null,
-  has_description: false,
-  has_caption_file: false,
-  issue_fixes: [],
-  rule_findings: [],
-  has_issue_file: false,
-  has_duplicate_file: false,
-  quality_findings: [],
-  has_backup: false,
-  has_candidate: false,
-  has_watermarked_copy: false,
-  caption_status: "none",
-  media_type: "video",
+  file: { name: "clip.mp4", path: `${HOME_PATH}\\clip.mp4`, media_type: "video" },
+  caption: { description: null, has_description: false, has_caption_file: false, status: "none" },
+  edit: { has_backup: false, has_watermarked_copy: false },
+  review: {
+    issue_fixes: [],
+    rule_findings: [],
+    has_issue_file: false,
+    has_duplicate_file: false,
+    quality_findings: [],
+  },
+  candidate: { has_candidate: false },
+  model: {},
 };
 
 const CAPTION_LINES = DEFAULT_CARD_OPTIONS.captionLines;
 
 const LARGE_ITEMS: GalleryItem[] = [
-  { ...imageItem, name: "alpha.png", path: `${HOME_PATH}\\alpha.png`, width: 1600, height: 900 },
-  { ...imageItem, name: "bravo.png", path: `${HOME_PATH}\\bravo.png`, width: 900, height: 1600 },
   {
     ...imageItem,
-    name: "charlie.png",
-    path: `${HOME_PATH}\\charlie.png`,
-    width: 1200,
-    height: 1200,
+    file: {
+      ...imageItem.file,
+      name: "alpha.png",
+      path: `${HOME_PATH}\\alpha.png`,
+      width: 1600,
+      height: 900,
+    },
   },
-  { ...imageItem, name: "delta.png", path: `${HOME_PATH}\\delta.png`, width: 1600, height: 900 },
+  {
+    ...imageItem,
+    file: {
+      ...imageItem.file,
+      name: "bravo.png",
+      path: `${HOME_PATH}\\bravo.png`,
+      width: 900,
+      height: 1600,
+    },
+  },
+  {
+    ...imageItem,
+    file: {
+      ...imageItem.file,
+      name: "charlie.png",
+      path: `${HOME_PATH}\\charlie.png`,
+      width: 1200,
+      height: 1200,
+    },
+  },
+  {
+    ...imageItem,
+    file: {
+      ...imageItem.file,
+      name: "delta.png",
+      path: `${HOME_PATH}\\delta.png`,
+      width: 1600,
+      height: 900,
+    },
+  },
 ];
 
 /** Shadows test/setup.ts clientWidth. clientHeight stays 0, so masonry overscan is ~1920px. */
@@ -110,7 +143,10 @@ function scrollMain(main: HTMLElement, scrollTop: number): void {
 function landscapes(count: number): GalleryItem[] {
   return Array.from({ length: count }, (_, index) => {
     const name = `landscape-${String(index).padStart(4, "0")}.png`;
-    return { ...imageItem, name, path: `${HOME_PATH}\\${name}`, width: 1600, height: 900 };
+    return {
+      ...imageItem,
+      file: { ...imageItem.file, name, path: `${HOME_PATH}\\${name}`, width: 1600, height: 900 },
+    };
   });
 }
 
@@ -169,7 +205,7 @@ function expectMasonryGeometry(
   const cells = [...container.querySelectorAll(".gallery-masonry-item")] as HTMLElement[];
 
   expect(cells.map((cell) => cell.querySelector(".card__title")?.textContent)).toEqual(
-    items.map((item) => item.name),
+    items.map((item) => item.file.name),
   );
 
   const laneTops = Array.from({ length: columnCount }, () => 0);
@@ -236,7 +272,10 @@ describe("Gallery", () => {
       const loads = installThumbnailImages();
       const items = landscapes(60);
       const moved = items[59];
-      const added = { ...imageItem, name: "new-frame.png", path: `${HOME_PATH}\\new-frame.png` };
+      const added = {
+        ...imageItem,
+        file: { ...imageItem.file, name: "new-frame.png", path: `${HOME_PATH}\\new-frame.png` },
+      };
       const gallery = (shown: GalleryItem[]) =>
         withGallerySelection(
           <main className="main">
@@ -259,10 +298,10 @@ describe("Gallery", () => {
       // A caption edit sorts the last file first, and a new file arrives beside it.
       rerender(gallery([added, moved, ...items.slice(0, 59)]));
 
-      expect(screen.getByRole("button", { name: `View ${moved.name}` })).toBeInTheDocument();
-      const card = screen.getByRole("button", { name: `View ${added.name}` });
+      expect(screen.getByRole("button", { name: `View ${moved.file.name}` })).toBeInTheDocument();
+      const card = screen.getByRole("button", { name: `View ${added.file.name}` });
       const request = loads.images.findIndex((image) =>
-        image.getAttribute("src")?.includes(encodeURIComponent(added.path)),
+        image.getAttribute("src")?.includes(encodeURIComponent(added.file.path)),
       );
       expect(request).toBeGreaterThanOrEqual(0);
       act(() => {
@@ -307,14 +346,14 @@ describe("Gallery", () => {
         </main>,
         {
           selectionMode: true,
-          selectedPaths: new Set([imageItem.path]),
+          selectedPaths: new Set([imageItem.file.path]),
           toggleSelectedPath,
         },
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.name}` }));
-    expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.path);
+    fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.file.name}` }));
+    expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.file.path);
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -333,9 +372,9 @@ describe("Gallery", () => {
     cardRenderSpy.mockClear();
 
     // Selecting one item must not re-render the other card.
-    rerender(gallery(new Set([imageItem.path])));
+    rerender(gallery(new Set([imageItem.file.path])));
 
-    expect(cardRenderSpy.mock.calls.map(([item]) => item.path)).toEqual([imageItem.path]);
+    expect(cardRenderSpy.mock.calls.map(([item]) => item.file.path)).toEqual([imageItem.file.path]);
   });
 
   it("packs large cards into shortest-column masonry without row-height gaps", () => {
@@ -423,14 +462,14 @@ describe("Gallery", () => {
               displayMode="large"
             />
           </main>,
-          { inspectedPath: inspected.path },
+          { inspectedPath: inspected.file.path },
         ),
       );
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 300);
       const cardTop = () => {
         const title = [...container.querySelectorAll(".card__title")].find(
-          (candidate) => candidate.textContent === inspected.name,
+          (candidate) => candidate.textContent === inspected.file.name,
         )!;
         return Number.parseFloat((title.closest(".gallery-masonry-item") as HTMLElement).style.top);
       };
@@ -464,12 +503,12 @@ describe("Gallery", () => {
 
     try {
       stubClientWidth(640);
-      const { container, rerender } = render(gallery(inspected.path));
+      const { container, rerender } = render(gallery(inspected.file.path));
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 600);
       const cardTop = () => {
         const title = [...container.querySelectorAll(".card__title")].find(
-          (candidate) => candidate.textContent === inspected.name,
+          (candidate) => candidate.textContent === inspected.file.name,
         )!;
         return Number.parseFloat((title.closest(".gallery-masonry-item") as HTMLElement).style.top);
       };
@@ -500,7 +539,7 @@ describe("Gallery", () => {
               displayMode="small"
             />
           </main>,
-          { inspectedPath: videoItem.path },
+          { inspectedPath: videoItem.file.path },
         ),
       );
       const main = container.querySelector("main.main") as HTMLElement;
@@ -604,14 +643,14 @@ describe("Gallery", () => {
           </main>,
           {
             selectionMode: true,
-            selectedPaths: new Set([imageItem.path]),
+            selectedPaths: new Set([imageItem.file.path]),
             toggleSelectedPath,
           },
         ),
       );
 
-      fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.name}` }));
-      expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.path);
+      fireEvent.click(screen.getByRole("button", { name: `Deselect ${imageItem.file.name}` }));
+      expect(toggleSelectedPath).toHaveBeenCalledWith(imageItem.file.path);
       expect(onSelect).not.toHaveBeenCalled();
 
       unmount();

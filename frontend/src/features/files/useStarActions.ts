@@ -59,7 +59,7 @@ export function useStarActions({ starredView, selectedItems }: StarActionsOption
       planned: StarState[],
       verb: "star" | "unstar",
     ): Promise<StarState[]> => {
-      const before = starTimes(items);
+      const before = starTimes(items.map((item) => item.file));
       patchStarTimes(queryClient, starTimes(planned), items);
       try {
         const { stars, failed } = await updateStars(planned);
@@ -81,7 +81,7 @@ export function useStarActions({ starredView, selectedItems }: StarActionsOption
           variant: "danger",
           message: failureMessage(
             verb,
-            items.map((item) => ({ path: item.path, error })),
+            items.map((item) => ({ path: item.file.path, error })),
           ),
         });
         return [];
@@ -89,7 +89,7 @@ export function useStarActions({ starredView, selectedItems }: StarActionsOption
         void queryClient.invalidateQueries({ queryKey: starredKeys.listing });
         invalidateStarredCoverStats(
           queryClient,
-          items.map((item) => parentFolderPath(item.path)),
+          items.map((item) => parentFolderPath(item.file.path)),
         );
       }
     },
@@ -109,24 +109,27 @@ export function useStarActions({ starredView, selectedItems }: StarActionsOption
       const starredAt = starred ? new Date().toISOString() : null;
       const saved = await write(
         changing,
-        changing.map((item) => ({ path: item.path, starred_at: starredAt })),
+        changing.map((item) => ({ path: item.file.path, starred_at: starredAt })),
         starred ? "star" : "unstar",
       );
       if (!undoable || saved.length === 0) return;
 
       const savedKeys = new Set(saved.map((star) => folderKey(star.path)));
-      const changed = changing.filter((item) => savedKeys.has(folderKey(item.path)));
+      const changed = changing.filter((item) => savedKeys.has(folderKey(item.file.path)));
       const done = starred ? "Starred" : "Unstarred";
       notify({
         variant: "success",
         message:
           changed.length === 1
-            ? `${done} ${changed[0].name}.`
+            ? `${done} ${changed[0].file.name}.`
             : `${done} ${formatCount(changed.length)} files.`,
         undo: async () => {
           const restored = await write(
-            changed.map((item) => ({ ...item, starred_at: starredAt })),
-            changed.map((item) => ({ path: item.path, starred_at: item.starred_at ?? null })),
+            changed.map((item) => ({ ...item, file: { ...item.file, starred_at: starredAt } })),
+            changed.map((item) => ({
+              path: item.file.path,
+              starred_at: item.file.starred_at ?? null,
+            })),
             starred ? "unstar" : "star",
           );
           return restored.length === changed.length;

@@ -167,10 +167,13 @@ export function EditorSession({
   const chosen = project.clips.filter((clip) => selection.clips.has(clip.id));
   const only = chosen.length === 1 ? chosen[0] : null;
   const duration = projectDuration(project);
-  const files = useMemo(() => items.filter((item) => editorMediaKind(item.name) !== null), [items]);
+  const files = useMemo(
+    () => items.filter((item) => editorMediaKind(item.file.name) !== null),
+    [items],
+  );
   // Files can leave the folder while the editor is open.
   const picks = useMemo(
-    () => wantedPicks.filter((path) => files.some((file) => file.path === path)),
+    () => wantedPicks.filter((path) => files.some((file) => file.file.path === path)),
     [files, wantedPicks],
   );
   const locations = useMemo(
@@ -245,10 +248,10 @@ export function EditorSession({
     setMode("source");
   };
   // Ctrl picks a file without showing it; until one is shown the monitor offers the last pick.
-  const offered = opened ?? files.find((file) => file.path === picks.at(-1)) ?? null;
+  const offered = opened ?? files.find((file) => file.file.path === picks.at(-1)) ?? null;
   const videosInOrder = files
-    .filter((file) => editorMediaKind(file.name) === "video")
-    .map((file) => file.path);
+    .filter((file) => editorMediaKind(file.file.name) === "video")
+    .map((file) => file.file.path);
 
   const usedIds = new Set(project.clips.map((clip) => clip.source_id));
   const unsettled = state.sources.filter(
@@ -346,12 +349,12 @@ export function EditorSession({
     );
   };
   const onlyPath = only?.source_id ? locations.get(only.source_id)?.path : undefined;
-  const onlyFile = files.find((file) => file.path === onlyPath);
+  const onlyFile = files.find((file) => file.file.path === onlyPath);
   const showInMedia =
     only && onlyFile
       ? () => {
           panes.show("browser", true);
-          setPicks([onlyFile.path]);
+          setPicks([onlyFile.file.path]);
           const end = only.source_in + only.duration * only.speed;
           openFile(onlyFile, only.kind === "image" ? WHOLE_SOURCE : { start: only.source_in, end });
         }
@@ -437,7 +440,7 @@ export function EditorSession({
             if (next === "source") engine.pause();
             setMode(next);
           }}
-          sourceName={offered?.name ?? null}
+          sourceName={offered?.file.name ?? null}
           problems={unsettled.length + unplayable.length}
           onFiles={() => setDialog("files")}
           browserOpen={browserShown}
@@ -500,15 +503,15 @@ export function EditorSession({
         >
           {mode === "source" && opened ? (
             <SourceMonitor
-              key={opened.path}
+              key={opened.file.path}
               item={opened}
               range={sourceRange}
               onRange={setSourceRange}
-              onAdd={() => placeFiles([opened.path], false, sourceRange)}
-              onInsert={() => placeFiles([opened.path], true, sourceRange)}
+              onAdd={() => placeFiles([opened.file.path], false, sourceRange)}
+              onInsert={() => placeFiles([opened.file.path], true, sourceRange)}
               onReplace={(policy) =>
                 only &&
-                void sources.replace(opened.path, only.id, policy, sourceRange, showTimeline)
+                void sources.replace(opened.file.path, only.id, policy, sourceRange, showTimeline)
               }
               replaceLabel={only && only.kind !== "title" ? clipLabel(project, only) : null}
               frameRate={project.frame_rate}

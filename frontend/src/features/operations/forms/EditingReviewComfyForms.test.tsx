@@ -11,7 +11,7 @@ import { NotificationsProvider } from "@/shared/notifications/NotificationsProvi
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { queryWrapper, renderWithQueryClient } from "@/test/queryClient";
-import type { ComfyPresetSummary, JobType, Workflow } from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, JobType, Workflow } from "@/shared/types";
 
 const FOLDER = HOME_PATH;
 const ITEMS = homeFolder.items;
@@ -144,7 +144,7 @@ describe("ported native review, editing, and generation forms", () => {
   it("plans resize via /plan + /sample, blocks invalid bounds locally, and starts generically", async () => {
     const user = userEvent.setup();
     const { requestsTo } = installMockBackend({
-      resizeSources: { [SUNSET.path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
+      resizeSources: { [SUNSET.file.path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
     });
     const planUrl = `/api/operations/resize/plan?path=${encodeURIComponent(FOLDER)}`;
     const sampleUrl = `/api/operations/resize/sample?path=${encodeURIComponent(FOLDER)}`;
@@ -157,7 +157,11 @@ describe("ported native review, editing, and generation forms", () => {
     expect(requestsTo(planUrl, "POST")).toHaveLength(0);
     invalid.unmount();
 
-    const editedSunset = { ...SUNSET, width: 960, height: 544, has_backup: true };
+    const editedSunset: GalleryItem = {
+      ...SUNSET,
+      file: { ...SUNSET.file, width: 960, height: 544 },
+      edit: { ...SUNSET.edit, has_backup: true },
+    };
     const uneditedOnly = renderNativeSheet("resize", {
       folderItems: [editedSunset, ITEMS[1]],
       viewItems: [editedSunset, ITEMS[1]],
@@ -381,9 +385,8 @@ describe("ported native review, editing, and generation forms", () => {
 
   it("counts and summarizes review, editing, and ComfyUI workflow steps through server /plan and registry", async () => {
     const edited = mediaItem("sunset.png", FOLDER, {
-      width: 1920,
-      height: 1080,
-      has_backup: true,
+      file: { width: 1920, height: 1080 },
+      edit: { has_backup: true },
     });
     const { requestsTo } = installMockBackend({ comfyPresets: [UPSCALE_PRESET] });
     const workflow: Workflow = {

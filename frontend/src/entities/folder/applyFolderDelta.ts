@@ -8,16 +8,16 @@ export function applyFolderDelta(
     return folder.revision === delta.revision ? folder : { ...folder, revision: delta.revision };
   }
 
-  const changedByPath = new Map(delta.changed.map((item) => [item.path, item]));
+  const changedByPath = new Map(delta.changed.map((item) => [item.file.path, item]));
   const removedPaths = new Set(delta.removed);
 
   const items: GalleryItem[] = [];
   for (const item of folder.items) {
-    if (removedPaths.has(item.path)) continue;
+    if (removedPaths.has(item.file.path)) continue;
 
-    const changed = changedByPath.get(item.path);
+    const changed = changedByPath.get(item.file.path);
     if (changed) {
-      changedByPath.delete(item.path);
+      changedByPath.delete(item.file.path);
       items.push(changed);
       continue;
     }

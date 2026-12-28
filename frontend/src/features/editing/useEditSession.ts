@@ -78,7 +78,7 @@ export function useEditSession<TDraft, TSpec>(
     options.historyScope !== undefined
       ? options.historyScope
       : options.ready
-        ? (options.item?.path ?? null)
+        ? (options.item?.file.path ?? null)
         : null;
   const history = useDraftHistory(draft, setDraft, historyScope, savedSpec);
 
@@ -133,7 +133,7 @@ export function useEditSession<TDraft, TSpec>(
   const cancel = useCallback(() => {
     const { item, cancelRequest } = optionsRef.current;
     if (!item || !cancelRequest || !applyingRef.current) return;
-    void cancelRequest(item.path);
+    void cancelRequest(item.file.path);
   }, [applyingRef, optionsRef]);
 
   // Dirty vs disk, not an untouched source: an identity draft after a write means Revert.

@@ -1,26 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
+import { mediaItem, type MediaItemOverrides } from "@/test/fixtures";
 import type { FolderChangesResponse, FolderResponse, GalleryItem, Subfolder } from "@/shared/types";
 import { applyFolderDelta } from "./applyFolderDelta";
 
-function item(name: string, overrides: Partial<GalleryItem> = {}): GalleryItem {
-  return {
-    name,
-    path: `C:\\datasets\\sample\\${name}`,
-    description: null,
-    has_description: false,
-    has_caption_file: false,
-    issue_fixes: [],
-    rule_findings: [],
-    has_issue_file: false,
-    has_duplicate_file: false,
-    quality_findings: [],
-    has_backup: false,
-    has_candidate: false,
-    has_watermarked_copy: false,
-    caption_status: "none",
-    media_type: "image",
-    ...overrides,
-  };
+function item(name: string, overrides: MediaItemOverrides = {}): GalleryItem {
+  return mediaItem(name, "C:\\datasets\\sample", overrides);
 }
 
 function folder(items: GalleryItem[]): FolderResponse {
@@ -57,16 +41,18 @@ describe("applyFolderDelta", () => {
   it("replaces a changed item without moving it", () => {
     const current = folder([item("a.png"), item("b.png"), item("c.png")]);
     const captioned = item("b.png", {
-      description: "A caption.",
-      has_description: true,
-      has_caption_file: true,
-      caption_status: "text",
+      caption: {
+        description: "A caption.",
+        has_description: true,
+        has_caption_file: true,
+        status: "text",
+      },
     });
 
     const next = applyFolderDelta(current, delta({ changed: [captioned] }));
 
-    expect(next.items.map((entry) => entry.name)).toEqual(["a.png", "b.png", "c.png"]);
-    expect(next.items[1].description).toBe("A caption.");
+    expect(next.items.map((entry) => entry.file.name)).toEqual(["a.png", "b.png", "c.png"]);
+    expect(next.items[1].caption.description).toBe("A caption.");
     expect(next.revision).toBe(2);
   });
 
@@ -75,7 +61,7 @@ describe("applyFolderDelta", () => {
 
     const next = applyFolderDelta(current, delta({ removed: ["C:\\datasets\\sample\\a.png"] }));
 
-    expect(next.items.map((entry) => entry.name)).toEqual(["b.png"]);
+    expect(next.items.map((entry) => entry.file.name)).toEqual(["b.png"]);
     expect(next.item_count).toBe(1);
   });
 
@@ -84,7 +70,7 @@ describe("applyFolderDelta", () => {
 
     const next = applyFolderDelta(current, delta({ changed: [item("b.png")] }));
 
-    expect(next.items.map((entry) => entry.name)).toEqual(["a.png", "b.png"]);
+    expect(next.items.map((entry) => entry.file.name)).toEqual(["a.png", "b.png"]);
     expect(next.item_count).toBe(2);
   });
 
@@ -96,7 +82,7 @@ describe("applyFolderDelta", () => {
       delta({ changed: [item("c.png")], removed: ["C:\\datasets\\sample\\a.png"] }),
     );
 
-    expect(next.items.map((entry) => entry.name)).toEqual(["b.png", "c.png"]);
+    expect(next.items.map((entry) => entry.file.name)).toEqual(["b.png", "c.png"]);
     expect(next.item_count).toBe(2);
   });
 

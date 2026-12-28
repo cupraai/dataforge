@@ -155,9 +155,9 @@ function ShelfModelItem({
   inspected: boolean;
   onOpen: (path: string) => void;
 }) {
-  const size = model.size ? formatFileSize(model.size) : null;
-  const header = useModelInfo(model);
-  const kind = modelKindLabel(model.model_kind);
+  const size = model.file.size ? formatFileSize(model.file.size) : null;
+  const header = useModelInfo(model.file);
+  const kind = modelKindLabel(model.model.kind);
   // The listing knows the kind; rank and architecture come with the file's header.
   const summary =
     header.status === "ready"
@@ -169,14 +169,14 @@ function ShelfModelItem({
       data-inspected={inspected || undefined}
       type="button"
       className="gallery-shelf__item gallery-shelf__item--model"
-      onClick={() => onOpen(model.path)}
-      aria-label={`Open the model ${model.name}`}
+      onClick={() => onOpen(model.file.path)}
+      aria-label={`Open the model ${model.file.name}`}
     >
       <span className="gallery-shelf__mos gallery-shelf__mos--icon" aria-hidden="true">
         <Icon icon={iconModel} className="gallery-shelf__tile-icon" />
       </span>
       <span className="gallery-shelf__body">
-        <b className="gallery-shelf__name">{model.name}</b>
+        <b className="gallery-shelf__name">{model.file.name}</b>
         <small className="gallery-shelf__sub">
           <Icon icon={iconModel} className="gallery-shelf__sub-icon" />
           <span>{summary}</span>
@@ -250,9 +250,9 @@ export function GalleryShelf({
         <section className="gallery-shelf__group" aria-label="Models">
           {filteredModels.map((model) => (
             <ShelfModelItem
-              key={model.path}
+              key={model.file.path}
               model={model}
-              inspected={inspectedPath === model.path}
+              inspected={inspectedPath === model.file.path}
               onOpen={onOpenModel}
             />
           ))}

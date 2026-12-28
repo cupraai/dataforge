@@ -105,10 +105,10 @@ export function FolderStatisticsView({
 
     for (const item of items) {
       const len = rangeValue(item, "caption_length");
-      if (len != null && item.description) {
+      if (len != null && item.caption.description) {
         captionLengths.push(len);
         // No job takes audio, so its caption is never expanded as a draft.
-        const expandable = item.media_type !== "audio";
+        const expandable = item.file.media_type !== "audio";
         if (expandable && draftThreshold !== null && len <= draftThreshold) shortDrafts += 1;
       }
       if (
@@ -119,9 +119,9 @@ export function FolderStatisticsView({
       ) {
         withFindings += 1;
       }
-      if (item.width && item.height) {
-        dimensions.push({ width: item.width, height: item.height });
-        if (item.width * item.height < ONE_MP_THRESHOLD) belowOneMp += 1;
+      if (item.file.width && item.file.height) {
+        dimensions.push({ width: item.file.width, height: item.file.height });
+        if (item.file.width * item.file.height < ONE_MP_THRESHOLD) belowOneMp += 1;
       }
       if (isVideo(item)) {
         const dur = rangeValue(item, "duration");
@@ -222,7 +222,7 @@ export function FolderStatisticsView({
             label="Caption length and state of every file"
             onSeek={(index) => {
               const target = items[index];
-              if (target) onOpenItem(target.path);
+              if (target) onOpenItem(target.file.path);
             }}
           />
         </section>

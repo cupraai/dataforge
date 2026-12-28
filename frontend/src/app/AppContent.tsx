@@ -235,12 +235,12 @@ export function AppContent() {
     if (!pendingOpen) return;
     const arrived = !loading && foldersMatch(folder?.path, pendingOpen.folder);
     const key = folderKey(pendingOpen.path);
-    const target = arrived && query.filteredItems.find((item) => folderKey(item.path) === key);
+    const target = arrived && query.filteredItems.find((item) => folderKey(item.file.path) === key);
     if (target) {
       // Opening may start a workspace transition, so it waits for the commit.
       // oxlint-disable-next-line react-hooks/set-state-in-effect -- paired with the open
       setPendingOpen(null);
-      openItem(target.path);
+      openItem(target.file.path);
       return;
     }
     const timer = window.setTimeout(() => setPendingOpen(null), OPEN_EXPORT_TIMEOUT_MS);
@@ -269,10 +269,10 @@ export function AppContent() {
     ),
   };
   const showInFolder = useCallback(
-    (item: { path: string }) => {
-      const target = parentFolderPath(item.path);
+    (item: GalleryItem) => {
+      const target = parentFolderPath(item.file.path);
       void navigateTo(target);
-      setPendingOpen({ path: item.path, folder: target });
+      setPendingOpen({ path: item.file.path, folder: target });
     },
     [navigateTo],
   );
@@ -341,7 +341,9 @@ export function AppContent() {
 
   const inspectedFilteredIndex = useMemo(() => {
     if (!gallery.selectedPath) return null;
-    const found = query.filteredItems.findIndex((entry) => entry.path === gallery.selectedPath);
+    const found = query.filteredItems.findIndex(
+      (entry) => entry.file.path === gallery.selectedPath,
+    );
     return found >= 0 ? found : null;
   }, [gallery.selectedPath, query.filteredItems]);
 
@@ -362,7 +364,7 @@ export function AppContent() {
   };
   const openStatsItem = (path: string) => {
     if (!folder) return;
-    if (!query.filteredItems.some((item) => item.path === path)) handleResetAllFilters();
+    if (!query.filteredItems.some((item) => item.file.path === path)) handleResetAllFilters();
     void selectTab("files");
     setPendingOpen({ path, folder: folder.path });
   };
@@ -374,7 +376,7 @@ export function AppContent() {
 
   const handleAutoCaptionSingle = useCallback(
     (item: GalleryItem) => {
-      automation.requestStart("auto_caption", [item.path], "selected");
+      automation.requestStart("auto_caption", [item.file.path], "selected");
     },
     [automation],
   );

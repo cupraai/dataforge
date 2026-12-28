@@ -100,8 +100,8 @@ export function ReviewFileHeader({
   return (
     <>
       <div className="review-panel__title">
-        <Tooltip content={item.name} whenTruncated>
-          <h2 className="review-panel__name">{item.name}</h2>
+        <Tooltip content={item.file.name} whenTruncated>
+          <h2 className="review-panel__name">{item.file.name}</h2>
         </Tooltip>
         {subtitle && <span className="review-panel__subtitle">{subtitle}</span>}
       </div>
@@ -147,12 +147,12 @@ export function IssueReviewPanel({
   const flaggedPhrases = useMemo(
     () =>
       flaggedCaptionPhrases([
-        ...cleanFindings(item.issue_fixes),
-        ...cleanFindings(item.rule_findings),
+        ...cleanFindings(item.review.issue_fixes),
+        ...cleanFindings(item.review.rule_findings),
       ]),
-    [item.issue_fixes, item.rule_findings],
+    [item.review.issue_fixes, item.review.rule_findings],
   );
-  const json = isJsonCaption(caption, item.caption_extension);
+  const json = isJsonCaption(caption, item.caption.extension);
   const ideogram = json && editsAsIdeogram(caption);
   const words = useMemo(() => countWords(caption), [caption]);
   const picture = useMemo(() => captionPictureOf(item), [item]);
@@ -162,7 +162,7 @@ export function IssueReviewPanel({
     value: caption,
     placeholder: captionPlaceholder(item, mediaLabelFor(item)),
     saveState: saveError !== null ? ("error" as const) : ("idle" as const),
-    "aria-label": `Caption for ${item.name}`,
+    "aria-label": `Caption for ${item.file.name}`,
     "aria-invalid": saveError !== null,
     editable: !busy && !captionLocked,
     onChange: onCaptionChange,
@@ -227,7 +227,7 @@ export function IssueReviewPanel({
           {json ? (
             <JsonCaptionEditor
               {...editorProps}
-              key={item.path}
+              key={item.file.path}
               className="review-caption__editor review-caption__editor--json"
               picture={picture}
               activeElement={activeElement}
@@ -236,7 +236,7 @@ export function IssueReviewPanel({
           ) : (
             <CaptionEditor
               {...editorProps}
-              key={item.path}
+              key={item.file.path}
               className="review-caption__editor"
               completions={completions}
               highlightTerms={flaggedPhrases}
@@ -293,14 +293,15 @@ export function DuplicateReviewPanel({
   deletesToTrash,
   error,
 }: DuplicateReviewPanelProps) {
-  const keeperCaption = keeper.description?.trim() ?? "";
+  const keeperCaption = keeper.caption.description?.trim() ?? "";
   const differing = useMemo(
     () =>
       members.filter(
         (member) =>
-          member.path !== keeper.path && (member.description?.trim() ?? "") !== keeperCaption,
+          member.file.path !== keeper.file.path &&
+          (member.caption.description?.trim() ?? "") !== keeperCaption,
       ),
-    [keeper.path, keeperCaption, members],
+    [keeper.file.path, keeperCaption, members],
   );
 
   return (
@@ -323,14 +324,14 @@ export function DuplicateReviewPanel({
         <section className="review-caption-diff" aria-label="Caption difference">
           <h3 className="review-caption-diff__heading">Caption difference</h3>
           {differing.map((member) => {
-            const discardedCaption = member.description?.trim() ?? "";
+            const discardedCaption = member.caption.description?.trim() ?? "";
             const json =
-              isJsonCaption(keeperCaption, keeper.caption_extension) ||
-              isJsonCaption(discardedCaption, member.caption_extension);
+              isJsonCaption(keeperCaption, keeper.caption.extension) ||
+              isJsonCaption(discardedCaption, member.caption.extension);
             return (
-              <div key={member.path} className="review-caption-diff__block">
+              <div key={member.file.path} className="review-caption-diff__block">
                 {differing.length > 1 && (
-                  <span className="review-caption-diff__name">{member.name}</span>
+                  <span className="review-caption-diff__name">{member.file.name}</span>
                 )}
                 <CaptionWordDiff
                   before={discardedCaption}
@@ -371,11 +372,11 @@ export function QualityReviewPanel({
 }: QualityReviewPanelProps) {
   const sortedFindings = useMemo(
     () =>
-      [...item.quality_findings].sort((left, right) => {
+      [...item.review.quality_findings].sort((left, right) => {
         if (left.severity === right.severity) return 0;
         return left.severity === "error" ? -1 : 1;
       }),
-    [item.quality_findings],
+    [item.review.quality_findings],
   );
   const editable = isEditableQualityItem(item);
   const facts = useMemo(() => buildFileFacts(item, resolution), [item, resolution]);
@@ -454,13 +455,13 @@ interface CandidateReviewPanelProps {
 }
 
 function formatDimensionsCell(item: GalleryItem | null): string {
-  if (!item?.width || !item.height) return "—";
-  return formatDimensions(item.width, item.height);
+  if (!item?.file.width || !item.file.height) return "—";
+  return formatDimensions(item.file.width, item.file.height);
 }
 
 function formatMegapixelsCell(item: GalleryItem | null): string {
-  if (!item?.width || !item.height) return "—";
-  return formatMegapixelsPrecise(item.width, item.height).replace(" MP", "");
+  if (!item?.file.width || !item.file.height) return "—";
+  return formatMegapixelsPrecise(item.file.width, item.file.height).replace(" MP", "");
 }
 
 export function CandidateReviewPanel({
@@ -479,7 +480,7 @@ export function CandidateReviewPanel({
   const orphaned = isOrphanedCandidate(entry);
   const video = isVideoEntry(entry);
   const canToggleCompare = !orphaned && !video;
-  const edited = source?.has_backup === true;
+  const edited = source?.edit.has_backup === true;
   const gain = resolutionGain(entry);
   const difference = details?.difference_percent ?? null;
   const titleItem = source ?? candidate;
@@ -517,25 +518,25 @@ export function CandidateReviewPanel({
           </tr>
         </thead>
         <tbody>
-          {(source?.width || candidate.width) && (
+          {(source?.file.width || candidate.file.width) && (
             <tr>
               <th scope="row">Dimensions</th>
               <td>{formatDimensionsCell(source)}</td>
               <td>{formatDimensionsCell(candidate)}</td>
             </tr>
           )}
-          {(source?.width || candidate.width) && (
+          {(source?.file.width || candidate.file.width) && (
             <tr>
               <th scope="row">Megapixels</th>
               <td>{formatMegapixelsCell(source)}</td>
               <td>{formatMegapixelsCell(candidate)}</td>
             </tr>
           )}
-          {candidate.size != null && (
+          {candidate.file.size != null && (
             <tr>
               <th scope="row">File size</th>
-              <td>{source?.size != null ? formatFileSize(source.size) : "—"}</td>
-              <td>{formatFileSize(candidate.size)}</td>
+              <td>{source?.file.size != null ? formatFileSize(source.file.size) : "—"}</td>
+              <td>{formatFileSize(candidate.file.size)}</td>
             </tr>
           )}
           {video && details?.frame_rate != null && (

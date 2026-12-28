@@ -82,7 +82,7 @@ describe("GalleryItemDialog", () => {
 
     function renderGifDialog(overrides: Partial<Parameters<typeof GalleryItemDialog>[0]> = {}) {
       const props = {
-        items: [makeItem("loop.gif", { media_type: "gif" as const })],
+        items: [makeItem("loop.gif", { file: { media_type: "gif" as const } })],
         index: 0,
         currentFolder: HOME_PATH,
         onClose: vi.fn<() => void>(),
@@ -170,7 +170,7 @@ describe("GalleryItemDialog", () => {
 
     function renderDialog(overrides: Partial<Parameters<typeof GalleryItemDialog>[0]> = {}) {
       const props = {
-        items: [makeItem("loop.gif", { media_type: "gif" as const })],
+        items: [makeItem("loop.gif", { file: { media_type: "gif" as const } })],
         index: 0,
         currentFolder: HOME_PATH,
         onClose: vi.fn<() => void>(),

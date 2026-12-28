@@ -23,11 +23,11 @@ export function collectAdjacentDialogMediaTargets(
 
   for (const offset of offsets) {
     const item = items[index + offset];
-    if (!item || isAudio(item) || isModel(item) || seen.has(item.path)) continue;
-    seen.add(item.path);
+    if (!item || isAudio(item) || isModel(item.file) || seen.has(item.file.path)) continue;
+    seen.add(item.file.path);
     targets.push({
-      path: item.path,
-      url: galleryItemMediaUrl(item),
+      path: item.file.path,
+      url: galleryItemMediaUrl(item.file),
       kind: isVideo(item) ? "video" : "image",
     });
   }

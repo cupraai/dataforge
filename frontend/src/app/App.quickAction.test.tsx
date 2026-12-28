@@ -227,7 +227,7 @@ describe("App: quick action bar", () => {
       const pendingHome = {
         ...homeFolder,
         items: homeFolder.items.map((item) =>
-          item.name === "sunset.png" ? { ...item, has_candidate: true } : item,
+          item.file.name === "sunset.png" ? { ...item, candidate: { has_candidate: true } } : item,
         ),
       };
       installMockBackend({ folderByPath: { undefined: pendingHome, [HOME_PATH]: pendingHome } });
