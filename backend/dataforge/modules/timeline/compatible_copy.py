@@ -107,28 +107,6 @@ def _render_compatible_copy(
     return output
 
 
-def make_compatible_copy(
-    executable: str,
-    source: Path,
-    *,
-    changes: Changes,
-    run_id: str | None = None,
-) -> Path:
-    """Returns the new file, ``<stem>-h264.mp4`` or the next free numbered name."""
-    folder = source.parent
-    _sweep_compat_leftovers(folder, set())
-    name = allocate_output_name(
-        folder, f"{source.stem}{VIDEO_PROJECT_COMPATIBLE_TAG}", set(), companions=changes.companions
-    )
-    return _render_compatible_copy(
-        executable,
-        source,
-        folder / name,
-        changes=changes,
-        run_id=run_id,
-    )
-
-
 def _compatible_copy_plan(
     _ctx: PlanContext, _scope: Scope, _settings: CompatibleCopySettings
 ) -> OperationPlan:

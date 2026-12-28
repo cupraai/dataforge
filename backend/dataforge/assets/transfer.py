@@ -93,13 +93,6 @@ def _copy_one_file(source: Path, destination: Path) -> None:
         raise
 
 
-def transfer_one_file(source: Path, destination: Path, mode: TransferMode) -> None:
-    if mode == "copy":
-        _copy_one_file(source, destination)
-        return
-    move_one_file(source, destination)
-
-
 def remove_transfer_file(path: Path) -> None:
     try:
         retry_while_locked(partial(path.unlink, missing_ok=True))
@@ -169,21 +162,6 @@ def _replaced_sidecars_to_discard(
         for path in companions.media_group_paths(destination_media)
         if path not in arrived and path not in shared
     ]
-
-
-def discard_replaced_sidecars(
-    destination_media: Path,
-    arrived: set[Path],
-    *,
-    companions: CompanionRegistry,
-    change: FileChange,
-) -> None:
-    """Except what a same-stem sibling still shares."""
-    for path in _replaced_sidecars_to_discard(destination_media, arrived, companions=companions):
-        try:
-            change.remove(path, commit_point=True)
-        except OSError as exc:
-            logger.warning("Failed to remove replaced sidecar %s: %s", path.name, exc)
 
 
 def transfer_media_with_sidecars(

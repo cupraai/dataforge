@@ -2008,9 +2008,13 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             src_ref = _stat_times(source)
 
             with _capture_ffmpeg(root, self.cache_dir) as commands:
-                copy_path = video_project_compat.make_compatible_copy(
-                    executable, source, changes=_CTX.changes
+                result = _CTX.engine.run_and_wait(
+                    video_project_compat.COMPATIBLE_COPY_OPERATION_ID,
+                    source,
+                    video_project_compat.CompatibleCopySettings(executable=executable),
                 )
+            assert isinstance(result.details, video_project_compat.CompatibleCopyDetails)
+            copy_path = Path(result.details.output_path)
 
             self._record_or_assert_render(
                 "compatible_copy",

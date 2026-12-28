@@ -23,7 +23,11 @@ from dataforge.assets.probe.video import StreamColor
 from dataforge.engine.manager import JobManager
 from dataforge.modules.editing.audio_effects import audio_proxy, eq_filters
 from dataforge.modules.editing.wire import AudioEffects, ColorAdjust
-from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+from dataforge.modules.timeline.compatible_copy import (
+    COMPATIBLE_COPY_OPERATION_ID,
+    CompatibleCopyDetails,
+    CompatibleCopySettings,
+)
 from dataforge.modules.timeline.constants import VIDEO_PROJECT_MAX_CHECKPOINTS
 from dataforge.modules.timeline.export import list_exports, start_export
 from dataforge.modules.timeline.project import probe_source_file, source_from_info
@@ -55,7 +59,6 @@ from dataforge.platform.ffmpeg.run import run_ffmpeg
 from testing_fixtures import (
     TempMediaFolder,
     create_test_app,
-    create_test_changes,
     create_test_context,
     get_test_context,
 )
@@ -546,12 +549,18 @@ class SoundEffectTests(unittest.TestCase):
 
 class CompatibleCopyTests(unittest.TestCase):
     def test_an_mpeg4_part_2_source_is_copied_as_h264_with_the_same_frames(self) -> None:
-        changes = create_test_changes()
+        engine = create_test_context().engine
         with TempMediaFolder() as root:
             original = write_shot(root, "generated.mp4", codec="mpeg4")
             self.assertRegex(stream_info(original), r"Video: mpeg4")
 
-            copy = make_compatible_copy(ffmpeg(), original, changes=changes)
+            first = engine.run_and_wait(
+                COMPATIBLE_COPY_OPERATION_ID,
+                original,
+                CompatibleCopySettings(executable=ffmpeg()),
+            )
+            assert isinstance(first.details, CompatibleCopyDetails)
+            copy = Path(first.details.output_path)
 
             self.assertEqual(copy.name, "generated-h264.mp4")
             self.assertRegex(stream_info(copy), r"Video: h264.*1920x1080")
@@ -560,10 +569,13 @@ class CompatibleCopyTests(unittest.TestCase):
             self.assertTrue(close(frames[23], RED) and close(frames[24], YELLOW))
             self.assertTrue(original.is_file())
             # A second copy never replaces the first.
-            self.assertEqual(
-                make_compatible_copy(ffmpeg(), original, changes=changes).name,
-                "generated-h264-2.mp4",
+            second = engine.run_and_wait(
+                COMPATIBLE_COPY_OPERATION_ID,
+                original,
+                CompatibleCopySettings(executable=ffmpeg()),
             )
+            assert isinstance(second.details, CompatibleCopyDetails)
+            self.assertEqual(second.details.output_name, "generated-h264-2.mp4")
             self.assertEqual(sorted(p.name for p in root.iterdir() if "tmp" in p.name), [])
 
 

@@ -42,7 +42,8 @@ from dataforge.assets.rename_journal import (
     RENAME_TEMP_PREFIX,
     write_rename_journal,
 )
-from dataforge.library.contents import build_folder_response
+from dataforge.library.contents import build_folder_response_json
+from dataforge.library.wire import FolderResponse
 from dataforge.modules.editing.image import (
     apply_image_edit,
     read_image_edit_spec,
@@ -811,12 +812,14 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             )
 
             # 3. Opening the folder in the new version sees the old version's edit intact.
-            listing = build_folder_response(
-                root,
-                db=test_ctx.db,
-                changes=test_ctx.changes,
-                snapshots=test_ctx.snapshots,
-                remember_last=False,
+            listing = FolderResponse.model_validate_json(
+                build_folder_response_json(
+                    root,
+                    db=test_ctx.db,
+                    changes=test_ctx.changes,
+                    snapshots=test_ctx.snapshots,
+                    remember_last=False,
+                )
             )
             self.assertEqual(len(listing.items), 1)
             self.assertTrue(listing.items[0].edit.has_backup)
@@ -929,7 +932,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
             # Concurrent folder open, sweep, AND sibling edit must NEVER destroy photo_a.bak!
-            build_folder_response(
+            build_folder_response_json(
                 dataset,
                 db=ctx.db,
                 changes=ctx.changes,

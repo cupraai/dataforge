@@ -549,16 +549,6 @@ def issue_file_path(media_path: Path) -> Path:
     return media_path.with_name(media_path.name + ISSUE_SIDECAR_SUFFIX)
 
 
-def delete_issue_file(media_path: Path, *, changes: Changes) -> None:
-    issue_path = issue_file_path(media_path)
-    with changes.begin(
-        [issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
-    ) as change:
-        if not issue_path.is_file():
-            return
-        change.remove(issue_path, commit_point=True)
-
-
 _TYPOGRAPHIC_QUOTES = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"'})
 
 

@@ -10,7 +10,6 @@ import unittest
 from dataforge.modules.captions.constants import MAX_ISSUE_FIXES, MAX_RULE_FINDINGS
 from dataforge.modules.captions.files import (
     IssueSummary,
-    delete_issue_file,
     issue_file_path,
     load_issue_summary,
     normalize_issue_fixes,
@@ -347,7 +346,9 @@ class SidecarNamingTests(unittest.TestCase):
                 IssueSummary(["The caption omits the mountains."], [], True),
             )
 
-    def test_deleting_removes_only_this_file_findings(self) -> None:
+    def test_resolving_removes_only_this_file_findings(self) -> None:
+        from dataforge.modules.captions.files import read_caption, save_caption
+
         with TempMediaFolder() as root:
             media = write_media(root, "clip.png")
             stem_sharer = write_media(root, "clip.jpg")
@@ -366,7 +367,13 @@ class SidecarNamingTests(unittest.TestCase):
                 changes=_changes(),
             )
 
-            delete_issue_file(media, changes=_changes())
+            save_caption(
+                media,
+                "A mountain scene.",
+                base_revision=read_caption(media).revision,
+                resolve_issue=True,
+                changes=_changes(),
+            )
 
             self.assertFalse(issue_file_path(media).exists())
             self.assertTrue(issue_file_path(stem_sharer).is_file())

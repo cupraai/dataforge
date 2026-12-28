@@ -515,24 +515,6 @@ class CompanionRegistry:
         for path, updated in self.repoint_updates(source_media, target_media):
             write_bytes_atomic(path, updated)
 
-    def fingerprint_companions(self) -> tuple[Companion, ...]:
-        """All per-media companions tracked in folder fingerprints and item signatures."""
-        return tuple(
-            companion
-            for companion in self._items.values()
-            if companion.in_fingerprint and companion.leftover is None
-        )
-
-    def leftover_companions(
-        self, *, folder: str | None = None, all_folders: bool = False
-    ) -> tuple[Companion, ...]:
-        """Registered leftover rules, filtered to ``folder`` unless ``all_folders`` is True."""
-        return tuple(
-            companion
-            for companion in self._items.values()
-            if companion.leftover is not None and (all_folders or companion.folder == folder)
-        )
-
     def sweep_leftovers(
         self,
         folder: Path,

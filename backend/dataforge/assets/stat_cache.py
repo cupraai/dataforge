@@ -47,11 +47,6 @@ def cache_bucket_for(namespace: str) -> str:
     return _NAMESPACE_BUCKETS.get(namespace, namespace)
 
 
-def cache_limit_for(namespace: str) -> int:
-    bucket = cache_bucket_for(namespace)
-    return BUCKET_LIMITS.get(bucket, MAX_CACHE_ENTRIES)
-
-
 def cache_bucket_size(bucket: str) -> int:
     with _lock:
         store = _buckets.get(bucket)

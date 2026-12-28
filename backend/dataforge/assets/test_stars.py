@@ -28,12 +28,13 @@ from dataforge.assets.stars import (
 from dataforge.assets.transfer import transfer_media_with_sidecars
 from dataforge.library import starred as starred_contents
 from dataforge.library.constants import STARRED_VIEW_KEY
-from dataforge.library.contents import build_folder_changes, build_folder_response
+from dataforge.library.contents import build_folder_changes, build_folder_response_json
 from dataforge.library.display_settings import (
     get_gallery_display_settings,
     update_gallery_display_settings,
 )
 from dataforge.library.starred import build_starred_response
+from dataforge.library.wire import FolderResponse
 
 STARRED_US = 1_765_000_000_123_456
 STARRED_AT = starred_at_text(STARRED_US)
@@ -44,12 +45,14 @@ def _star(*paths: Path) -> None:
 
 
 def _starred(folder: Path) -> dict[str, str | None]:
-    listing = build_folder_response(
-        folder,
-        db=context.db,
-        changes=context.changes,
-        snapshots=context.snapshots,
-        remember_last=False,
+    listing = FolderResponse.model_validate_json(
+        build_folder_response_json(
+            folder,
+            db=context.db,
+            changes=context.changes,
+            snapshots=context.snapshots,
+            remember_last=False,
+        )
     )
     return {item.file.name: item.file.starred_at for item in listing.items}
 
@@ -89,12 +92,14 @@ class MediaStarTests(StarTestCase):
         with TempMediaFolder() as root:
             write_media(root, "a.png")
             starred = write_media(root, "b.png")
-            before = build_folder_response(
-                root,
-                db=context.db,
-                changes=context.changes,
-                snapshots=context.snapshots,
-                remember_last=False,
+            before = FolderResponse.model_validate_json(
+                build_folder_response_json(
+                    root,
+                    db=context.db,
+                    changes=context.changes,
+                    snapshots=context.snapshots,
+                    remember_last=False,
+                )
             ).revision
 
             _star(starred)

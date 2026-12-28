@@ -8,7 +8,6 @@ from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.numbered_files import (
     next_number,
     publish_numbered,
-    sweep_temporary_files,
     temporary_file,
 )
 from testing_fixtures import TempMediaFolder
@@ -57,15 +56,6 @@ class NumberedFileTests(unittest.TestCase):
             finally:
                 done.set()
                 writer.join()
-
-    def test_sweeping_removes_only_leftover_temporary_files(self) -> None:
-        with TempMediaFolder() as folder:
-            (folder / ".generate-abc.tmp").write_bytes(b"partial")
-            (folder / "shot_0001.png").write_bytes(b"kept")
-
-            sweep_temporary_files(folder)
-
-            self.assertEqual([entry.name for entry in folder.iterdir()], ["shot_0001.png"])
 
 
 if __name__ == "__main__":
