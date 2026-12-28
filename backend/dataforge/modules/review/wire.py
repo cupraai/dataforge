@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from dataforge.assets.wire import MediaDeleteResponse
-from dataforge.engine.wire import JobSelectionRequest, VideoFrameRate
+from dataforge.engine.wire import VideoFrameRate
 from dataforge.modules.review.constants import (
     DEFAULT_QUALITY_IMAGE_RESOLUTION,
     DEFAULT_QUALITY_MAX_SECONDS,
@@ -112,10 +112,6 @@ class FindDuplicatesJobSettings(BaseModel):
     threshold: DuplicateThreshold = "near"
 
 
-class FindDuplicatesStartRequest(JobSelectionRequest, FindDuplicatesJobSettings):
-    pass
-
-
 class CheckQualityJobSettings(_FiniteModel):
     """What the files will be trained at, so a finding is judged at that size and rate."""
 
@@ -135,7 +131,3 @@ class CheckQualityJobSettings(_FiniteModel):
         if self.min_seconds > self.max_seconds:
             raise ValueError("The shortest clip length must not exceed the longest")
         return self
-
-
-class CheckQualityStartRequest(JobSelectionRequest, CheckQualityJobSettings):
-    pass

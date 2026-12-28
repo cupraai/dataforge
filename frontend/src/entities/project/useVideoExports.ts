@@ -38,13 +38,13 @@ export function mergeExport(
 }
 
 /**
- * Applies one timeline export SSE event into the query cache.
- * Isolated here so switching `video_project_export` to `run_progress` in T3.9 is surgical.
+ * Applies one timeline export `run_progress` SSE event into the query cache.
  */
 export function applyVideoExportEvent(queryClient: QueryClient, event: ServerEvent): boolean {
-  if (event.type !== "video_project_export") return false;
+  if (event.type !== "run_progress" || event.kind !== "export" || !event.export) return false;
+  const exportState = event.export;
   queryClient.setQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY, (current) =>
-    mergeExport(current, event.export),
+    mergeExport(current, exportState),
   );
   return true;
 }

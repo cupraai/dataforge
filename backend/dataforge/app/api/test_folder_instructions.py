@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.app.catalog import get_default_catalog
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from dataforge.engine.manager import Job, JobStep, job_manager
 from dataforge.engine.wire import JobType
@@ -241,13 +241,13 @@ class InstructionsLockedByJobTests(unittest.TestCase):
     def run_job(
         self, folder: Path, job_type: JobType, status: str = "running", **params: object
     ) -> None:
-        reads = JOB_SPECS[job_type].instruction_files
+        op = get_default_catalog().get(job_type)
         job = Job(
             id=f"{job_type}-1",
             folder=str(folder),
             status=status,
             job_type=job_type,
-            instruction_files=reads(params) if reads else frozenset(),
+            instruction_files=op.instruction_files(op.settings.model_validate(params)),
         )
         patcher = patch.dict(job_manager._jobs, {job.id: job})
         patcher.start()

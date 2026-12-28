@@ -317,7 +317,6 @@ TRIM_VIDEO_OPERATION: Operation[TrimVideoRunSettings] = Operation(
     step_settings=TrimVideoRunSettings,
     undo_kind="originals",
     slot="cpu",
-    recover=sweep_edit_temp_files,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="trim-video",
 )

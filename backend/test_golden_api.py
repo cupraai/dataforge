@@ -1574,40 +1574,35 @@ class GoldenApiTests(unittest.TestCase):
             )
 
             # Read-only POST preview, analysis, and probe routes
-            results["POST /api/automation/auto-caption/preview"] = self._json_entry(
+            results["POST /api/operations/replace_captions/sample"] = self._json_entry(
                 client.post(
-                    _query("/api/automation/auto-caption/preview", path=dataset),
-                    json={"caption_format": "text"},
+                    _query("/api/operations/replace_captions/sample", path=dataset),
+                    json={
+                        "settings": {"mode": "replace", "search": "sky", "replacement": "horizon"}
+                    },
                 ),
                 norm,
             )
-            results["POST /api/automation/replace-captions/preview"] = self._json_entry(
+            results["POST /api/operations/resize/sample"] = self._json_entry(
                 client.post(
-                    _query("/api/automation/replace-captions/preview", path=dataset),
-                    json={"mode": "replace", "search": "sky", "replacement": "horizon"},
-                ),
-                norm,
-            )
-            results["POST /api/automation/resize/preview"] = self._json_entry(
-                client.post(
-                    _query("/api/automation/resize/preview", path=dataset),
+                    _query("/api/operations/resize/sample", path=dataset),
                     json={},
                 ),
                 norm,
             )
-            results["POST /api/automation/restore-captions/preview"] = self._json_entry(
+            results["POST /api/operations/restore_captions/sample"] = self._json_entry(
                 client.post(
-                    _query("/api/automation/restore-captions/preview", path=dataset),
+                    _query("/api/operations/restore_captions/sample", path=dataset),
                     json={},
                 ),
                 norm,
             )
             with _fake_vision_context(_EDIT_CAPTION_REPLY):
-                results["POST /api/automation/edit-captions/preview"] = self._json_entry(
+                results["POST /api/operations/edit_captions/sample"] = self._json_entry(
                     client.post(
-                        _query("/api/automation/edit-captions/preview", path=dataset),
+                        _query("/api/operations/edit_captions/sample", path=dataset),
                         json={
-                            "instruction": "Shorten to one sentence.",
+                            "settings": {"instruction": "Shorten to one sentence."},
                             "paths": [str(dataset / "city_night.jpg")],
                         },
                     ),
@@ -1836,8 +1831,15 @@ class GoldenApiTests(unittest.TestCase):
             s2: dict[str, Any] = {}
 
             def run_job(endpoint: str, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+                op_id = endpoint.replace("-", "_")
+                settings = dict(body)
+                payload: dict[str, Any] = {}
+                if "paths" in settings:
+                    payload["paths"] = settings.pop("paths")
+                if settings:
+                    payload["settings"] = settings
                 started = client.post(
-                    _query(f"/api/automation/{endpoint}", path=dataset), json=body
+                    _query(f"/api/operations/{op_id}/start", path=dataset), json=payload
                 )
                 self.assertEqual(started.status_code, 200, started.text)
                 job_id = started.json()["id"]
@@ -1845,15 +1847,17 @@ class GoldenApiTests(unittest.TestCase):
                 finished = client.get(f"/api/jobs/{job_id}")
                 return job_id, self._json_entry(finished, norm, id_namespace="job")
 
-            backup_id, s2["POST /api/automation/backup-captions"] = run_job("backup-captions", {})
-            set_id, s2["POST /api/automation/set-captions"] = run_job(
+            backup_id, s2["POST /api/operations/backup_captions/start"] = run_job(
+                "backup-captions", {}
+            )
+            set_id, s2["POST /api/operations/set_captions/start"] = run_job(
                 "set-captions", {"caption": "Golden fallback caption.", "overwrite": False}
             )
-            replace_id, s2["POST /api/automation/replace-captions"] = run_job(
+            replace_id, s2["POST /api/operations/replace_captions/start"] = run_job(
                 "replace-captions",
                 {"mode": "append", "replacement": " [golden]", "backup": False},
             )
-            _lint_id, s2["POST /api/automation/check-caption-rules"] = run_job(
+            _lint_id, s2["POST /api/operations/check_caption_rules/start"] = run_job(
                 "check-caption-rules", {}
             )
 
@@ -1877,12 +1881,12 @@ class GoldenApiTests(unittest.TestCase):
             s2["POST /api/jobs/{job_id}/cancel (completed)"] = self._json_entry(
                 client.post(f"/api/jobs/{set_id}/cancel"), norm, id_namespace="job"
             )
-            _restore_id, s2["POST /api/automation/restore-captions"] = run_job(
+            _restore_id, s2["POST /api/operations/restore_captions/start"] = run_job(
                 "restore-captions", {}
             )
 
             with _fake_vision_context(_AUTO_CAPTION_REPLY):
-                _auto_id, s2["POST /api/automation/auto-caption"] = run_job(
+                _auto_id, s2["POST /api/operations/auto_caption/start"] = run_job(
                     "auto-caption",
                     {
                         "thinking": "off",
@@ -1890,7 +1894,7 @@ class GoldenApiTests(unittest.TestCase):
                     },
                 )
             with _fake_vision_context(_VERIFY_CAPTION_REPLY):
-                _verify_id, s2["POST /api/automation/verify-captions"] = run_job(
+                _verify_id, s2["POST /api/operations/verify_captions/start"] = run_job(
                     "verify-captions",
                     {
                         "thinking": "off",
@@ -1898,7 +1902,7 @@ class GoldenApiTests(unittest.TestCase):
                     },
                 )
             with _fake_vision_context(_EDIT_CAPTION_REPLY):
-                _edit_id, s2["POST /api/automation/edit-captions"] = run_job(
+                _edit_id, s2["POST /api/operations/edit_captions/start"] = run_job(
                     "edit-captions",
                     {
                         "thinking": "off",
@@ -1949,11 +1953,11 @@ class GoldenApiTests(unittest.TestCase):
                 norm,
             )
             dup_start = client.post(
-                _query("/api/automation/find-duplicates", path=dataset),
-                json={"threshold": "near"},
+                _query("/api/operations/find_duplicates/start", path=dataset),
+                json={"settings": {"threshold": "near"}},
             )
             wait_for_job(dup_start.json()["id"])
-            s3["POST /api/automation/find-duplicates"] = self._json_entry(
+            s3["POST /api/operations/find_duplicates/start"] = self._json_entry(
                 client.get(f"/api/jobs/{dup_start.json()['id']}"), norm, id_namespace="job"
             )
             s3["POST /api/duplicates/resolve"] = self._json_entry(
@@ -2168,11 +2172,11 @@ class GoldenApiTests(unittest.TestCase):
                 norm,
             )
             rename_start = client.post(
-                _query("/api/automation/batch-rename", path=dataset / "sub_beta"),
-                json={"stem": "item", "start_number": 1},
+                _query("/api/operations/batch_rename/start", path=dataset / "sub_beta"),
+                json={"settings": {"stem": "item", "start_number": 1}},
             )
             wait_for_job(rename_start.json()["id"])
-            s5["POST /api/automation/batch-rename"] = self._json_entry(
+            s5["POST /api/operations/batch_rename/start"] = self._json_entry(
                 client.get(f"/api/jobs/{rename_start.json()['id']}"), norm, id_namespace="job"
             )
             client.post(_query("/api/folders/create", path=dataset, name="empty_del"))
@@ -2191,8 +2195,15 @@ class GoldenApiTests(unittest.TestCase):
             s6: dict[str, Any] = {}
 
             def run_job(endpoint: str, body: dict[str, Any]) -> dict[str, Any]:
+                op_id = endpoint.replace("-", "_")
+                settings = dict(body)
+                payload: dict[str, Any] = {}
+                if "paths" in settings:
+                    payload["paths"] = settings.pop("paths")
+                if settings:
+                    payload["settings"] = settings
                 started = client.post(
-                    _query(f"/api/automation/{endpoint}", path=dataset), json=body
+                    _query(f"/api/operations/{op_id}/start", path=dataset), json=payload
                 )
                 self.assertEqual(started.status_code, 200, started.text)
                 job_id = started.json()["id"]
@@ -2211,7 +2222,7 @@ class GoldenApiTests(unittest.TestCase):
             s6["GET /api/automation/watermark/image (stored)"] = _describe_binary_image(
                 client.get("/api/automation/watermark/image")
             )
-            s6["POST /api/automation/watermark"] = run_job(
+            s6["POST /api/operations/watermark/start"] = run_job(
                 "watermark",
                 {
                     "text_enabled": False,
@@ -2219,7 +2230,7 @@ class GoldenApiTests(unittest.TestCase):
                     "paths": [str(dataset / "city_night.jpg")],
                 },
             )
-            s6["POST /api/automation/resize"] = run_job(
+            s6["POST /api/operations/resize/start"] = run_job(
                 "resize",
                 {
                     "megapixels": 0.1,
@@ -2228,15 +2239,15 @@ class GoldenApiTests(unittest.TestCase):
                     "paths": [str(dataset / "forest_path.jpg")],
                 },
             )
-            s6["POST /api/automation/auto-adjust"] = run_job(
+            s6["POST /api/operations/auto_adjust/start"] = run_job(
                 "auto-adjust",
                 {"paths": [str(dataset / "no_caption.jpg")]},
             )
-            s6["POST /api/automation/strip-metadata"] = run_job(
+            s6["POST /api/operations/strip_metadata/start"] = run_job(
                 "strip-metadata",
                 {"paths": [str(dataset / "city_night.jpg")]},
             )
-            s6["POST /api/automation/split-video"] = run_job(
+            s6["POST /api/operations/split_video/start"] = run_job(
                 "split-video",
                 {
                     "mode": "interval",
@@ -2245,7 +2256,7 @@ class GoldenApiTests(unittest.TestCase):
                     "paths": [str(dataset / "beach_rays.mp4")],
                 },
             )
-            s6["POST /api/automation/trim-video"] = run_job(
+            s6["POST /api/operations/trim_video/start"] = run_job(
                 "trim-video",
                 {
                     "max_seconds": 1.0,
@@ -2253,18 +2264,18 @@ class GoldenApiTests(unittest.TestCase):
                     "paths": [str(dataset / "beach_rays.mp4")],
                 },
             )
-            s6["POST /api/automation/check-quality"] = run_job(
+            s6["POST /api/operations/check_quality/start"] = run_job(
                 "check-quality",
                 {"paths": [str(dataset / "city_night_small.jpg")]},
             )
-            s6["POST /api/automation/comfy-run (edit)"] = run_job(
+            s6["POST /api/operations/comfy_run/start (edit)"] = run_job(
                 "comfy-run",
                 {
                     "preset": "example_lanczos_2x",
                     "paths": [str(dataset / "no_caption.jpg")],
                 },
             )
-            s6["POST /api/automation/comfy-run (generate)"] = run_job(
+            s6["POST /api/operations/comfy_run/start (generate)"] = run_job(
                 "comfy-run",
                 {
                     "preset": "example_solid_color",

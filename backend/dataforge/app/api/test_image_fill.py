@@ -108,19 +108,32 @@ class StartTests(FillRouteCase):
         self.assertEqual(job_manager.list_direct("image_fill"), [])
 
     def test_an_accepted_start_reports_its_operation(self) -> None:
-        response = client.post(url(path=str(self.media)), json=self.body())
+        from dataforge.app.wire import RunProgressEvent
 
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertEqual(payload["path"], str(self.media))
-        self.assertEqual(payload["preset"], "quality")
-        self.assertRegex(payload["id"], r"^[0-9a-f]{32}$")
-        for _ in range(500):
-            state = client.get(url("/operation", id=payload["id"])).json()
-            if state["status"] == "failed":
-                break
+        published: list[tuple[list[str], dict]] = []
+        with patch(
+            "dataforge.modules.editing.fill.operations.events.publish_to_tabs",
+            side_effect=lambda tabs, event: published.append((list(tabs), event)),
+        ):
+            response = client.post(url(path=str(self.media), tab="tab-fill"), json=self.body())
+
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            self.assertEqual(payload["path"], str(self.media))
+            self.assertEqual(payload["preset"], "quality")
+            self.assertRegex(payload["id"], r"^[0-9a-f]{32}$")
+            for _ in range(500):
+                state = client.get(url("/operation", id=payload["id"])).json()
+                if state["status"] == "failed":
+                    break
         self.assertEqual(state["status"], "failed")
         self.assertIn("not reachable", state["error"])
+        self.assertTrue(published)
+        for tabs, event in published:
+            self.assertEqual(tabs, ["tab-fill"])
+            self.assertEqual(event["type"], "run_progress")
+            self.assertEqual(event["kind"], "fill")
+            RunProgressEvent.model_validate(event)
 
 
 class OperationTests(FillRouteCase):

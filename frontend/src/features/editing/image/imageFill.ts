@@ -1,4 +1,5 @@
 import { postJson, requestJson } from "@/shared/api/http";
+import { serverEventsTabId } from "@/shared/api/eventStream";
 import type {
   FillPresetsResponse,
   ImageFillOperationResponse,
@@ -15,7 +16,7 @@ export async function startImageFill(
   mediaPath: string,
   request: ImageFillRequest,
 ): Promise<ImageFillOperationResponse> {
-  const params = new URLSearchParams({ path: mediaPath });
+  const params = new URLSearchParams({ path: mediaPath, tab: serverEventsTabId() });
   return postJson<ImageFillOperationResponse>(`${FILL_URL}?${params}`, request);
 }
 

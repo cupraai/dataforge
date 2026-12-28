@@ -5,11 +5,13 @@ from pydantic import BaseModel, Field
 from dataforge.app.constants import DEFAULT_GALLERY_CARD_ACTIONS
 from dataforge.assets.wire import FolderCoverOrder, StarsEvent
 from dataforge.engine.wire import (
-    JobEvent,
     JobHistoryStatus,
+    JobResponse,
     JobsRemovedEvent,
+    JobStatus,
     JobType,
     NotificationEvent,
+    RunProgressKind,
 )
 from dataforge.library.wire import (
     BatchRenameJobSettings,
@@ -26,11 +28,10 @@ from dataforge.modules.captions.wire import (
     VerifyCaptionsJobSettings,
 )
 from dataforge.modules.editing.wire import (
-    AudioEditEvent,
+    ImageFillOperationResponse,
     ResizeJobSettings,
     SplitVideoJobSettings,
     TrimVideoJobSettings,
-    VideoEditEvent,
     WatermarkJobSettings,
 )
 from dataforge.modules.generation.wire import (
@@ -39,9 +40,9 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseJobSettings,
 )
 from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
-from dataforge.modules.timeline.wire import VideoProjectExportEvent
+from dataforge.modules.timeline.wire import VideoProjectExportState
 from dataforge.modules.training.wire import ExternalJobsEvent
-from dataforge.platform.wire import FfmpegSource, HeartbeatEvent, ResyncEvent
+from dataforge.platform.wire import FfmpegSource, HeartbeatEvent, ResyncEvent, _FiniteModel
 
 
 class HealthResponse(BaseModel):
@@ -232,17 +233,34 @@ class AutomationSettingsResponse(BaseModel):
     comfy_showcase: ComfyShowcaseJobSettings = Field(default_factory=ComfyShowcaseJobSettings)
 
 
+class RunProgressEvent(_FiniteModel):
+    """Unified full-snapshot progress event for queued jobs, exports, edits, and fills."""
+
+    type: Literal["run_progress"] = "run_progress"
+    kind: RunProgressKind
+    id: str
+    operation: str
+    revision: int
+    status: JobStatus
+    folder: str
+    target: str | None = None
+    progress: float | None = None
+    seconds: float | None = None
+    duration: float | None = None
+    error: str | None = None
+    job: JobResponse | None = None
+    export: VideoProjectExportState | None = None
+    fill: ImageFillOperationResponse | None = None
+
+
 type ServerEvent = Annotated[
-    JobEvent
+    RunProgressEvent
     | JobsRemovedEvent
     | ExternalJobsEvent
     | HeartbeatEvent
     | FolderEvent
     | ComfyPresetsEvent
     | StarsEvent
-    | VideoEditEvent
-    | AudioEditEvent
-    | VideoProjectExportEvent
     | NotificationEvent
     | ResyncEvent,
     Field(discriminator="type"),

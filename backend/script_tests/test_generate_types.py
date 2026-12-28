@@ -11,7 +11,12 @@ from unittest.mock import patch
 from pydantic import BaseModel
 
 from dataforge.app import contract
-from dataforge.modules.captions.wire import EditCaptionsPreviewResponse
+from dataforge.modules.captions.wire import (
+    EditCaptionsPreviewResponse,
+    ReplaceCaptionsPreviewResponse,
+    RestoreCaptionsPreviewResponse,
+)
+from dataforge.modules.editing.wire import ResizePreviewResponse
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -45,10 +50,14 @@ class GenerateTypesSampleContractTests(unittest.TestCase):
     def test_catalog_maps_expose_sample_response_models(self) -> None:
         ids, _settings, _remembered, _step, sample_models = contract.operation_catalog_type_maps()
         self.assertEqual(len(ids), 19)
-        self.assertIs(sample_models["edit_captions"], EditCaptionsPreviewResponse)
+        expected = {
+            "edit_captions": EditCaptionsPreviewResponse,
+            "replace_captions": ReplaceCaptionsPreviewResponse,
+            "restore_captions": RestoreCaptionsPreviewResponse,
+            "resize": ResizePreviewResponse,
+        }
         for op_id in ids:
-            if op_id != "edit_captions":
-                self.assertIsNone(sample_models[op_id])
+            self.assertIs(sample_models[op_id], expected.get(op_id))
 
     def test_render_emits_operation_sample_response_and_unreferenced_sample_models(self) -> None:
         generate_types = _load_generate_types()

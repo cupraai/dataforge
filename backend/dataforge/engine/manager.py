@@ -30,7 +30,6 @@ from dataforge.engine.model import (
     JOB_TYPES,
     DirectLimitError,
     Job,
-    JobSpec,
     JobStep,
     JobUndoError,
     QueuedRun,
@@ -76,7 +75,6 @@ __all__ = [
     "DirectLimitError",
     "Job",
     "JobManager",
-    "JobSpec",
     "JobStep",
     "JobUndoError",
     "QueuedRun",
@@ -181,7 +179,6 @@ class JobManager:
         catalog = self._catalog()
         rules = catalog.outcome_rules()
         for stored in self._store.recover_stale_jobs():
-            self._recover_folder(Job.from_dict(stored), catalog)
             self._announcer.notify_outcome(stored, rules=rules)
 
     def acquire_slot(
@@ -217,7 +214,7 @@ class JobManager:
             typed_settings=validated,
             as_step=normalized_scope.as_step,
         )
-        prepared = self._prepare_step(op, normalized_scope, validated, step.params)
+        prepared = self._prepare_step(op, normalized_scope, validated)
         jobs, start_now = self._register_jobs(folder, [step], first_prepared=prepared)
         if start_now is not None:
             self._spawn_worker(start_now)
@@ -473,7 +470,7 @@ class JobManager:
         op = self._get_operation(job_type)
         typed = _validate_operation_settings(op, params)
         scope = Scope(folder=folder, files=_selected_paths(params))
-        prepared = self._prepare_step(op, scope, typed, params)
+        prepared = self._prepare_step(op, scope, typed)
 
         step = JobStep(
             job_type,
@@ -507,7 +504,7 @@ class JobManager:
             requested=first.paths,
             as_step=True,
         )
-        prepared = self._prepare_step(first_op, first_scope, first_typed, first.params)
+        prepared = self._prepare_step(first_op, first_scope, first_typed)
 
         run_tag: dict[str, object] = {"id": uuid.uuid4().hex, "name": name}
         jobs, start_now = self._register_jobs(folder, steps, run_tag, first_prepared=prepared)
@@ -560,7 +557,7 @@ class JobManager:
                 requested=stopped.paths,
                 as_step=True,
             )
-            prepared = self._prepare_step(first_op, first_scope, first_typed, steps[0].params)
+            prepared = self._prepare_step(first_op, first_scope, first_typed)
 
             run_tag = {"id": run.get("id"), "name": run.get("name")}
             steps_total = run.get("steps")
@@ -766,7 +763,6 @@ class JobManager:
         tab: str | None = None,
         direct: bool = False,
         folder: Path | None = None,
-        legacy_params: dict[str, object] | None = None,
     ) -> RunContext:
         return RunContext(
             run_id=run_id,
@@ -780,7 +776,6 @@ class JobManager:
             thinking_recorder=_noop_thinking if direct else partial(self._record_thinking, run_id),
             tab=tab,
             folder_view=ScanFolderView(folder) if folder is not None else None,
-            legacy_params=legacy_params,
         )
 
     def _prepare_step(
@@ -788,7 +783,6 @@ class JobManager:
         op: Operation[Any],
         scope: Scope,
         settings: BaseModel,
-        raw_params: dict[str, object],
     ) -> object:
         if op.prepare is None:
             return None
@@ -798,7 +792,6 @@ class JobManager:
             on_progress=None,
             direct=True,
             folder=scope.folder,
-            legacy_params=raw_params,
         )
         return op.prepare(ctx, scope, settings)
 
@@ -812,16 +805,6 @@ class JobManager:
             job = self._jobs.get(job_id)
             if job is not None:
                 job.undoable = True
-
-    def _recover_folder(self, job: Job, catalog: Catalog) -> None:
-        """A queued job never started, so it left nothing half done."""
-        op = catalog.maybe_get(job.job_type)
-        if op is None or op.recover is None or job.started_at is None:
-            return
-        try:
-            op.recover(Path(job.folder))
-        except Exception:
-            logger.exception("Could not repair %s after its interrupted job", job.folder)
 
     def _spawn_worker(self, run: QueuedRun, *, revalidate: bool = False) -> None:
         prefix = run.operation.thread_prefix or run.operation.id.replace("_", "-")
@@ -946,7 +929,6 @@ class JobManager:
             cancel_event=cancel_event,
             scope=scope,
             settings=typed,
-            raw_params=params,
             prepared=prepared,
             has_prepared=has_prepared,
         )
@@ -994,7 +976,6 @@ class JobManager:
                 cancel_event=cancel_event,
                 on_progress=self._progress_callback(job_id),
                 folder=run.folder,
-                legacy_params=run.raw_params,
             )
             try:
                 prepared = run.prepared

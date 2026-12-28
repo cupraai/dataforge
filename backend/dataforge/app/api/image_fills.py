@@ -65,15 +65,16 @@ def read_fill_presets() -> FillPresetsResponse:
 @router.post("/media/image-fill", response_model=ImageFillOperationResponse)
 def start_image_fill(
     path: str = Query(..., description="Absolute path to an image file"),
+    tab: str = Query("", description="Client tab id, so progress reaches the right stream"),
     body: ImageFillRequest = ...,
 ) -> ImageFillOperationResponse:
-    """Poll the operation for its result."""
+    """Subscribe to ``run_progress`` or poll the operation for its result."""
     media = resolve_editable_image(path)
 
     try:
         # Refused before a generation runs; keeping its result would be refused anyway.
         refuse_animated_webp(original_path_for(media))
-        return start_fill(media, body)
+        return start_fill(media, body, tab=tab or None)
     except (AnimatedImageError, FillMaskError, ImageReadError, ComfyWorkflowError, OSError) as exc:
         raise _http_error(exc, _IMAGE_FILL_ERRORS) from exc
 

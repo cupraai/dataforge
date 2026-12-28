@@ -15,45 +15,45 @@ from dataforge.app.operation_settings import (
     remember_job_settings,
 )
 from dataforge.app.wire import AutomationSettingsResponse
-from dataforge.library.wire import BatchRenameStartRequest
+from dataforge.library.wire import BatchRenameJobSettings
 from dataforge.modules.captions.wire import (
-    AutoCaptionStartRequest,
-    BackupCaptionsStartRequest,
-    EditCaptionsStartRequest,
-    ReplaceCaptionsStartRequest,
-    SetCaptionsStartRequest,
-    VerifyCaptionsStartRequest,
+    AutoCaptionJobSettings,
+    BackupCaptionsJobSettings,
+    EditCaptionsJobSettings,
+    ReplaceCaptionsJobSettings,
+    SetCaptionsJobSettings,
+    VerifyCaptionsJobSettings,
 )
 from dataforge.modules.editing.wire import (
-    ResizeStartRequest,
-    SplitVideoStartRequest,
-    TrimVideoStartRequest,
-    WatermarkStartRequest,
+    ResizeJobSettings,
+    SplitVideoJobSettings,
+    TrimVideoJobSettings,
+    WatermarkJobSettings,
 )
 from dataforge.modules.generation.wire import (
+    ComfyRunRunSettings,
     ComfyRunSettingsResponse,
-    ComfyRunStartRequest,
-    ComfyShowcaseStartRequest,
+    ComfyShowcaseJobSettings,
 )
-from dataforge.modules.review.wire import CheckQualityStartRequest, FindDuplicatesStartRequest
+from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
 from dataforge.platform.db import get_connection
 
-#: Every job whose dialog has per-folder settings, paired with the start request carrying them.
-START_REQUESTS = {
-    "auto_caption": AutoCaptionStartRequest,
-    "set_captions": SetCaptionsStartRequest,
-    "replace_captions": ReplaceCaptionsStartRequest,
-    "backup_captions": BackupCaptionsStartRequest,
-    "verify_captions": VerifyCaptionsStartRequest,
-    "edit_captions": EditCaptionsStartRequest,
-    "batch_rename": BatchRenameStartRequest,
-    "find_duplicates": FindDuplicatesStartRequest,
-    "check_quality": CheckQualityStartRequest,
-    "watermark": WatermarkStartRequest,
-    "resize": ResizeStartRequest,
-    "split_video": SplitVideoStartRequest,
-    "trim_video": TrimVideoStartRequest,
-    "comfy_showcase": ComfyShowcaseStartRequest,
+#: Every job whose dialog has per-folder settings, paired with its settings model.
+SETTINGS_MODELS = {
+    "auto_caption": AutoCaptionJobSettings,
+    "set_captions": SetCaptionsJobSettings,
+    "replace_captions": ReplaceCaptionsJobSettings,
+    "backup_captions": BackupCaptionsJobSettings,
+    "verify_captions": VerifyCaptionsJobSettings,
+    "edit_captions": EditCaptionsJobSettings,
+    "batch_rename": BatchRenameJobSettings,
+    "find_duplicates": FindDuplicatesJobSettings,
+    "check_quality": CheckQualityJobSettings,
+    "watermark": WatermarkJobSettings,
+    "resize": ResizeJobSettings,
+    "split_video": SplitVideoJobSettings,
+    "trim_video": TrimVideoJobSettings,
+    "comfy_showcase": ComfyShowcaseJobSettings,
 }
 
 
@@ -81,13 +81,12 @@ class RegistryShapeTests(unittest.TestCase):
 
     def test_every_job_with_a_dialog_is_registered(self) -> None:
         # If a tenth dialog appears and forgets to register, this is where it fails.
-        self.assertEqual(set(JOB_SETTINGS_MODELS), set(START_REQUESTS))
+        self.assertEqual(set(JOB_SETTINGS_MODELS), set(SETTINGS_MODELS))
 
-    def test_every_start_request_inherits_its_settings_model(self) -> None:
-        # This is what makes the ``include=`` slice in ``remember_job_settings`` total.
-        for job_type, start in START_REQUESTS.items():
+    def test_every_registered_model_matches_its_wire_settings(self) -> None:
+        for job_type, model in SETTINGS_MODELS.items():
             with self.subTest(job_type=job_type):
-                self.assertTrue(issubclass(start, JOB_SETTINGS_MODELS[job_type]))
+                self.assertIs(model, JOB_SETTINGS_MODELS[job_type])
 
     def test_the_destructive_fields_are_never_part_of_any_settings_model(self) -> None:
         stored = {name for model in JOB_SETTINGS_MODELS.values() for name in model.model_fields}
@@ -109,8 +108,8 @@ class RememberJobSettingsTests(unittest.TestCase):
     def tearDown(self) -> None:
         _clear()
 
-    def test_it_stores_only_the_settings_slice_of_a_start_request(self) -> None:
-        body = BatchRenameStartRequest(paths=[r"C:\Photos\one.png"], stem="shot", start_number=7)
+    def test_it_stores_only_the_settings_slice_of_a_request(self) -> None:
+        body = BatchRenameJobSettings(stem="shot", start_number=7)
 
         remember_job_settings("batch_rename", body, folder_path=r"C:\Photos")
 
@@ -128,7 +127,7 @@ class RememberJobSettingsTests(unittest.TestCase):
 
         remember_job_settings(
             "verify_captions",
-            VerifyCaptionsStartRequest(thinking="off"),
+            VerifyCaptionsJobSettings(thinking="off"),
             folder_path=r"C:\Photos",
         )
 
@@ -141,7 +140,7 @@ class RememberJobSettingsTests(unittest.TestCase):
         for job_type in ("strip_metadata", "restore_captions", "not_a_job"):
             with self.subTest(job_type=job_type):
                 remember_job_settings(
-                    job_type, SetCaptionsStartRequest(caption="x"), folder_path=r"C:\Photos"
+                    job_type, SetCaptionsJobSettings(caption="x"), folder_path=r"C:\Photos"
                 )
 
                 self.assertEqual(
@@ -150,10 +149,10 @@ class RememberJobSettingsTests(unittest.TestCase):
 
     def test_settings_are_scoped_to_their_folder(self) -> None:
         remember_job_settings(
-            "set_captions", SetCaptionsStartRequest(caption="lake"), folder_path=r"C:\Photos"
+            "set_captions", SetCaptionsJobSettings(caption="lake"), folder_path=r"C:\Photos"
         )
         remember_job_settings(
-            "set_captions", SetCaptionsStartRequest(caption="city"), folder_path=r"C:\Renders"
+            "set_captions", SetCaptionsJobSettings(caption="city"), folder_path=r"C:\Renders"
         )
 
         self.assertEqual(
@@ -166,7 +165,7 @@ class RememberJobSettingsTests(unittest.TestCase):
     def test_an_untouched_folder_reads_the_most_recent_settings(self) -> None:
         remember_job_settings(
             "find_duplicates",
-            FindDuplicatesStartRequest(threshold="loose"),
+            FindDuplicatesJobSettings(threshold="loose"),
             folder_path=r"C:\Photos",
         )
 
@@ -198,7 +197,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
     def _remember(self, folder_path: str = r"C:\Photos", **settings: object) -> None:
         remember_job_settings(
             COMFY_RUN_JOB_TYPE,
-            ComfyRunStartRequest.model_validate(settings),
+            ComfyRunRunSettings.model_validate(settings),
             folder_path=folder_path,
         )
 
@@ -235,7 +234,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
         self.assertEqual(stored.by_preset["upscale"].prompt_text, "crisp")
 
     def test_it_never_stores_the_selection(self) -> None:
-        self._remember(preset="upscale", paths=[r"C:\Photos\one.png"])
+        self._remember(preset="upscale")
 
         self.assertNotIn("paths", self._stored().by_preset["upscale"].model_dump())
 

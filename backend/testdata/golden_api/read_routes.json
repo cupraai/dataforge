@@ -1170,7 +1170,6 @@
     "body": {
       "operations": [
         {
-          "has_sample": false,
           "id": "auto_caption",
           "label": "Auto-caption",
           "needs": "vision",
@@ -1181,7 +1180,6 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": false,
           "id": "set_captions",
           "label": "Set captions",
           "needs": null,
@@ -1192,7 +1190,6 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": true,
           "id": "replace_captions",
           "label": "Find & replace",
           "needs": null,
@@ -1203,7 +1200,6 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": true,
           "id": "edit_captions",
           "label": "Edit captions",
           "needs": "vision",
@@ -1214,7 +1210,6 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": false,
           "id": "check_caption_rules",
           "label": "Lint captions",
           "needs": null,
@@ -1225,7 +1220,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "verify_captions",
           "label": "Verify captions",
           "needs": "vision",
@@ -1236,7 +1230,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "find_duplicates",
           "label": "Find duplicates",
           "needs": null,
@@ -1247,7 +1240,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "check_quality",
           "label": "Check quality",
           "needs": null,
@@ -1258,7 +1250,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "auto_adjust",
           "label": "Auto-adjust",
           "needs": null,
@@ -1269,7 +1260,6 @@
           "undo_note": "Originals are kept"
         },
         {
-          "has_sample": true,
           "id": "resize",
           "label": "Resize",
           "needs": null,
@@ -1280,7 +1270,6 @@
           "undo_note": "Originals are kept"
         },
         {
-          "has_sample": false,
           "id": "trim_video",
           "label": "Trim to length",
           "needs": null,
@@ -1291,7 +1280,6 @@
           "undo_note": "Originals are kept"
         },
         {
-          "has_sample": false,
           "id": "split_video",
           "label": "Split into clips",
           "needs": null,
@@ -1302,7 +1290,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "watermark",
           "label": "Watermark",
           "needs": null,
@@ -1313,7 +1300,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "batch_rename",
           "label": "Rename",
           "needs": null,
@@ -1324,7 +1310,6 @@
           "undo_note": "Cannot be undone"
         },
         {
-          "has_sample": false,
           "id": "strip_metadata",
           "label": "Strip metadata",
           "needs": null,
@@ -1335,7 +1320,6 @@
           "undo_note": "Cannot be undone"
         },
         {
-          "has_sample": false,
           "id": "backup_captions",
           "label": "Backup captions",
           "needs": null,
@@ -1346,7 +1330,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": true,
           "id": "restore_captions",
           "label": "Restore captions",
           "needs": null,
@@ -1357,7 +1340,6 @@
           "undo_note": "Can be undone from Activity"
         },
         {
-          "has_sample": false,
           "id": "comfy_run",
           "label": "Run ComfyUI workflow",
           "needs": "comfy",
@@ -1368,7 +1350,6 @@
           "undo_note": "Captions and media stay as they are"
         },
         {
-          "has_sample": false,
           "id": "comfy_showcase",
           "label": "LoRA showcase",
           "needs": "comfy",
@@ -2697,27 +2678,6 @@
     },
     "status": 200
   },
-  "POST /api/automation/auto-caption/preview": {
-    "body": {
-      "complete": 0,
-      "drafts": 5,
-      "from_scratch": 2,
-      "long_enough": 0,
-      "outcomes": {
-        "<dataset>/beach_rays.mp4": "draft",
-        "<dataset>/city_night.jpg": "draft",
-        "<dataset>/city_night_small.jpg": "draft",
-        "<dataset>/forest_path.jpg": "draft",
-        "<dataset>/mountains.mp4": "from_scratch",
-        "<dataset>/no_caption.jpg": "from_scratch",
-        "<dataset>/sunset.jpg": "draft"
-      },
-      "total": 7,
-      "unreadable": 0,
-      "videos": 0
-    },
-    "status": 200
-  },
   "POST /api/automation/comfy-process/map": {
     "body": {
       "branch": {
@@ -2766,123 +2726,6 @@
       },
       "error": null,
       "name": "example_lanczos_2x"
-    },
-    "status": 200
-  },
-  "POST /api/automation/edit-captions/preview": {
-    "body": {
-      "samples": [
-        {
-          "after": "Elevated twilight view of a glowing modern skyline reflected across dark harbour water.",
-          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "error": null,
-          "name": "city_night.jpg"
-        }
-      ]
-    },
-    "status": 200
-  },
-  "POST /api/automation/replace-captions/preview": {
-    "body": {
-      "error": null,
-      "folder": "<dataset>",
-      "matched": 3,
-      "matched_paths": [
-        "<dataset>/city_night.jpg",
-        "<dataset>/city_night_small.jpg",
-        "<dataset>/sunset.jpg"
-      ],
-      "samples": [
-        {
-          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
-          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "name": "city_night.jpg"
-        },
-        {
-          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
-          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "name": "city_night_small.jpg"
-        },
-        {
-          "after": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the horizon, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear horizon fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
-          "before": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
-          "name": "sunset.jpg"
-        }
-      ],
-      "total": 7
-    },
-    "status": 200
-  },
-  "POST /api/automation/resize/preview": {
-    "body": {
-      "sources": {
-        "<dataset>/mountains.mp4": {
-          "fit": null,
-          "frame_rate": null,
-          "height": 478,
-          "scale": 1.0,
-          "width": 612
-        }
-      }
-    },
-    "status": 200
-  },
-  "POST /api/automation/restore-captions/preview": {
-    "body": {
-      "changed": 5,
-      "missing": 0,
-      "orphaned": 0,
-      "samples": [
-        {
-          "backup": "A video of a beach at sunset, with the sun peaking just above the clouds.",
-          "current": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
-          "error": null,
-          "name": "beach_rays.mp4",
-          "path": "<dataset>/beach_rays.mp4",
-          "revision": "ae08d089a1a11d1b",
-          "version": "1790762696835973000-85440"
-        },
-        {
-          "backup": "A city skyline at night.",
-          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "error": null,
-          "name": "city_night.jpg",
-          "path": "<dataset>/city_night.jpg",
-          "revision": "5bdc8582efd2687b",
-          "version": "1767225600000000000-43217"
-        },
-        {
-          "backup": "Urban skyline at blue hour with lights twinkling across the downtown district.",
-          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
-          "error": null,
-          "name": "city_night_small.jpg",
-          "path": "<dataset>/city_night_small.jpg",
-          "revision": "5bdc8582efd2687b",
-          "version": "1767225600000000000-15219"
-        },
-        {
-          "backup": "A forest path covered in snow, dappled sunlight filtering through the canopy.",
-          "current": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
-          "error": null,
-          "name": "forest_path.jpg",
-          "path": "<dataset>/forest_path.jpg",
-          "revision": "86396eaad5c83f39",
-          "version": "1767225600000000000-103103"
-        },
-        {
-          "backup": "{\n  \"high_level_description\": \"The sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
-          "current": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
-          "error": null,
-          "name": "sunset.jpg",
-          "path": "<dataset>/sunset.jpg",
-          "revision": "d1b5349411a6b64d",
-          "version": "1767225600000000000-23917"
-        }
-      ],
-      "total": 5,
-      "unchanged": 0,
-      "unchanged_paths": [],
-      "updated_at": "<timestamp>"
     },
     "status": 200
   },
@@ -2971,6 +2814,123 @@
         "warmth": 0.0,
         "white_point": 0.5
       }
+    },
+    "status": 200
+  },
+  "POST /api/operations/edit_captions/sample": {
+    "body": {
+      "samples": [
+        {
+          "after": "Elevated twilight view of a glowing modern skyline reflected across dark harbour water.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night.jpg"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "POST /api/operations/replace_captions/sample": {
+    "body": {
+      "error": null,
+      "folder": "<dataset>",
+      "matched": 3,
+      "matched_paths": [
+        "<dataset>/city_night.jpg",
+        "<dataset>/city_night_small.jpg",
+        "<dataset>/sunset.jpg"
+      ],
+      "samples": [
+        {
+          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "name": "city_night.jpg"
+        },
+        {
+          "after": "Urban horizonline at blue hour with lights beginning to twinkle across the downtown district.",
+          "before": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "name": "city_night_small.jpg"
+        },
+        {
+          "after": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the horizon, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear horizon fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "before": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "name": "sunset.jpg"
+        }
+      ],
+      "total": 7
+    },
+    "status": 200
+  },
+  "POST /api/operations/resize/sample": {
+    "body": {
+      "sources": {
+        "<dataset>/mountains.mp4": {
+          "fit": null,
+          "frame_rate": null,
+          "height": 478,
+          "scale": 1.0,
+          "width": 612
+        }
+      }
+    },
+    "status": 200
+  },
+  "POST /api/operations/restore_captions/sample": {
+    "body": {
+      "changed": 5,
+      "missing": 0,
+      "orphaned": 0,
+      "samples": [
+        {
+          "backup": "A video of a beach at sunset, with the sun peaking just above the clouds.",
+          "current": "A video of a beach at sunset, with the sun peaking just above the clouds at the horizon.",
+          "error": null,
+          "name": "beach_rays.mp4",
+          "path": "<dataset>/beach_rays.mp4",
+          "revision": "ae08d089a1a11d1b",
+          "version": "1790762696835973000-85440"
+        },
+        {
+          "backup": "A city skyline at night.",
+          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night.jpg",
+          "path": "<dataset>/city_night.jpg",
+          "revision": "5bdc8582efd2687b",
+          "version": "1767225600000000000-43217"
+        },
+        {
+          "backup": "Urban skyline at blue hour with lights twinkling across the downtown district.",
+          "current": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "error": null,
+          "name": "city_night_small.jpg",
+          "path": "<dataset>/city_night_small.jpg",
+          "revision": "5bdc8582efd2687b",
+          "version": "1767225600000000000-15219"
+        },
+        {
+          "backup": "A forest path covered in snow, dappled sunlight filtering through the canopy.",
+          "current": "A winding forest path covered in snow, dappled sunlight filtering through the canopy.",
+          "error": null,
+          "name": "forest_path.jpg",
+          "path": "<dataset>/forest_path.jpg",
+          "revision": "86396eaad5c83f39",
+          "version": "1767225600000000000-103103"
+        },
+        {
+          "backup": "{\n  \"high_level_description\": \"The sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "current": "{\n  \"high_level_description\": \"A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.\",\n  \"style_description\": {\n    \"aesthetics\": \"serene, minimal, warm\",\n    \"lighting\": \"low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water\",\n    \"photo\": \"wide landscape shot at eye level, centered horizon, soft focus in the haze\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#E9A866\",\n      \"#D9B48A\",\n      \"#FFE7A8\",\n      \"#3D3A44\",\n      \"#55453D\",\n      \"#C98A4E\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [345, 490, 420, 570],\n        \"desc\": \"Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [375, 0, 505, 1000],\n        \"desc\": \"Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it.\"\n      },\n      {\n        \"type\": \"obj\",\n        \"bbox\": [515, 405, 780, 655],\n        \"desc\": \"Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame.\"\n      }\n    ]\n  }\n}",
+          "error": null,
+          "name": "sunset.jpg",
+          "path": "<dataset>/sunset.jpg",
+          "revision": "d1b5349411a6b64d",
+          "version": "1767225600000000000-23917"
+        }
+      ],
+      "total": 5,
+      "unchanged": 0,
+      "unchanged_paths": [],
+      "updated_at": "<timestamp>"
     },
     "status": 200
   },

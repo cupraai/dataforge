@@ -190,11 +190,6 @@ def _replace_with_bytes(
             temp_path.unlink(missing_ok=True)
 
 
-def sweep_strip_leftovers(folder: Path) -> None:
-    """Sweep interrupted strip writes and leftover temp markers in ``folder``."""
-    current_changes().sweep(folder)
-
-
 def strip_jpeg_segments(data: bytes, *, orientation: int = 1) -> bytes:
     """Drop APPn and COM segments; a Pillow round-trip would re-encode the scan."""
     if not data.startswith(JPEG_SOI):
@@ -568,7 +563,6 @@ STRIP_METADATA_OPERATION: Operation[StripMetadataJobSettings] = Operation(
     undo=None,
     undo_kind="irreversible",
     slot=None,
-    recover=sweep_strip_leftovers,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="strip-metadata",
 )

@@ -268,7 +268,6 @@ class EditingOperationContractTests(unittest.TestCase):
                 self.assertIs(op.sample_response, sample_resp)
                 self.assertEqual(op.memory is not None, has_mem)
                 self.assertIsNotNone(op.step_settings)
-                self.assertIsNotNone(op.recover)
 
         folder_key = "/editing-memory-test"
         assert RESIZE_OPERATION.memory is not None

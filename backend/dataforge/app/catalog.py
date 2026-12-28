@@ -159,7 +159,6 @@ def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse
                 needs=op.needs,
                 step_eligible=op.step_settings is not None,
                 step_last=op.step_last,
-                has_sample=op.sample_mode != "none",
                 sample_mode=op.sample_mode,
             )
             for op in resolved.queued_operations()

@@ -6,7 +6,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dataforge.assets.edit_state import has_backup, original_path_for, sweep_edit_temp_files
+from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import probe_source
 from dataforge.assets.stat_cache import cached_by_stat
@@ -498,7 +498,6 @@ RESIZE_OPERATION: Operation[ResizeRunSettings] = Operation(
     undo=None,
     undo_kind="originals",
     slot="cpu",
-    recover=sweep_edit_temp_files,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="resize",
 )

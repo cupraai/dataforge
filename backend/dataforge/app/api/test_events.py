@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.app.api.events import stream_events
+from dataforge.app.wire import RunProgressEvent
 from dataforge.engine.notifications_store import (
     clear_notifications_for_tests,
     init_notifications_table,
@@ -37,9 +38,10 @@ async def _await_terminal_job_event(subscriber, job_id: str, timeout: float = 10
 
     while monotonic() < deadline:
         event = await subscriber.next_event(1.0)
-        if event is None or event.get("type") != "job":
+        if event is None or event.get("type") != "run_progress" or event.get("kind") != "job":
             continue
 
+        RunProgressEvent.model_validate(event)
         job = event["job"]
         if job["id"] == job_id and job["status"] not in {"queued", "running"}:
             return job
@@ -80,7 +82,9 @@ class JobEventTests(unittest.IsolatedAsyncioTestCase):
                 ),
             ):
                 started = await asyncio.to_thread(
-                    client.post, f"/api/automation/auto-caption?path={quote(str(root))}"
+                    client.post,
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}",
+                    json={},
                 )
                 job_id = started.json()["id"]
 
@@ -113,7 +117,9 @@ class JobNotificationEventTests(unittest.IsolatedAsyncioTestCase):
                 ),
             ):
                 await asyncio.to_thread(
-                    client.post, f"/api/automation/auto-caption?path={quote(str(root))}"
+                    client.post,
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}",
+                    json={},
                 )
 
                 notification = await _await_notification_event(subscriber)
@@ -143,11 +149,30 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
         # So a client knows the stream is live.
         self.assertEqual(await anext(frames), ": connected\n\n")
 
-        events.publish({"type": "job", "job": {"id": "job-1"}})
+        sample = {
+            "type": "run_progress",
+            "kind": "job",
+            "id": "job-1",
+            "operation": "auto_caption",
+            "revision": 1,
+            "status": "running",
+            "folder": "",
+            "job": {
+                "id": "job-1",
+                "folder": "",
+                "folder_name": "",
+                "job_type": "auto_caption",
+                "status": "running",
+                "total": 1,
+                "processed": 0,
+                "created_at": "2026-01-01T00:00:00Z",
+                "revision": 1,
+            },
+        }
+        RunProgressEvent.model_validate(sample)
+        events.publish(sample)
         frame = await anext(frames)
-        self.assertEqual(
-            json.loads(frame.removeprefix("data: ")), {"type": "job", "job": {"id": "job-1"}}
-        )
+        self.assertEqual(json.loads(frame.removeprefix("data: ")), sample)
 
     async def test_an_idle_stream_sends_a_heartbeat_instead_of_closing(self) -> None:
         with patch("dataforge.app.api.events.HEARTBEAT_SECONDS", 0.01):

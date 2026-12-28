@@ -164,8 +164,6 @@ class RunContext:
     thinking_recorder: ThinkingRecorder
     tab: str | None = None
     folder_view: FolderView | None = None
-    #: Temporary raw kwargs bridge for the T2.2 legacy job adapter (deleted in T3.9).
-    legacy_params: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -243,9 +241,7 @@ class Operation[S: BaseModel]:
     generates: Callable[[S], bool] = never
     run_label: Callable[[S], str | None] = no_label
     direct: DirectLimits | None = None
-    #: Startup recovery hook for interrupted runs (superseded by T2.4 Changes).
-    recover: Callable[[Path], None] | None = None
-    #: Outcome rules for derived ``JobResponse`` fields while legacy routes remain.
+    #: Outcome rules for derived ``JobResponse`` fields.
     outcome_rules: OutcomeRules = DEFAULT_OUTCOME_RULES
     thread_prefix: str = ""
 

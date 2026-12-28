@@ -28,7 +28,7 @@ from dataforge.engine.operation import (
     Scope,
     Verdict,
 )
-from dataforge.engine.wire import OperationPlan
+from dataforge.engine.wire import JobStatus, OperationPlan, run_progress_payload
 from dataforge.modules.editing.fill.chain import (
     FillAsset,
     FillInputs,
@@ -55,6 +55,7 @@ from dataforge.modules.editing.wire import (
     ImageFillOperationResponse,
     ImageFillRequest,
 )
+from dataforge.platform import events
 from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyDownloadCancelled,
@@ -69,6 +70,7 @@ from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, 
 from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.imaging.io import load_image_for_edit, refuse_animated_webp
+from dataforge.platform.revisions import next_revision
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
@@ -97,6 +99,36 @@ class _PreparedFill:
 _TERMINAL_FILL_STATUSES: frozenset[FillOperationStatus] = frozenset(
     {"succeeded", "failed", "cancelled"}
 )
+
+_FILL_TO_JOB_STATUS: dict[FillOperationStatus, JobStatus] = {
+    "waiting": "queued",
+    "queued": "queued",
+    "running": "running",
+    "succeeded": "completed",
+    "failed": "failed",
+    "cancelled": "cancelled",
+}
+
+
+def _publish_fill_event(tab: str | None, state: ImageFillOperationResponse) -> None:
+    if not tab:
+        return
+    media = Path(state.path)
+    events.publish_to_tabs(
+        [tab],
+        run_progress_payload(
+            kind="fill",
+            id=state.id,
+            operation=IMAGE_FILL_OPERATION_ID,
+            revision=next_revision(),
+            status=_FILL_TO_JOB_STATUS[state.status],
+            folder=str(media.parent),
+            target=state.path,
+            progress=1.0 if state.status == "succeeded" else None,
+            error=state.error,
+            fill=state.model_dump(),
+        ),
+    )
 
 
 def fill_response_from_run(run: Run) -> ImageFillOperationResponse:
@@ -288,6 +320,7 @@ def _run_image_fill(
         current = current.model_copy(update={"status": status, "error": error, "fill": fill})
         if isinstance(ctx, DirectRunContext):
             ctx.update_details(current)
+        _publish_fill_event(ctx.tab, current)
 
     work = Path(tempfile.mkdtemp(prefix="dataforge-fill-"))
     try:
@@ -348,10 +381,11 @@ def start_fill(
     media: Path,
     request: ImageFillRequest,
     *,
+    tab: str | None = None,
     engine: JobManager | None = None,
 ) -> ImageFillOperationResponse:
     """Snapshot the source, plan the crop, and start a direct fill run."""
-    run = _resolve_engine(engine).start_direct(IMAGE_FILL_OPERATION_ID, media, request)
+    run = _resolve_engine(engine).start_direct(IMAGE_FILL_OPERATION_ID, media, request, tab=tab)
     return fill_response_from_run(run)
 
 
@@ -377,4 +411,9 @@ def cancel_fill_operation(
     if existing is None or not existing.direct or existing.operation != IMAGE_FILL_OPERATION_ID:
         return None
     cancelled = resolved.cancel(operation_id)
-    return fill_response_from_run(cancelled) if cancelled is not None else None
+    if cancelled is None:
+        return None
+    state = fill_response_from_run(cancelled)
+    if existing.status == "queued" and cancelled.status == "cancelled":
+        _publish_fill_event(cancelled.tab, state)
+    return state

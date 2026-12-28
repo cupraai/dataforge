@@ -172,12 +172,16 @@ class ExportTests(unittest.TestCase):
             self.assertFalse((root / "trip.txt").exists())
             self.assertEqual(media.read_bytes(), before)
             # Progress goes to Activity events, never notifications; only completion notifies.
-            self.assertTrue(
-                any(
-                    call.args[0]["type"] == "video_project_export"
-                    for call in self.published.call_args_list
-                )
-            )
+            from dataforge.app.wire import RunProgressEvent
+
+            export_events = [
+                call.args[0]
+                for call in self.published.call_args_list
+                if call.args[0]["type"] == "run_progress" and call.args[0]["kind"] == "export"
+            ]
+            self.assertTrue(export_events)
+            for event in export_events:
+                RunProgressEvent.model_validate(event)
             self.notified.assert_called_once_with(
                 *finished_notice(state), source="job", job_id=state.id
             )

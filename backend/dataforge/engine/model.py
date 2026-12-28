@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -282,41 +281,6 @@ def copy_run(run: Run) -> Run:
     )
 
 
-@dataclass(frozen=True)
-class JobSpec:
-    """Legacy descriptor adapted to :class:`Operation` in ``dataforge.app.legacy_operations``."""
-
-    thread_prefix: str
-    run: Callable[..., dict[str, object]]
-    validate: Callable[..., None]
-    failure_message: Callable[[dict[str, int]], str | None] | None = None
-    #: Replaces ``failure_message`` for a run that made new files.
-    generating_failure_message: Callable[[dict[str, int]], str | None] | None = None
-    workflow: Callable[[dict[str, object]], str | None] | None = None
-    #: Whether a run with these params makes new files; never otherwise.
-    generates: Callable[[dict[str, object]], bool] | None = None
-    #: The folder instruction files a run with these params reads; none otherwise.
-    instruction_files: Callable[[dict[str, object]], frozenset[str]] | None = None
-    #: Works this machine's CPU hard, so it waits for one of the shared compute slots.
-    local_compute: bool = False
-    #: Repairs the folder after a run the server's restart cut off.
-    recover: Callable[[Path], None] | None = None
-
-    def failure(self, stats: dict[str, int], generates: bool = False) -> str | None:
-        message = (
-            self.generating_failure_message
-            if generates and self.generating_failure_message
-            else self.failure_message
-        )
-        return message(stats) if message else None
-
-    def resolve_status(self, job: Job, cancelled: bool) -> tuple[JobStatus, str | None]:
-        if cancelled:
-            return "cancelled", None
-        message = self.failure(job.stats, job.generates)
-        return ("failed", message) if message else ("completed", None)
-
-
 class JobStep(NamedTuple):
     """One job to queue: what its runner is given, and what the job keeps about its start."""
 
@@ -341,8 +305,6 @@ class QueuedRun:
     cancel_event: threading.Event
     scope: Scope
     settings: BaseModel
-    #: Extra raw params forwarded to the temporary legacy adapter (deleted in T3.9).
-    raw_params: dict[str, object] | None = None
     prepared: object = None
     #: True when ``prepare`` already ran synchronously before queuing.
     has_prepared: bool = False

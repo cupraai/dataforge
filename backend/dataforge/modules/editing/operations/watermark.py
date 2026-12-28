@@ -914,12 +914,6 @@ def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> No
     (changes if changes is not None else current_changes()).sweep(output_dir.parent)
 
 
-def recover_watermark_folder(folder: Path) -> None:
-    output_dir = folder / WATERMARK_DIR_NAME
-    if output_dir.is_dir() and not output_dir.is_symlink():
-        _sweep_temp_files(output_dir)
-
-
 def _watermark_file(
     media_path: Path,
     output_dir: Path,
@@ -1265,7 +1259,6 @@ WATERMARK_OPERATION: Operation[WatermarkJobSettings] = Operation(
     undo=None,
     undo_kind="none",
     slot="cpu",
-    recover=recover_watermark_folder,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="watermark",
 )

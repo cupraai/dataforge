@@ -54,9 +54,16 @@ describe("subscribeToServerEvents", () => {
 
     subscribeToServerEvents({ onEvent, onConnectedChange: vi.fn<(connected: boolean) => void>() });
 
+    const running = job({ status: "running", total: 10, processed: 3 });
     const event: ServerEvent = {
-      type: "job",
-      job: job({ status: "running", total: 10, processed: 3 }),
+      type: "run_progress",
+      kind: "job",
+      id: running.id,
+      operation: running.job_type,
+      revision: running.revision,
+      status: running.status,
+      folder: running.folder,
+      job: running,
     };
     source().onmessage!({ data: JSON.stringify(event) });
 
@@ -82,7 +89,9 @@ describe("subscribeToServerEvents", () => {
     subscribeToServerEvents({ onEvent, onConnectedChange: vi.fn<(connected: boolean) => void>() });
 
     // Parses cleanly, so only the guard stands between this and `setExternalJobs`.
-    source().onmessage!({ data: JSON.stringify({ type: "job", job: { id: "job-1" } }) });
+    source().onmessage!({
+      data: JSON.stringify({ type: "run_progress", kind: "job", job: { id: "job-1" } }),
+    });
 
     expect(onEvent).not.toHaveBeenCalled();
     expect(source().closed).toBe(false);

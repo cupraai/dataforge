@@ -20,8 +20,6 @@ from dataforge.app.api import (
     media_files,
     media_previews,
     notifications,
-    operation_previews,
-    operation_starts,
     operations,
     preferences,
     quality,
@@ -39,8 +37,6 @@ router = APIRouter(prefix="/api")
 
 for module in (
     operations,
-    operation_starts,
-    operation_previews,
     comfy_presets,
     watermark_image,
     health,

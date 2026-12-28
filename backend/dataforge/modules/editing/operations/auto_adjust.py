@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dataforge.assets.edit_state import original_path_for, sweep_edit_temp_files
+from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.probe.video import probe_source
 from dataforge.engine.operation import (
     FolderFile,
@@ -293,7 +293,6 @@ AUTO_ADJUST_OPERATION: Operation[AutoAdjustRunSettings] = Operation(
     undo=None,
     undo_kind="originals",
     slot="cpu",
-    recover=sweep_edit_temp_files,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="auto-adjust",
 )

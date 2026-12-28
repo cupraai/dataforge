@@ -25,7 +25,13 @@ import { ActivitySync } from "@/features/activity/ActivitySync";
 import { useLiveActivity, type LiveActivitySnapshot } from "@/features/activity/useLiveActivity";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
-import type { ExternalJobsResponse, Job, JobsResponse } from "@/shared/types";
+import type {
+  ExternalJobsResponse,
+  Job,
+  JobsResponse,
+  RunProgressEvent,
+  VideoProjectExportState,
+} from "@/shared/types";
 import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
 import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
@@ -61,6 +67,33 @@ const cancelJobMock = vi.mocked(cancelJob);
 const stopExternalMock = vi.mocked(stopExternalJob);
 
 const runningJob = job({ id: "job-1", status: "running", total: 10, processed: 3, revision: 5 });
+
+function jobEvent(entry: Job): RunProgressEvent {
+  return {
+    type: "run_progress",
+    kind: "job",
+    id: entry.id,
+    operation: entry.job_type,
+    revision: entry.revision,
+    status: entry.status,
+    folder: entry.folder,
+    job: entry,
+  };
+}
+
+function exportEvent(entry: VideoProjectExportState): RunProgressEvent {
+  return {
+    type: "run_progress",
+    kind: "export",
+    id: entry.id,
+    operation: "timeline_export",
+    revision: 1,
+    status: "running",
+    folder: entry.folder,
+    progress: entry.progress,
+    export: entry,
+  };
+}
 
 function listing(jobs = [runningJob], revision = 10): JobsResponse {
   return { jobs, active_count: jobs.length, total: jobs.length, revision };
@@ -241,10 +274,7 @@ describe("ActivitySync and split activity hooks", () => {
     const callsBeforePush = listJobs.mock.calls.length;
 
     act(() => {
-      stream.push({
-        type: "job",
-        job: { ...runningJob, processed: 9, status: "completed", revision: 20 },
-      });
+      stream.push(jobEvent({ ...runningJob, processed: 9, status: "completed", revision: 20 }));
     });
 
     await waitFor(() => expect(latest.current?.jobs[0].processed).toBe(9));
@@ -262,7 +292,7 @@ describe("ActivitySync and split activity hooks", () => {
     const key = [...FOLDER_INSTRUCTIONS_KEY, "folder"];
     query.client.setQueryData(key, {});
     act(() => {
-      stream.push({ type: "job", job: { ...runningJob, status: "completed", revision: 20 } });
+      stream.push(jobEvent({ ...runningJob, status: "completed", revision: 20 }));
     });
 
     await waitFor(() => expect(query.client.getQueryState(key)?.isInvalidated).toBe(true));
@@ -279,10 +309,7 @@ describe("ActivitySync and split activity hooks", () => {
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
 
     act(() => {
-      stream.push({
-        type: "job",
-        job: { ...runningJob, processed: 9, status: "completed", revision: 20 },
-      });
+      stream.push(jobEvent({ ...runningJob, processed: 9, status: "completed", revision: 20 }));
     });
     await waitFor(() => expect(latest.current?.jobs[0]?.processed).toBe(9));
 
@@ -468,7 +495,7 @@ describe("ActivitySync and split activity hooks", () => {
     await waitFor(() => expect(latest.current?.cancellingJobId).toBe("job-1"));
 
     act(() => {
-      stream.push({ type: "job", job: { ...runningJob, status: "cancelled", revision: 90 } });
+      stream.push(jobEvent({ ...runningJob, status: "cancelled", revision: 90 }));
     });
     await waitFor(() => expect(latest.current?.cancellingJobId).toBeNull());
   });
@@ -588,8 +615,8 @@ describe("ActivitySync and split activity hooks", () => {
     const rendersBeforeTicks = onRender.mock.calls.length;
 
     act(() => {
-      stream.push({ type: "job", job: { ...runningJob, processed: 6, revision: 20 } });
-      stream.push({ type: "job", job: { ...runningJob, processed: 8, revision: 21 } });
+      stream.push(jobEvent({ ...runningJob, processed: 6, revision: 20 }));
+      stream.push(jobEvent({ ...runningJob, processed: 8, revision: 21 }));
     });
 
     await waitFor(() => expect(getLatestActions()?.getJobs()[0]?.processed).toBe(8));
@@ -603,9 +630,8 @@ describe("ActivitySync and split activity hooks", () => {
     await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
 
     act(() => {
-      stream.push({
-        type: "video_project_export",
-        export: {
+      stream.push(
+        exportEvent({
           id: "exp-9",
           folder: "C:/data",
           status: "running",
@@ -615,8 +641,8 @@ describe("ActivitySync and split activity hooks", () => {
           project_name: "Cut",
           started_at: "2026-03-10T12:00:00.000Z",
           finished_at: null,
-        },
-      });
+        }),
+      );
     });
 
     await waitFor(() => expect(latest.current?.videoExports).toHaveLength(1));

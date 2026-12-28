@@ -1,10 +1,7 @@
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from time import monotonic
 
 from fastapi import HTTPException, Response
-
-from dataforge.platform import events
 
 _ORIGINAL_DESCRIPTION = (
     "Serve the untouched original kept beside an edited file, so the editor can work "
@@ -15,8 +12,6 @@ _OPTIONAL_DESCRIPTION = (
     "Treat a file that is gone as normal: answer 204 rather than 404, "
     "so the browser does not log the failed load"
 )
-
-EDIT_EVENT_MIN_INTERVAL_SECONDS = 0.25
 
 ErrorStatus = int | tuple[int, str]
 
@@ -55,22 +50,3 @@ def _http_error(
             code, detail = status if isinstance(status, tuple) else (status, str(exc))
             return HTTPException(status_code=code, detail=detail)
     return HTTPException(status_code=500, detail=str(exc))
-
-
-def _edit_progress(tab: str, event: Callable[[float], dict[str, object]]):
-    """Throttled, addressed to the asking tab."""
-    if not tab:
-        return None
-
-    last_published = 0.0
-
-    def publish(seconds: float) -> None:
-        nonlocal last_published
-        now = monotonic()
-        if now - last_published < EDIT_EVENT_MIN_INTERVAL_SECONDS:
-            return
-
-        last_published = now
-        events.publish_to_tabs([tab], event(seconds))
-
-    return publish

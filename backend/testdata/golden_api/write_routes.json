@@ -547,349 +547,6 @@
       },
       "status": 200
     },
-    "POST /api/automation/auto-caption": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-6>",
-        "job_type": "auto_caption",
-        "processed": 1,
-        "revision": "<job-revision>",
-        "settings": {
-          "caption_audio": false,
-          "caption_format": "text",
-          "preserve_thinking": true,
-          "thinking": "off"
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "api_error": 0,
-          "audio_error": 0,
-          "busy": 0,
-          "cancelled": 0,
-          "caption_changed": 0,
-          "frame_error": 0,
-          "json_error": 0,
-          "parse_error": 0,
-          "read_error": 0,
-          "skipped_complete": 0,
-          "skipped_long": 0,
-          "skipped_video": 0,
-          "success": 1,
-          "too_short": 0,
-          "total": 1,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": "off",
-        "total": 1,
-        "undoable": true,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/backup-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-1>",
-        "job_type": "backup_captions",
-        "processed": 7,
-        "revision": "<job-revision>",
-        "settings": {},
-        "started_at": "<timestamp>",
-        "stats": {
-          "cancelled": 0,
-          "sidecars": 5,
-          "skipped": 2,
-          "success": 5,
-          "total": 7,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 7,
-        "undoable": false,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/check-caption-rules": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-4>",
-        "job_type": "check_caption_rules",
-        "processed": 7,
-        "revision": "<job-revision>",
-        "settings": {},
-        "started_at": "<timestamp>",
-        "stats": {
-          "cancelled": 0,
-          "issues_found": 4,
-          "no_caption": 0,
-          "read_error": 0,
-          "success": 7,
-          "total": 7,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 7,
-        "undoable": false,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/edit-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-8>",
-        "job_type": "edit_captions",
-        "processed": 1,
-        "revision": "<job-revision>",
-        "settings": {
-          "backup": false,
-          "instruction": "Condense into one sentence.",
-          "preserve_thinking": true,
-          "sysprompt_placement": "off",
-          "thinking": "off",
-          "vision": false
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "api_error": 0,
-          "busy": 0,
-          "cancelled": 0,
-          "caption_changed": 0,
-          "frame_error": 0,
-          "no_caption": 0,
-          "read_error": 0,
-          "rejected": 0,
-          "success": 1,
-          "total": 1,
-          "unchanged": 0,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": "off",
-        "total": 1,
-        "undoable": true,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/replace-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-3>",
-        "job_type": "replace_captions",
-        "processed": 7,
-        "revision": "<job-revision>",
-        "settings": {
-          "backup": false,
-          "case_sensitive": false,
-          "mode": "append",
-          "replacement": " [golden]",
-          "search": "",
-          "use_regex": false
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "busy": 0,
-          "cancelled": 0,
-          "caption_changed": 0,
-          "no_caption": 0,
-          "pattern_error": 0,
-          "read_error": 0,
-          "skipped": 0,
-          "success": 7,
-          "total": 7,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 7,
-        "undoable": true,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/restore-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-5>",
-        "job_type": "restore_captions",
-        "processed": 5,
-        "revision": "<job-revision>",
-        "settings": {},
-        "started_at": "<timestamp>",
-        "stats": {
-          "busy": 0,
-          "cancelled": 0,
-          "orphaned": 0,
-          "success": 5,
-          "total": 5,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 5,
-        "undoable": true,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/set-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-2>",
-        "job_type": "set_captions",
-        "processed": 7,
-        "revision": "<job-revision>",
-        "settings": {
-          "caption": "Golden fallback caption.",
-          "caption_format": "text",
-          "overwrite": false
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "cancelled": 0,
-          "caption_changed": 0,
-          "json_error": 0,
-          "read_error": 0,
-          "skipped": 5,
-          "success": 2,
-          "total": 7,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 7,
-        "undoable": true,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/automation/verify-captions": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>",
-        "folder_name": "dataset",
-        "generates": false,
-        "id": "<job-id-7>",
-        "job_type": "verify_captions",
-        "processed": 1,
-        "revision": "<job-revision>",
-        "settings": {
-          "instruction": "",
-          "preserve_thinking": true,
-          "sysprompt_placement": "off",
-          "thinking": "off"
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "api_error": 0,
-          "cancelled": 0,
-          "frame_error": 0,
-          "issues_found": 1,
-          "no_caption": 0,
-          "parse_error": 0,
-          "read_error": 0,
-          "success": 1,
-          "total": 1,
-          "write_error": 0
-        },
-        "status": "completed",
-        "thinking": "off",
-        "total": 1,
-        "undoable": false,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
     "POST /api/jobs/{job_id}/cancel (completed)": {
       "body": {
         "created_at": "<timestamp>",
@@ -947,10 +604,387 @@
         ]
       },
       "status": 200
+    },
+    "POST /api/operations/auto_caption/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-6>",
+        "job_type": "auto_caption",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption_audio": false,
+          "caption_format": "text",
+          "preserve_thinking": true,
+          "thinking": "off"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "audio_error": 0,
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "frame_error": 0,
+          "json_error": 0,
+          "parse_error": 0,
+          "read_error": 0,
+          "skipped_complete": 0,
+          "skipped_long": 0,
+          "skipped_video": 0,
+          "success": 1,
+          "too_short": 0,
+          "total": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/backup_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "backup_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "sidecars": 5,
+          "skipped": 2,
+          "success": 5,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/check_caption_rules/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-4>",
+        "job_type": "check_caption_rules",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "issues_found": 4,
+          "no_caption": 0,
+          "read_error": 0,
+          "success": 7,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/edit_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-8>",
+        "job_type": "edit_captions",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "backup": false,
+          "instruction": "Condense into one sentence.",
+          "preserve_thinking": true,
+          "sysprompt_placement": "off",
+          "thinking": "off",
+          "vision": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "frame_error": 0,
+          "no_caption": 0,
+          "read_error": 0,
+          "rejected": 0,
+          "success": 1,
+          "total": 1,
+          "unchanged": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/replace_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-3>",
+        "job_type": "replace_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "backup": false,
+          "case_sensitive": false,
+          "mode": "append",
+          "replacement": " [golden]",
+          "search": "",
+          "use_regex": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "no_caption": 0,
+          "pattern_error": 0,
+          "read_error": 0,
+          "skipped": 0,
+          "success": 7,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/restore_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-5>",
+        "job_type": "restore_captions",
+        "processed": 5,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "orphaned": 0,
+          "success": 5,
+          "total": 5,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 5,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/set_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-2>",
+        "job_type": "set_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption": "Golden fallback caption.",
+          "caption_format": "text",
+          "overwrite": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "caption_changed": 0,
+          "json_error": 0,
+          "read_error": 0,
+          "skipped": 5,
+          "success": 2,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/operations/verify_captions/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-7>",
+        "job_type": "verify_captions",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "instruction": "",
+          "preserve_thinking": true,
+          "sysprompt_placement": "off",
+          "thinking": "off"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "cancelled": 0,
+          "frame_error": 0,
+          "issues_found": 1,
+          "no_caption": 0,
+          "parse_error": 0,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
     }
   },
   "03_review_findings_and_sidecars": {
-    "POST /api/automation/find-duplicates": {
+    "POST /api/duplicates/dismiss": {
+      "body": {
+        "cleared": [
+          "city_night.jpg",
+          "city_night_small.jpg"
+        ],
+        "failed": []
+      },
+      "status": 200
+    },
+    "POST /api/duplicates/resolve": {
+      "body": {
+        "deleted": [
+          "city_night_small.jpg"
+        ],
+        "deletes": [
+          {
+            "deleted": [
+              "city_night_small.jpg",
+              "city_night_small.txt",
+              "city_night_small.jpg.duplicate.json",
+              "city_night_small.txt"
+            ],
+            "path": "<dataset>/city_night_small.jpg",
+            "recycled": [],
+            "retained": [],
+            "starred_at": null
+          }
+        ],
+        "failed": [],
+        "kept": "city_night.jpg"
+      },
+      "status": 200
+    },
+    "POST /api/operations/find_duplicates/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -986,40 +1020,6 @@
         "warning": null,
         "workflow": null,
         "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/duplicates/dismiss": {
-      "body": {
-        "cleared": [
-          "city_night.jpg",
-          "city_night_small.jpg"
-        ],
-        "failed": []
-      },
-      "status": 200
-    },
-    "POST /api/duplicates/resolve": {
-      "body": {
-        "deleted": [
-          "city_night_small.jpg"
-        ],
-        "deletes": [
-          {
-            "deleted": [
-              "city_night_small.jpg",
-              "city_night_small.txt",
-              "city_night_small.jpg.duplicate.json",
-              "city_night_small.txt"
-            ],
-            "path": "<dataset>/city_night_small.jpg",
-            "recycled": [],
-            "retained": [],
-            "starred_at": null
-          }
-        ],
-        "failed": [],
-        "kept": "city_night.jpg"
       },
       "status": 200
     },
@@ -1284,43 +1284,6 @@
       },
       "status": 200
     },
-    "POST /api/automation/batch-rename": {
-      "body": {
-        "created_at": "<timestamp>",
-        "current_file": null,
-        "current_name": null,
-        "effective_status": "completed",
-        "error": null,
-        "finished_at": "<timestamp>",
-        "finished_cleanly": true,
-        "folder": "<dataset>/sub_beta",
-        "folder_name": "sub_beta",
-        "generates": false,
-        "id": "<job-id-1>",
-        "job_type": "batch_rename",
-        "processed": 2,
-        "revision": "<job-revision>",
-        "settings": {
-          "start_number": 1,
-          "stem": "item"
-        },
-        "started_at": "<timestamp>",
-        "stats": {
-          "cancelled": 0,
-          "rename_error": 0,
-          "success": 2,
-          "total": 2
-        },
-        "status": "completed",
-        "thinking": null,
-        "total": 2,
-        "undoable": false,
-        "warning": null,
-        "workflow": null,
-        "workflow_run": null
-      },
-      "status": 200
-    },
     "POST /api/files/import": {
       "body": {
         "copied": [
@@ -1426,6 +1389,43 @@
       },
       "status": 200
     },
+    "POST /api/operations/batch_rename/start": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>/sub_beta",
+        "folder_name": "sub_beta",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "batch_rename",
+        "processed": 2,
+        "revision": "<job-revision>",
+        "settings": {
+          "start_number": 1,
+          "stem": "item"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "rename_error": 0,
+          "success": 2,
+          "total": 2
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 2,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
     "POST /api/stars (star)": {
       "body": {
         "failed": [],
@@ -1474,7 +1474,16 @@
       "status": 200,
       "width": 16
     },
-    "POST /api/automation/auto-adjust": {
+    "POST /api/media/animation-to-mp4": {
+      "body": {
+        "frame_rate": 24.0,
+        "modified_at": "<timestamp>",
+        "path": "<extras>/loop.mp4",
+        "size": "<rendered-size>"
+      },
+      "status": 200
+    },
+    "POST /api/operations/auto_adjust/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1518,7 +1527,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/check-quality": {
+    "POST /api/operations/check_quality/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1561,7 +1570,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/comfy-run (edit)": {
+    "POST /api/operations/comfy_run/start (edit)": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1605,7 +1614,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/comfy-run (generate)": {
+    "POST /api/operations/comfy_run/start (generate)": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1649,7 +1658,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/resize": {
+    "POST /api/operations/resize/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1696,7 +1705,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/split-video": {
+    "POST /api/operations/split_video/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1742,7 +1751,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/strip-metadata": {
+    "POST /api/operations/strip_metadata/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1781,7 +1790,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/trim-video": {
+    "POST /api/operations/trim_video/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1823,7 +1832,7 @@
       },
       "status": 200
     },
-    "POST /api/automation/watermark": {
+    "POST /api/operations/watermark/start": {
       "body": {
         "created_at": "<timestamp>",
         "current_file": null,
@@ -1870,15 +1879,6 @@
         "warning": null,
         "workflow": null,
         "workflow_run": null
-      },
-      "status": 200
-    },
-    "POST /api/media/animation-to-mp4": {
-      "body": {
-        "frame_rate": 24.0,
-        "modified_at": "<timestamp>",
-        "path": "<extras>/loop.mp4",
-        "size": "<rendered-size>"
       },
       "status": 200
     },

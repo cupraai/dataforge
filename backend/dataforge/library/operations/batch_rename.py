@@ -468,7 +468,6 @@ BATCH_RENAME_OPERATION: Operation[BatchRenameJobSettings] = Operation(
     step_settings=BatchRenameJobSettings,
     step_last=True,
     undo_kind="irreversible",
-    recover=restore_interrupted_rename,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="rename-media",
 )

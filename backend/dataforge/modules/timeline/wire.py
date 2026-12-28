@@ -639,10 +639,3 @@ class VideoProjectVersionDocument(BaseModel):
 
     project: VideoProject
     sources: list[VideoProjectSourceStatus] = Field(default_factory=list)
-
-
-class VideoProjectExportEvent(BaseModel):
-    """Broadcast to every tab, so an export left running in the background stays visible."""
-
-    type: Literal["video_project_export"] = "video_project_export"
-    export: VideoProjectExportState
