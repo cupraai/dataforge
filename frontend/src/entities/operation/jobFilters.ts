@@ -1,22 +1,8 @@
 import { JOB_TYPES, jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { isActiveJobStatus } from "@/entities/operation/jobs";
-import {
-  DEFAULT_JOB_FILTERS,
-  JOB_FOLDER_FILTER_OPTIONS,
-  JOB_STATUS_FILTER_OPTIONS,
-  type JobFilters,
-  type JobFolderFilter,
-} from "@/entities/preferences/jobFilterPreferences";
+import type { JobFilters } from "@/entities/preferences/jobFilterPreferences";
 import { foldersMatch } from "@/shared/lib/folderPath";
 import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
-
-export {
-  DEFAULT_JOB_FILTERS,
-  JOB_FOLDER_FILTER_OPTIONS,
-  JOB_STATUS_FILTER_OPTIONS,
-  type JobFilters,
-  type JobFolderFilter,
-};
 
 export const JOB_TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: JobType; title: string }> =
   JOB_TYPES.map((type) => ({ value: type, title: jobTypeLabelFor(type) }));

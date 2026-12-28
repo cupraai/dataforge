@@ -5,13 +5,10 @@ import {
   UNSET_VIEWER_RESET_TOKEN,
   useViewerStore,
 } from "@/entities/navigation/viewerStore";
+import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
 import type { GalleryItem } from "@/shared/types";
 
 /** Only a visible item opens: the dialog pages through the visible ones. */
-import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
-
-export type { GalleryItemOpenOutcome };
-
 export function galleryItemOpenOutcome(
   images: readonly GalleryItem[],
   filteredItems: readonly GalleryItem[],

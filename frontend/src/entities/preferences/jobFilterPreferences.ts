@@ -1,4 +1,3 @@
-import { JOB_TYPE_LABELS } from "@/shared/constants";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type { JobHistoryStatus, JobsDialogFilters, JobType } from "@/shared/types";
 
@@ -29,7 +28,28 @@ export const JOB_FOLDER_FILTER_OPTIONS: ReadonlyArray<{ value: JobFolderFilter; 
   { value: "current", title: "Current folder" },
 ];
 
-const KNOWN_JOB_TYPES = Object.keys(JOB_TYPE_LABELS) as JobType[];
+// Menu order; parity with JOB_TYPES is checked in jobFilters.test.ts.
+export const JOB_TYPE_ORDER = [
+  "auto_caption",
+  "set_captions",
+  "replace_captions",
+  "edit_captions",
+  "check_caption_rules",
+  "verify_captions",
+  "find_duplicates",
+  "check_quality",
+  "auto_adjust",
+  "resize",
+  "trim_video",
+  "split_video",
+  "watermark",
+  "batch_rename",
+  "strip_metadata",
+  "backup_captions",
+  "restore_captions",
+  "comfy_run",
+  "comfy_showcase",
+] as const satisfies readonly JobType[];
 
 // Local mirror of the saved UI setting, so the drawer opens filtered before the server answers.
 const JOB_FILTERS_CACHE_KEY = "jobs-drawer-filters";
@@ -48,7 +68,7 @@ function parseStoredJobFilters(value: unknown): JobFilters | null {
   const parsed = value as Record<string, unknown>;
   const storedTypes: unknown[] = Array.isArray(parsed.jobTypes) ? parsed.jobTypes : [];
   return {
-    jobTypes: KNOWN_JOB_TYPES.filter((type) => storedTypes.includes(type)),
+    jobTypes: JOB_TYPE_ORDER.filter((type) => storedTypes.includes(type)),
     status: oneOf(JOB_STATUS_FILTER_OPTIONS, parsed.status, DEFAULT_JOB_FILTERS.status),
     folder: oneOf(JOB_FOLDER_FILTER_OPTIONS, parsed.folder, DEFAULT_JOB_FILTERS.folder),
   };

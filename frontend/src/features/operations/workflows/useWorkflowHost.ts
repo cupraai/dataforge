@@ -29,8 +29,6 @@ interface UseWorkflowHostOptions {
   startingWorkflow: { folder: string; name: string } | null;
 }
 
-export type { WorkflowActions };
-
 export interface WorkflowOverlaysState {
   run: {
     workflow: Workflow;

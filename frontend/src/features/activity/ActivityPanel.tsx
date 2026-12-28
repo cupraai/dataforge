@@ -18,15 +18,17 @@ import { useJobHistory } from "@/features/activity/useJobHistory";
 import { useUndoJob } from "@/features/activity/useJobUndoNotifications";
 import { externalJobKey } from "@/entities/operation/externalJobs";
 import {
-  DEFAULT_JOB_FILTERS,
   isDefaultJobFilters,
-  JOB_STATUS_FILTER_OPTIONS,
   jobHistoryStatusOf,
   jobsQueryFor,
   matchesJobFilters,
   mergeJobLists,
-  type JobFilters,
 } from "@/entities/operation/jobFilters";
+import {
+  DEFAULT_JOB_FILTERS,
+  JOB_STATUS_FILTER_OPTIONS,
+  type JobFilters,
+} from "@/entities/preferences/jobFilterPreferences";
 import {
   jobReviewFollowUps,
   type CurrentJobActions,
