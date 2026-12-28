@@ -11,7 +11,6 @@ isolate_test_database()
 
 from dataforge.app.companions import create_companions
 from dataforge.assets.companions import (
-    current_companions,
     is_caption_sidecar_name,
     media_group_paths,
     publish_leftover_paths,
@@ -27,8 +26,7 @@ from dataforge.assets.constants import (
 )
 from dataforge.assets.delete import delete_media_with_sidecars
 from dataforge.assets.rename_journal import rename_media_group
-from dataforge.assets.scan import scan_folder
-from dataforge.library.fingerprint import compute_folder_fingerprint, folder_signature_from_scan
+from dataforge.library.snapshots import SnapshotService
 from dataforge.modules.editing.constants import CLIPS_DIR_NAME
 from dataforge.modules.generation.candidates import accept_candidate, write_candidate_sidecar
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
@@ -368,26 +366,18 @@ class CompanionFingerprintSlotStabilityTests(unittest.TestCase):
             write_mp4_video(root, "clip.mp4")
             write_safetensors(root, "lora.safetensors")
 
-            before_fp = compute_folder_fingerprint(root)
-            scan_before = scan_folder(root)
-            assert scan_before is not None
-            sig_before = folder_signature_from_scan(scan_before)
+            service = SnapshotService()
+            before_snap = service.refresh(root)
+            assert before_snap is not None
+            before_stamp = before_snap.entries["lora.safetensors"].stamp
 
-            expected_slots = 1 + len(current_companions().fingerprint_companions()) + 1
-            for name in ("photo.png", "clip.mp4", "lora.safetensors"):
-                self.assertEqual(len(sig_before.items[name]), expected_slots, name)
-
-            # Adding a same-stem .txt next to a model must NOT invalidate the model or folder fp.
+            # Adding a same-stem .txt next to a model must NOT invalidate the model or snapshot.
             (root / "lora.txt").write_text("Ignored for model.", encoding="utf-8")
-            after_fp = compute_folder_fingerprint(root)
-            scan_after = scan_folder(root)
-            assert scan_after is not None
-            sig_after = folder_signature_from_scan(scan_after)
+            after_snap = service.refresh(root)
+            assert after_snap is not None
 
-            self.assertEqual(after_fp, before_fp)
-            self.assertEqual(
-                sig_after.items["lora.safetensors"], sig_before.items["lora.safetensors"]
-            )
+            self.assertEqual(after_snap.revision, before_snap.revision)
+            self.assertEqual(after_snap.entries["lora.safetensors"].stamp, before_stamp)
 
 
 if __name__ == "__main__":

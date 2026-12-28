@@ -178,7 +178,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as first, TempMediaFolder() as second:
             listed = _listing(second)
             _listing(first)
-            since = quote(listed["fingerprint"])
+            since = listed["revision"]
 
             polled = client.get(f"/api/folders/changes?path={quote(str(second))}&since={since}")
             self.assertEqual(polled.status_code, 200)
@@ -223,11 +223,14 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
 
-            with patch("dataforge.library.contents.scan_folder", return_value=None):
+            with (
+                patch("dataforge.library.contents.scan_folder", return_value=None),
+                patch("dataforge.library.snapshots.scan_folder", return_value=None),
+            ):
                 for route in ("contents", "changes"):
                     with self.subTest(route=route):
                         response = client.get(
-                            f"/api/folders/{route}?path={quote(str(root))}&since=unknown"
+                            f"/api/folders/{route}?path={quote(str(root))}&since=999999"
                         )
                         self.assertEqual(response.status_code, 503)
 

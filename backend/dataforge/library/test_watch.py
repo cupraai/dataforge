@@ -118,7 +118,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch.compute_folder_fingerprint", return_value="fp-1"),
+            patch("dataforge.library.watch._scan", return_value=101),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")
@@ -127,14 +127,14 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             event = await subscriber.next_event(2.0)
             self.assertIsNotNone(event)
             self.assertEqual(event["type"], "folder")
-            self.assertEqual(event["fingerprint"], "fp-1")
+            self.assertEqual(event["revision"], 101)
 
-            # The fingerprint has not moved, so there is nothing more to say.
+            # The revision has not moved, so there is nothing more to say.
             self.assertIsNone(await subscriber.next_event(0.2))
 
     async def test_does_not_scan_while_nothing_is_watched(self) -> None:
         with (
-            patch("dataforge.library.watch.compute_folder_fingerprint") as scan,
+            patch("dataforge.library.watch._scan") as scan,
             patch("dataforge.library.watch.IDLE_INTERVAL_SECONDS", 0.01),
         ):
             await self._run_feed()
@@ -145,7 +145,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_unreadable_folder_is_reported_once_not_every_pass(self) -> None:
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch.compute_folder_fingerprint", return_value=None),
+            patch("dataforge.library.watch._scan", return_value=None),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Gone")
@@ -153,22 +153,45 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
             event = await subscriber.next_event(2.0)
             self.assertIsNotNone(event)
-            self.assertEqual(event["fingerprint"], folder_watch.UNREADABLE_FINGERPRINT)
+            self.assertIsNone(event["revision"])
 
             self.assertIsNone(await subscriber.next_event(0.2))
 
+    async def test_unreadable_folder_recovers_when_readable_again(self) -> None:
+        revisions = iter([None, 42])
+
+        with (
+            events.subscribe("tab-a") as subscriber,
+            patch(
+                "dataforge.library.watch._scan",
+                side_effect=lambda _folder: next(revisions, 42),
+            ),
+            patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
+            patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
+        ):
+            folder_watch.touch("tab-a", "C:\\Recovering")
+            await self._run_feed()
+
+            first = await subscriber.next_event(2.0)
+            second = await subscriber.next_event(2.0)
+
+            self.assertIsNotNone(first)
+            self.assertIsNone(first["revision"])
+            self.assertIsNotNone(second)
+            self.assertEqual(second["revision"], 42)
+
     async def test_a_failing_scan_does_not_kill_the_feed(self) -> None:
-        fingerprints = [OSError("drive gone"), "fp-1"]
+        revisions: list[Exception | int] = [OSError("drive gone"), 7]
 
         def scan(_folder):
-            result = fingerprints.pop(0) if fingerprints else "fp-1"
+            result = revisions.pop(0) if revisions else 7
             if isinstance(result, Exception):
                 raise result
             return result
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch.compute_folder_fingerprint", side_effect=scan),
+            patch("dataforge.library.watch._scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.BACKOFF_SECONDS", 0.01),
         ):
@@ -177,17 +200,17 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
             event = await subscriber.next_event(2.0)
             self.assertIsNotNone(event)
-            self.assertEqual(event["fingerprint"], "fp-1")
+            self.assertEqual(event["revision"], 7)
 
     async def test_a_slow_but_readable_folder_keeps_being_watched(self) -> None:
         """A big folder on a slow drive is still there; only its own scan time paces it."""
-        fingerprints = iter(["fp-1", "fp-2"])
+        revisions = iter([10, 20])
 
         with (
             events.subscribe("tab-a") as subscriber,
             patch(
-                "dataforge.library.watch.compute_folder_fingerprint",
-                side_effect=lambda _folder: next(fingerprints, "fp-2"),
+                "dataforge.library.watch._scan",
+                side_effect=lambda _folder: next(revisions, 20),
             ),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
@@ -201,18 +224,18 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             first = await subscriber.next_event(2.0)
             second = await subscriber.next_event(2.0)
 
-            self.assertEqual(first and first["fingerprint"], "fp-1")
-            self.assertEqual(second and second["fingerprint"], "fp-2")
+            self.assertEqual(first and first["revision"], 10)
+            self.assertEqual(second and second["revision"], 20)
 
     async def test_a_slow_unreadable_folder_backs_off(self) -> None:
         """A disconnected drive blocks for the SMB timeout on every try."""
-        fingerprints = iter([None, "fp-1"])
+        revisions = iter([None, 99])
 
         with (
             events.subscribe("tab-a") as subscriber,
             patch(
-                "dataforge.library.watch.compute_folder_fingerprint",
-                side_effect=lambda _folder: next(fingerprints, "fp-1"),
+                "dataforge.library.watch._scan",
+                side_effect=lambda _folder: next(revisions, 99),
             ),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
@@ -223,7 +246,8 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
-            self.assertEqual(event and event["fingerprint"], folder_watch.UNREADABLE_FINGERPRINT)
+            self.assertIsNotNone(event)
+            self.assertIsNone(event["revision"])
             self.assertIsNone(await subscriber.next_event(0.3))
 
     async def test_a_blocked_scan_does_not_hold_up_other_folders(self) -> None:
@@ -237,12 +261,12 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             if "dead" in str(folder).lower():
                 blocked_scans += 1
                 release.wait(5.0)
-                return "fp-dead"
-            return "fp-photos"
+                return 1
+            return 2
 
         with (
             events.subscribe("tab-a") as subscriber,
-            patch("dataforge.library.watch.compute_folder_fingerprint", side_effect=scan),
+            patch("dataforge.library.watch._scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
         ):
@@ -259,12 +283,12 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_two_tabs_on_different_folders_each_get_only_their_own(self) -> None:
         def scan(folder):
-            return f"fp-{folder}"
+            return 101 if "photos" in folder else 202
 
         with (
             events.subscribe("tab-a") as first,
             events.subscribe("tab-b") as second,
-            patch("dataforge.library.watch.compute_folder_fingerprint", side_effect=scan),
+            patch("dataforge.library.watch._scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")
@@ -288,9 +312,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         with (
             events.subscribe("tab-a") as first,
             events.subscribe("tab-b") as second,
-            patch(
-                "dataforge.library.watch.compute_folder_fingerprint", return_value="fp-1"
-            ) as scan,
+            patch("dataforge.library.watch._scan", return_value=11) as scan,
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             folder_watch.touch("tab-a", "C:\\Photos")

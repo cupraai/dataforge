@@ -73,9 +73,10 @@ async def read_folder_counts(
 @router.get("/folders/changes", response_model=FolderChangesResponse)
 async def read_folder_changes(
     path: str = Query(..., description="Folder to check"),
-    since: str = Query(
-        "",
-        description="Fingerprint of the listing to diff against; an unknown one answers full",
+    since: int | None = Query(
+        None,
+        ge=0,
+        description="Snapshot revision to diff against; an unknown or stale one answers full",
     ),
     tab: str = TAB_QUERY,
     opened: bool = Query(

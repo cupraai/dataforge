@@ -170,7 +170,7 @@ class FolderChangesResponse(BaseModel):
     """``full`` means refetch; ``stale_subfolders`` names subfolders whose counts changed."""
 
     full: bool = False
-    fingerprint: str
+    revision: int
     changed: list[GalleryItem] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
     stale_subfolders: list[str] = Field(default_factory=list)
@@ -194,7 +194,7 @@ class FolderResponse(BaseModel):
     note: str = ""
     item_count: int
     subfolder_count: int
-    fingerprint: str = ""
+    revision: int = 0
 
 
 type GallerySort = Literal[
@@ -340,8 +340,8 @@ class FolderCreateResponse(BaseModel):
 
 
 class FolderEvent(BaseModel):
-    """Carries the new fingerprint, not the change; empty when the folder became unreadable."""
+    """Carries the new snapshot revision; ``None`` when the folder became unreadable."""
 
     type: Literal["folder"] = "folder"
     path: str
-    fingerprint: str = ""
+    revision: int | None = None

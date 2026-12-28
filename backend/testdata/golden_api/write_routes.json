@@ -3,9 +3,9 @@
     "GET /api/folders/changes (full after instructions/note)": {
       "body": {
         "changed": [],
-        "fingerprint": "<fingerprint>",
         "full": true,
         "removed": [],
+        "revision": "<folder-revision>",
         "stale_subfolders": []
       },
       "status": 200
@@ -116,9 +116,9 @@
             "width": 640
           }
         ],
-        "fingerprint": "<fingerprint>",
         "full": false,
         "removed": [],
+        "revision": "<folder-revision>",
         "stale_subfolders": []
       },
       "status": 200

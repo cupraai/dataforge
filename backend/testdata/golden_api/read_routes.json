@@ -518,9 +518,9 @@
   "GET /api/folders/changes (unchanged)": {
     "body": {
       "changed": [],
-      "fingerprint": "<fingerprint>",
       "full": false,
       "removed": [],
+      "revision": "<folder-revision>",
       "stale_subfolders": []
     },
     "status": 200
@@ -528,9 +528,9 @@
   "GET /api/folders/changes (unknown)": {
     "body": {
       "changed": [],
-      "fingerprint": "<fingerprint>",
       "full": true,
       "removed": [],
+      "revision": "<folder-revision>",
       "stale_subfolders": []
     },
     "status": 200
@@ -560,7 +560,6 @@
           "path": "<dataset>"
         }
       ],
-      "fingerprint": "<fingerprint>",
       "has_caption_backup": true,
       "has_caption_rules": true,
       "has_sysprompt": true,
@@ -858,6 +857,7 @@
       "note": "",
       "parent": "<temp-root>",
       "path": "<dataset>",
+      "revision": "<folder-revision>",
       "subfolder_count": 1,
       "subfolders": [
         {

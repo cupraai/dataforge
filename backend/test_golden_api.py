@@ -39,7 +39,6 @@ from dataforge.engine.notifications_store import (
     init_notifications_table,
 )
 from dataforge.library import display_settings as gallery_display_settings
-from dataforge.library import fingerprint as folder_fingerprint
 from dataforge.library import watch as folder_watch
 from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.modules.captions.files import caption_revision
@@ -488,6 +487,8 @@ class Normalizer:
                 return "<job-revision>"
             if key == "revision" and id_namespace == "watermark":
                 return "<watermark-revision>"
+            if key == "revision" and id_namespace == "folder":
+                return "<folder-revision>"
             if key == "id" and id_namespace == "notification":
                 return self.map_id("notification-id", value)
             return value
@@ -500,8 +501,6 @@ class Normalizer:
                 return self.map_id("caption-revision", value)
             if key in _TIMESTAMP_KEYS and _ISO_TIMESTAMP_RE.match(value):
                 return "<timestamp>"
-            if key == "fingerprint":
-                return "<fingerprint>"
             if key in {"job_id", "locking_job_id"}:
                 return self.map_id("job-id", value)
             if key == "id" and id_namespace in {
@@ -883,7 +882,6 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             gallery_display_settings.forget_folder_views()
             events.clear_subscribers_for_tests()
             folder_watch.clear_watches_for_tests()
-            folder_fingerprint.clear_remembered_signatures_for_tests()
             clear_snapshots_for_tests()
             reset_external_jobs_for_tests()
             job_manager.clear_direct_runs()
@@ -938,7 +936,6 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 reset_job_manager()
                 events.clear_subscribers_for_tests()
                 folder_watch.clear_watches_for_tests()
-                folder_fingerprint.clear_remembered_signatures_for_tests()
                 clear_snapshots_for_tests()
                 reset_external_jobs_for_tests()
                 job_manager.clear_direct_runs()
@@ -1126,8 +1123,10 @@ class GoldenApiTests(unittest.TestCase):
                 "/api/folders/contents",
                 _query("/api/folders/contents", path=dataset, tab="golden-tab"),
             )
-            fingerprint = contents_resp.json()["fingerprint"]
-            results["GET /api/folders/contents"] = self._json_entry(contents_resp, norm)
+            revision = contents_resp.json()["revision"]
+            results["GET /api/folders/contents"] = self._json_entry(
+                contents_resp, norm, id_namespace="folder"
+            )
 
             results["GET /api/folders/changes (unchanged)"] = self._json_entry(
                 get(
@@ -1135,11 +1134,12 @@ class GoldenApiTests(unittest.TestCase):
                     _query(
                         "/api/folders/changes",
                         path=dataset,
-                        since=fingerprint,
+                        since=revision,
                         tab="golden-tab",
                     ),
                 ),
                 norm,
+                id_namespace="folder",
             )
             results["GET /api/folders/changes (unknown)"] = self._json_entry(
                 get(
@@ -1147,11 +1147,12 @@ class GoldenApiTests(unittest.TestCase):
                     _query(
                         "/api/folders/changes",
                         path=dataset,
-                        since="unknown-fp",
+                        since=999999999,
                         tab="golden-tab",
                     ),
                 ),
                 norm,
+                id_namespace="folder",
             )
             results["GET /api/folders/subfolder-stats"] = self._json_entry(
                 get(
@@ -1709,9 +1710,9 @@ class GoldenApiTests(unittest.TestCase):
             dataset = paths["dataset"]
             s1: dict[str, Any] = {}
 
-            before_fp = client.get(
+            before_rev = client.get(
                 _query("/api/folders/contents", path=dataset, tab="golden-tab")
-            ).json()["fingerprint"]
+            ).json()["revision"]
 
             city_rev = client.get(_query("/api/caption", path=dataset / "city_night.jpg")).json()[
                 "caption_revision"
@@ -1769,7 +1770,7 @@ class GoldenApiTests(unittest.TestCase):
                 _query(
                     "/api/folders/changes",
                     path=dataset,
-                    since=before_fp,
+                    since=before_rev,
                     tab="golden-tab",
                 )
             )
@@ -1784,9 +1785,9 @@ class GoldenApiTests(unittest.TestCase):
                     "no_caption.jpg": new_written_rev,
                 },
             )
-            after_caption_fp = delta_resp.json()["fingerprint"]
+            after_caption_rev = delta_resp.json()["revision"]
             s1["GET /api/folders/changes (incremental after captions)"] = self._json_entry(
-                delta_resp, norm, normalize_caption_revision=True
+                delta_resp, norm, normalize_caption_revision=True, id_namespace="folder"
             )
             s1["PUT /api/sysprompt"] = self._json_entry(
                 client.put(
@@ -1814,11 +1815,12 @@ class GoldenApiTests(unittest.TestCase):
                     _query(
                         "/api/folders/changes",
                         path=dataset,
-                        since=after_caption_fp,
+                        since=after_caption_rev,
                         tab="golden-tab",
                     )
                 ),
                 norm,
+                id_namespace="folder",
             )
 
             write_results["01_captions_and_instructions"] = s1

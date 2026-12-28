@@ -481,7 +481,7 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
             target.write_bytes(bytes(reversed(media.read_bytes())))
             stat = media.stat()
             os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-            baseline = build_folder_changes(destination_dir, "").fingerprint
+            baseline = build_folder_changes(destination_dir, None).revision
             assert baseline is not None
 
             transfer_media_with_sidecars(media, destination_dir, mode="copy", overwrite=True)

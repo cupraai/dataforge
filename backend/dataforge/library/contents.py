@@ -5,15 +5,10 @@ from pathlib import Path
 from time import perf_counter
 
 from dataforge.assets.changes import current_changes
-from dataforge.assets.constants import LAST_FOLDER_KEY, STAGING_DIR_NAME, WATERMARK_DIR_NAME
+from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.folders import build_breadcrumbs, get_home_folder
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderCoverOrder
-from dataforge.library.fingerprint import (
-    folder_signature_from_scan,
-    recall_folder_signature,
-    remember_folder_signature,
-)
 from dataforge.library.folders import count_folders, list_subfolders
 from dataforge.library.snapshots import current_snapshots
 from dataforge.library.wire import (
@@ -67,9 +62,9 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
         {"name": entry.name, "path": str(entry.path), "hidden": entry.hidden} for entry in scan.dirs
     ]
     snapshot = current_snapshots().refresh(folder, scan=scan)
-    items = [] if snapshot is None else list(snapshot.items)
-    signature = folder_signature_from_scan(scan)
-    remember_folder_signature(folder, signature)
+    if snapshot is None:
+        raise _unreadable_folder()
+    items = list(snapshot.items)
     listed = perf_counter()
 
     response = FolderResponse(
@@ -80,13 +75,13 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
         subfolders=subfolders,
         items=items,
         has_sysprompt=scan.sysprompt is not None,
-        sysprompt_applies=signature.flags.sysprompt_applies,
-        has_caption_backup=signature.flags.has_caption_backup,
+        sysprompt_applies=snapshot.flags.sysprompt_applies,
+        has_caption_backup=snapshot.flags.has_caption_backup,
         has_caption_rules=scan.caption_rules is not None,
         note=read_folder_note(scan.note.path) if scan.note is not None else "",
         item_count=len(items),
         subfolder_count=len(subfolders),
-        fingerprint=signature.fingerprint,
+        revision=snapshot.revision,
     )
 
     logger.debug(
@@ -102,38 +97,29 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
 
 
 def build_folder_changes(
-    folder: Path, since: str, *, remember_last: bool = False
+    folder: Path, since: int | None, *, remember_last: bool = False
 ) -> FolderChangesResponse:
-    """When there is no baseline, or a shell or flag changed."""
+    """Return a delta since ``since``, or ``full=True`` when unknown, stale, or shell changed."""
     if remember_last:
         _remember_last_folder(folder)
-    scan = scan_folder(folder)
-    if scan is None:
+    snapshots = current_snapshots()
+    snapshot = snapshots.refresh(folder)
+    if snapshot is None:
         raise _unreadable_folder()
 
-    signature = folder_signature_from_scan(scan)
-    remember_folder_signature(folder, signature)
+    if since is None or since <= 0:
+        return FolderChangesResponse(full=True, revision=snapshot.revision)
 
-    baseline = recall_folder_signature(folder, since)
-    if baseline is None or baseline.shell != signature.shell or baseline.flags != signature.flags:
-        return FolderChangesResponse(full=True, fingerprint=signature.fingerprint)
-
-    changed = {name for name, item in signature.items.items() if baseline.items.get(name) != item}
-    removed = sorted(baseline.items.keys() - signature.items.keys())
+    delta = snapshots.changes_since(folder, since)
+    if delta is None:
+        return FolderChangesResponse(full=True, revision=snapshot.revision)
 
     return FolderChangesResponse(
         full=False,
-        fingerprint=signature.fingerprint,
-        changed=current_snapshots().items_named(scan, changed),
-        removed=[str(folder / name) for name in removed],
-        stale_subfolders=[
-            str(folder / name)
-            for name, before, after in (
-                (STAGING_DIR_NAME, baseline.staging, signature.staging),
-                (WATERMARK_DIR_NAME, baseline.watermarked, signature.watermarked),
-            )
-            if before != after
-        ],
+        revision=delta.revision,
+        changed=[*delta.added, *delta.updated],
+        removed=[str(folder / name) for name in delta.removed],
+        stale_subfolders=list(delta.stale_subfolders),
     )
 
 
