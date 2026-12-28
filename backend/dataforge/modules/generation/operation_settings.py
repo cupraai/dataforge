@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from dataforge.engine.operation_settings import automation_settings_key, build_folder_stores
-from dataforge.modules.generation.operations.comfy_run import comfy_run_generates
 from dataforge.modules.generation.wire import (
     ComfyGenerateOutputSettings,
     ComfyRunJobSettings,
+    ComfyRunMode,
     ComfyRunPresetSettings,
     ComfyShowcaseJobSettings,
 )
+from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
 from dataforge.platform.preferences import (
     FolderScopedPreference,
     JsonPreference,
@@ -50,6 +52,20 @@ class _ComfyPresetEnvelope(BaseModel):
 _COMFY_STORE: JsonPreference[_ComfyPresetEnvelope] = JsonPreference(
     f"{automation_settings_key(COMFY_RUN_JOB_TYPE)}.presets", _ComfyPresetEnvelope
 )
+
+
+def comfy_run_generates(
+    preset: str, source: Mapping[str, object] | None, mode: ComfyRunMode | None = None
+) -> bool:
+    """Whether the run makes new files; an unreadable preset counts as editing."""
+    if mode is not None:
+        return mode == "generate"
+    if source is not None:
+        return True
+    try:
+        return load_comfy_workflow(preset).generates
+    except ComfyWorkflowError:
+        return False
 
 
 def get_comfy_run_settings_payload(folder_key: str) -> dict[str, Any]:

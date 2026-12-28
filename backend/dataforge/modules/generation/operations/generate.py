@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from dataforge.assets.numbered_files import sweep_temporary_files
+from dataforge.engine.operation import SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
 from dataforge.modules.generation.generator import (
@@ -188,6 +189,7 @@ def run_comfy_generate_job(
     caption_from_prompt: bool = False,
     source: Mapping[str, object] | None = None,
     start_path: str | None = None,
+    acquire_slot: SlotAcquirer | None = None,
 ) -> dict[str, object]:
     # The preset, file or start file may have changed while queued.
     workflow = validate_comfy_generate_folder(
@@ -207,6 +209,7 @@ def run_comfy_generate_job(
         workflow,
         prefix=name_prefix_for(_default_prefix(preset, workflow, source), name_prefix),
         should_cancel=should_cancel,
+        acquire_slot=acquire_slot,
     )
     custom_values = resolve_custom_inputs(workflow, inputs or {})
     caption_text = caption_text_for(workflow, prompt_text) if caption_from_prompt else None
