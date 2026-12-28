@@ -308,55 +308,40 @@ class RunJobTests(unittest.TestCase):
                 self.assertEqual(kept.getpixel((0, 0)), (255, 0, 0))
 
     def test_a_name_taken_meanwhile_is_skipped_never_replaced(self) -> None:
-        import threading
-
+        from dataforge.assets.numbered_files import name_is_free as real_name_is_free
         from dataforge.modules.generation.generator import open_numbered_change
         from testing_fixtures import get_test_context
 
         ctx = get_test_context()
         with Workspace() as workspace:
             taken = workspace.folder / "txt2img_0001.png"
-            taken.write_bytes(png_bytes("red"))
             temp = workspace.folder / "result.tmp"
             temp.write_bytes(png_bytes())
+            raced = False
 
-            # Another writer takes the name between the check and the claim.
+            def name_is_free_with_race(folder: Path, prefix: str, number: int) -> bool:
+                nonlocal raced
+                if number == 1 and not raced:
+                    raced = True
+                    # Simulate another writer creating txt2img_0001.png after the outer check.
+                    taken.write_bytes(png_bytes("red"))
+                    return True
+                return real_name_is_free(folder, prefix, number)
+
             with (
-                patch("dataforge.modules.generation.generator.name_is_free", return_value=True),
+                patch(
+                    "dataforge.modules.generation.generator.name_is_free",
+                    side_effect=name_is_free_with_race,
+                ),
                 open_numbered_change(
                     workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
-                ) as (destination, _caption, _change),
+                ) as (destination, _caption, change),
             ):
-                # Still re-checked under the claim, wait: mock returns True so test real behavior
-                self.assertEqual(destination.name, "txt2img_0001.png")
+                change.create(destination, temp)
 
-            # Now test real claim contention: held destination is skipped cleanly.
-            held, release = threading.Event(), threading.Event()
-
-            def hold() -> None:
-                with ctx.claims.claim([taken], "export"):
-                    held.set()
-                    release.wait(5)
-
-            writer = threading.Thread(target=hold)
-            writer.start()
-            try:
-                held.wait(5)
-                with (
-                    patch(
-                        "dataforge.modules.generation.generator.name_is_free",
-                        side_effect=lambda _f, _p, n: n >= 2,
-                    ),
-                    open_numbered_change(
-                        workspace.folder, "txt2img", ".png", 1, "generate", changes=ctx.changes
-                    ) as (destination, _caption, change),
-                ):
-                    change.create(destination, temp)
-            finally:
-                release.set()
-                writer.join()
-
+            self.assertTrue(raced)
             self.assertEqual(destination.name, "txt2img_0002.png")
+            self.assertTrue(destination.is_file())
             with Image.open(taken) as kept:
                 self.assertEqual(kept.getpixel((0, 0)), (255, 0, 0))
 

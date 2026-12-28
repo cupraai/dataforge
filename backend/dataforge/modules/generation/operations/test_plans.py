@@ -599,7 +599,9 @@ class GenerationOperationContractTests(unittest.TestCase):
 
 
 class GenerationPlanScalePerformanceTests(unittest.TestCase):
-    def test_generation_plans_for_10000_cached_files_answer_under_200ms(self) -> None:
+    def test_generation_plans_for_10000_cached_files_reuse_folder_view_and_media_cache(
+        self,
+    ) -> None:
         with TempMediaFolder() as root:
             resolved_root = root.resolve()
             staging = resolved_root / STAGING_DIR_NAME
