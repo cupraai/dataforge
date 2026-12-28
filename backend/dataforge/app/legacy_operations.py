@@ -822,14 +822,6 @@ def build_legacy_operations() -> tuple[Operation[Any], ...]:
             undo_kind="none",
         ),
         adapt_legacy_operation(
-            "batch_rename",
-            settings=BatchRenameJobSettings,
-            memory=_folder_memory("batch_rename", BatchRenameJobSettings),
-            step_settings=BatchRenameJobSettings,
-            step_last=True,
-            undo_kind="irreversible",
-        ),
-        adapt_legacy_operation(
             "strip_metadata",
             settings=EmptyJobSettings,
             step_settings=EmptyJobSettings,

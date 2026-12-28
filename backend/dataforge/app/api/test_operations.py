@@ -72,7 +72,7 @@ def _patched_job_runner(job_type: str, run: Callable[..., object]) -> Generator[
     """Intercept the registered runner for both native and legacy-adapted operations."""
     catalog = get_default_catalog()
     op = catalog.get(job_type)
-    if job_type == "trim_video":
+    if op.run.__module__ != "dataforge.app.legacy_operations":
 
         def native_run(_ctx, scope, settings, _prepared):
             raw = run(scope.folder, selected_paths=scope.files, **settings.model_dump())
