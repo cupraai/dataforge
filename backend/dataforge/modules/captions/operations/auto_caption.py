@@ -737,10 +737,17 @@ def plan_auto_caption(
 
     def classify(item: FolderFile) -> str:
         read = captions.get(stem_key_for_name(item.name), NO_CAPTION_FILE)
+        if settings.caption_format == "text":
+            if read.status in ("none", "empty"):
+                return "from_scratch"
+            if read.status != "text" or read.text is None:
+                return "unsupported"
+            if not read.text.startswith("{"):
+                return "keep" if len(read.text) > threshold else "draft"
         draft, status = _draft_caption(
             reference_from_read(read),
             settings.caption_format,
-            media_kind=media_kind_for(item.path),
+            media_kind="video" if item.media_type == "video" else "image",
             threshold=threshold,
         )
         if status in ("skipped_long", SKIPPED_COMPLETE):

@@ -290,7 +290,10 @@ _NON_MEDIA_FOR_JOBS = frozenset({"audio", "model"})
 
 def caption_stem_key(item: FolderFile) -> str:
     """Case-normalized caption stem key for operations whose sidecar is shared across stems."""
-    return os.path.normcase(item.path.stem)
+    name = item.name
+    dot = name.rfind(".")
+    stem = name[:dot] if dot > 0 else name
+    return os.path.normcase(stem)
 
 
 def build_plan(

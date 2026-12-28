@@ -6,6 +6,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import gc
 import json
 import time
 import unittest
@@ -963,6 +964,7 @@ class CaptionPlanScalePerformanceTests(unittest.TestCase):
             # Warm folder_view + stat_cache (matching an already-listed folder).
             for _name, op, settings, _expected in cases:
                 op.plan(ctx, scope, settings)
+            gc.collect()
 
             for name, op, settings, expected_actions in cases:
                 with self.subTest(op=name):
