@@ -5,23 +5,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from dataforge.assets.changes import FileChange, current_changes
-from dataforge.assets.companions import (
-    media_group_paths,
-    publish_leftover_paths,
-    shared_stem_paths,
-)
+from dataforge.assets.changes import Changes, FileChange
+from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.stars import forget_star, restore_star, starred_at_text
-from dataforge.platform.files.trash import delete_path, restore_from_trash
+from dataforge.platform.files.trash import delete_path
 
 
 class MediaReappearedError(ValueError):
     """The media is back, so its related files belong to it again."""
-
-
-def _publish_leftovers(media: Path) -> list[Path]:
-    """A later sweep would move it back onto the name."""
-    return publish_leftover_paths(media)
 
 
 def _delete_each(
@@ -35,7 +26,7 @@ def _delete_each(
     recycled: list[Path] = []
     for path in paths:
         try:
-            if change.trash(path, trasher=delete_path):
+            if change.trash(path):
                 recycled.append(path)
             deleted.append(path)
         except OSError as exc:
@@ -43,30 +34,32 @@ def _delete_each(
     return deleted, retained, recycled
 
 
-def _owned_paths(media: Path) -> set[str]:
+def _owned_paths(media: Path, companions: CompanionRegistry) -> set[str]:
     """Not shared with a same-stem sibling; normcased."""
-    owned = {os.path.normcase(path) for path in media_group_paths(media)[1:]}
-    owned |= {os.path.normcase(path) for path in _publish_leftovers(media)}
-    return owned - {os.path.normcase(path) for path in shared_stem_paths(media)}
+    owned = {os.path.normcase(path) for path in companions.media_group_paths(media)[1:]}
+    owned |= {os.path.normcase(path) for path in companions.publish_leftover_paths(media)}
+    return owned - {os.path.normcase(path) for path in companions.shared_stem_paths(media)}
 
 
-def delete_media_with_sidecars(file_path: Path) -> dict[str, object]:
+def delete_media_with_sidecars(file_path: Path, *, changes: Changes) -> dict[str, object]:
     # The candidate is found by pairing against the file itself.
-    group = media_group_paths(file_path)
-    with current_changes().begin(group, "delete", direction="delete") as change:
+    companions = changes.companions
+    group = companions.media_group_paths(file_path)
+    with changes.begin(group, "delete", direction="delete") as change:
         media, *related = group
-        shared = shared_stem_paths(file_path)
+        shared = companions.shared_stem_paths(file_path)
 
         try:
-            media_recycled = bool(change.trash(media, trasher=delete_path))
+            media_recycled = bool(change.trash(media))
         except OSError as exc:
             raise OSError(f"Failed to delete {file_path.name}: {exc}") from exc
 
         deleted, retained, recycled_related = _delete_each(
-            [path for path in related if path not in shared] + _publish_leftovers(file_path),
+            [path for path in related if path not in shared]
+            + companions.publish_leftover_paths(file_path),
             change=change,
         )
-        starred_us = forget_star(file_path)
+        starred_us = forget_star(changes.db, file_path)
 
     # Media first, as `restore_media_with_sidecars` takes them; nothing to undo without it.
     recycled = [str(path) for path in (file_path, *recycled_related)] if media_recycled else []
@@ -79,14 +72,15 @@ def delete_media_with_sidecars(file_path: Path) -> dict[str, object]:
     }
 
 
-def delete_leftovers(media: Path, paths: list[Path]) -> dict[str, object]:
+def delete_leftovers(media: Path, paths: list[Path], *, changes: Changes) -> dict[str, object]:
     """Retry deleting leftovers still tied to ``media`` and not shared with a sibling."""
-    group = media_group_paths(media)
-    with current_changes().begin(group, "delete", direction="delete") as change:
+    companions = changes.companions
+    group = companions.media_group_paths(media)
+    with changes.begin(group, "delete", direction="delete") as change:
         if media.exists():
             raise MediaReappearedError(f"{media.name} exists again, so its files belong to it")
 
-        owned = _owned_paths(media)
+        owned = _owned_paths(media, companions)
         foreign = next((path for path in paths if os.path.normcase(path) not in owned), None)
         if foreign is not None:
             raise ValueError(f"{foreign.name} is not a file {media.name} left behind")
@@ -102,18 +96,22 @@ def delete_leftovers(media: Path, paths: list[Path]) -> dict[str, object]:
 
 
 def restore_media_with_sidecars(
-    media: Path, related: list[Path], starred_us: int | None = None
+    media: Path,
+    related: list[Path],
+    starred_us: int | None = None,
+    *,
+    changes: Changes,
 ) -> dict[str, object]:
     """Undo a delete; restored files not tied to ``media`` go back to the bin."""
     restored: list[str] = []
     missing: list[str] = []
     failed: list[dict[str, str]] = []
-    with current_changes().begin([media, *related], "restore", direction="replace") as change:
+    with changes.begin([media, *related], "restore", direction="replace") as change:
         change.plan_restore(media)
         if related:
             change.plan_restore(*related, owner_media=media)
         try:
-            if not change.restore(media, commit_point=True, restorer=restore_from_trash):
+            if not change.restore(media, commit_point=True):
                 return {"restored": [], "missing": [str(media)], "failed": []}
         except OSError as exc:
             return {
@@ -123,15 +121,15 @@ def restore_media_with_sidecars(
             }
         restored.append(str(media))
         if starred_us is not None:
-            restore_star(media, starred_us)
+            restore_star(changes.db, media, starred_us)
 
         for path in related:
             try:
-                if not change.restore(path, owner_media=media, restorer=restore_from_trash):
+                if not change.restore(path, owner_media=media):
                     missing.append(str(path))
                     continue
-                if os.path.normcase(path) not in _owned_paths(media):
-                    delete_path(path)
+                if os.path.normcase(path) not in _owned_paths(media, changes.companions):
+                    delete_path(path, trash=changes.trash)
                     failed.append({"path": str(path), "detail": f"Not a file of {media.name}"})
                     continue
             except OSError as exc:

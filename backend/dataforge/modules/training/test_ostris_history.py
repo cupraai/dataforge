@@ -20,9 +20,7 @@ from dataforge.modules.training.ostris_history import (
     list_training_samples,
     read_training_loss,
 )
-from dataforge.platform.settings import update_app_settings
-from dataforge.platform.wire import AppSettingsUpdate
-from testing_fixtures import forget_saved_settings
+from testing_fixtures import forget_saved_settings, get_test_context
 
 
 class ListTrainingSamplesTests(unittest.TestCase):
@@ -191,8 +189,16 @@ class ReadTrainingLossTests(unittest.TestCase):
         self.addCleanup(forget_saved_settings)
         self.assertFalse(_is_local_training_folder(r"\\server\share\output"))
 
-        update_app_settings(AppSettingsUpdate(ai_toolkit_base_url="http://10.0.0.5:8675"))
-        self.assertFalse(_is_local_training_folder(r"C:\training"))
+        from dataforge.platform.wire import AppSettingsUpdate
+
+        get_test_context().settings.update(
+            AppSettingsUpdate(ai_toolkit_base_url="http://10.0.0.5:8675")
+        )
+        self.assertFalse(
+            _is_local_training_folder(
+                r"C:\training", settings=get_test_context().settings.effective()
+            )
+        )
 
 
 if __name__ == "__main__":

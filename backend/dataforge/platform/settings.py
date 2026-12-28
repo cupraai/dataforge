@@ -12,7 +12,6 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, TypeAdapter
 
 from dataforge.platform.constants import MEGAPIXEL
-from dataforge.platform.context import current_service
 from dataforge.platform.db import Database
 from dataforge.platform.env_file import env_str
 from dataforge.platform.preferences import JsonPreference
@@ -265,19 +264,28 @@ def _validated_changes(update: AppSettingsUpdate) -> dict[str, Any]:
     return changes
 
 
+def resolve_env_settings() -> EffectiveSettings:
+    """Resolve effective settings purely from environment variables and defaults."""
+    values: dict[str, Any] = {}
+    for key in _RULES:
+        values[key] = _vision_key_fallback({})[0] if key == "vision_api_key" else _fallback(key)[0]
+    return EffectiveSettings.model_construct(**values)
+
+
 class SettingsStore:
     """In-memory snapshot of persisted app settings backed by ``preferences``."""
 
-    def __init__(self, db: Database | None = None) -> None:
+    def __init__(self, db: Database) -> None:
+        self._db = db
         self._store: JsonPreference[AppSettingsOverrides] = JsonPreference(
-            APP_SETTINGS_KEY, AppSettingsOverrides, db=db
+            APP_SETTINGS_KEY, AppSettingsOverrides
         )
         self._write_lock = threading.Lock()
         # A snapshot keeps per-request getters off the database.
         self._saved: dict[str, Any] = {}
 
     def load(self) -> None:
-        self._saved = _checked(self._store.get())
+        self._saved = _checked(self._store.get(self._db))
 
     def effective(self) -> EffectiveSettings:
         saved = self._saved
@@ -321,7 +329,7 @@ class SettingsStore:
     def update(self, update: AppSettingsUpdate) -> AppSettingsResponse:
         changes = _validated_changes(update)
         with self._write_lock:
-            current = self._store.get()
+            current = self._store.get(self._db)
             if "vision_base_url" in changes and changes.get("vision_api_key") is None:
                 fallback_url = _fallback("vision_base_url")[0]
                 old_url = current.vision_base_url or fallback_url
@@ -329,25 +337,5 @@ class SettingsStore:
                 if url_origin(old_url) != url_origin(new_url):
                     # Do not send the old server's saved key to a different origin.
                     changes["vision_api_key"] = None
-            self._saved = _checked(self._store.save(current.model_copy(update=changes)))
+            self._saved = _checked(self._store.save(self._db, current.model_copy(update=changes)))
         return self.describe()
-
-
-def current_settings_store() -> SettingsStore:
-    return current_service("settings", SettingsStore)
-
-
-def load_saved_settings() -> None:
-    current_settings_store().load()
-
-
-def effective_settings() -> EffectiveSettings:
-    return current_settings_store().effective()
-
-
-def describe_app_settings() -> AppSettingsResponse:
-    return current_settings_store().describe()
-
-
-def update_app_settings(update: AppSettingsUpdate) -> AppSettingsResponse:
-    return current_settings_store().update(update)

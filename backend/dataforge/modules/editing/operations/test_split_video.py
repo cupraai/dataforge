@@ -25,7 +25,12 @@ from dataforge.modules.editing.operations.split_video import (
 )
 from dataforge.modules.editing.wire import SplitVideoJobSettings
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
-from testing_fixtures import TempMediaFolder, claimed_elsewhere, write_image
+from testing_fixtures import (
+    TempMediaFolder,
+    claimed_elsewhere,
+    get_test_context,
+    write_image,
+)
 
 
 def _frames(seconds: float, rate: int = 24) -> VideoFrames:
@@ -246,6 +251,7 @@ class SplitJobTests(unittest.TestCase):
         if executable is None:
             self.skipTest("ffmpeg is not available")
         self.ffmpeg = executable
+        self.changes = get_test_context().changes
 
     def _clips(self, root: Path) -> list[str]:
         return sorted(path.name for path in (root / CLIPS_DIR_NAME).iterdir())
@@ -257,7 +263,12 @@ class SplitJobTests(unittest.TestCase):
             (root / "walk.txt").write_text("source caption", encoding="utf-8")
 
             result = run_split_video_job(
-                root, mode="scenes", longest_seconds=5, shortest_seconds=1, frame_rate=16
+                root,
+                mode="scenes",
+                longest_seconds=5,
+                shortest_seconds=1,
+                frame_rate=16,
+                changes=self.changes,
             )
 
             self.assertEqual(result["stats"]["clips"], 2)
@@ -272,11 +283,23 @@ class SplitJobTests(unittest.TestCase):
     def test_splitting_again_replaces_earlier_clips_and_their_captions(self) -> None:
         with TempMediaFolder() as root:
             _two_scene_video(self.ffmpeg, root / "walk.mp4")
-            run_split_video_job(root, mode="interval", interval_seconds=1, shortest_seconds=0.5)
+            run_split_video_job(
+                root,
+                mode="interval",
+                interval_seconds=1,
+                shortest_seconds=0.5,
+                changes=self.changes,
+            )
             self.assertEqual(len(self._clips(root)), 4)
             (root / CLIPS_DIR_NAME / "walk_004.txt").write_text("old", encoding="utf-8")
 
-            run_split_video_job(root, mode="interval", interval_seconds=2, shortest_seconds=0.5)
+            run_split_video_job(
+                root,
+                mode="interval",
+                interval_seconds=2,
+                shortest_seconds=0.5,
+                changes=self.changes,
+            )
 
             self.assertEqual(self._clips(root), ["walk_001.mp4", "walk_002.mp4"])
 
@@ -285,7 +308,11 @@ class SplitJobTests(unittest.TestCase):
             _two_scene_video(self.ffmpeg, root / "walk.mp4")
 
             result = run_split_video_job(
-                root, mode="interval", interval_seconds=3, shortest_seconds=1.5
+                root,
+                mode="interval",
+                interval_seconds=3,
+                shortest_seconds=1.5,
+                changes=self.changes,
             )
 
             self.assertEqual(result["stats"]["clips"], 1)
@@ -295,10 +322,20 @@ class SplitJobTests(unittest.TestCase):
     def test_a_video_with_nothing_long_enough_is_skipped_and_keeps_its_clips(self) -> None:
         with TempMediaFolder() as root:
             _two_scene_video(self.ffmpeg, root / "walk.mp4")
-            run_split_video_job(root, mode="interval", interval_seconds=2, shortest_seconds=0.5)
+            run_split_video_job(
+                root,
+                mode="interval",
+                interval_seconds=2,
+                shortest_seconds=0.5,
+                changes=self.changes,
+            )
 
             result = run_split_video_job(
-                root, mode="interval", interval_seconds=10, shortest_seconds=10
+                root,
+                mode="interval",
+                interval_seconds=10,
+                shortest_seconds=10,
+                changes=self.changes,
             )
 
             self.assertEqual(result["stats"]["skipped"], 1)
@@ -321,7 +358,7 @@ class SplitJobTests(unittest.TestCase):
             )
 
             result = run_split_video_job(
-                root, mode="interval", interval_seconds=2, shortest_seconds=0
+                root, mode="interval", interval_seconds=2, shortest_seconds=0, changes=self.changes
             )
 
             self.assertEqual(result["stats"]["clips"], 2)
@@ -337,7 +374,9 @@ class SplitJobTests(unittest.TestCase):
             _two_scene_video(self.ffmpeg, source)
 
             with claimed_elsewhere(source):
-                result = run_split_video_job(root, mode="interval", interval_seconds=2)
+                result = run_split_video_job(
+                    root, mode="interval", interval_seconds=2, changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["busy"], 1)
             self.assertEqual(self._clips(root), [])

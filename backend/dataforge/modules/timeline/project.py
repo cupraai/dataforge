@@ -8,8 +8,8 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video import probe_source
@@ -380,26 +380,23 @@ def save_project(
     base_revision: int | None,
     project: VideoProject,
     *,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> tuple[Path, VideoProject]:
     """Write the next revision; a draft not at ``base_revision`` on disk is refused."""
-    active_changes = changes if changes is not None else current_changes()
     if path is None:
-        with claim([folder / PROJECT_CREATE_LOCK_NAME], "caption", wait_s=5.0):
+        with changes.claims.claim([folder / PROJECT_CREATE_LOCK_NAME], "caption", wait_s=5.0):
             target = allocate_draft_path(folder, _draft_stem(project))
             revision = 1
             saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
-            with active_changes.begin(
+            with changes.begin(
                 [target], "caption", wait_s=5.0, run_id=run_id, direction="replace"
             ) as ch:
                 ch.write(target, serialize_project(saved))
         return target, saved
 
     target = checked_draft_path(folder, path)
-    with active_changes.begin(
-        [target], "caption", wait_s=5.0, run_id=run_id, direction="replace"
-    ) as ch:
+    with changes.begin([target], "caption", wait_s=5.0, run_id=run_id, direction="replace") as ch:
         if target.exists():
             current = read_project_file(target)
             if current.id != project.id or current.revision != base_revision:
@@ -462,8 +459,8 @@ def list_drafts(folder: Path) -> list[VideoProjectSummary]:
     return summaries
 
 
-def delete_draft(folder: Path, path: Path) -> None:
+def delete_draft(folder: Path, path: Path, *, claims: ClaimRegistry) -> None:
     """Only the draft's own file; its sources and earlier exports are not touched."""
     target = checked_draft_path(folder, path)
-    with claim([target], "delete", wait_s=5.0):
+    with claims.claim([target], "delete", wait_s=5.0):
         target.unlink()

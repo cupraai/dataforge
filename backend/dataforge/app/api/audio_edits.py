@@ -9,12 +9,11 @@ from dataforge.app.api._media_helpers import (
     _http_error,
 )
 from dataforge.app.api.resolve import resolve_editable_audio, resolve_sounding_file
+from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
-from dataforge.assets.claims import cancel
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.audio_info import audio_duration
-from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.audio import (
     AUDIO_EDIT_DIRECT_OPERATION_ID,
     AudioEditDirectRequest,
@@ -64,6 +63,7 @@ def read_audio_edit(
 
 @router.post("/media/audio-edit", response_model=AudioEditResponse)
 def edit_audio(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an audio file"),
     tab: str = Query("", description="Client tab id, so progress reaches the right stream"),
     body: AudioEditSpec = ...,
@@ -80,7 +80,7 @@ def edit_audio(
     request = AudioEditDirectRequest(spec=body, source_seconds=probe.duration, ffmpeg=executable)
 
     try:
-        result = job_manager.run_and_wait(
+        result = context.engine.run_and_wait(
             AUDIO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
         )
         if not isinstance(result.details, AudioEditResponse):
@@ -94,6 +94,7 @@ def edit_audio(
 
 @router.post("/media/audio-edit/loudness", response_model=AudioLoudnessResponse)
 def measure_audio_loudness(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an audio file"),
     body: AudioEditSpec = ...,
 ) -> AudioLoudnessResponse:
@@ -101,7 +102,9 @@ def measure_audio_loudness(
     source = original_path_for(resolve_editable_audio(path))
 
     try:
-        return AudioLoudnessResponse(integrated_lufs=measure_loudness(source, body))
+        return AudioLoudnessResponse(
+            integrated_lufs=measure_loudness(source, body, media_cache=context.media_cache)
+        )
     except (ThumbnailError, ValueError, RuntimeError, OSError) as exc:
         raise _http_error(
             exc, _RENDER_EDIT_ERRORS, missing_tool=AUDIO_FFMPEG_MISSING_MESSAGE
@@ -110,29 +113,33 @@ def measure_audio_loudness(
 
 @router.post("/media/audio-edit/cancel", status_code=204)
 def cancel_audio_edit(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an audio file"),
 ) -> Response:
     """Silent when there is none; cancels both direct edits and job renders."""
     media = resolve_editable_audio(path)
-    job_manager.cancel_target(media, operation_id=AUDIO_EDIT_DIRECT_OPERATION_ID)
-    cancel(media, "render")
+    context.engine.cancel_target(media, operation_id=AUDIO_EDIT_DIRECT_OPERATION_ID)
+    context.claims.cancel(media, "render")
 
     return Response(status_code=204)
 
 
 @router.post("/media/audio-edit/revert", response_model=AudioEditResponse)
 def revert_audio(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to an audio file"),
 ) -> AudioEditResponse:
     media = resolve_editable_audio(path)
 
     try:
-        return revert_audio_edit(media)
+        return revert_audio_edit(media, changes=context.changes)
     except (ValueError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS) from exc
 
 
-def _audio_proxy_file(path: str, original: bool, noise_reduction: float, pitch: int) -> Path:
+def _audio_proxy_file(
+    context: ContextDep, path: str, original: bool, noise_reduction: float, pitch: int
+) -> Path:
     media = resolve_sounding_file(path)
     if not needs_proxy(noise_reduction, pitch):
         raise HTTPException(status_code=400, detail="This sound needs no proxy")
@@ -141,7 +148,13 @@ def _audio_proxy_file(path: str, original: bool, noise_reduction: float, pitch: 
         raise HTTPException(status_code=503, detail=AUDIO_FFMPEG_MISSING_MESSAGE)
     source = original_path_for(media) if original else media
     try:
-        return audio_proxy(executable, source, noise_reduction=noise_reduction, pitch=pitch)
+        return audio_proxy(
+            executable,
+            source,
+            noise_reduction=noise_reduction,
+            pitch=pitch,
+            media_cache=context.media_cache,
+        )
     except (ThumbnailError, FfmpegCancelled, ValueError, RuntimeError, OSError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -159,13 +172,14 @@ _PROXY_ORIGINAL_QUERY = Query(False, description=_ORIGINAL_DESCRIPTION)
 
 @router.get("/media/audio-proxy")
 def serve_audio_proxy(
+    context: ContextDep,
     path: str = _PROXY_PATH_QUERY,
     noise_reduction: float = _PROXY_NOISE_QUERY,
     pitch: int = _PROXY_PITCH_QUERY,
     original: bool = _PROXY_ORIGINAL_QUERY,
     v: str | None = Query(None, description="Client cache-busting token"),
 ) -> Response:
-    proxy = _audio_proxy_file(path, original, noise_reduction, pitch)
+    proxy = _audio_proxy_file(context, path, original, noise_reduction, pitch)
     # Cache pruning deletes these files mid-stream.
     return MediaFileResponse(
         proxy, media_type="audio/flac", headers={"Cache-Control": _cache_control(v)}
@@ -174,11 +188,12 @@ def serve_audio_proxy(
 
 @router.post("/media/audio-proxy", status_code=204)
 def prepare_audio_proxy(
+    context: ContextDep,
     path: str = _PROXY_PATH_QUERY,
     noise_reduction: float = _PROXY_NOISE_QUERY,
     pitch: int = _PROXY_PITCH_QUERY,
     original: bool = _PROXY_ORIGINAL_QUERY,
 ) -> Response:
     """So the preview switches without a stall."""
-    _audio_proxy_file(path, original, noise_reduction, pitch)
+    _audio_proxy_file(context, path, original, noise_reduction, pitch)
     return Response(status_code=204)

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from testing_fixtures import (
+    create_test_changes,
     isolate_test_database,
     write_edit_spec,
 )
 
 isolate_test_database()
+
+_CHANGES = create_test_changes()
 
 import errno
 import shutil
@@ -14,7 +17,6 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
-from dataforge.assets.claims import claim
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, SYSPROMPT_FILENAME
 from dataforge.assets.edit_state import edit_spec_path, publish_rewrite
 from dataforge.library.operations.batch_rename import run_rename_media_job
@@ -59,7 +61,9 @@ def _failing_atomic_writes():
 
 
 def _save_landscape_caption(media: Path) -> None:
-    save_caption(media, "A landscape.", base_revision=read_caption(media).revision)
+    save_caption(
+        media, "A landscape.", base_revision=read_caption(media).revision, changes=_CHANGES
+    )
 
 
 def _record_edit(media: Path) -> None:
@@ -67,8 +71,8 @@ def _record_edit(media: Path) -> None:
         write_edit_spec(media, ImageEditSpec(rotate=90))
     rewritten = media.with_name(f"rewritten{media.suffix}")
     rewritten.write_bytes(media.read_bytes())
-    with claim([media], "strip"):
-        publish_rewrite(rewritten, media)
+    with _CHANGES.claims.claim([media], "strip"):
+        publish_rewrite(rewritten, media, claims=_CHANGES.claims)
 
 
 def _failed_copy(source, destination, *args, **kwargs) -> None:
@@ -81,13 +85,13 @@ class SidecarWriteSafetyTests(unittest.TestCase):
         writers: dict[str, Callable[[Path], object]] = {
             "caption": _save_landscape_caption,
             "issue": lambda media: save_issue_findings(
-                media, "fixes", ["Describe the trees."], revision=None
+                media, "fixes", ["Describe the trees."], revision=None, changes=_CHANGES
             ),
             "duplicate": lambda media: save_duplicate_finding(
-                media, DuplicateFinding("sample", 1, "8")
+                media, DuplicateFinding("sample", 1, "8"), changes=_CHANGES
             ),
             "instructions": lambda media: save_instruction_file(
-                media.parent, SYSPROMPT_FILENAME, "Describe the scene."
+                media.parent, SYSPROMPT_FILENAME, "Describe the scene.", changes=_CHANGES
             ),
             "edit": _record_edit,
             "candidate": lambda media: write_candidate_sidecar(
@@ -95,6 +99,7 @@ class SidecarWriteSafetyTests(unittest.TestCase):
                 ComfyCandidateSidecar(
                     source_name=media.name, preset="sample", created_at="2026-01-01T00:00:00.000Z"
                 ),
+                changes=_CHANGES,
             ),
         }
         for name, writer in writers.items():
@@ -118,12 +123,12 @@ class CaptionBackupWriteSafetyTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "landscape.png")
             write_txt_caption(media, "A landscape.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_CHANGES)
             write_txt_caption(media, "An updated landscape.")
             before = _snapshot(root)
 
             with patch("shutil.copy2", _failed_copy):
-                result = run_backup_captions_job(root)
+                result = run_backup_captions_job(root, changes=_CHANGES)
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(_snapshot(root), before)
@@ -132,12 +137,12 @@ class CaptionBackupWriteSafetyTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "landscape.png")
             write_txt_caption(media, "A landscape.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=_CHANGES)
             write_txt_caption(media, "An updated landscape.")
             before = _snapshot(root)
 
             with _failing_atomic_writes():
-                result = run_restore_captions_job(root)
+                result = run_restore_captions_job(root, changes=_CHANGES)
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(_snapshot(root), before)
@@ -151,10 +156,10 @@ class CaptionBackupWriteSafetyTests(unittest.TestCase):
 
             with patch("shutil.copy2", _failed_copy):
                 with self.assertRaises(OSError):
-                    back_up_caption(caption, backup_dir)
+                    back_up_caption(caption, backup_dir, changes=_CHANGES)
 
             self.assertEqual(list(backup_dir.iterdir()), [])
-            back_up_caption(caption, backup_dir)
+            back_up_caption(caption, backup_dir, changes=_CHANGES)
             self.assertEqual((backup_dir / caption.name).read_bytes(), caption.read_bytes())
 
 
@@ -185,7 +190,7 @@ class RenameFailureSafetyTests(unittest.TestCase):
                 patch.object(Path, "rename", rename),
                 patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
             ):
-                result = run_rename_media_job(root, stem="sample")
+                result = run_rename_media_job(root, stem="sample", changes=_CHANGES)
 
             self.assertEqual(result["stats"]["rename_error"], 1)
             self.assertEqual(_snapshot(root), before)

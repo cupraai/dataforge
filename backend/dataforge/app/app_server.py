@@ -10,9 +10,6 @@ from typing import Any
 import uvicorn
 from uvicorn.main import STARTUP_FAILURE
 
-# The top-level name, so this is the module `main:app` publishes through.
-from dataforge.platform import events
-
 
 class AppServer(uvicorn.Server):
     """uvicorn tells the app it is stopping only after every response has ended, and an SSE
@@ -21,7 +18,15 @@ class AppServer(uvicorn.Server):
     """
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
-        events.close_streams()
+        loaded = getattr(self.config, "loaded_app", None) or getattr(self.config, "app", None)
+        while loaded is not None:
+            context = getattr(getattr(loaded, "state", None), "context", None)
+            hub = getattr(context, "events", None)
+            if hub is not None:
+                hub.close_streams()
+                break
+            nxt = getattr(loaded, "app", None)
+            loaded = nxt if nxt is not loaded else None
         await super().shutdown(sockets)
 
 

@@ -11,6 +11,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.media_cache import MediaCache
 from dataforge.modules.editing import audio as audio_edit
 from dataforge.modules.editing.audio_effects import AudioProbe, probe_audio
 from dataforge.modules.editing.wire import AudioEditSpec, AudioEffects, VideoEditSpec
@@ -21,6 +22,7 @@ from dataforge.platform.ffmpeg.run import FfmpegCancelled, run_ffmpeg
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
+    create_test_changes,
     write_edit_spec,
     write_mp4_video,
 )
@@ -226,13 +228,21 @@ class EncoderTests(unittest.TestCase):
 class ApplyAudioEditTests(CacheFolderTestCase):
     """Real ffmpeg: what each format keeps, and that the original comes back."""
 
+    def setUp(self) -> None:
+        super().setUp()
+        self.changes = create_test_changes()
+        self.media_cache = MediaCache()
+
     def test_a_wav_is_trimmed_in_its_own_format_and_reverts_byte_identical(self) -> None:
         with TempMediaFolder() as root:
             media = tone(root, "voice.wav", "-c:a", "pcm_s24le")
             original = media.read_bytes()
 
             response = audio_edit.apply_audio_edit(
-                media, AudioEditSpec(trim_start=0.5, trim_end=2.0, fade_in=0.2, fade_out=0.2)
+                media,
+                AudioEditSpec(trim_start=0.5, trim_end=2.0, fade_in=0.2, fade_out=0.2),
+                changes=self.changes,
+                media_cache=self.media_cache,
             )
 
             self.assertTrue(response.has_backup)
@@ -242,15 +252,25 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             spec = audio_edit.read_audio_edit_spec(media)
             self.assertEqual(spec.trim_end if spec else None, 2.0)
 
-            audio_edit.revert_audio_edit(media)
+            audio_edit.revert_audio_edit(media, changes=self.changes)
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
 
     def test_a_re_edit_starts_from_the_original(self) -> None:
         with TempMediaFolder() as root:
             media = tone(root, "voice.wav")
-            audio_edit.apply_audio_edit(media, AudioEditSpec(trim_end=1.0))
-            response = audio_edit.apply_audio_edit(media, AudioEditSpec(trim_end=2.0))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(trim_end=1.0),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
+            response = audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(trim_end=2.0),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
             self.assertAlmostEqual(response.duration or 0, 2.0, delta=0.01)
 
     def test_a_flac_keeps_its_depth_and_its_tags(self) -> None:
@@ -259,7 +279,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
                 root, "take.flac", "-c:a", "flac", "-sample_fmt", "s32", "-metadata", "title=Take"
             )
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(effects=AudioEffects(treble=3)))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(effects=AudioEffects(treble=3)),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             self.assertEqual(probe_audio(ffmpeg(), media).bits, 24)
             self.assertEqual(mutagen.File(media)["title"], ["Take"])
@@ -270,7 +295,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
                 root, "song.mp3", "-c:a", "libmp3lame", "-b:a", "160k", "-metadata", "title=Song"
             )
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(volume=0.5))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(volume=0.5),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             self.assertEqual(probe_audio(ffmpeg(), media).kbps, 160)
             self.assertEqual(str(mutagen.File(media)["TIT2"]), "Song")
@@ -286,7 +316,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             )
             original = media.read_bytes()
 
-            response = audio_edit.apply_audio_edit(media, AudioEditSpec(trim_end=2.0, volume=0.5))
+            response = audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(trim_end=2.0, volume=0.5),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             probe = probe_audio(ffmpeg(), media)
             self.assertEqual(probe.codec, "aac")
@@ -294,7 +329,7 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             self.assertAlmostEqual(response.duration or 0, 2.0, delta=0.05)
             self.assertEqual(tags_of(media).get("title"), "Song")
 
-            audio_edit.revert_audio_edit(media)
+            audio_edit.revert_audio_edit(media, changes=self.changes)
             self.assertEqual(media.read_bytes(), original)
 
     def test_an_aac_fades_out_at_its_counted_end(self) -> None:
@@ -309,7 +344,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             )
             loud = tail_rms(media, 0.2)
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(fade_out=1.0))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(fade_out=1.0),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             self.assertLess(tail_rms(media, 0.2), loud / 4)
 
@@ -324,7 +364,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
                 *("-disposition:v", "attached_pic", "-metadata", "title=Song"),
             )
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(volume=0.5))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(volume=0.5),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             probe = probe_audio(ffmpeg(), media)
             self.assertEqual(probe.codec, "aac")
@@ -335,7 +380,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             media = tone(root, "take.m4a", "-c:a", "alac")
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(volume=0.5))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(volume=0.5),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             self.assertEqual(probe_audio(ffmpeg(), media).codec, "alac")
 
@@ -348,7 +398,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             with self.subTest(name=name), TempMediaFolder() as root:
                 media = tone(root, name, *encoding, "-metadata", "title=Take")
 
-                audio_edit.apply_audio_edit(media, AudioEditSpec(fade_in=0.5))
+                audio_edit.apply_audio_edit(
+                    media,
+                    AudioEditSpec(fade_in=0.5),
+                    changes=self.changes,
+                    media_cache=self.media_cache,
+                )
 
                 self.assertEqual(probe_audio(ffmpeg(), media).codec, codec)
                 self.assertEqual(mutagen.File(media)["title"], ["Take"])
@@ -357,7 +412,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             media = tone(root, "quiet.wav", amplitude=0.02)
 
-            audio_edit.apply_audio_edit(media, AudioEditSpec(level="normalize"))
+            audio_edit.apply_audio_edit(
+                media,
+                AudioEditSpec(level="normalize"),
+                changes=self.changes,
+                media_cache=self.media_cache,
+            )
 
             loudness = parse_loudness(run_ffmpeg(build_file_measure(ffmpeg(), media)))
             assert loudness is not None
@@ -373,7 +433,10 @@ class ApplyAudioEditTests(CacheFolderTestCase):
                 "dataforge.modules.editing.audio.audio_proxy", wraps=audio_edit.audio_proxy
             ) as proxy:
                 audio_edit.apply_audio_edit(
-                    media, AudioEditSpec(pitch=2, effects=AudioEffects(noise_reduction=0.4))
+                    media,
+                    AudioEditSpec(pitch=2, effects=AudioEffects(noise_reduction=0.4)),
+                    changes=self.changes,
+                    media_cache=self.media_cache,
                 )
 
             proxy.assert_called_once()
@@ -392,7 +455,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
                 ),
                 self.assertRaises(RuntimeError),
             ):
-                audio_edit.apply_audio_edit(media, AudioEditSpec(volume=0.5))
+                audio_edit.apply_audio_edit(
+                    media,
+                    AudioEditSpec(volume=0.5),
+                    changes=self.changes,
+                    media_cache=self.media_cache,
+                )
 
             self.assertEqual(media.read_bytes(), before)
             self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
@@ -410,7 +478,12 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             sound = tone(root, "tone.wav")
             with patch("dataforge.modules.editing.audio.run_ffmpeg", side_effect=FfmpegCancelled):
                 with self.assertRaises(FfmpegCancelled):
-                    audio_edit.apply_audio_edit(sound, AudioEditSpec(fade_in=0.1))
+                    audio_edit.apply_audio_edit(
+                        sound,
+                        AudioEditSpec(fade_in=0.1),
+                        changes=self.changes,
+                        media_cache=self.media_cache,
+                    )
             self.assertFalse(edit_sidecars.backup_path_for(sound).exists())
 
 

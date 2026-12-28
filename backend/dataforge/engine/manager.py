@@ -19,9 +19,10 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
+from dataforge.assets.media_cache import MediaCache
 from dataforge.engine.announcing import JobAnnouncer
-from dataforge.engine.catalog_slot import default_catalog
 from dataforge.engine.direct import DirectRunRegistry
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.model import (
@@ -39,6 +40,7 @@ from dataforge.engine.model import (
     stored_literal,
     utc_now,
 )
+from dataforge.engine.notifications import NotificationService
 from dataforge.engine.operation import (
     Catalog,
     Operation,
@@ -53,10 +55,14 @@ from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.store_access import JobStoreAccess
 from dataforge.engine.wire import JobHistoryStatus, JobType, OnFailedFiles
-from dataforge.platform.compute import ComputeExecutor, get_compute_pool
+from dataforge.platform.comfy.execution import ComfyGate
+from dataforge.platform.compute import ComputeExecutor
+from dataforge.platform.db import Database
+from dataforge.platform.events import EventHub
 from dataforge.platform.files.paths import normalize_user_path, resolve_path
-from dataforge.platform.revisions import next_revision
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.files.trash import TrashService
+from dataforge.platform.revisions import RevisionCounter
+from dataforge.platform.settings import SettingsStore
 
 #: Bounds tombstones kept so long-running sessions do not leak deleted job ids.
 _MAX_DELETED_IDS = 10_000
@@ -79,7 +85,6 @@ __all__ = [
     "QueuedRun",
     "WorkflowResumeError",
     "_QueuedRun",
-    "job_manager",
 ]
 
 
@@ -112,20 +117,42 @@ class JobManager:
     def __init__(
         self,
         *,
-        catalog: Catalog | None = None,
+        catalog: Catalog,
+        changes: Changes,
+        compute: ComputeExecutor,
+        db: Database,
+        events: EventHub,
+        settings: SettingsStore,
+        revisions: RevisionCounter,
+        notifications: NotificationService,
+        claims: ClaimRegistry | None = None,
+        comfy_gate: ComfyGate | None = None,
+        trash: TrashService | None = None,
+        media_cache: MediaCache | None = None,
         store: JobStoreAccess | None = None,
         resources: ResourcePool | None = None,
         announcer: JobAnnouncer | None = None,
-        changes: Changes | None = None,
-        compute: ComputeExecutor | None = None,
     ) -> None:
         self._bound_catalog = catalog
         self._bound_changes = changes
         self._bound_compute = compute
-        self._store = store if store is not None else JobStoreAccess()
+        self._db = db
+        self._events = events
+        self._settings = settings
+        self._revisions = revisions
+        self._notifications = notifications
+        self._claims = claims
+        self._comfy_gate = comfy_gate
+        self._trash = trash
+        self._media_cache = media_cache
+        self._store = store if store is not None else JobStoreAccess(db=db, revisions=revisions)
         self._resources = resources if resources is not None else ResourcePool()
         self._queue = FolderQueue()
-        self._announcer = announcer if announcer is not None else JobAnnouncer()
+        self._announcer = (
+            announcer
+            if announcer is not None
+            else JobAnnouncer(events=events, revisions=revisions, notifications=notifications)
+        )
 
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
@@ -136,34 +163,26 @@ class JobManager:
         # Direct runs stay outside SQLite job history and folder queues.
         self._direct = DirectRunRegistry(
             self._resources,
-            changes_provider=self._changes,
-            compute_provider=self._compute,
+            changes=changes,
+            compute=compute,
+            settings=settings,
+            revisions=revisions,
+            events=events,
+            claims=claims,
+            db=db,
+            comfy_gate=comfy_gate,
+            trash=trash,
+            media_cache=media_cache,
         )
 
-    def bind_catalog(self, catalog: Catalog) -> None:
-        self._bound_catalog = catalog
-
-    def bind_services(
-        self,
-        *,
-        changes: Changes | None = None,
-        compute: ComputeExecutor | None = None,
-    ) -> None:
-        if changes is not None:
-            self._bound_changes = changes
-        if compute is not None:
-            self._bound_compute = compute
-
     def _changes(self) -> Changes:
-        return self._bound_changes if self._bound_changes is not None else current_changes()
+        return self._bound_changes
 
     def _compute(self) -> ComputeExecutor:
-        return self._bound_compute if self._bound_compute is not None else get_compute_pool()
+        return self._bound_compute
 
     def _catalog(self) -> Catalog:
-        if self._bound_catalog is not None:
-            return self._bound_catalog
-        return default_catalog()
+        return self._bound_catalog
 
     def _get_operation(self, operation_id: str) -> Operation[Any]:
         return self._catalog().get(operation_id)
@@ -328,7 +347,7 @@ class JobManager:
         """Cancel active direct runs and drop remembered entries (for test isolation)."""
         self._direct.clear()
 
-    def clear_memory_for_tests(self) -> None:
+    def clear_memory(self) -> None:
         """Drop in-memory jobs, folder queues, and announcer state without touching SQLite."""
         with self._lock:
             self._jobs.clear()
@@ -381,7 +400,7 @@ class JobManager:
         """Read before ``list_jobs``: every save stamped below it is already stored."""
         # Saves stamp and write under this lock, so none is half-done while it is held.
         with self._lock:
-            return next_revision()
+            return self._revisions.next()
 
     def list_jobs(
         self,
@@ -674,7 +693,7 @@ class JobManager:
             self._jobs[job_id] = job
             self._save_snapshot(job_id, job.to_dict(catalog=self._catalog()), force=True)
         # Each restore waits on its caption's claim.
-        outcome, retry = op.undo(records)
+        outcome, retry = op.undo(records, self._changes())
         if retry:
             with self._lock:
                 if job_id not in self._deleted_ids:
@@ -767,7 +786,7 @@ class JobManager:
             run_id=run_id,
             changes=self._changes(),
             compute=self._compute(),
-            settings=effective_settings(),
+            settings=self._settings.effective(),
             should_cancel=cancel_event.is_set,
             on_progress=on_progress,
             slot=lambda resource: self._resources.acquire(resource, cancel_event),
@@ -775,6 +794,13 @@ class JobManager:
             thinking_recorder=_noop_thinking if direct else partial(self._record_thinking, run_id),
             tab=tab,
             folder_view=ScanFolderView(folder) if folder is not None else None,
+            events=self._events,
+            claims=self._claims,
+            db=self._db,
+            revisions=self._revisions,
+            comfy_gate=self._comfy_gate,
+            trash=self._trash,
+            media_cache=self._media_cache,
         )
 
     def _prepare_step(
@@ -1170,7 +1196,7 @@ class JobManager:
         if job_id in self._deleted_ids or job is None:
             return
 
-        job.revision = next_revision()
+        job.revision = self._revisions.next()
         snapshot["revision"] = job.revision
         if not force and self._announcer.is_thinned(job_id, snapshot):
             return
@@ -1179,6 +1205,3 @@ class JobManager:
         self._announcer.publish_snapshot(
             job_id, snapshot, rules=self._catalog().outcome_rules(), notify=notify
         )
-
-
-job_manager = JobManager()

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import threading
-
 from dataforge.assets.companions import ASSETS_COMPANIONS, CompanionRegistry
 from dataforge.modules.captions.companions import CAPTION_BACKUP_COMPANIONS, CAPTION_COMPANIONS
 from dataforge.modules.editing.companions import (
@@ -16,9 +14,6 @@ from dataforge.modules.timeline.companions import (
     TIMELINE_LEFTOVER_COMPANIONS,
     TIMELINE_SNAPSHOT_COMPANIONS,
 )
-
-_default_lock = threading.Lock()
-_default_companions: CompanionRegistry | None = None
 
 
 def create_companions() -> CompanionRegistry:
@@ -37,11 +32,3 @@ def create_companions() -> CompanionRegistry:
     registry.register_many(TIMELINE_LEFTOVER_COMPANIONS)
     registry.register_many(ASSETS_COMPANIONS)
     return registry
-
-
-def get_default_companions() -> CompanionRegistry:
-    global _default_companions
-    with _default_lock:
-        if _default_companions is None:
-            _default_companions = create_companions()
-        return _default_companions

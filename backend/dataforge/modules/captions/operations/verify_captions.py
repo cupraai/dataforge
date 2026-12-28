@@ -6,6 +6,7 @@ import textwrap
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
@@ -61,6 +62,7 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
 
@@ -385,7 +387,7 @@ def process_media(
         return None, status, None
 
     media_kind = media_kind_for(media_path)
-    frames = load_media_images(media_path)
+    frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message
 
@@ -464,6 +466,8 @@ def run_verify_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
+    changes: Changes,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     validate_verify_captions_folder(folder)
 
@@ -475,7 +479,11 @@ def run_verify_captions_job(
     media_files = filter_media_list(list_verify_captions_media(folder), selected_paths)
 
     with model_session(
-        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        model,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -501,6 +509,7 @@ def run_verify_captions_job(
                     "fixes",
                     list(verification.fixes),
                     revision=verification.caption_revision,
+                    changes=changes,
                 )
             except OSError as exc:
                 return FileOutcome.counted("write_error", exc)
@@ -614,6 +623,7 @@ def _run_verify_captions(
     settings: VerifyCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_verify_captions_job(
         scope.folder,
         thinking=settings.thinking,
@@ -624,6 +634,8 @@ def _run_verify_captions(
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         on_thinking=ctx.thinking_recorder,
+        changes=ctx.changes,
+        app_settings=ctx.settings,
     )
     return caption_result(raw)
 

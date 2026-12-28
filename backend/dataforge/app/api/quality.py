@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
 from dataforge.app.api.resolve import resolve_media_file
+from dataforge.app.context import ContextDep
 from dataforge.app.operation_settings import get_automation_settings
 from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from dataforge.assets.errors import folder_not_found
@@ -24,7 +25,9 @@ router = APIRouter()
 
 
 @router.post("/quality/dismiss", response_model=QualityDismissResponse)
-def dismiss_quality_findings(request: QualityDismissRequest) -> QualityDismissResponse:
+def dismiss_quality_findings(
+    request: QualityDismissRequest, context: ContextDep
+) -> QualityDismissResponse:
     """Leaves every file as it is."""
     # Resolved up front, so a missing file clears nothing.
     paths = [resolve_media_file(raw) for raw in request.paths]
@@ -33,7 +36,7 @@ def dismiss_quality_findings(request: QualityDismissRequest) -> QualityDismissRe
     failed: list[str] = []
     for path in paths:
         try:
-            delete_quality_file(path)
+            delete_quality_file(path, changes=context.changes)
         except OSError:
             failed.append(path.name)
             continue
@@ -43,13 +46,13 @@ def dismiss_quality_findings(request: QualityDismissRequest) -> QualityDismissRe
 
 
 @router.post("/quality/check", response_model=QualityCheckResponse)
-def check_media_quality(request: QualityCheckRequest) -> QualityCheckResponse:
+def check_media_quality(request: QualityCheckRequest, context: ContextDep) -> QualityCheckResponse:
     """Checks one file again, such as right after an edit, and saves what it finds."""
     path = resolve_media_file(request.path)
     if path.suffix.lower() not in MEDIA_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Check quality only checks images and videos")
 
-    settings = get_automation_settings(folder_path=str(path.parent)).check_quality
+    settings = get_automation_settings(context.db, folder_path=str(path.parent)).check_quality
     try:
         ffmpeg = (
             require_ffmpeg(None, FFMPEG_MISSING_MESSAGE)
@@ -63,14 +66,20 @@ def check_media_quality(request: QualityCheckRequest) -> QualityCheckResponse:
         # Taken before the read, so an edit landing meanwhile leaves the findings stale.
         stat = path.stat()
         findings = media_quality_findings(path, quality_target(settings), ffmpeg)
-        save_quality_findings(path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+        save_quality_findings(
+            path,
+            findings,
+            size=stat.st_size,
+            mtime_ns=stat.st_mtime_ns,
+            changes=context.changes,
+        )
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Could not check {path.name}: {exc}") from exc
 
     scan = scan_folder(path.parent)
     if scan is None:
         raise folder_not_found()
-    listed = media_items_named(scan, {path.name})
+    listed = media_items_named(scan, {path.name}, snapshots=context.snapshots)
     if not listed:
         raise HTTPException(status_code=404, detail="Media file not found")
     return QualityCheckResponse(item=GalleryItem(**listed[0]))

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import get_test_context, isolate_test_database
 
 isolate_test_database()
 
@@ -28,7 +28,7 @@ from dataforge.assets.changes import (
     stamp_file,
     stamps_match,
 )
-from dataforge.assets.claims import ClaimRegistry, claim
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.constants import STAGING_DIR_NAME
 from dataforge.assets.delete import restore_media_with_sidecars
 from dataforge.assets.edit_state import (
@@ -43,7 +43,6 @@ from dataforge.assets.rename_journal import (
     RENAME_TEMP_PREFIX,
     write_rename_journal,
 )
-from dataforge.engine.notifications import clear_notifications, list_notifications
 from dataforge.library.contents import build_folder_response
 from dataforge.modules.editing.image import (
     apply_image_edit,
@@ -53,7 +52,6 @@ from dataforge.modules.editing.image import (
 from dataforge.modules.editing.wire import ImageEditSpec
 from dataforge.modules.generation.candidates import read_candidate_sidecar, write_candidate_sidecar
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
-from dataforge.platform.context import use_context
 from dataforge.platform.db import Database
 from testing_fixtures import TempMediaFolder, write_image
 
@@ -793,18 +791,28 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             media = write_image(root, "photo.png", width=24, height=16, color=(255, 0, 0))
             original_bytes = media.read_bytes()
 
+            test_ctx = get_test_context()
             # 1. New version edits photo.png through Changes.
-            apply_image_edit(media, ImageEditSpec(rotate=90))
+            apply_image_edit(media, ImageEditSpec(rotate=90), changes=test_ctx.changes)
             self.assertTrue(backup_path_for(media).is_file())
             self.assertEqual(read_image_edit_spec(media), ImageEditSpec(rotate=90))
 
             # 2. Old version runs in between (change=None, no file_changes rows) and edits again.
-            with claim([media], "render"), staged_edit(media, change=None) as old_edit:
+            with (
+                test_ctx.claims.claim([media], "render"),
+                staged_edit(media, claims=test_ctx.claims, change=None) as old_edit,
+            ):
                 Image.new("RGB", (24, 16), (0, 0, 255)).save(old_edit.temp_path, format="PNG")
                 old_edit.publish(ImageEditSpec(mirror_h=True))
 
             # 3. Opening the folder in the new version sees the old version's edit intact.
-            listing = build_folder_response(root, remember_last=False)
+            listing = build_folder_response(
+                root,
+                db=test_ctx.db,
+                changes=test_ctx.changes,
+                snapshots=test_ctx.snapshots,
+                remember_last=False,
+            )
             self.assertEqual(len(listing.items), 1)
             self.assertTrue(listing.items[0].edit.has_backup)
             self.assertEqual(read_image_edit_spec(media), ImageEditSpec(mirror_h=True))
@@ -824,7 +832,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             )
 
             # New version finishes the cut-off publish instead of adopting it as external!
-            reverted = revert_image_edit(media)
+            reverted = revert_image_edit(media, changes=test_ctx.changes)
             self.assertFalse(reverted.replaced_externally)
             self.assertFalse(reverted.has_backup)
             self.assertEqual(media.read_bytes(), original_bytes)
@@ -841,39 +849,38 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             self.addCleanup(ctx.db.close_all_connections)
             ctx.init_storage()
 
-            with use_context(ctx):
-                clear_notifications()
-                photo = dataset / "photo.png"
-                backup = dataset / "photo.png.bak"
-                photo.write_bytes(b"v1")
-                initial_photo = stamp_file(photo)
-                backup.write_bytes(b"v1")
-                _insert_crashed_row(
-                    ctx.changes,
-                    folder=dataset,
-                    direction="replace",
-                    initial={str(photo): initial_photo, str(backup): FileStamp(exists=False)},
-                    steps=[
-                        {
-                            "seq": 0,
-                            "kind": "create",
-                            "status": "done",
-                            "target": str(backup),
-                            "rollback_remove": True,
-                            "after_target": stamp_file(backup).to_dict(),
-                        }
-                    ],
-                )
-                photo.write_bytes(b"external-change")
+            ctx.notifications.clear()
+            photo = dataset / "photo.png"
+            backup = dataset / "photo.png.bak"
+            photo.write_bytes(b"v1")
+            initial_photo = stamp_file(photo)
+            backup.write_bytes(b"v1")
+            _insert_crashed_row(
+                ctx.changes,
+                folder=dataset,
+                direction="replace",
+                initial={str(photo): initial_photo, str(backup): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "done",
+                        "target": str(backup),
+                        "rollback_remove": True,
+                        "after_target": stamp_file(backup).to_dict(),
+                    }
+                ],
+            )
+            photo.write_bytes(b"external-change")
 
-                ctx.changes.recover(wait=True)
+            ctx.changes.recover(wait=True)
 
-                notes = list_notifications()
-                self.assertEqual(len(notes), 1)
-                self.assertEqual(notes[0].variant, "warning")
-                self.assertEqual(notes[0].source, "job")
-                self.assertIsNone(notes[0].job_id)
-                self.assertIn("dataset", notes[0].message)
+            notes = ctx.notifications.list_all()
+            self.assertEqual(len(notes), 1)
+            self.assertEqual(notes[0].variant, "warning")
+            self.assertEqual(notes[0].source, "job")
+            self.assertIsNone(notes[0].job_id)
+            self.assertIn("dataset", notes[0].message)
 
     def test_concurrent_settle_sweep_and_sibling_begin_preserve_live_edit_backup(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -903,15 +910,11 @@ class ChangesEdgeCaseTests(unittest.TestCase):
 
             def run_edit_a() -> None:
                 try:
-                    with use_context(ctx):
-                        apply_image_edit(photo_a, ImageEditSpec(mirror_h=True))
+                    apply_image_edit(photo_a, ImageEditSpec(mirror_h=True), changes=ctx.changes)
                 except BaseException as exc:
                     errors.append(exc)
 
-            with (
-                use_context(ctx),
-                patch("dataforge.modules.editing.image.render_image_edit", paused_render),
-            ):
+            with patch("dataforge.modules.editing.image.render_image_edit", paused_render):
                 t1 = threading.Thread(target=run_edit_a)
                 t1.start()
                 self.assertTrue(entered_render.wait(timeout=5.0))
@@ -921,9 +924,15 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
                 # Concurrent folder open, sweep, AND sibling edit must NEVER destroy photo_a.bak!
-                build_folder_response(dataset, remember_last=False)
+                build_folder_response(
+                    dataset,
+                    db=ctx.db,
+                    changes=ctx.changes,
+                    snapshots=ctx.snapshots,
+                    remember_last=False,
+                )
                 ctx.changes.sweep(dataset)
-                apply_image_edit(photo_b, ImageEditSpec(mirror_v=True))
+                apply_image_edit(photo_b, ImageEditSpec(mirror_v=True), changes=ctx.changes)
 
                 self.assertTrue(backup_path_for(photo_a).is_file())
                 self.assertEqual(backup_path_for(photo_a).read_bytes(), orig_a)
@@ -1016,40 +1025,39 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             media = write_image(dataset, "photo.png", width=24, height=16, color=(200, 10, 10))
             original_bytes = media.read_bytes()
 
-            with use_context(ctx):
-                apply_image_edit(media, ImageEditSpec(rotate=90))
-                backup = backup_path_for(media)
-                spec = edit_spec_path(media)
-                self.assertTrue(backup.is_file())
-                self.assertTrue(spec.is_file())
+            apply_image_edit(media, ImageEditSpec(rotate=90), changes=ctx.changes)
+            backup = backup_path_for(media)
+            spec = edit_spec_path(media)
+            self.assertTrue(backup.is_file())
+            self.assertTrue(spec.is_file())
 
-                orig_unlink = Path.unlink
+            orig_unlink = Path.unlink
 
-                def fail_backup_unlink(path_obj: Path, *args, **kwargs):
-                    if path_obj.resolve(strict=False) == backup.resolve(strict=False):
-                        raise PermissionError("backup temporarily locked")
-                    return orig_unlink(path_obj, *args, **kwargs)
+            def fail_backup_unlink(path_obj: Path, *args, **kwargs):
+                if path_obj.resolve(strict=False) == backup.resolve(strict=False):
+                    raise PermissionError("backup temporarily locked")
+                return orig_unlink(path_obj, *args, **kwargs)
 
-                with (
-                    patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
-                    patch.object(Path, "unlink", fail_backup_unlink),
-                    self.assertRaises(PermissionError),
-                ):
-                    revert_image_edit(media)
+            with (
+                patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
+                patch.object(Path, "unlink", fail_backup_unlink),
+                self.assertRaises(PermissionError),
+            ):
+                revert_image_edit(media, changes=ctx.changes)
 
-                # Live file was already reverted; row MUST stay open so recovery finishes cleanup!
-                self.assertEqual(media.read_bytes(), original_bytes)
-                self.assertTrue(backup.is_file())
-                self.assertTrue(spec.is_file())
-                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+            # Live file was already reverted; row MUST stay open so recovery finishes cleanup!
+            self.assertEqual(media.read_bytes(), original_bytes)
+            self.assertTrue(backup.is_file())
+            self.assertTrue(spec.is_file())
+            self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
-                # Once the lock clears, settle_folder finishes removing .bak and .edit.json.
-                settled = ctx.changes.settle_folder(dataset)
-                self.assertEqual(settled, 1)
-                self.assertEqual(media.read_bytes(), original_bytes)
-                self.assertFalse(backup.exists())
-                self.assertFalse(spec.exists())
-                self.assertEqual(ctx.changes.list_rows(), [])
+            # Once the lock clears, settle_folder finishes removing .bak and .edit.json.
+            settled = ctx.changes.settle_folder(dataset)
+            self.assertEqual(settled, 1)
+            self.assertEqual(media.read_bytes(), original_bytes)
+            self.assertFalse(backup.exists())
+            self.assertFalse(spec.exists())
+            self.assertEqual(ctx.changes.list_rows(), [])
 
     def test_move_registers_destination_folder_and_volume_not_passed_to_begin(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -1448,7 +1456,7 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             }
             returned_to_trash: list[str] = []
 
-            def fake_restore(path: Path) -> bool:
+            def fake_restore(path: Path, **_kw) -> bool:
                 key = os.path.normcase(str(path.resolve(strict=False)))
                 body = trashed.pop(key, None)
                 if body is None:
@@ -1456,27 +1464,25 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 path.write_bytes(body)
                 return True
 
-            def fake_delete(path: Path) -> bool:
+            def fake_delete(path: Path, **_kw) -> bool:
                 key = os.path.normcase(str(path.resolve(strict=False)))
                 trashed[key] = path.read_bytes()
                 path.unlink()
                 returned_to_trash.append(path.name)
                 return True
 
-            def crash_after_media(path: Path) -> bool:
+            def crash_after_media(path: Path, **_kw) -> bool:
                 ok = fake_restore(path)
                 if path.name == "photo.png":
                     raise SystemExit("crash right after primary media restored")
                 return ok
 
             with (
-                use_context(ctx),
-                patch("dataforge.assets.delete.restore_from_trash", side_effect=crash_after_media),
-                patch("dataforge.assets.changes.restore_from_trash", side_effect=fake_restore),
+                patch("dataforge.assets.changes.restore_from_trash", side_effect=crash_after_media),
                 patch("dataforge.assets.changes.delete_path", side_effect=fake_delete),
             ):
                 with self.assertRaises(SystemExit):
-                    restore_media_with_sidecars(media, [caption, foreign])
+                    restore_media_with_sidecars(media, [caption, foreign], changes=ctx.changes)
 
                 # Primary media landed while companions stayed in trash and row stayed open.
                 self.assertTrue(media.is_file())
@@ -1485,7 +1491,8 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
                 # Recovery finishes restoring owned caption and returns foreign file to trash.
-                ctx.changes.recover(wait=True)
+                with patch("dataforge.assets.changes.restore_from_trash", side_effect=fake_restore):
+                    ctx.changes.recover(wait=True)
                 self.assertEqual(media.read_bytes(), b"IMG")
                 self.assertEqual(caption.read_bytes(), b"CAP")
                 self.assertFalse(foreign.exists())
@@ -1508,42 +1515,42 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             write_candidate_sidecar(
                 candidate,
                 ComfyCandidateSidecar(source_name="photo.jpg", preset="upscale", created_at="now"),
+                changes=ctx.changes,
             )
 
             # Crash mid-rename right before repointing: rolls back cleanly with original source.
             with (
-                use_context(ctx),
-                patch(
-                    "dataforge.assets.rename_journal.repoint_renamed_updates",
+                patch.object(
+                    ctx.companions,
+                    "repoint_updates",
                     side_effect=SystemExit("crash before repoint"),
                 ),
                 self.assertRaises(SystemExit),
             ):
-                rename_media_file(media, "sunset")
+                rename_media_file(media, "sunset", changes=ctx.changes)
 
-            with use_context(ctx):
-                self.assertEqual(ctx.changes.settle_folder(dataset), 1)
-                self.assertTrue(media.is_file())
-                self.assertFalse((dataset / "sunset.jpg").exists())
-                rec = read_candidate_sidecar(candidate)
-                assert rec is not None
-                self.assertEqual(rec.source_name, "photo.jpg")
+            self.assertEqual(ctx.changes.settle_folder(dataset), 1)
+            self.assertTrue(media.is_file())
+            self.assertFalse((dataset / "sunset.jpg").exists())
+            rec = read_candidate_sidecar(candidate)
+            assert rec is not None
+            self.assertEqual(rec.source_name, "photo.jpg")
 
-                # Normal rename repoints the candidate cleanly and closes the row.
-                rename_media_file(media, "sunset")
-                self.assertTrue((dataset / "sunset.jpg").is_file())
-                rec_after = read_candidate_sidecar(staging / "sunset.png")
-                assert rec_after is not None
-                self.assertEqual(rec_after.source_name, "sunset.jpg")
+            # Normal rename repoints the candidate cleanly and closes the row.
+            rename_media_file(media, "sunset", changes=ctx.changes)
+            self.assertTrue((dataset / "sunset.jpg").is_file())
+            rec_after = read_candidate_sidecar(staging / "sunset.png")
+            assert rec_after is not None
+            self.assertEqual(rec_after.source_name, "sunset.jpg")
+            self.assertEqual(ctx.changes.list_rows(), [])
+
+            # Case-only rename does not mutate .comfy.json on the intermediate hop.
+            if (dataset / "SUNSET.jpg").exists():
+                rename_media_file(dataset / "sunset.jpg", "Sunset", changes=ctx.changes)
+                rec_case = read_candidate_sidecar(staging / "Sunset.png")
+                assert rec_case is not None
+                self.assertEqual(rec_case.source_name, "Sunset.jpg")
                 self.assertEqual(ctx.changes.list_rows(), [])
-
-                # Case-only rename does not mutate .comfy.json on the intermediate hop.
-                if (dataset / "SUNSET.jpg").exists():
-                    rename_media_file(dataset / "sunset.jpg", "Sunset")
-                    rec_case = read_candidate_sidecar(staging / "Sunset.png")
-                    assert rec_case is not None
-                    self.assertEqual(rec_case.source_name, "Sunset.jpg")
-                    self.assertEqual(ctx.changes.list_rows(), [])
 
     def test_case_only_rename_crash_mid_hop2_rolls_back_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -1577,20 +1584,18 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                     return real_move(self_change, source, target, **kwargs)
 
                 with (
-                    use_context(ctx),
                     patch.object(FileChange, "move", crash_before_hop2_txt),
                     self.assertRaises(SystemExit),
                 ):
-                    rename_media_file(media, "Sunset")
+                    rename_media_file(media, "Sunset", changes=ctx.changes)
 
                 # Disk is half-renamed: Sunset.jpg landed while caption is still at hop name.
                 self.assertIn("Sunset.jpg", os.listdir(dataset))
                 self.assertIn(f"{RENAME_TEMP_PREFIX}sunset.txt", os.listdir(dataset))
                 self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
 
-                with use_context(ctx):
-                    self.assertEqual(ctx.changes.settle_folder(dataset), 1)
-                    self.assertEqual(ctx.changes.list_rows(), [])
+                self.assertEqual(ctx.changes.settle_folder(dataset), 1)
+                self.assertEqual(ctx.changes.list_rows(), [])
                 self.assertEqual(sorted(os.listdir(dataset)), ["sunset.jpg", "sunset.txt"])
                 self.assertEqual((dataset / "sunset.jpg").read_bytes(), media_bytes)
                 self.assertEqual(

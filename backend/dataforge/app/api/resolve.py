@@ -2,7 +2,6 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from dataforge.app.catalog import get_default_catalog
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     CANDIDATE_SOURCE_EXTENSIONS,
@@ -16,6 +15,7 @@ from dataforge.assets.constants import (
 )
 from dataforge.assets.folders import resolve_folder
 from dataforge.engine import outcome as job_outcome
+from dataforge.engine.operation import Catalog
 from dataforge.engine.wire import JobResponse
 from dataforge.modules.editing.constants import (
     AUDIO_EDIT_MUXERS,
@@ -190,8 +190,7 @@ def _is_animated_file(path: Path) -> bool:
     return suffix == GIF_EXTENSION or (suffix == WEBP_EXTENSION and is_animated_webp(path))
 
 
-def job_response(job) -> JobResponse:
-    catalog = get_default_catalog()
+def job_response(job, catalog: Catalog) -> JobResponse:
     return job_outcome.job_response(
         job.to_summary_dict(catalog=catalog),
         rules=catalog.outcome_rules(),

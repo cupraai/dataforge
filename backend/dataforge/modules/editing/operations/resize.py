@@ -6,6 +6,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import probe_source
@@ -153,7 +154,7 @@ def _reset_size[SpecT: (ImageEditSpec, VideoEditSpec)](spec: SpecT) -> SpecT:
     return spec.model_copy(update={"fit": None, "scale": 1.0})
 
 
-def resize_image(media: Path, fit: SizeFit, *, reset: bool = False) -> None:
+def resize_image(media: Path, fit: SizeFit, *, reset: bool = False, changes: Changes) -> None:
     spec = read_image_edit_spec(media) or ImageEditSpec()
     if reset:
         resized = _reset_size(spec)
@@ -161,7 +162,7 @@ def resize_image(media: Path, fit: SizeFit, *, reset: bool = False) -> None:
         # EXIF orientation decides which side is the width.
         image, _ = load_image_for_edit(original_path_for(media))
         resized = _with_fit(spec, fit, fit_input_size(image.size, spec), even=False)
-    save_image_spec(media, resized)
+    save_image_spec(media, resized, changes=changes)
 
 
 def resize_video(
@@ -172,6 +173,7 @@ def resize_video(
     frame_rate: VideoFrameRate | None = None,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
+    changes: Changes,
 ) -> None:
     """``None`` leaves the stored rate alone."""
     spec = read_edit_spec(media) or VideoEditSpec()
@@ -190,7 +192,14 @@ def resize_video(
             resized = spec
         if retimed:
             resized = resized.model_copy(update={"frame_rate": frame_rate})
-    save_video_spec(media, resized, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
+    save_video_spec(
+        media,
+        resized,
+        ffmpeg=ffmpeg,
+        should_cancel=should_cancel,
+        probe=probe,
+        changes=changes,
+    )
 
 
 def resize_file(
@@ -201,6 +210,7 @@ def resize_file(
     frame_rate: VideoFrameRate | None = None,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
+    changes: Changes,
 ) -> str:
     """Returns ``image`` or ``video``; images ignore ``frame_rate``."""
     if _is_video(media):
@@ -211,10 +221,11 @@ def resize_file(
             frame_rate=frame_rate,
             ffmpeg=ffmpeg,
             should_cancel=should_cancel,
+            changes=changes,
         )
         return "video"
 
-    resize_image(media, fit, reset=reset)
+    resize_image(media, fit, reset=reset, changes=changes)
     return "image"
 
 
@@ -230,6 +241,7 @@ def run_resize_job(
     mode: ResizeMode = "larger",
     reset_size: bool = False,
     frame_rate: VideoFrameRate | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     fit = SizeFit(megapixels=megapixels, multiple=multiple, mode=mode)
     media_files = edit_job_files(folder, selected_paths)
@@ -244,12 +256,14 @@ def run_resize_job(
             frame_rate=frame_rate,
             ffmpeg=resolved_ffmpeg,
             should_cancel=should_cancel,
+            changes=changes,
         ),
         unchanged=AlreadyResizedError,
         skipped=(TooSmallToResizeError, AnimatedImageError),
         by_kind=True,
         on_progress=on_progress,
         should_cancel=should_cancel,
+        claims=changes.claims,
     )
 
 
@@ -427,6 +441,7 @@ def _run_resize(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    assert ctx.changes is not None
     raw = run_resize_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -438,6 +453,7 @@ def _run_resize(
         mode=settings.mode,
         reset_size=settings.reset_size,
         frame_rate=settings.frame_rate,
+        changes=ctx.changes,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")
@@ -461,8 +477,9 @@ def verdict_resize(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-def _save_resize_memory(folder_key: str, settings: ResizeRunSettings) -> None:
+def _save_resize_memory(db, folder_key: str, settings: ResizeRunSettings) -> None:
     SETTINGS_STORES["resize"].save(
+        db,
         folder_key,
         ResizeJobSettings(
             megapixels=settings.megapixels,
@@ -475,10 +492,10 @@ def _save_resize_memory(folder_key: str, settings: ResizeRunSettings) -> None:
 
 RESIZE_MEMORY: SettingsMemory[ResizeRunSettings] = SettingsMemory(
     response=ResizeJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["resize"].get(folder_key),
+    load=lambda db, folder_key: SETTINGS_STORES["resize"].get(db, folder_key),
     save=_save_resize_memory,
-    folder_keys=lambda: SETTINGS_STORES["resize"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["resize"].forget_folders(),
+    folder_keys=lambda db: SETTINGS_STORES["resize"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["resize"].forget_folders(db),
 )
 
 

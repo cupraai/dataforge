@@ -10,12 +10,14 @@ from dataforge.modules.training._test_trainers import fake_trainer, trainers_rep
 from dataforge.modules.training.feed import TrainingService
 from dataforge.modules.training.port import TrainerSnapshot
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
-from dataforge.platform import events
+from dataforge.platform.events import MAX_QUEUED_EVENTS, EventHub
+
+events = EventHub()
 
 
 class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     async def test_publish_reaches_every_subscriber(self) -> None:
         with events.subscribe() as first, events.subscribe() as second:
@@ -37,7 +39,7 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
         overflow = 10
 
         with events.subscribe() as subscriber:
-            for index in range(events.MAX_QUEUED_EVENTS + overflow):
+            for index in range(MAX_QUEUED_EVENTS + overflow):
                 events.publish({"type": "job", "index": index})
             await asyncio.sleep(0.05)
 
@@ -49,11 +51,11 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_resync_is_announced_once_per_loss(self) -> None:
         with events.subscribe() as subscriber:
-            for index in range(events.MAX_QUEUED_EVENTS + 1):
+            for index in range(MAX_QUEUED_EVENTS + 1):
                 events.publish({"type": "job", "index": index})
             await asyncio.sleep(0.05)
 
-            frames = [await subscriber.next_event(0.1) for _ in range(events.MAX_QUEUED_EVENTS + 1)]
+            frames = [await subscriber.next_event(0.1) for _ in range(MAX_QUEUED_EVENTS + 1)]
             self.assertEqual(sum(frame == {"type": "resync"} for frame in frames), 1)
             self.assertIsNone(await subscriber.next_event(0.01))
 
@@ -98,8 +100,8 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
 
 class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
-        self.service = TrainingService()
+        events.clear_subscribers()
+        self.service = TrainingService(events=events)
 
     @asynccontextmanager
     async def _running_feed(self):
@@ -145,8 +147,8 @@ def _job(provider: ExternalTrainer, name: str) -> ExternalJobResponse:
 
 class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
-        self.service = TrainingService()
+        events.clear_subscribers()
+        self.service = TrainingService(events=events)
 
     async def test_the_revision_moves_only_when_the_content_changes(self) -> None:
         first = self.service.observe([TrainerSnapshot("ai_toolkit", available=True)])

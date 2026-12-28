@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from dataforge.assets.changes import current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, CAPTION_SIDECAR_EXTENSIONS
 from dataforge.engine.scope import list_folder_media
 from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
@@ -37,14 +37,14 @@ def ensure_backup_dir(folder: Path) -> Path:
     return backup_dir
 
 
-def back_up_caption(caption: Path, backup_dir: Path) -> bool:
+def back_up_caption(caption: Path, backup_dir: Path, *, changes: Changes) -> bool:
     """Back up the current caption before an edit; once per caption, never per file."""
     if not caption.is_file():
         return False
     target = backup_dir / caption.name
     if target.exists() and not target.is_file():
         raise OSError(f"Caption backup path is not a file: {target.name}")
-    with current_changes().begin(
+    with changes.begin(
         [target], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
     ) as change:
         descriptor, temp_name = tempfile.mkstemp(prefix=".write-", suffix=".tmp", dir=backup_dir)

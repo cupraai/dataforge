@@ -24,14 +24,15 @@ from dataforge.modules.system.performance import (
     read_process_figures,
 )
 from dataforge.modules.system.specs import SystemSpecs, SystemSpecsReader
+from dataforge.platform.settings import SettingsStore
 
 
 class SystemMonitor:
     """Composes CPU/RAPL spec delta sampling, rate meters, and GPU process caching."""
 
-    def __init__(self, *, prime_cpu: bool = True) -> None:
+    def __init__(self, *, prime_cpu: bool = True, settings: SettingsStore | None = None) -> None:
         self._specs_reader = SystemSpecsReader()
-        self._gpu_cache = GpuProcessMemoryCache()
+        self._gpu_cache = GpuProcessMemoryCache(settings=settings)
         self._cpu_lock = threading.Lock()
         self._disk_rates = RateMeter()
         self._network_rates = RateMeter()

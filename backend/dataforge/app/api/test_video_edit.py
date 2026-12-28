@@ -205,8 +205,11 @@ class ApplyVideoEditTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
             ):
-                with patch(
-                    "dataforge.modules.editing.video.events.publish_to_tabs",
+                from dataforge.app.api._test_client import context
+
+                with patch.object(
+                    context.events,
+                    "publish_to_tabs",
                     side_effect=lambda tabs, event: published.append((list(tabs), event)),
                 ):
                     client.post(
@@ -243,8 +246,11 @@ class ApplyVideoEditTests(unittest.TestCase):
                     "dataforge.app.api.video_edits.probe_source",
                     return_value=SourceProbe(seconds=10.0),
                 ):
-                    with patch(
-                        "dataforge.modules.editing.video.events.publish_to_tabs",
+                    from dataforge.app.api._test_client import context
+
+                    with patch.object(
+                        context.events,
+                        "publish_to_tabs",
                         side_effect=lambda tabs, event: published.append(event),
                     ):
                         client.post(edit_url(media, tab="tab-9"), json={"speed": 2.0})
@@ -303,7 +309,9 @@ class CancelVideoEditTests(unittest.TestCase):
             self.assertEqual(response.status_code, 409)
 
     def test_cancelling_reaches_a_job_render_claim_on_the_same_file(self) -> None:
-        from dataforge.assets.claims import claim
+        from dataforge.app.api._test_client import context
+
+        claim = context.claims.claim
 
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
@@ -330,12 +338,14 @@ class CancelVideoEditTests(unittest.TestCase):
             self.assertEqual(cancelled, [True])
 
     def test_pre_start_cancel_returning_empty_result_answers_409(self) -> None:
+        from dataforge.app.api._test_client import context
         from dataforge.engine.operation import RunResult
 
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
-            with patch(
-                "dataforge.app.api.video_edits.job_manager.run_and_wait",
+            with patch.object(
+                context.engine,
+                "run_and_wait",
                 return_value=RunResult(),
             ):
                 response = client.post(edit_url(media), json={"scale": 0.5})

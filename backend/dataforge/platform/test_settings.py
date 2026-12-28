@@ -7,13 +7,11 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from dataforge.assets.media_cache import get_thumbnail_cache_budget_bytes
 from dataforge.assets.probe.stills import get_max_video_keyframes
 from dataforge.modules.captions.model_media import get_image_max_pixels
 from dataforge.modules.captions.operations.auto_caption import get_draft_caption_threshold
 from dataforge.modules.training.ostris import get_ostris_base_url
 from dataforge.platform.comfy.settings import get_comfy_base_url
-from dataforge.platform.db import set_preference
 from dataforge.platform.model_server.settings import (
     get_max_tokens,
     get_openai_api_key,
@@ -26,21 +24,30 @@ from dataforge.platform.model_server.settings import (
 from dataforge.platform.settings import (
     APP_SETTINGS_KEY,
     InvalidSettingError,
-    describe_app_settings,
-    effective_settings,
-    load_saved_settings,
-    update_app_settings,
+    SettingsStore,
     validate_url,
 )
 from dataforge.platform.wire import AppSettingsUpdate
-from testing_fixtures import forget_saved_settings, isolate_test_database
+from testing_fixtures import create_test_db, forget_saved_settings, isolate_test_database
 
 isolate_test_database()
+
+_DB = create_test_db()
+_STORE = SettingsStore(db=_DB)
+describe_app_settings = _STORE.describe
+effective_settings = _STORE.effective
+load_saved_settings = _STORE.load
+update_app_settings = _STORE.update
+set_preference = _DB.set_preference
+
+
+def _reset_settings() -> None:
+    forget_saved_settings(_STORE)
 
 
 class PrecedenceTests(unittest.TestCase):
     def tearDown(self) -> None:
-        forget_saved_settings()
+        _reset_settings()
 
     def test_the_default_applies_when_nothing_is_set(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
@@ -62,7 +69,7 @@ class PrecedenceTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"COMFY_BASE_URL": "http://gpu-box:8188"}, clear=True):
             state = describe_app_settings().comfy_base_url
-            self.assertEqual(get_comfy_base_url(), "http://127.0.0.1:9100")
+            self.assertEqual(get_comfy_base_url(effective_settings()), "http://127.0.0.1:9100")
 
         self.assertEqual(state.value, "http://127.0.0.1:9100")
         self.assertEqual(state.source, "saved")
@@ -74,7 +81,7 @@ class PrecedenceTests(unittest.TestCase):
         update_app_settings(AppSettingsUpdate(reset=["comfy_base_url"]))
 
         with patch.dict(os.environ, {"COMFY_BASE_URL": "http://gpu-box:8188"}, clear=True):
-            self.assertEqual(get_comfy_base_url(), "http://gpu-box:8188")
+            self.assertEqual(get_comfy_base_url(effective_settings()), "http://gpu-box:8188")
 
     def test_a_value_in_the_same_update_as_its_reset_is_saved(self) -> None:
         update_app_settings(
@@ -104,7 +111,7 @@ class PrecedenceTests(unittest.TestCase):
 
 class ValidationTests(unittest.TestCase):
     def tearDown(self) -> None:
-        forget_saved_settings()
+        _reset_settings()
 
     def test_urls_lose_their_trailing_slash(self) -> None:
         settings = update_app_settings(
@@ -168,7 +175,7 @@ class ValidationTests(unittest.TestCase):
 
 class SecretTests(unittest.TestCase):
     def tearDown(self) -> None:
-        forget_saved_settings()
+        _reset_settings()
 
     def test_the_key_never_leaves_in_a_description(self) -> None:
         settings = update_app_settings(AppSettingsUpdate(vision_api_key="sk-local-secret"))
@@ -193,7 +200,7 @@ class SecretTests(unittest.TestCase):
 
 class GetterTests(unittest.TestCase):
     def tearDown(self) -> None:
-        forget_saved_settings()
+        _reset_settings()
 
     def test_every_getter_follows_a_saved_value(self) -> None:
         update_app_settings(
@@ -213,18 +220,21 @@ class GetterTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(get_openai_base_url(), "http://127.0.0.1:8890/v1")
-        self.assertEqual(get_openai_model(), "model-b")
-        self.assertEqual(get_openai_api_key(), "sk-local")
-        self.assertEqual(get_max_tokens(), 4096)
-        self.assertEqual(get_top_k(), 40)
-        self.assertEqual(get_sampling_profile("off").temperature, 0.2)
-        self.assertEqual(get_sampling_profile("medium").repeat_penalty, 1.1)
-        self.assertEqual(get_image_max_pixels(), 900_000)
-        self.assertEqual(get_max_video_keyframes(), 64)
-        self.assertEqual(get_draft_caption_threshold(), 300)
-        self.assertEqual(get_ostris_base_url(), "http://127.0.0.1:8700")
-        self.assertEqual(get_thumbnail_cache_budget_bytes(), 64 * 1024 * 1024)
+        eff = effective_settings()
+        self.assertEqual(get_openai_base_url(eff), "http://127.0.0.1:8890/v1")
+        self.assertEqual(get_openai_model(eff), "model-b")
+        self.assertEqual(get_openai_api_key(eff), "sk-local")
+        self.assertEqual(get_max_tokens(eff), 4096)
+        self.assertEqual(get_top_k(eff), 40)
+        self.assertEqual(get_sampling_profile("off", settings=eff).temperature, 0.2)
+        self.assertEqual(get_sampling_profile("medium", settings=eff).repeat_penalty, 1.1)
+        self.assertEqual(get_image_max_pixels(eff), 900_000)
+        self.assertEqual(get_max_video_keyframes(eff), 64)
+        self.assertEqual(get_draft_caption_threshold(eff), 300)
+        self.assertEqual(get_ostris_base_url(eff), "http://127.0.0.1:8700")
+        from dataforge.assets.media_cache import MediaCache
+
+        self.assertEqual(MediaCache(settings=_STORE)._default_budget_bytes(), 64 * 1024 * 1024)
 
     def test_the_timeout_is_read_from_the_environment_only(self) -> None:
         set_preference(APP_SETTINGS_KEY, json.dumps({"vision_timeout_seconds": 90}))

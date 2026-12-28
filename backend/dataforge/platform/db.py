@@ -5,10 +5,9 @@ import sqlite3
 import sys
 import threading
 from collections.abc import Callable, Generator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 
-from dataforge.platform.context import current_service, use_service
 from dataforge.platform.data_dir import data_path
 
 DB_PATH_ENV = "DATAFORGE_DB_PATH"
@@ -31,6 +30,7 @@ class Database:
         self._connections_lock = threading.Lock()
         self._tables: dict[str, TableInitializer] = {}
         self._tables_lock = threading.Lock()
+        self._prefs_lock = threading.Lock()
 
     def db_path(self) -> Path:
         if self._path is not None:
@@ -94,10 +94,12 @@ class Database:
         with self._tables_lock:
             initializers = list(self._tables.values())
 
-        # Table hooks use module-level get_connection(); bind this Database while they run.
-        with use_service("db", self):
-            for initializer in initializers:
-                initializer()
+        for initializer in initializers:
+            initializer()
+
+    @property
+    def prefs_lock(self) -> threading.Lock:
+        return self._prefs_lock
 
     def get_preference(self, key: str) -> str | None:
         with self.get_connection() as conn:
@@ -117,35 +119,3 @@ class Database:
                 (key, value),
             )
             conn.commit()
-
-
-def current_db() -> Database:
-    return current_service("db", Database)
-
-
-def get_db_path() -> Path:
-    return current_db().db_path()
-
-
-def register_table(name: str, initializer: TableInitializer) -> None:
-    current_db().register_table(name, initializer)
-
-
-def close_all_connections() -> None:
-    current_db().close_all_connections()
-
-
-def get_connection() -> AbstractContextManager[sqlite3.Connection]:
-    return current_db().get_connection()
-
-
-def init_db() -> None:
-    current_db().init_db()
-
-
-def get_preference(key: str) -> str | None:
-    return current_db().get_preference(key)
-
-
-def set_preference(key: str, value: str) -> None:
-    current_db().set_preference(key, value)

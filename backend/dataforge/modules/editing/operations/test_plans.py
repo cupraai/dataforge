@@ -42,9 +42,15 @@ from dataforge.modules.editing.wire import (
     VideoEditSpec,
     WatermarkJobSettings,
 )
-from dataforge.platform.settings import effective_settings
 from dataforge.platform.wire import SizeFit
-from testing_fixtures import TempMediaFolder, write_edit_backup, write_edit_spec, write_image
+from testing_fixtures import (
+    TempMediaFolder,
+    create_test_changes,
+    get_test_context,
+    write_edit_backup,
+    write_edit_spec,
+    write_image,
+)
 
 ALL_EDITING_OPERATIONS: dict[str, Operation[Any]] = {
     "auto_adjust": AUTO_ADJUST_OPERATION,
@@ -193,7 +199,7 @@ class EditingGoldenPlanTests(unittest.TestCase):
                 )
                 ctx = PlanContext(
                     folder_view=_OrderedFolderView(target, folder_files),
-                    settings=effective_settings(),
+                    settings=get_test_context().settings.effective(),
                     services=services,
                 )
                 scope = Scope(folder=target, as_step=bool(context.get("editing_step")))
@@ -270,14 +276,16 @@ class EditingOperationContractTests(unittest.TestCase):
                 self.assertIsNotNone(op.step_settings)
 
         folder_key = "/editing-memory-test"
+        db = get_test_context().db
         assert RESIZE_OPERATION.memory is not None
         RESIZE_OPERATION.memory.save(
+            db,
             folder_key,
             ResizeRunSettings(
                 megapixels=1.5, multiple=16, mode="both", frame_rate=24, reset_size=True
             ),
         )
-        loaded_resize = RESIZE_OPERATION.memory.load(folder_key).model_dump()
+        loaded_resize = RESIZE_OPERATION.memory.load(db, folder_key).model_dump()
         self.assertEqual(
             loaded_resize,
             {"megapixels": 1.5, "multiple": 16, "mode": "both", "frame_rate": 24},
@@ -286,27 +294,27 @@ class EditingOperationContractTests(unittest.TestCase):
 
         assert SPLIT_VIDEO_OPERATION.memory is not None
         SPLIT_VIDEO_OPERATION.memory.save(
-            folder_key, SplitVideoJobSettings(mode="interval", interval_seconds=4.0)
+            db, folder_key, SplitVideoJobSettings(mode="interval", interval_seconds=4.0)
         )
         self.assertEqual(
-            SPLIT_VIDEO_OPERATION.memory.load(folder_key).model_dump()["interval_seconds"], 4.0
+            SPLIT_VIDEO_OPERATION.memory.load(db, folder_key).model_dump()["interval_seconds"], 4.0
         )
 
         assert WATERMARK_OPERATION.memory is not None
         WATERMARK_OPERATION.memory.save(
-            folder_key, WatermarkJobSettings(text="Sample Studio", opacity=75)
+            db, folder_key, WatermarkJobSettings(text="Sample Studio", opacity=75)
         )
         self.assertEqual(
-            WATERMARK_OPERATION.memory.load(folder_key).model_dump()["text"], "Sample Studio"
+            WATERMARK_OPERATION.memory.load(db, folder_key).model_dump()["text"], "Sample Studio"
         )
 
     def test_auto_adjust_forwards_ctx_compute_and_resize_sample_and_verdicts(self) -> None:
         fake_compute = MagicMock()
         ctx = RunContext(
             run_id="edit-test",
-            changes=None,
+            changes=create_test_changes(),
             compute=fake_compute,
-            settings=effective_settings(),
+            settings=get_test_context().settings.effective(),
             should_cancel=lambda: False,
             on_progress=None,
             slot=lambda _resource: nullcontext(),
@@ -396,7 +404,7 @@ class EditingPlanScalePerformanceTests(unittest.TestCase):
 
             ctx = PlanContext(
                 folder_view=ScanFolderView(resolved_root),
-                settings=effective_settings(),
+                settings=get_test_context().settings.effective(),
                 services=PlanServices(watermark_image_ready=True),
             )
             scope = Scope(folder=resolved_root)

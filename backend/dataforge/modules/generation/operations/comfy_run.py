@@ -60,6 +60,7 @@ from dataforge.modules.generation.wire import (
 )
 from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
 from dataforge.platform.files.paths import path_leaf_name
+from dataforge.platform.settings import EffectiveSettings
 
 
 def comfy_run_generates(
@@ -147,8 +148,9 @@ def run_comfy_run_job(
     mode: ComfyRunMode | None = None,
     start_path: str | None = None,
     acquire_slot: SlotAcquirer | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     # The preset may have changed kind while queued; each half revalidates the rest.
     if _generates_or_refuse(preset, source, mode, edits_only=edits_only):
@@ -168,6 +170,7 @@ def run_comfy_run_job(
             acquire_slot=acquire_slot,
             changes=changes,
             run_id=run_id,
+            app_settings=app_settings,
         )
     return run_comfy_process_job(
         folder,
@@ -182,6 +185,7 @@ def run_comfy_run_job(
         acquire_slot=acquire_slot,
         changes=changes,
         run_id=run_id,
+        app_settings=app_settings,
     )
 
 
@@ -472,6 +476,7 @@ def _run_comfy_run(
     settings: ComfyRunRunSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_comfy_run_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -492,6 +497,7 @@ def _run_comfy_run(
         acquire_slot=ctx.slot,
         changes=ctx.changes,
         run_id=ctx.run_id,
+        app_settings=ctx.settings,
     )
     return generation_result(raw)
 
@@ -518,10 +524,12 @@ def _comfy_run_label(settings: ComfyRunRunSettings) -> str | None:
 
 COMFY_RUN_MEMORY: SettingsMemory[ComfyRunRunSettings] = SettingsMemory(
     response=ComfyRunSettingsResponse,
-    load=lambda folder_key: ComfyRunSettingsResponse(**get_comfy_run_settings_payload(folder_key)),
-    save=lambda folder_key, settings: remember_comfy_run_settings(settings, folder_key),
-    folder_keys=lambda: COMFY_FOLDER_STORE.folder_keys(),
-    forget_folders=lambda: COMFY_FOLDER_STORE.forget_folders(),
+    load=lambda db, folder_key: ComfyRunSettingsResponse(
+        **get_comfy_run_settings_payload(db, folder_key)
+    ),
+    save=lambda db, folder_key, settings: remember_comfy_run_settings(db, settings, folder_key),
+    folder_keys=lambda db: COMFY_FOLDER_STORE.folder_keys(db),
+    forget_folders=lambda db: COMFY_FOLDER_STORE.forget_folders(db),
 )
 
 

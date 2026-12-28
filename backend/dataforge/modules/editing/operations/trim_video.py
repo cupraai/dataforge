@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import original_path_for, sweep_edit_temp_files
 from dataforge.assets.probe.video import SourceProbe, probe_source
 from dataforge.engine.operation import (
@@ -134,6 +135,7 @@ def trim_video(
     reset: bool = False,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
+    changes: Changes,
 ) -> None:
     spec = read_edit_spec(media) or VideoEditSpec()
     probe = None
@@ -142,7 +144,14 @@ def trim_video(
     else:
         probe = probe_source(original_path_for(media))
         trimmed = trimmed_spec(spec, probe, max_seconds, keep)
-    save_video_spec(media, trimmed, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
+    save_video_spec(
+        media,
+        trimmed,
+        ffmpeg=ffmpeg,
+        should_cancel=should_cancel,
+        probe=probe,
+        changes=changes,
+    )
 
 
 def run_trim_video_job(
@@ -155,6 +164,7 @@ def run_trim_video_job(
     max_seconds: float,
     keep: TrimVideoKeep = "start",
     reset_trim: bool = False,
+    changes: Changes,
 ) -> dict[str, object]:
     media_files = _trim_video_files(folder, selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
@@ -168,10 +178,12 @@ def run_trim_video_job(
             reset=reset_trim,
             ffmpeg=resolved_ffmpeg,
             should_cancel=should_cancel,
+            changes=changes,
         ),
         unchanged=AlreadyTrimmedError,
         on_progress=on_progress,
         should_cancel=should_cancel,
+        claims=changes.claims,
     )
 
 
@@ -240,6 +252,7 @@ def _apply_trim_file(
     prepared: object,
 ) -> FileOutcome:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    assert ctx.changes is not None
     try:
         trim_video(
             media,
@@ -248,6 +261,7 @@ def _apply_trim_file(
             reset=settings.reset_trim,
             ffmpeg=resolved_ffmpeg,
             should_cancel=ctx.should_cancel,
+            changes=ctx.changes,
         )
     except AlreadyTrimmedError:
         return FileOutcome.counted("unchanged")
@@ -283,8 +297,9 @@ def verdict_trim_video(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", lets_next_start=clean)
 
 
-def _save_trim_memory(folder_key: str, settings: TrimVideoRunSettings) -> None:
+def _save_trim_memory(db, folder_key: str, settings: TrimVideoRunSettings) -> None:
     SETTINGS_STORES["trim_video"].save(
+        db,
         folder_key,
         TrimVideoJobSettings(max_seconds=settings.max_seconds, keep=settings.keep),
     )
@@ -292,10 +307,10 @@ def _save_trim_memory(folder_key: str, settings: TrimVideoRunSettings) -> None:
 
 TRIM_VIDEO_MEMORY: SettingsMemory[TrimVideoRunSettings] = SettingsMemory(
     response=TrimVideoJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["trim_video"].get(folder_key),
+    load=lambda db, folder_key: SETTINGS_STORES["trim_video"].get(db, folder_key),
     save=_save_trim_memory,
-    folder_keys=lambda: SETTINGS_STORES["trim_video"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["trim_video"].forget_folders(),
+    folder_keys=lambda db: SETTINGS_STORES["trim_video"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["trim_video"].forget_folders(db),
 )
 
 
@@ -309,7 +324,11 @@ TRIM_VIDEO_OPERATION: Operation[TrimVideoRunSettings] = Operation(
         _select_trim_files,
         _apply_trim_file,
         activity="render",
-        before=lambda _ctx, scope, _s: sweep_edit_temp_files(scope.folder),
+        before=lambda ctx, scope, _s: (
+            sweep_edit_temp_files(scope.folder, claims=ctx.claims)
+            if ctx.claims is not None
+            else None
+        ),
         initial_stats=_trim_initial_stats,
     ),
     verdict=verdict_trim_video,

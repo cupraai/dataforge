@@ -27,12 +27,12 @@ type ServiceProbeFn = Callable[[EffectiveSettings], bool]
 
 
 def _default_vision_probe(effective: EffectiveSettings) -> bool:
-    with model_client() as client:
+    with model_client(effective) as client:
         return read_served_model(client, effective.vision_model).reachable
 
 
-def _default_comfy_probe(_effective: EffectiveSettings) -> bool:
-    return probe_available()
+def _default_comfy_probe(effective: EffectiveSettings) -> bool:
+    return probe_available(effective)
 
 
 def same_endpoint(candidate: str, configured: str) -> bool:

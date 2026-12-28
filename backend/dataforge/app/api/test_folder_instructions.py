@@ -5,13 +5,19 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.catalog import get_default_catalog
+from dataforge.app.api._test_client import client, context
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from dataforge.engine.manager import Job, JobStep, job_manager
+from dataforge.engine.manager import Job, JobStep
 from dataforge.engine.wire import JobType
 from dataforge.modules.captions.rules import STARTER_CAPTION_RULES
 from testing_fixtures import TempMediaFolder, write_sysprompt
+
+job_manager = context.engine
+
+
+def get_default_catalog():
+    return context.catalog
+
 
 #: The PUT route and a valid body per instruction file.
 FILES = {

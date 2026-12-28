@@ -40,29 +40,37 @@ router = APIRouter()
 
 
 @router.get("/automation/comfy-showcase/loras", response_model=ComfyLorasResponse)
-def list_comfy_showcase_loras() -> ComfyLorasResponse:
+def list_comfy_showcase_loras(
+    context: AppContext = Depends(get_context),
+) -> ComfyLorasResponse:
     """Always a 200: a stopped ComfyUI is just unavailable."""
-    return list_comfy_loras()
+    return list_comfy_loras(settings=context.settings.effective())
 
 
 @router.get("/automation/comfy-showcase/sets", response_model=ComfyShowcaseSetsResponse)
-def list_comfy_showcase_sets() -> ComfyShowcaseSetsResponse:
-    return showcase_sets.list_showcase_sets()
+def list_comfy_showcase_sets(
+    context: AppContext = Depends(get_context),
+) -> ComfyShowcaseSetsResponse:
+    return showcase_sets.list_showcase_sets(context.db)
 
 
 @router.put("/automation/comfy-showcase/sets", response_model=ComfyShowcaseSetsResponse)
-def save_comfy_showcase_set(body: ComfyShowcaseSet) -> ComfyShowcaseSetsResponse:
+def save_comfy_showcase_set(
+    body: ComfyShowcaseSet,
+    context: AppContext = Depends(get_context),
+) -> ComfyShowcaseSetsResponse:
     try:
-        return showcase_sets.save_showcase_set(body)
+        return showcase_sets.save_showcase_set(context.db, body)
     except showcase_sets.TooManyShowcaseSetsError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.delete("/automation/comfy-showcase/sets", response_model=ComfyShowcaseSetsResponse)
 def delete_comfy_showcase_set(
+    context: AppContext = Depends(get_context),
     name: str = Query(..., description="The set's name, matched ignoring case"),
 ) -> ComfyShowcaseSetsResponse:
-    return showcase_sets.delete_showcase_set(name)
+    return showcase_sets.delete_showcase_set(context.db, name)
 
 
 @router.get("/automation/comfy-process/presets", response_model=ComfyPresetsResponse)
@@ -70,7 +78,7 @@ def list_comfy_process_presets(
     context: AppContext = Depends(get_context),
 ) -> ComfyPresetsResponse:
     """And whether ComfyUI is answering."""
-    available = probe_available()
+    available = probe_available(context.settings.effective())
     context.service_status.record("comfy", context.settings.effective(), reachable=available)
     return ComfyPresetsResponse(
         presets=[
@@ -92,14 +100,16 @@ def list_comfy_process_presets(
             for preset in list_comfy_presets()
         ],
         available=available,
-        base_url=get_comfy_base_url(),
+        base_url=get_comfy_base_url(context.settings.effective()),
     )
 
 
 @router.get("/automation/comfy-process/logs", response_model=ComfyLogsResponse)
-def get_comfy_process_logs() -> ComfyLogsResponse:
+def get_comfy_process_logs(
+    context: AppContext = Depends(get_context),
+) -> ComfyLogsResponse:
     """Always a 200: a stopped or too-old ComfyUI is just unavailable."""
-    lines = read_log_lines()
+    lines = read_log_lines(settings=context.settings.effective())
     if lines is None:
         return ComfyLogsResponse(available=False)
 

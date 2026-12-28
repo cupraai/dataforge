@@ -12,8 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import SourceProbe, StreamColor, probe_source, probe_stream_color
@@ -47,7 +47,6 @@ from dataforge.modules.editing.wire import (
     VideoEditResponse,
     VideoEditSpec,
 )
-from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
@@ -61,7 +60,6 @@ from dataforge.platform.imaging.size_fit import (
     fit_scale,
     fitted_size,
 )
-from dataforge.platform.revisions import next_revision
 from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
@@ -611,14 +609,13 @@ def apply_video_edit(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     probe: SourceProbe | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> VideoEditResponse:
     """Render ``spec`` from the original; on failure the live file is untouched."""
-    active_changes = changes if changes is not None else current_changes()
     with (
-        active_changes.begin([media], "render", run_id=run_id, direction="replace") as change,
-        claim([media], "render") as held,
+        changes.begin([media], "render", run_id=run_id, direction="replace") as change,
+        changes.claims.claim([media], "render") as held,
     ):
         return _apply_claimed(
             media,
@@ -627,6 +624,7 @@ def apply_video_edit(
             on_progress=on_progress,
             should_cancel=held.cancel_check(should_cancel),
             probe=probe,
+            claims=changes.claims,
             change=change,
         )
 
@@ -639,12 +637,13 @@ def _apply_claimed(
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel,
     probe: SourceProbe | None,
+    claims: ClaimRegistry,
     change=None,
 ) -> VideoEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
     muxer = resolve_muxer(media)
 
-    with staged_edit(media, change=change) as edit:
+    with staged_edit(media, claims=claims, change=change) as edit:
         source = edit.source
         # Probed from the backup: the live file may already have been retimed or rescaled.
         probe = probe or probe_source(source)
@@ -678,9 +677,9 @@ def _apply_claimed(
     return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
-def revert_video_edit(media: Path) -> VideoEditResponse:
-    with current_changes().begin([media], "render", direction="replace") as change:
-        reverted = restore_backup(media, change=change)
+def revert_video_edit(media: Path, *, changes: Changes) -> VideoEditResponse:
+    with changes.begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, claims=changes.claims, change=change)
 
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
 
@@ -742,25 +741,26 @@ def _run_video_edit_direct(
             if now - last_published < _EDIT_EVENT_MIN_INTERVAL_SECONDS:
                 return
             last_published = now
-            events.publish_to_tabs(
-                [tab],
-                run_progress_payload(
-                    kind="edit",
-                    id=ctx.run_id,
-                    operation=VIDEO_EDIT_DIRECT_OPERATION_ID,
-                    revision=next_revision(),
-                    status="running",
-                    folder=str(media.parent),
-                    target=str(media),
-                    progress=(
-                        min(1.0, max(0.0, seconds / duration))
-                        if duration and duration > 0
-                        else None
+            if ctx.events is not None and ctx.revisions is not None:
+                ctx.events.publish_to_tabs(
+                    [tab],
+                    run_progress_payload(
+                        kind="edit",
+                        id=ctx.run_id,
+                        operation=VIDEO_EDIT_DIRECT_OPERATION_ID,
+                        revision=ctx.revisions.next(),
+                        status="running",
+                        folder=str(media.parent),
+                        target=str(media),
+                        progress=(
+                            min(1.0, max(0.0, seconds / duration))
+                            if duration and duration > 0
+                            else None
+                        ),
+                        seconds=seconds,
+                        duration=duration,
                     ),
-                    seconds=seconds,
-                    duration=duration,
-                ),
-            )
+                )
             if ctx.on_progress is not None:
                 total = max(1, round(duration * 1000)) if duration else 0
                 done = min(total, round(seconds * 1000)) if total else round(seconds * 1000)
@@ -768,6 +768,7 @@ def _run_video_edit_direct(
 
         on_progress = publish_progress
 
+    assert ctx.changes is not None
     response = apply_video_edit(
         media,
         settings.spec,

@@ -12,6 +12,7 @@ import httpx
 
 from dataforge.platform.comfy.logs import LOG_TAIL_LINES, assemble_log_lines
 from dataforge.platform.comfy.settings import get_comfy_base_url
+from dataforge.platform.settings import EffectiveSettings
 
 COMFY_REQUEST_TIMEOUT_SECONDS = 10.0
 # Per read/write, not per transfer, so a long download is covered.
@@ -48,9 +49,9 @@ class ComfyDownloadCancelled(ComfyError):
     """Cancelled while streaming output bytes from ComfyUI."""
 
 
-def open_comfy_client(timeout: float) -> httpx.Client:
+def open_comfy_client(timeout: float, *, settings: EffectiveSettings | None = None) -> httpx.Client:
     """So a job keeps talking to the ComfyUI it started on."""
-    return httpx.Client(base_url=get_comfy_base_url(), timeout=timeout)
+    return httpx.Client(base_url=get_comfy_base_url(settings), timeout=timeout)
 
 
 def _media_type(source: Path) -> str:
@@ -398,10 +399,12 @@ def fetch_raw_log_entries(client: httpx.Client) -> list[dict[str, Any]]:
     return [entry for entry in entries if isinstance(entry, dict)]
 
 
-def read_log_lines(*, limit: int = LOG_TAIL_LINES) -> list[str] | None:
+def read_log_lines(
+    *, limit: int = LOG_TAIL_LINES, settings: EffectiveSettings | None = None
+) -> list[str] | None:
     """None when unreadable; an empty list when nothing was written."""
     try:
-        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             entries = fetch_raw_log_entries(client)
     except ComfyError:
         return None
@@ -409,9 +412,9 @@ def read_log_lines(*, limit: int = LOG_TAIL_LINES) -> list[str] | None:
     return assemble_log_lines(entries, limit=limit)
 
 
-def probe_available() -> bool:
+def probe_available(settings: EffectiveSettings | None = None) -> bool:
     try:
-        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             response = client.get("/system_stats")
             response.raise_for_status()
     except httpx.HTTPError:

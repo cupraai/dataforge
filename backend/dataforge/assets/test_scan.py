@@ -30,7 +30,7 @@ from dataforge.library.listing import (
     list_media_from_scan,
     summarize_folder_contents,
 )
-from dataforge.library.snapshots import SnapshotService, clear_snapshots_for_tests
+from dataforge.library.snapshots import SnapshotService
 from dataforge.modules.captions.files import (
     IssueSummary,
     caption_from_sidecar,
@@ -47,6 +47,8 @@ from dataforge.modules.review.duplicates import (
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_context,
+    get_test_context,
     unreadable_files,
     write_flac,
     write_gif,
@@ -59,6 +61,16 @@ from testing_fixtures import (
     write_txt_caption,
     write_wav,
 )
+
+
+def _new_snapshots() -> SnapshotService:
+    ctx = create_test_context()
+    return SnapshotService(
+        facets=ctx.facets,
+        companions=ctx.companions,
+        colors=ctx.colors,
+        revisions=ctx.revisions,
+    )
 
 
 def set_windows_hidden(path: Path) -> None:
@@ -193,7 +205,7 @@ class FolderScanTests(unittest.TestCase):
     def test_listing_a_folder_in_the_hidden_file_changes_the_revision(self) -> None:
         with TempMediaFolder() as root:
             (root / "album").mkdir()
-            service = SnapshotService()
+            service = _new_snapshots()
             before = service.refresh(root)
             assert before is not None
 
@@ -261,7 +273,7 @@ class FolderScanTests(unittest.TestCase):
         with TempMediaFolder() as root:
             folder = root / "album"
             folder.mkdir()
-            service = SnapshotService()
+            service = _new_snapshots()
             before = service.refresh(root)
             assert before is not None
 
@@ -341,7 +353,7 @@ class FolderScanTests(unittest.TestCase):
 def _listing(root: Path) -> list[dict]:
     scan = scan_folder(root)
     assert scan is not None
-    return list_media_from_scan(scan)
+    return list_media_from_scan(scan, snapshots=get_test_context().snapshots)
 
 
 class ScanBackedListingTests(unittest.TestCase):
@@ -355,7 +367,9 @@ class ScanBackedListingTests(unittest.TestCase):
             for birthtime in (created.timestamp(), None):
                 with self.subTest(birthtime=birthtime):
                     media = replace(scan.media[0], birthtime=birthtime, mtime=modified.timestamp())
-                    item = list_media_from_scan(replace(scan, media=[media]))[0]
+                    item = list_media_from_scan(
+                        replace(scan, media=[media]), snapshots=get_test_context().snapshots
+                    )[0]
 
                     self.assertEqual(
                         item["file"]["created_at"],
@@ -541,12 +555,12 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertIsNone(by_name["broken.safetensors"]["model"]["kind"])
 
     def test_folder_counts_leave_models_out_of_caption_coverage(self) -> None:
-        clear_snapshots_for_tests()
+        snapshots = _new_snapshots()
         with TempMediaFolder() as root:
             write_safetensors(root, "adapter.safetensors")
             write_txt_caption(write_media(root, "photo.png"), "Captioned.")
 
-            summary = summarize_folder_contents(root)
+            summary = summarize_folder_contents(root, snapshots=snapshots)
 
             self.assertEqual(summary["file_count"], 1)
             self.assertEqual(summary["captioned_count"], 1)
@@ -625,14 +639,13 @@ class FolderCoverTests(unittest.TestCase):
         self.assertEqual(entry["size"], 10)
 
     def test_a_cached_summary_keeps_its_cover_when_a_caller_changes_it(self) -> None:
-        clear_snapshots_for_tests()
-        self.addCleanup(clear_snapshots_for_tests)
+        snapshots = _new_snapshots()
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
             write_mp3(root, "song.mp3")
-            first = summarize_folder_contents(root)
+            first = summarize_folder_contents(root, snapshots=snapshots)
             first["cover"].clear()
-            second = summarize_folder_contents(root)
+            second = summarize_folder_contents(root, snapshots=snapshots)
 
         self.assertEqual([Path(entry["path"]).name for entry in second["cover"]], ["photo.png"])
 
@@ -678,7 +691,9 @@ class CaptionCacheTests(unittest.TestCase):
             media = write_media(root, "alpha.png")
             caption = write_txt_caption(media, "First caption.")
             write_issue_sidecar(media, 'Replace "a" with "b".')
-            save_duplicate_finding(media, DuplicateFinding("group-1", 0, "exact"))
+            save_duplicate_finding(
+                media, DuplicateFinding("group-1", 0, "exact"), changes=get_test_context().changes
+            )
             sidecars = {
                 "caption": (caption_from_sidecar, caption),
                 "issue": (issue_summary_from_sidecar, issue_file_path(media)),

@@ -12,8 +12,8 @@ router = APIRouter()
 
 
 @router.get("/workflows", response_model=WorkflowsResponse)
-def read_workflows() -> WorkflowsResponse:
-    return job_workflows.list_workflows()
+def read_workflows(context: AppContext = Depends(get_context)) -> WorkflowsResponse:
+    return job_workflows.list_workflows(context.db)
 
 
 @router.put("/workflows", response_model=WorkflowsResponse)
@@ -23,7 +23,7 @@ def save_workflow(
 ) -> WorkflowsResponse:
     try:
         return job_workflows.save_workflow(
-            body.workflow, body.previous_name, catalog=context.catalog
+            context.db, body.workflow, body.previous_name, catalog=context.catalog
         )
     except job_workflows.WorkflowNameTakenError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
@@ -33,9 +33,10 @@ def save_workflow(
 
 @router.delete("/workflows", response_model=WorkflowsResponse)
 def delete_workflow(
+    context: AppContext = Depends(get_context),
     name: str = Query(..., description="The workflow's name, matched ignoring case"),
 ) -> WorkflowsResponse:
-    return job_workflows.delete_workflow(name)
+    return job_workflows.delete_workflow(context.db, name)
 
 
 @router.post("/workflows/run", response_model=WorkflowRunResponse)
@@ -45,7 +46,7 @@ def run_workflow(
     context: AppContext = Depends(get_context),
 ) -> WorkflowRunResponse:
     """Remembered dialog settings are left alone."""
-    workflow = job_workflows.find_workflow(body.name)
+    workflow = job_workflows.find_workflow(context.db, body.name)
     if workflow is None:
         raise HTTPException(status_code=404, detail=f'No workflow named "{body.name}"')
 
@@ -59,4 +60,6 @@ def run_workflow(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     jobs = [context.engine.get_job(run.id) for run in runs]
-    return WorkflowRunResponse(jobs=[job_response(job) for job in jobs if job is not None])
+    return WorkflowRunResponse(
+        jobs=[job_response(job, context.catalog) for job in jobs if job is not None]
+    )

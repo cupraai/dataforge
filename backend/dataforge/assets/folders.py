@@ -8,7 +8,7 @@ from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.errors import folder_not_found
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderRoot
-from dataforge.platform.db import get_preference
+from dataforge.platform.db import Database
 from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import (
     folder_display_name,
@@ -17,7 +17,7 @@ from dataforge.platform.files.paths import (
     sanitize_entry_name,
 )
 from dataforge.platform.files.posix_volumes import list_posix_volumes
-from dataforge.platform.files.trash import delete_empty_dir
+from dataforge.platform.files.trash import TrashService, delete_empty_dir
 from dataforge.platform.files.windows_drives import list_windows_drives
 from dataforge.platform.files.write import retry_while_locked
 
@@ -99,7 +99,7 @@ def _empty_folder_parent(folder: Path, action: str) -> Path:
     return parent
 
 
-def delete_empty_folder(folder: Path) -> tuple[Path, bool]:
+def delete_empty_folder(folder: Path, *, trash: TrashService | None = None) -> tuple[Path, bool]:
     """Delete ``folder`` only if empty, hidden entries included.
 
     Returns the parent and whether the folder went to the trash.
@@ -107,7 +107,7 @@ def delete_empty_folder(folder: Path) -> tuple[Path, bool]:
     parent = _empty_folder_parent(folder, "delete")
 
     try:
-        recycled = delete_empty_dir(folder)
+        recycled = delete_empty_dir(folder, trash=trash)
     except OSError as exc:
         raise StorageError(f"Failed to delete folder: {exc}") from exc
 
@@ -184,11 +184,11 @@ def open_file_in_default_viewer(file_path: Path) -> None:
     )
 
 
-def resolve_initial_folder(path: str | None) -> Path:
+def resolve_initial_folder(path: str | None, *, db: Database) -> Path:
     if path:
         return resolve_folder(path)
 
-    saved = get_preference(LAST_FOLDER_KEY)
+    saved = db.get_preference(LAST_FOLDER_KEY)
     if saved:
         try:
             saved_path = normalize_user_path(saved)

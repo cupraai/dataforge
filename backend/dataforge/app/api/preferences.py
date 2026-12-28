@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app import operation_settings as automation_settings
+from dataforge.app.context import AppContext, ContextDep
 from dataforge.app.operation_settings import get_automation_settings
 from dataforge.app.ui_settings import get_ui_settings, update_ui_settings
 from dataforge.app.wire import (
@@ -23,13 +24,14 @@ router = APIRouter()
 
 
 @router.get("/preferences/ui", response_model=UiSettingsResponse)
-def read_ui_settings() -> UiSettingsResponse:
-    return get_ui_settings()
+def read_ui_settings(context: ContextDep) -> UiSettingsResponse:
+    return get_ui_settings(context.db)
 
 
 @router.put("/preferences/ui", response_model=UiSettingsResponse)
-def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
+def write_ui_settings(body: UiSettingsUpdate, context: ContextDep) -> UiSettingsResponse:
     return update_ui_settings(
+        context.db,
         show_automation_specs=body.show_automation_specs,
         theme=body.theme,
         keep_candidate_metadata=body.keep_candidate_metadata,
@@ -46,16 +48,19 @@ def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
 
 @router.get("/preferences/gallery-display", response_model=GalleryDisplaySettingsResponse)
 def read_gallery_display_settings(
+    context: ContextDep,
     path: str = Query(..., description="Folder path; its display mode, sort and filters"),
 ) -> GalleryDisplaySettingsResponse:
-    return get_gallery_display_settings(folder_path=path)
+    return get_gallery_display_settings(context.db, folder_path=path)
 
 
 @router.put("/preferences/gallery-display", response_model=GalleryDisplaySettingsResponse)
 def write_gallery_display_settings(
     body: GalleryDisplaySettingsUpdate,
+    context: ContextDep,
 ) -> GalleryDisplaySettingsResponse:
     return update_gallery_display_settings(
+        context.db,
         mode=body.mode,
         sort=body.sort,
         caption_filter=body.caption_filter,
@@ -68,45 +73,48 @@ def write_gallery_display_settings(
 
 @router.get("/preferences/automation", response_model=AutomationSettingsResponse)
 def read_automation_settings(
+    context: ContextDep,
     path: str = Query(..., description="Folder path; each job's settings are returned for it"),
 ) -> AutomationSettingsResponse:
     """Settings are stored by the job-start routes."""
-    return get_automation_settings(folder_path=path)
+    return get_automation_settings(context.db, folder_path=path)
 
 
-def _remembered() -> RememberedDataResponse:
+def _remembered(context: AppContext) -> RememberedDataResponse:
     return RememberedDataResponse(
-        job_option_folders=automation_settings.remembered_folder_count(),
-        display_mode_folders=gallery_display_settings.remembered_folder_count(),
+        job_option_folders=automation_settings.remembered_folder_count(context.db),
+        display_mode_folders=gallery_display_settings.remembered_folder_count(context.db),
     )
 
 
 @router.get("/preferences/remembered", response_model=RememberedDataResponse)
-def read_remembered_data() -> RememberedDataResponse:
-    return _remembered()
+def read_remembered_data(context: ContextDep) -> RememberedDataResponse:
+    return _remembered(context)
 
 
 @router.delete("/preferences/remembered/job-options", response_model=RememberedDataResponse)
-def forget_job_options() -> RememberedDataResponse:
-    automation_settings.forget_folder_settings()
-    return _remembered()
+def forget_job_options(context: ContextDep) -> RememberedDataResponse:
+    automation_settings.forget_folder_settings(context.db)
+    return _remembered(context)
 
 
 @router.delete("/preferences/remembered/display-modes", response_model=RememberedDataResponse)
-def forget_display_modes() -> RememberedDataResponse:
-    gallery_display_settings.forget_folder_views()
-    return _remembered()
+def forget_display_modes(context: ContextDep) -> RememberedDataResponse:
+    gallery_display_settings.forget_folder_views(context.db)
+    return _remembered(context)
 
 
 @router.get("/preferences/snippets/{book}", response_model=SavedSnippetsResponse)
-def read_saved_snippets(book: SnippetBook) -> SavedSnippetsResponse:
-    return saved_snippets.list_snippets(book)
+def read_saved_snippets(book: SnippetBook, context: ContextDep) -> SavedSnippetsResponse:
+    return saved_snippets.list_snippets(context.db, book)
 
 
 @router.put("/preferences/snippets/{book}", response_model=SavedSnippetsResponse)
-def save_saved_snippet(book: SnippetBook, body: SavedSnippet) -> SavedSnippetsResponse:
+def save_saved_snippet(
+    book: SnippetBook, body: SavedSnippet, context: ContextDep
+) -> SavedSnippetsResponse:
     try:
-        return saved_snippets.save_snippet(book, body)
+        return saved_snippets.save_snippet(context.db, book, body)
     except saved_snippets.TooManySnippetsError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -114,6 +122,7 @@ def save_saved_snippet(book: SnippetBook, body: SavedSnippet) -> SavedSnippetsRe
 @router.delete("/preferences/snippets/{book}", response_model=SavedSnippetsResponse)
 def delete_saved_snippet(
     book: SnippetBook,
+    context: ContextDep,
     name: str = Query(..., description="The saved snippet's name, matched ignoring case"),
 ) -> SavedSnippetsResponse:
-    return saved_snippets.delete_snippet(book, name)
+    return saved_snippets.delete_snippet(context.db, book, name)

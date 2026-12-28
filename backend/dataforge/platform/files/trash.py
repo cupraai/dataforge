@@ -13,7 +13,6 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from dataforge.platform.context import current_service
 from dataforge.platform.files.windows_drives import drive_kind
 
 if sys.platform == "win32":
@@ -171,34 +170,6 @@ class TrashService:
                 return True
             self._macos_trashed.pop(key, None)
         return False
-
-
-_default_trash: TrashService | None = None
-
-
-def set_default_trash(service: TrashService | None) -> None:
-    global _default_trash
-    _default_trash = service
-
-
-def _fallback_trash() -> TrashService:
-    global _default_trash
-    if _default_trash is None:
-        _default_trash = TrashService()
-    return _default_trash
-
-
-def current_trash() -> TrashService:
-    """Return the active :class:`TrashService` (from context, else lazy default)."""
-    return current_service("trash", _fallback_trash)
-
-
-def _remember_macos_trashed(original: Path, trashed: Path) -> None:
-    current_trash().remember_macos_trashed(original, trashed)
-
-
-def _restore_macos(original: Path) -> bool:
-    return current_trash().restore_macos(original)
 
 
 # freedesktop.org Trash spec 1.0: one trash in the home folder and one per mounted volume.
@@ -393,7 +364,7 @@ def _has_recycle_bin(location: Path) -> bool:
     return drive_kind(location.resolve(strict=False).anchor) == "fixed"
 
 
-def _send_to_trash(path: Path) -> bool:
+def _send_to_trash(path: Path, *, trash: TrashService | None = None) -> bool:
     """``False`` where nothing took it, so the caller deletes it for good."""
     if _trash_disabled():
         return False
@@ -404,29 +375,31 @@ def _send_to_trash(path: Path) -> bool:
         _send_to_recycle_bin(path)
         return True
     if sys.platform == "darwin":
-        _remember_macos_trashed(path, _send_to_macos_trash(path))
+        trashed = _send_to_macos_trash(path)
+        if trash is not None:
+            trash.remember_macos_trashed(path, trashed)
         return True
     if sys.platform.startswith("linux"):
         return _send_to_linux_trash(path)
     return False
 
 
-def delete_path(path: Path) -> bool:
+def delete_path(path: Path, *, trash: TrashService | None = None) -> bool:
     """``True`` when it went to the trash; ``False`` when it was deleted for good."""
-    if _send_to_trash(path):
+    if _send_to_trash(path, trash=trash):
         return True
     path.unlink()
     return False
 
 
-def delete_empty_dir(path: Path) -> bool:
+def delete_empty_dir(path: Path, *, trash: TrashService | None = None) -> bool:
     """Like ``delete_path``; refuses non-empty folders and symlinks."""
     if path.is_symlink():
         raise OSError(errno.EINVAL, "Cannot delete a symbolic link as an empty folder", str(path))
     with os.scandir(path) as entries:
         if any(True for _ in entries):
             raise OSError(errno.ENOTEMPTY, os.strerror(errno.ENOTEMPTY), str(path))
-    if _send_to_trash(path):
+    if _send_to_trash(path, trash=trash):
         return True
     path.rmdir()
     return False
@@ -505,12 +478,12 @@ def _recycled_copies(original: Path) -> list[tuple[int, Path]]:
     return found
 
 
-def restore_from_trash(original: Path) -> bool:
+def restore_from_trash(original: Path, *, trash: TrashService | None = None) -> bool:
     """Restore the newest trashed copy; ``False`` if none, ``FileExistsError`` if taken."""
     if _trash_disabled():
         return False
     if sys.platform == "darwin":
-        return _restore_macos(original)
+        return trash.restore_macos(original) if trash is not None else False
     if sys.platform.startswith("linux"):
         return _restore_linux(original)
     if sys.platform != "win32":

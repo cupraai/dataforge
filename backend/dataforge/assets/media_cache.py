@@ -9,9 +9,8 @@ import zlib
 from itertools import chain
 from pathlib import Path
 
-from dataforge.platform.context import current_service
 from dataforge.platform.data_dir import data_path
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import SettingsStore, resolve_env_settings
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +54,7 @@ def get_thumbnail_cache_dir() -> Path:
 
 def get_thumbnail_cache_budget_bytes() -> int:
     """``0`` turns pruning off."""
-    return effective_settings().thumbnail_cache_max_mb * 1024 * 1024
+    return resolve_env_settings().thumbnail_cache_max_mb * 1024 * 1024
 
 
 def _cached_thumbnails() -> list[tuple[float, int, Path]]:
@@ -114,7 +113,13 @@ def prune_thumbnail_cache(budget_bytes: int | None = None) -> int:
 class MediaCache:
     """Owns striped render locks and periodic thumbnail cache pruning state."""
 
-    def __init__(self, *, lock_stripes: int = _LOCK_STRIPES) -> None:
+    def __init__(
+        self,
+        *,
+        settings: SettingsStore | None = None,
+        lock_stripes: int = _LOCK_STRIPES,
+    ) -> None:
+        self._settings = settings
         self._prune_guard = threading.Lock()
         self._thumbnails_since_prune = 0
         self._lock_stripes = lock_stripes
@@ -126,8 +131,18 @@ class MediaCache:
         stripe = zlib.crc32(key.encode("utf-8", errors="surrogateescape")) % self._lock_stripes
         return self._locks[stripe]
 
+    def _default_budget_bytes(self) -> int:
+        mb = (
+            self._settings.effective().thumbnail_cache_max_mb
+            if self._settings is not None
+            else resolve_env_settings().thumbnail_cache_max_mb
+        )
+        return mb * 1024 * 1024
+
     def prune(self, budget_bytes: int | None = None) -> int:
-        return prune_thumbnail_cache(budget_bytes)
+        return prune_thumbnail_cache(
+            self._default_budget_bytes() if budget_bytes is None else budget_bytes
+        )
 
     def prune_periodically(self) -> None:
         with self._prune_guard:
@@ -137,7 +152,7 @@ class MediaCache:
             self._thumbnails_since_prune = 0
 
         try:
-            prune_thumbnail_cache()
+            self.prune()
         except OSError:
             logger.debug("Thumbnail cache prune failed", exc_info=True)
 
@@ -164,30 +179,6 @@ class MediaCache:
         return destination
 
 
-_default_media_cache: MediaCache | None = None
-
-
-def set_default_media_cache(cache: MediaCache | None) -> None:
-    global _default_media_cache
-    _default_media_cache = cache
-
-
-def _fallback_media_cache() -> MediaCache:
-    global _default_media_cache
-    if _default_media_cache is None:
-        _default_media_cache = MediaCache()
-    return _default_media_cache
-
-
-def current_media_cache() -> MediaCache:
-    """Return the active :class:`MediaCache` (from context, else lazy default)."""
-    return current_service("media_cache", _fallback_media_cache)
-
-
-def _prune_thumbnail_cache_periodically() -> None:
-    current_media_cache().prune_periodically()
-
-
 def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_SUFFIX) -> Path:
     stat = source.stat()
     key = "|".join(
@@ -197,7 +188,3 @@ def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_
     )
     digest = hashlib.sha256(key.encode()).hexdigest()
     return get_thumbnail_cache_dir() / "timeline" / digest[:2] / f"{digest}{suffix}"
-
-
-def cached_render(destination: Path, build) -> Path:
-    return current_media_cache().cached_render(destination, build)

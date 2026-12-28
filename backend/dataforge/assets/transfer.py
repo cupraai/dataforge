@@ -13,14 +13,8 @@ from pathlib import Path
 from typing import Literal
 
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.changes import FileChange, current_changes
-from dataforge.assets.companions import (
-    group_target,
-    media_group_paths,
-    shared_stem_paths,
-    stem_keyed_paths,
-    stem_siblings,
-)
+from dataforge.assets.changes import Changes, FileChange
+from dataforge.assets.companions import CompanionRegistry, group_target, stem_siblings
 from dataforge.assets.importing import _existing_file_names
 from dataforge.assets.stars import forget_star, move_star
 from dataforge.platform.errors import ConflictError, DomainError, InvalidInputError, StorageError
@@ -32,17 +26,21 @@ logger = logging.getLogger(__name__)
 TransferMode = Literal["copy", "move"]
 
 
-def colliding_sidecars(source: Path, destination_media: Path) -> list[Path]:
+def colliding_sidecars(
+    source: Path, destination_media: Path, *, companions: CompanionRegistry
+) -> list[Path]:
     """Destination files the move would replace; a byte-identical one is not a collision."""
     collisions: list[Path] = []
-    for path in media_group_paths(source)[1:]:
+    for path in companions.media_group_paths(source)[1:]:
         target = group_target(source, destination_media, path)
         if target.is_file() and not filecmp.cmp(path, target, shallow=False):
             collisions.append(target)
     return collisions
 
 
-def preview_media_transfer(destination: Path, source_paths: list[Path]) -> dict[str, list[str]]:
+def preview_media_transfer(
+    destination: Path, source_paths: list[Path], *, companions: CompanionRegistry
+) -> dict[str, list[str]]:
     destination = resolve_path(destination)
     existing_names = _existing_file_names(destination)
 
@@ -57,7 +55,9 @@ def preview_media_transfer(destination: Path, source_paths: list[Path]) -> dict[
             continue
 
         name = source.name
-        if name in existing_names or colliding_sidecars(source, destination / name):
+        if name in existing_names or colliding_sidecars(
+            source, destination / name, companions=companions
+        ):
             conflicts.append(name)
         else:
             eligible.append(name)
@@ -164,12 +164,14 @@ def restore_transfer_backups(backups: list[tuple[Path, Path]], unrestored: set[P
             )
 
 
-def _replaced_sidecars_to_discard(destination_media: Path, arrived: set[Path]) -> list[Path]:
+def _replaced_sidecars_to_discard(
+    destination_media: Path, arrived: set[Path], *, companions: CompanionRegistry
+) -> list[Path]:
     """Except what a same-stem sibling still shares."""
-    shared = shared_stem_paths(destination_media)
+    shared = companions.shared_stem_paths(destination_media)
     return [
         path
-        for path in media_group_paths(destination_media)
+        for path in companions.media_group_paths(destination_media)
         if path not in arrived and path not in shared
     ]
 
@@ -178,10 +180,11 @@ def discard_replaced_sidecars(
     destination_media: Path,
     arrived: set[Path],
     *,
+    companions: CompanionRegistry,
     change: FileChange | None = None,
 ) -> None:
     """Except what a same-stem sibling still shares."""
-    for path in _replaced_sidecars_to_discard(destination_media, arrived):
+    for path in _replaced_sidecars_to_discard(destination_media, arrived, companions=companions):
         try:
             if change is not None:
                 change.remove(path, commit_point=True)
@@ -195,21 +198,32 @@ def transfer_media_with_sidecars(
     source: Path,
     destination_folder: Path,
     *,
+    changes: Changes,
     mode: TransferMode,
     overwrite: bool = False,
 ) -> dict[str, object]:
     source = resolve_path(source)
     destination_folder = resolve_path(destination_folder)
     destination_media = destination_folder / source.name
+    companions = changes.companions
 
     # An overwrite must not land under a render or caption edit touching destination sidecars.
-    with current_changes().begin(
-        [*media_group_paths(source), destination_media, *media_group_paths(destination_media)],
+    with changes.begin(
+        [
+            *companions.media_group_paths(source),
+            destination_media,
+            *companions.media_group_paths(destination_media),
+        ],
         "move",
         direction="undo",
     ) as change:
         return _transfer_claimed(
-            source, destination_media, mode=mode, overwrite=overwrite, change=change
+            source,
+            destination_media,
+            changes=changes,
+            mode=mode,
+            overwrite=overwrite,
+            change=change,
         )
 
 
@@ -217,10 +231,12 @@ def _transfer_claimed(
     source: Path,
     destination_media: Path,
     *,
+    changes: Changes,
     mode: TransferMode,
     overwrite: bool,
     change: FileChange,
 ) -> dict[str, object]:
+    companions = changes.companions
     destination_folder = destination_media.parent
     if source.parent == destination_folder:
         raise InvalidInputError("File is already in the destination folder")
@@ -229,11 +245,11 @@ def _transfer_claimed(
     if replacing and not overwrite:
         raise ConflictError("File already exists in the destination folder")
 
-    collisions = colliding_sidecars(source, destination_media)
+    collisions = colliding_sidecars(source, destination_media, companions=companions)
     if collisions and not overwrite:
         raise ConflictError(f"{collisions[0].name} already exists in the destination folder")
     owners = stem_siblings(destination_media)
-    owned = stem_keyed_paths(owners[0]) if owners else set()
+    owned = companions.stem_keyed_paths(owners[0]) if owners else set()
     for collision in collisions:
         if collision in owned:
             raise ConflictError(f"{collision.name} belongs to {owners[0].name} in the destination")
@@ -250,12 +266,12 @@ def _transfer_claimed(
         )
 
     # A move leaves a copy of what a sibling still shares.
-    shared = shared_stem_paths(source) if mode == "move" else set()
+    shared = companions.shared_stem_paths(source) if mode == "move" else set()
     done: list[tuple[Path, Path, TransferMode]] = []
     backups: list[tuple[Path, Path]] = []
     created_dirs: list[Path] = []
 
-    for path in media_group_paths(source):
+    for path in companions.media_group_paths(source):
         destination = group_target(source, destination_media, path)
         path_mode: TransferMode = "copy" if path in shared else mode
         try:
@@ -290,12 +306,16 @@ def _transfer_claimed(
 
     # A copy is a new file, so it starts unstarred, and a replaced file's star goes with it.
     if mode == "move":
-        move_star(source, destination_media)
+        move_star(changes.db, source, destination_media)
     elif replacing:
-        forget_star(destination_media)
+        forget_star(changes.db, destination_media)
 
     arrived = {destination for _, destination, _ in done}
-    to_discard = _replaced_sidecars_to_discard(destination_media, arrived) if replacing else []
+    to_discard = (
+        _replaced_sidecars_to_discard(destination_media, arrived, companions=companions)
+        if replacing
+        else []
+    )
     cleanup_paths = [*(backup for _, backup in backups), *to_discard]
     if cleanup_paths:
         # Commit point: once the first backup is dropped, crash recovery finishes remaining drops.
@@ -323,10 +343,13 @@ def transfer_media_batch(
     destination_folder: Path,
     source_paths: list[Path],
     *,
+    changes: Changes,
     mode: TransferMode,
     overwrite: bool = False,
 ) -> dict[str, Sequence[object]]:
-    preview = preview_media_transfer(destination_folder, source_paths)
+    preview = preview_media_transfer(
+        destination_folder, source_paths, companions=changes.companions
+    )
     allowed_names = set(preview["eligible"])
     if overwrite:
         allowed_names.update(preview["conflicts"])
@@ -345,6 +368,7 @@ def transfer_media_batch(
                 transfer_media_with_sidecars(
                     source,
                     destination_folder,
+                    changes=changes,
                     mode=mode,
                     overwrite=overwrite,
                 )

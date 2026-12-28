@@ -17,9 +17,15 @@ from dataforge.modules.captions.operations.replace_captions import (
 )
 from testing_fixtures import (
     TempMediaFolder,
+    get_test_context,
     write_media,
     write_txt_caption,
 )
+
+
+def _changes():
+    return get_test_context().changes
+
 
 IDEOGRAM = (
     '{"high_level_description": "A dog runs.", "style_description": {"medium": "photograph"},'
@@ -189,7 +195,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
                 original = b"\xef\xbb\xbfa dog\r\nin a field\r\n"
                 media.with_suffix(".txt").write_bytes(original)
 
-                result = run_replace_captions_job(root, mode=mode, search="dog", replacement="cat")
+                result = run_replace_captions_job(
+                    root, mode=mode, search="dog", replacement="cat", changes=_changes()
+                )
 
                 self.assertEqual(result["stats"]["success"], 1)
                 self.assertEqual((root / ".backup" / "photo.txt").read_bytes(), original)
@@ -202,7 +210,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             earlier = root / ".backup" / "photo.txt"
             earlier.write_text("An earlier caption backup.", encoding="utf-8")
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat", backup=False)
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", backup=False, changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "a cat")
@@ -217,7 +227,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             (root / ".backup").mkdir()
             (root / ".backup" / "a.txt").mkdir()
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat")
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(result["stats"]["success"], 1)
@@ -232,7 +244,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "a brown dog in a field")
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat")
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -246,7 +260,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             media.with_suffix(".txt").write_bytes(b"a red\r\ndog in a field")
 
-            result = run_replace_captions_job(root, search="red\ndog", replacement="blue\ncat")
+            result = run_replace_captions_job(
+                root, search="red\ndog", replacement="blue\ncat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -263,7 +279,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat")
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["success"], 1)
             payload = json.loads(caption.read_text(encoding="utf-8"))
@@ -278,7 +296,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             sidecar = media.with_suffix(".txt")
             before = sidecar.stat().st_mtime_ns
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat")
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertEqual(result["stats"]["success"], 0)
@@ -289,7 +309,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
 
-            result = run_replace_captions_job(root, search="dog", replacement="cat")
+            result = run_replace_captions_job(
+                root, search="dog", replacement="cat", changes=_changes()
+            )
 
             self.assertEqual(result["stats"]["no_caption"], 1)
             self.assertEqual(result["results"][0]["status"], "no_caption")
@@ -303,7 +325,9 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
                 "dataforge.assets.changes.write_bytes_atomic",
                 side_effect=OSError("disk full"),
             ):
-                result = run_replace_captions_job(root, search="dog", replacement="cat")
+                result = run_replace_captions_job(
+                    root, search="dog", replacement="cat", changes=_changes()
+                )
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(result["results"][0]["message"], "disk full")
@@ -321,7 +345,9 @@ class SharedCaptionTests(unittest.TestCase):
         with TempMediaFolder() as root:
             caption = self._shared(root)
 
-            result = run_replace_captions_job(root, search="a", replacement="aa")
+            result = run_replace_captions_job(
+                root, search="a", replacement="aa", changes=_changes()
+            )
 
             self.assertEqual(caption.read_text(encoding="utf-8").strip(), "aa")
             self.assertEqual((root / ".backup" / "scene.txt").read_text(encoding="utf-8"), "a")
@@ -358,7 +384,7 @@ class SlowPatternTests(unittest.TestCase):
             second = write_txt_caption(write_media(root, "two.png"), SLOW_CAPTION)
 
             result = run_replace_captions_job(
-                root, search=SLOW_PATTERN, replacement="x", use_regex=True
+                root, search=SLOW_PATTERN, replacement="x", use_regex=True, changes=_changes()
             )
 
             self.assertEqual(result["stats"]["pattern_error"], 1)

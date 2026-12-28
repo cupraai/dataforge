@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 from collections.abc import Callable, Container, Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -22,7 +21,6 @@ from dataforge.assets.constants import (
     WATERMARK_DIR_NAME,
 )
 from dataforge.assets.scan import FolderScan, ScannedEntry, is_model_path
-from dataforge.platform.context import current_service
 from dataforge.platform.files.write import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
@@ -609,58 +607,6 @@ class CompanionRegistry:
         return result
 
 
-# ------------------------------------------------------------------
-# Lazy default registry slot (keeps ``assets`` free of ``app`` imports)
-# ------------------------------------------------------------------
-
-_slot_lock = threading.Lock()
-_default_registry: CompanionRegistry | None = None
-_default_factory: Callable[[], CompanionRegistry] | None = None
-
-
-def register_default_companions_factory(factory: Callable[[], CompanionRegistry]) -> None:
-    """Called by ``app``/``testing_fixtures`` so ``assets`` never imports higher layers."""
-    global _default_factory
-    with _slot_lock:
-        _default_factory = factory
-
-
-def set_default_companions(registry: CompanionRegistry | None) -> None:
-    global _default_registry
-    with _slot_lock:
-        _default_registry = registry
-
-
-def _fallback_companions() -> CompanionRegistry:
-    global _default_registry
-    with _slot_lock:
-        if _default_registry is not None:
-            return _default_registry
-        factory = _default_factory
-    if factory is None:
-        return CompanionRegistry(ASSETS_COMPANIONS)
-    built = factory()
-    with _slot_lock:
-        if _default_registry is None:
-            _default_registry = built
-        return _default_registry
-
-
-def current_companions() -> CompanionRegistry:
-    """Return the active :class:`CompanionRegistry` (from context, else lazy default)."""
-    return current_service("companions", _fallback_companions)
-
-
-# ------------------------------------------------------------------
-# Public helpers (delegate to ``current_companions()``)
-# ------------------------------------------------------------------
-
-
-def media_group_paths(media: Path) -> list[Path]:
-    """The media file first, then each related file; a model file takes no caption."""
-    return current_companions().media_group_paths(media)
-
-
 def stem_siblings(media: Path) -> list[Path]:
     """Other captioned files with this stem; they share its caption."""
     stem = os.path.normcase(media.stem)
@@ -676,46 +622,6 @@ def stem_siblings(media: Path) -> list[Path]:
         and os.path.normcase(entry.stem) == stem
         and entry.is_file()
     ]
-
-
-def stem_keyed_paths(media: Path) -> set[Path]:
-    """Only the caption and its backup; the rest is keyed by the whole filename."""
-    return current_companions().stem_keyed_paths(media)
-
-
-def shared_stem_paths(media: Path) -> set[Path]:
-    """:func:`stem_keyed_paths` while a sibling shares them; empty for a lone file."""
-    return current_companions().shared_stem_paths(media)
-
-
-def is_caption_sidecar_name(name: str) -> bool:
-    """True when ``name`` is a caption sidecar rather than a whole-filename ``.json``."""
-    return current_companions().is_caption_sidecar_name(name)
-
-
-def non_caption_json_suffixes() -> tuple[str, ...]:
-    """Registered whole-filename ``.json`` suffixes that are never captions."""
-    return current_companions().non_caption_json_suffixes()
-
-
-def publish_leftover_paths(media: Path) -> list[Path]:
-    """Existing root-level ``put_back`` stale copies tied to ``media``."""
-    return current_companions().publish_leftover_paths(media)
-
-
-def replaced_import_paths(media: Path) -> list[Path]:
-    """Companions dropped when an uploaded file overwrites ``media``."""
-    return current_companions().replaced_import_paths(media)
-
-
-def repoint_renamed_updates(source_media: Path, target_media: Path) -> list[tuple[Path, bytes]]:
-    """Return ``(path, updated_bytes)`` for companions whose owner filename changed."""
-    return current_companions().repoint_updates(source_media, target_media)
-
-
-def repoint_renamed_group(source_media: Path, target_media: Path) -> None:
-    """Update companion files whose contents record the owner's filename."""
-    current_companions().repoint_renamed(source_media, target_media)
 
 
 def sidecar_suffix(media: Path, related: Path) -> str:

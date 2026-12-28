@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from dataforge.assets.changes import FileChange, current_changes
+from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_SIDECAR_EXTENSIONS,
@@ -423,11 +423,12 @@ def save_caption(
     resolve_issue: bool = False,
     trailing_newline: bool = True,
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
+    changes: Changes,
 ) -> dict[str, object]:
     """Raises :class:`CaptionConflictError` if the caption changed since ``base_revision``."""
     issue_path = issue_file_path(media_path) if resolve_issue else None
     claim_paths = caption_claim_paths(media_path, issue_path)
-    with current_changes().begin(
+    with changes.begin(
         claim_paths, "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
     ) as change:
         caption_path = caption_path_for(media_path, new_extension=new_extension)
@@ -452,9 +453,10 @@ def save_caption_undoably(
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
     before_write: Callable[[Path], None] | None = None,
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> CaptionUndo:
     """:func:`save_caption` for jobs; when ``journal`` is given it is recorded first."""
-    with current_changes().begin(
+    with changes.begin(
         caption_claim_paths(media_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
@@ -479,9 +481,10 @@ def put_back_caption_bytes(
     *,
     remove_shadowing: bool = False,
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> CaptionUndo:
     """Write ``data`` over whatever ``caption_path`` holds, undoably, as a restore does."""
-    with current_changes().begin(
+    with changes.begin(
         caption_claim_paths(media_path, caption_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
@@ -533,15 +536,19 @@ def _apply_caption_restore(undo: CaptionUndo, change: FileChange) -> bool:
     return True
 
 
-def restore_caption(undo: CaptionUndo, *, change: FileChange | None = None) -> bool:
+def restore_caption(
+    undo: CaptionUndo, *, change: FileChange | None = None, changes: Changes | None = None
+) -> bool:
     """Put back what a job replaced; ``False`` when the caption changed since.
 
     A write the job never got to leaves the caption as it was, which counts as restored.
     """
     if change is not None:
         return _apply_caption_restore(undo, change)
+    if changes is None:
+        raise RuntimeError("restore_caption requires change or changes")
     caption_path = undo.caption_path
-    with current_changes().begin(
+    with changes.begin(
         caption_claim_paths(undo.media_path, caption_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
@@ -555,9 +562,9 @@ def issue_file_path(media_path: Path) -> Path:
     return media_path.with_name(media_path.name + ISSUE_SIDECAR_SUFFIX)
 
 
-def delete_issue_file(media_path: Path) -> None:
+def delete_issue_file(media_path: Path, *, changes: Changes) -> None:
     issue_path = issue_file_path(media_path)
-    with current_changes().begin(
+    with changes.begin(
         [issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
     ) as change:
         if not issue_path.is_file():
@@ -692,11 +699,16 @@ def load_issue_summary(media_path: Path) -> IssueSummary:
 
 
 def save_issue_findings(
-    media_path: Path, source: IssueSource, findings: list[str], *, revision: str | None
+    media_path: Path,
+    source: IssueSource,
+    findings: list[str],
+    *,
+    revision: str | None,
+    changes: Changes,
 ) -> None:
     """Replace one source's findings, keeping the other's; ``revision`` marks them stale later."""
     issue_path = issue_file_path(media_path)
-    with current_changes().begin(
+    with changes.begin(
         [issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS, direction="replace"
     ) as change:
         stored = _issues_from_file(issue_path)

@@ -20,6 +20,7 @@ from dataforge.library.wire import (
     GalleryRanges,
     GallerySort,
 )
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import preference_folder_key
 from dataforge.platform.preferences import JsonPreference
 
@@ -92,8 +93,10 @@ def _response_for(
     )
 
 
-def get_gallery_display_settings(*, folder_path: str) -> GalleryDisplaySettingsResponse:
-    return _response_for(_settings.get(), _view_key(folder_path))
+def get_gallery_display_settings(
+    db: Database, *, folder_path: str
+) -> GalleryDisplaySettingsResponse:
+    return _response_for(_settings.get(db), _view_key(folder_path))
 
 
 def _remembered[T](
@@ -113,6 +116,7 @@ def _known[T: str](value: str | None, valid: frozenset[str]) -> T | None:
 
 
 def update_gallery_display_settings(
+    db: Database,
     *,
     mode: str | None = None,
     sort: str | None = None,
@@ -164,11 +168,11 @@ def update_gallery_display_settings(
             }
         )
 
-    return _response_for(_settings.modify(apply), folder_key)
+    return _response_for(_settings.modify(db, apply), folder_key)
 
 
-def remembered_folder_count() -> int:
-    stored = _settings.get()
+def remembered_folder_count(db: Database) -> int:
+    stored = _settings.get(db)
     return len(
         stored.mode_by_folder.keys()
         | stored.sort_by_folder.keys()
@@ -179,8 +183,9 @@ def remembered_folder_count() -> int:
     )
 
 
-def forget_folder_views() -> None:
+def forget_folder_views(db: Database) -> None:
     _settings.update(
+        db,
         mode_by_folder={},
         sort_by_folder={},
         caption_filter_by_folder={},

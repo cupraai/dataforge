@@ -7,14 +7,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.modules.generation.preset_watch import run_comfy_preset_feed
-from dataforge.platform import events
 from dataforge.platform.comfy.workflows import comfy_presets_fingerprint
+from dataforge.platform.events import EventHub, Subscriber
 
 
 class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
-        self.addCleanup(events.clear_subscribers_for_tests)
+        self.events = EventHub()
+        self.addCleanup(self.events.clear_subscribers)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.presets = Path(temp.name)
@@ -23,15 +23,15 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("dataforge.modules.generation.preset_watch.IDLE_SECONDS", 0.01))
 
     def _run_feed(self) -> None:
-        task = asyncio.create_task(run_comfy_preset_feed())
+        task = asyncio.create_task(run_comfy_preset_feed(self.events))
         self.addCleanup(task.cancel)
 
-    async def _announced(self, subscriber: events.Subscriber) -> None:
+    async def _announced(self, subscriber: Subscriber) -> None:
         self.assertEqual(await subscriber.next_event(2.0), {"type": "comfy_presets"})
 
     async def test_every_change_to_the_folder_is_announced_once(self) -> None:
         preset = self.presets / "first.json"
-        with events.subscribe() as subscriber:
+        with self.events.subscribe() as subscriber:
             self._run_feed()
             # A tab may have read the list before the first scan.
             await self._announced(subscriber)
@@ -51,7 +51,7 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await subscriber.next_event(0.1))
 
     async def test_files_that_are_not_presets_are_ignored(self) -> None:
-        with events.subscribe() as subscriber:
+        with self.events.subscribe() as subscriber:
             self._run_feed()
             await self._announced(subscriber)
 
@@ -59,14 +59,14 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await subscriber.next_event(0.1))
 
     async def test_a_change_while_no_tab_is_open_reaches_the_next_one(self) -> None:
-        with events.subscribe() as subscriber:
+        with self.events.subscribe() as subscriber:
             self._run_feed()
             await self._announced(subscriber)
 
         await asyncio.sleep(0.05)
         (self.presets / "added.json").write_text("{}", encoding="utf-8")
 
-        with events.subscribe() as subscriber:
+        with self.events.subscribe() as subscriber:
             await self._announced(subscriber)
 
     async def test_nothing_is_scanned_without_a_tab(self) -> None:
@@ -78,7 +78,7 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_failing_scan_does_not_kill_the_feed(self) -> None:
         with (
-            events.subscribe() as subscriber,
+            self.events.subscribe() as subscriber,
             patch(
                 "dataforge.modules.generation.preset_watch.comfy_presets_fingerprint",
                 side_effect=chain([OSError("drive gone")], repeat("a")),

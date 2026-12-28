@@ -35,6 +35,7 @@ from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSett
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
+    get_test_context,
     stub_served_model,
     write_gif,
     write_media,
@@ -42,6 +43,11 @@ from testing_fixtures import (
     write_sysprompt,
     write_txt_caption,
 )
+
+
+def _changes():
+    return get_test_context().changes
+
 
 LAYOUT = "compositional_deconstruction"
 POLISHED_CAPTION = (
@@ -239,7 +245,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ) as mock_complete:
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
         self.assertEqual(result["stats"]["api_error"], 1)
         self.assertEqual(result["results"][0]["status"], "api_error")
@@ -256,7 +262,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.captions.operations.auto_caption.complete_caption"
             ) as mock_complete:
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
         self.assertEqual(result["stats"]["read_error"], 1)
         self.assertEqual(result["stats"]["api_error"], 0)
@@ -355,7 +361,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=f" \n{POLISHED_CAPTION}\n\n ",
             ):
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8"), POLISHED_CAPTION
@@ -378,7 +384,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 side_effect=complete,
             ):
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8"), "Typed by hand meanwhile."
@@ -401,7 +407,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 side_effect=complete,
             ):
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
             self.assertFalse(caption.exists())
         self.assertEqual(result["stats"]["caption_changed"], 1)
@@ -415,7 +421,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(
@@ -481,7 +487,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8").strip(), POLISHED_CAPTION
@@ -543,7 +549,7 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             "dataforge.modules.captions.operations.auto_caption.request_vision_text",
             return_value=reply,
         ) as mock_request:
-            result = run_auto_caption_job(root, caption_format="ideogram")
+            result = run_auto_caption_job(root, caption_format="ideogram", changes=_changes())
         return result, mock_request
 
     def test_a_new_caption_fills_every_photo_field_in_ideograms_order(self) -> None:
@@ -737,7 +743,7 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
             ) as mock_complete:
-                run_auto_caption_job(root)
+                run_auto_caption_job(root, changes=_changes())
 
             caption = _read_json_caption(media.with_suffix(".json"))
 
@@ -852,7 +858,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=FAKE_WAV,
                 ) as extract,
             ):
-                result = run_auto_caption_job(root, caption_audio=True)
+                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
 
         self.assertEqual(result["stats"]["too_short"], 1)
         extract.assert_called_once()
@@ -877,7 +883,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=None,
                 ),
             ):
-                result = run_auto_caption_job(root, caption_audio=True)
+                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
 
             caption = media.with_suffix(".txt").read_text(encoding="utf-8").strip()
 
@@ -901,7 +907,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
                 ) as extract,
             ):
-                result = run_auto_caption_job(root, caption_audio=True)
+                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
 
         extract.assert_not_called()
         self.assertEqual(result["stats"]["audio_error"], 0)
@@ -922,7 +928,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
                 ) as extract,
             ):
-                result = run_auto_caption_job(root)
+                result = run_auto_caption_job(root, changes=_changes())
 
         extract.assert_not_called()
         self.assertEqual(result["stats"]["audio_error"], 0)
@@ -946,7 +952,7 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
                     return_value=FAKE_WAV,
                 ),
             ):
-                result = run_auto_caption_job(root, caption_audio=True)
+                result = run_auto_caption_job(root, caption_audio=True, changes=_changes())
 
         self.assertEqual(result["stats"]["success"], 1)
         self.assertEqual(result["stats"]["audio_error"], 0)

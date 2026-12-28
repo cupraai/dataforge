@@ -1,18 +1,25 @@
 import unittest
+from functools import partial
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
+from dataforge.engine.notifications_store import delete_all_notifications
 from dataforge.engine.notifications_store import (
-    clear_notifications_for_tests,
-    init_notifications_table,
+    init_notifications_table as _init_notifications_table,
 )
-from dataforge.platform import events
+
+events = context.events
+init_notifications_table = partial(_init_notifications_table, context.db)
+
+
+def clear_notifications_for_tests() -> None:
+    delete_all_notifications(context.db)
 
 
 class NotificationRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         init_notifications_table()
         clear_notifications_for_tests()
-        events.clear_subscribers_for_tests()
+        events.clear_subscribers()
 
     def test_an_empty_feed_lists_nothing(self) -> None:
         response = client.get("/api/notifications")
@@ -81,7 +88,7 @@ class NotificationBroadcastTests(unittest.TestCase):
         import asyncio
 
         async def run() -> dict[str, object]:
-            events.clear_subscribers_for_tests()
+            events.clear_subscribers()
             with events.subscribe() as subscriber:
                 await asyncio.to_thread(
                     client.post,

@@ -7,10 +7,18 @@ from dataclasses import replace
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.catalog import get_default_catalog
-from dataforge.app.context import get_default_context
+from dataforge.app.api._test_client import client, context
 from dataforge.app.wire import ServiceProbeResponse
+
+
+def get_default_catalog():
+    return context.catalog
+
+
+def get_default_context():
+    return context
+
+
 from dataforge.assets.changes import Changes
 from dataforge.engine.operation import PlanContext, PlanServices, RunContext
 from dataforge.engine.wire import OperationPlan

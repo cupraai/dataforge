@@ -25,7 +25,7 @@ from dataforge.modules.generation.showcase_sheet import (
 )
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
-from testing_fixtures import TempMediaFolder, playable_video_bytes
+from testing_fixtures import TempMediaFolder, get_test_context, playable_video_bytes
 
 
 def measure(text: str, size: int) -> float:
@@ -80,7 +80,14 @@ def ffmpeg_summary(media: Path) -> str:
 
 
 def make(folder: Path, grid: SheetGrid, prefix: str = "sheet") -> Path:
-    return make_showcase_sheet(folder, prefix, grid, should_cancel=None, report=lambda _name: None)
+    return make_showcase_sheet(
+        folder,
+        prefix,
+        grid,
+        should_cancel=None,
+        report=lambda _name: None,
+        changes=get_test_context().changes,
+    )
 
 
 class LayoutTests(unittest.TestCase):

@@ -8,9 +8,9 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO
 
-from dataforge.assets.changes import current_changes
-from dataforge.assets.claims import MediaBusyError, is_claimed
-from dataforge.assets.companions import is_caption_sidecar_name, replaced_import_paths
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.companions import CompanionRegistry
 from dataforge.assets.constants import (
     GALLERY_EXTENSIONS,
     IMPORT_EXTENSIONS,
@@ -33,22 +33,24 @@ def sanitize_filename(name: str) -> str | None:
     return cleaned
 
 
-def is_importable_filename(name: str) -> bool:
+def is_importable_filename(name: str, *, companions: CompanionRegistry) -> bool:
     if name == SYSPROMPT_FILENAME:
         return True
     suffix = Path(name).suffix.lower()
     if suffix in SIDECAR_EXTENSIONS:
-        return is_caption_sidecar_name(name)
+        return companions.is_caption_sidecar_name(name)
     return suffix in IMPORT_EXTENSIONS
 
 
-def classify_import_filenames(filenames: list[str]) -> tuple[list[str], list[str]]:
+def classify_import_filenames(
+    filenames: list[str], *, companions: CompanionRegistry
+) -> tuple[list[str], list[str]]:
     importable: list[str] = []
     rejected: list[str] = []
 
     for raw_name in filenames:
         name = sanitize_filename(raw_name)
-        if name is None or not is_importable_filename(name):
+        if name is None or not is_importable_filename(name, companions=companions):
             rejected.append(raw_name)
             continue
         importable.append(name)
@@ -56,8 +58,10 @@ def classify_import_filenames(filenames: list[str]) -> tuple[list[str], list[str
     return importable, rejected
 
 
-def preview_import(folder: Path, filenames: list[str]) -> dict[str, list[str]]:
-    importable, rejected = classify_import_filenames(filenames)
+def preview_import(
+    folder: Path, filenames: list[str], *, companions: CompanionRegistry
+) -> dict[str, list[str]]:
+    importable, rejected = classify_import_filenames(filenames, companions=companions)
     existing = _existing_file_names(folder)
 
     conflicts = [name for name in importable if name in existing]
@@ -69,11 +73,6 @@ def preview_import(folder: Path, filenames: list[str]) -> dict[str, list[str]]:
         "conflicts": conflicts,
         "rejected": rejected,
     }
-
-
-def _replaced_media_state(media: Path) -> list[Path]:
-    """Left in place, the next edit would render from the old original."""
-    return replaced_import_paths(media)
 
 
 def _replace_direct(staged: Path, target: Path, _stale: Path) -> None:
@@ -119,6 +118,7 @@ def _stage_and_publish(
     folder: Path,
     candidates: list[tuple[str, Path, BinaryIO]],
     *,
+    changes: Changes,
     overwrite: bool,
     copied: list[str],
     skipped: list[str],
@@ -129,7 +129,7 @@ def _stage_and_publish(
     while pending:
         destinations = list({os.path.normcase(str(dst)): dst for _, dst, _ in pending}.values())
         try:
-            with current_changes().begin(destinations, "import", direction=direction) as change:
+            with changes.begin(destinations, "import", direction=direction) as change:
                 staged = _stage_uploads(folder, pending)
                 try:
                     if overwrite:
@@ -137,7 +137,7 @@ def _stage_and_publish(
                         for _name, dst, tmp in staged:
                             change.plan_replace(dst, tmp)
                             if dst.suffix.lower() in GALLERY_EXTENSIONS and dst.is_file():
-                                replaced_state.extend(_replaced_media_state(dst))
+                                replaced_state.extend(changes.companions.replaced_import_paths(dst))
                         if replaced_state:
                             change.plan_trash(*replaced_state)
 
@@ -171,7 +171,7 @@ def _stage_and_publish(
             remaining: list[tuple[str, Path, BinaryIO]] = []
             for entry in pending:
                 name, dst, _stream = entry
-                if is_claimed(dst):
+                if changes.claims.is_claimed(dst):
                     skipped.append(name)
                 else:
                     remaining.append(entry)
@@ -187,9 +187,12 @@ def import_uploaded_files(
     folder: Path,
     uploads: list[tuple[str, BinaryIO]],
     *,
+    changes: Changes,
     overwrite: bool = False,
 ) -> dict[str, list[str]]:
-    importable_names, rejected = classify_import_filenames([name for name, _ in uploads])
+    importable_names, rejected = classify_import_filenames(
+        [name for name, _ in uploads], companions=changes.companions
+    )
     allowed = set(importable_names)
 
     copied: list[str] = []
@@ -212,6 +215,7 @@ def import_uploaded_files(
         _stage_and_publish(
             folder,
             candidates,
+            changes=changes,
             overwrite=overwrite,
             copied=copied,
             skipped=skipped,

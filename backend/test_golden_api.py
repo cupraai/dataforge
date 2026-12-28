@@ -32,16 +32,12 @@ import httpx2
 from PIL import Image
 
 from dataforge.app import operation_settings as automation_settings
-from dataforge.app.api._test_client import client
-from dataforge.app.context import get_default_context
-from dataforge.engine.manager import job_manager
+from dataforge.app.api._test_client import app, client
 from dataforge.engine.notifications_store import (
-    clear_notifications_for_tests,
+    delete_all_notifications,
     init_notifications_table,
 )
 from dataforge.library import display_settings as gallery_display_settings
-from dataforge.library import watch as folder_watch
-from dataforge.library.snapshots import clear_snapshots_for_tests
 from dataforge.modules.captions.files import caption_revision
 from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_template
 from dataforge.modules.editing.operations.watermark import watermark_image_path
@@ -55,15 +51,13 @@ from dataforge.modules.training.wire import (
     TrainingSample,
     TrainingSamplesResponse,
 )
-from dataforge.platform import events
 from dataforge.platform import settings as app_settings
 from dataforge.platform.comfy.settings import DEFAULT_WORKFLOWS_DIR
-from dataforge.platform.db import close_all_connections, init_db
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.served_model import ServedModel
-from main import app
 from testing_fixtures import (
     FakeChatClient,
+    create_test_context,
     forget_saved_settings,
     make_png_bytes,
     mock_comfy_client,
@@ -74,6 +68,11 @@ from testing_fixtures import (
     write_media,
     write_safetensors,
 )
+
+
+def get_default_context():
+    return app.state.context
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_MEDIA_DIR = REPO_ROOT / "sample_media"
@@ -830,7 +829,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
 
         comfy_handler = _make_comfy_handler()
 
-        def comfy_factory(_timeout: float) -> httpx.Client:
+        def comfy_factory(_timeout: float, **_kw: Any) -> httpx.Client:
             return mock_comfy_client(comfy_handler)
 
         fizgig_job = ExternalJobResponse(
@@ -873,20 +872,21 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
 
         with ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, env_updates))
-            close_all_connections()
-            init_db()
-            init_notifications_table()
-            clear_notifications_for_tests()
-            reset_job_manager()
-            forget_saved_settings()
-            app_settings.load_saved_settings()
-            automation_settings.forget_folder_settings()
-            gallery_display_settings.forget_folder_views()
-            events.clear_subscribers_for_tests()
-            folder_watch.current_watch().clear()
-            clear_snapshots_for_tests()
-            get_default_context().training.reset_snapshot()
-            job_manager.clear_direct_runs()
+            test_ctx = create_test_context(db_path=db_path)
+            previous_ctx = app.state.context
+            app.state.context = test_ctx
+            init_notifications_table(test_ctx.db)
+            delete_all_notifications(test_ctx.db)
+            reset_job_manager(test_ctx.engine)
+            forget_saved_settings(test_ctx.settings)
+            test_ctx.settings.load()
+            automation_settings.forget_folder_settings(test_ctx.db)
+            gallery_display_settings.forget_folder_views(test_ctx.db)
+            test_ctx.events.clear_subscribers()
+            test_ctx.watch.clear()
+            test_ctx.snapshots.clear()
+            test_ctx.training.reset_snapshot()
+            test_ctx.engine.clear_direct_runs()
 
             stack.enter_context(
                 patch("dataforge.platform.comfy.client.open_comfy_client", comfy_factory)
@@ -941,16 +941,14 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 }
             finally:
                 watermark_image_path().unlink(missing_ok=True)
-                reset_job_manager()
-                events.clear_subscribers_for_tests()
-                folder_watch.current_watch().clear()
-                clear_snapshots_for_tests()
-                get_default_context().training.reset_snapshot()
-                job_manager.clear_direct_runs()
-                close_all_connections()
-        # Re-initialize the default test DB for any test running after this one.
-        init_db()
-        app_settings.load_saved_settings()
+                reset_job_manager(test_ctx.engine)
+                test_ctx.events.clear_subscribers()
+                test_ctx.watch.clear()
+                test_ctx.snapshots.clear()
+                test_ctx.training.reset_snapshot()
+                test_ctx.engine.clear_direct_runs()
+                test_ctx.db.close_all_connections()
+                app.state.context = previous_ctx
 
 
 def _make_normalizer(paths: dict[str, Path]) -> Normalizer:
@@ -1002,7 +1000,7 @@ def _assert_no_machine_leaks(serialized: str, paths: dict[str, Path]) -> None:
 
 def _fake_vision_context(reply: str) -> Any:
     @contextmanager
-    def _open_client() -> Generator[FakeChatClient]:
+    def _open_client(*_args: Any, **_kwargs: Any) -> Generator[FakeChatClient]:
         fake = FakeChatClient(reply)
         try:
             yield fake
@@ -1421,7 +1419,7 @@ class GoldenApiTests(unittest.TestCase):
                             continue
                         lines.append(line)
                         if line.startswith("data: "):
-                            events.close_streams()
+                            app.state.context.events.close_streams()
                             break
                     results["GET /api/events"] = {
                         "status": sse.status_code,
@@ -1429,7 +1427,7 @@ class GoldenApiTests(unittest.TestCase):
                         "initial_frame": lines[0],
                         "heartbeat": json.loads(lines[1].removeprefix("data: ")),
                     }
-            events.clear_subscribers_for_tests()
+            app.state.context.events.clear_subscribers()
 
             # Preferences & settings
             results["GET /api/preferences/ui"] = self._json_entry(
@@ -1854,7 +1852,7 @@ class GoldenApiTests(unittest.TestCase):
                 )
                 self.assertEqual(started.status_code, 200, started.text)
                 job_id = started.json()["id"]
-                wait_for_job(job_id)
+                wait_for_job(job_id, app.state.context.engine, app.state.context.db)
                 finished = client.get(f"/api/jobs/{job_id}")
                 return job_id, self._json_entry(finished, norm, id_namespace="job")
 
@@ -1967,7 +1965,7 @@ class GoldenApiTests(unittest.TestCase):
                 _query("/api/operations/find_duplicates/start", path=dataset),
                 json={"settings": {"threshold": "near"}},
             )
-            wait_for_job(dup_start.json()["id"])
+            wait_for_job(dup_start.json()["id"], app.state.context.engine, app.state.context.db)
             s3["POST /api/operations/find_duplicates/start"] = self._json_entry(
                 client.get(f"/api/jobs/{dup_start.json()['id']}"), norm, id_namespace="job"
             )
@@ -2186,7 +2184,7 @@ class GoldenApiTests(unittest.TestCase):
                 _query("/api/operations/batch_rename/start", path=dataset / "sub_beta"),
                 json={"settings": {"stem": "item", "start_number": 1}},
             )
-            wait_for_job(rename_start.json()["id"])
+            wait_for_job(rename_start.json()["id"], app.state.context.engine, app.state.context.db)
             s5["POST /api/operations/batch_rename/start"] = self._json_entry(
                 client.get(f"/api/jobs/{rename_start.json()['id']}"), norm, id_namespace="job"
             )
@@ -2218,7 +2216,7 @@ class GoldenApiTests(unittest.TestCase):
                 )
                 self.assertEqual(started.status_code, 200, started.text)
                 job_id = started.json()["id"]
-                wait_for_job(job_id)
+                wait_for_job(job_id, app.state.context.engine, app.state.context.db)
                 return self._json_entry(client.get(f"/api/jobs/{job_id}"), norm, id_namespace="job")
 
             wm_png = make_png_bytes(16, 16)
@@ -2477,7 +2475,7 @@ class GoldenApiTests(unittest.TestCase):
             )
             self.assertEqual(wf_run.status_code, 200, wf_run.text)
             for wf_job in wf_run.json()["jobs"]:
-                wait_for_job(wf_job["id"])
+                wait_for_job(wf_job["id"], app.state.context.engine, app.state.context.db)
             finished_wf_jobs = [
                 client.get(f"/api/jobs/{wf_job['id']}").json() for wf_job in wf_run.json()["jobs"]
             ]

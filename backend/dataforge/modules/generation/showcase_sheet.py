@@ -385,7 +385,7 @@ def make_showcase_sheet(
     *,
     should_cancel: ShouldCancel | None,
     report: Callable[[str], None],
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> Path:
     """Writes the next free ``<prefix>_0001`` in ``folder``. Raises ``FfmpegCancelled``."""

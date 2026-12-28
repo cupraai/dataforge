@@ -4,66 +4,68 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import create_test_context, isolate_test_database
 
 isolate_test_database()
 
 from dataforge.library import watch as folder_watch
-from dataforge.library.watch import run_folder_watch_feed
-from dataforge.platform import events
+from dataforge.platform.events import EventHub
 
 
 class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
     """`events.subscribe` binds to the running loop, so these need one too."""
 
     async def asyncSetUp(self) -> None:
-        folder_watch.current_watch().clear()
-        events.clear_subscribers_for_tests()
-        self.addCleanup(folder_watch.current_watch().clear)
+        self.events = EventHub()
+        self.ctx = create_test_context(events=self.events)
+        self.watch = folder_watch.FolderWatchService(
+            snapshots=self.ctx.snapshots, events=self.events
+        )
+        self.addCleanup(self.watch.clear)
 
     async def test_a_tab_without_a_live_stream_watches_nothing(self) -> None:
-        folder_watch.touch("tab-a", "C:\\Photos")
+        self.watch.touch("tab-a", "C:\\Photos")
 
         # No live stream: scanning would be work nobody can receive.
-        self.assertEqual(folder_watch.watchers_by_folder(), {})
+        self.assertEqual(self.watch.watchers_by_folder(), {})
 
     async def test_a_folder_opened_before_the_stream_connects_is_watched_once_it_does(
         self,
     ) -> None:
-        folder_watch.touch("tab-a", "C:\\Photos")
-        folder_watch.watchers_by_folder()
+        self.watch.touch("tab-a", "C:\\Photos")
+        self.watch.watchers_by_folder()
 
-        with _fake_subscriber("tab-a"):
+        with self.events.subscribe("tab-a"):
             self.assertEqual(
-                list(folder_watch.watchers_by_folder().values()),
+                list(self.watch.watchers_by_folder().values()),
                 [{"tab-a"}],
             )
 
     async def test_a_dropped_stream_resumes_its_watch_on_reconnect(self) -> None:
-        with _fake_subscriber("tab-a"):
-            folder_watch.touch("tab-a", "C:\\Photos")
-        folder_watch.watchers_by_folder()
+        with self.events.subscribe("tab-a"):
+            self.watch.touch("tab-a", "C:\\Photos")
+        self.watch.watchers_by_folder()
 
-        with _fake_subscriber("tab-a"):
+        with self.events.subscribe("tab-a"):
             self.assertEqual(
-                list(folder_watch.watchers_by_folder().values()),
+                list(self.watch.watchers_by_folder().values()),
                 [{"tab-a"}],
             )
 
     async def test_a_disconnected_tab_is_forgotten_once_its_folders_expire(self) -> None:
-        folder_watch.touch("tab-a", "C:\\Photos")
+        self.watch.touch("tab-a", "C:\\Photos")
 
         with patch("dataforge.library.watch.WATCH_TTL_SECONDS", -1.0):
-            folder_watch.watchers_by_folder()
+            self.watch.watchers_by_folder()
 
-        self.assertNotIn("tab-a", folder_watch.current_watch()._watches)
+        self.assertNotIn("tab-a", self.watch._watches)
 
     async def test_paths_differing_only_in_case_or_separator_are_one_folder(self) -> None:
-        with _fake_subscriber("tab-a"), _fake_subscriber("tab-b"):
-            folder_watch.touch("tab-a", "C:\\Photos")
-            folder_watch.touch("tab-b", "c:/photos")
+        with self.events.subscribe("tab-a"), self.events.subscribe("tab-b"):
+            self.watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-b", "c:/photos")
 
-            watchers = folder_watch.watchers_by_folder()
+            watchers = self.watch.watchers_by_folder()
 
             # One entry, or the same directory would be scanned twice a tick.
             self.assertEqual(len(watchers), 1)
@@ -71,11 +73,11 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_folders_differing_by_more_than_case_stay_separate(self) -> None:
         # Full case folding maps "ß" onto "ss", which would make these one key.
-        with _fake_subscriber("tab-a"), _fake_subscriber("tab-b"):
-            folder_watch.touch("tab-a", "C:\\Stra\u00dfe")
-            folder_watch.touch("tab-b", "C:\\Strasse")
+        with self.events.subscribe("tab-a"), self.events.subscribe("tab-b"):
+            self.watch.touch("tab-a", "C:\\Stra\u00dfe")
+            self.watch.touch("tab-b", "C:\\Strasse")
 
-            self.assertEqual(len(folder_watch.watchers_by_folder()), 2)
+            self.assertEqual(len(self.watch.watchers_by_folder()), 2)
 
     async def test_keying_an_already_keyed_path_changes_nothing(self) -> None:
         # The published path is the key, and a client may well send it back.
@@ -83,46 +85,47 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(folder_watch.watch_key(key), key)
 
     async def test_a_blank_path_is_not_watched(self) -> None:
-        with _fake_subscriber("tab-a"):
-            folder_watch.touch("tab-a", "   ")
+        with self.events.subscribe("tab-a"):
+            self.watch.touch("tab-a", "   ")
 
-            self.assertEqual(folder_watch.watchers_by_folder(), {})
+            self.assertEqual(self.watch.watchers_by_folder(), {})
 
     async def test_an_entry_expires_once_its_tab_stops_mentioning_it(self) -> None:
-        with _fake_subscriber("tab-a"):
-            folder_watch.touch("tab-a", "C:\\Photos")
+        with self.events.subscribe("tab-a"):
+            self.watch.touch("tab-a", "C:\\Photos")
 
             with patch("dataforge.library.watch.WATCH_TTL_SECONDS", -1.0):
-                self.assertEqual(folder_watch.watchers_by_folder(), {})
+                self.assertEqual(self.watch.watchers_by_folder(), {})
 
     async def test_a_tab_keeps_only_its_most_recent_folders(self) -> None:
-        with _fake_subscriber("tab-a"):
+        with self.events.subscribe("tab-a"):
             for index in range(folder_watch.MAX_FOLDERS_PER_TAB + 2):
-                folder_watch.touch("tab-a", f"C:\\Photos\\{index}")
+                self.watch.touch("tab-a", f"C:\\Photos\\{index}")
 
-            self.assertEqual(
-                len(folder_watch.watchers_by_folder()), folder_watch.MAX_FOLDERS_PER_TAB
-            )
+            self.assertEqual(len(self.watch.watchers_by_folder()), folder_watch.MAX_FOLDERS_PER_TAB)
 
 
 class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        events.clear_subscribers_for_tests()
-        folder_watch.current_watch().clear()
-        self.addCleanup(folder_watch.current_watch().clear)
+        self.events = EventHub()
+        self.ctx = create_test_context(events=self.events)
+        self.watch = folder_watch.FolderWatchService(
+            snapshots=self.ctx.snapshots, events=self.events
+        )
+        self.addCleanup(self.watch.clear)
 
     async def _run_feed(self):
-        task = asyncio.create_task(run_folder_watch_feed())
+        task = asyncio.create_task(self.watch.run_feed())
         self.addCleanup(task.cancel)
         return task
 
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(folder_watch.FolderWatchService, "_scan", return_value=101),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-a", "C:\\Photos")
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
@@ -145,11 +148,11 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_unreadable_folder_is_reported_once_not_every_pass(self) -> None:
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(folder_watch.FolderWatchService, "_scan", return_value=None),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Gone")
+            self.watch.touch("tab-a", "C:\\Gone")
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
@@ -162,7 +165,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         revisions = iter([None, 42])
 
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(
                 folder_watch.FolderWatchService,
                 "_scan",
@@ -171,7 +174,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Recovering")
+            self.watch.touch("tab-a", "C:\\Recovering")
             await self._run_feed()
 
             first = await subscriber.next_event(2.0)
@@ -192,12 +195,12 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             return result
 
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.BACKOFF_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-a", "C:\\Photos")
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
@@ -209,7 +212,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         revisions = iter([10, 20])
 
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(
                 folder_watch.FolderWatchService,
                 "_scan",
@@ -221,7 +224,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             patch("dataforge.library.watch.SLOW_SCAN_SECONDS", 0.0),
             patch("dataforge.library.watch.BACKOFF_SECONDS", 60.0),
         ):
-            folder_watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-a", "C:\\Photos")
             await self._run_feed()
 
             first = await subscriber.next_event(2.0)
@@ -235,7 +238,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         revisions = iter([None, 99])
 
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(
                 folder_watch.FolderWatchService,
                 "_scan",
@@ -246,7 +249,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             patch("dataforge.library.watch.SLOW_SCAN_SECONDS", 0.0),
             patch("dataforge.library.watch.BACKOFF_SECONDS", 60.0),
         ):
-            folder_watch.touch("tab-a", "C:\\Gone")
+            self.watch.touch("tab-a", "C:\\Gone")
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
@@ -269,13 +272,13 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             return 2
 
         with (
-            events.subscribe("tab-a") as subscriber,
+            self.events.subscribe("tab-a") as subscriber,
             patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
             patch("dataforge.library.watch.MAX_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "D:\\Dead")
-            folder_watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-a", "D:\\Dead")
+            self.watch.touch("tab-a", "C:\\Photos")
             await self._run_feed()
 
             event = await subscriber.next_event(2.0)
@@ -290,13 +293,13 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             return 101 if "photos" in folder else 202
 
         with (
-            events.subscribe("tab-a") as first,
-            events.subscribe("tab-b") as second,
+            self.events.subscribe("tab-a") as first,
+            self.events.subscribe("tab-b") as second,
             patch.object(folder_watch.FolderWatchService, "_scan", side_effect=scan),
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Photos")
-            folder_watch.touch("tab-b", "C:\\Videos")
+            self.watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-b", "C:\\Videos")
             await self._run_feed()
 
             first_event = await first.next_event(2.0)
@@ -314,13 +317,13 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_two_tabs_on_one_folder_share_a_single_scan(self) -> None:
         with (
-            events.subscribe("tab-a") as first,
-            events.subscribe("tab-b") as second,
+            self.events.subscribe("tab-a") as first,
+            self.events.subscribe("tab-b") as second,
             patch.object(folder_watch.FolderWatchService, "_scan", return_value=11) as scan,
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
-            folder_watch.touch("tab-a", "C:\\Photos")
-            folder_watch.touch("tab-b", "C:\\Photos")
+            self.watch.touch("tab-a", "C:\\Photos")
+            self.watch.touch("tab-b", "C:\\Photos")
             await self._run_feed()
 
             self.assertIsNotNone(await first.next_event(2.0))
@@ -330,8 +333,8 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scan.call_count, 1)
 
     async def test_job_events_still_reach_every_tab(self) -> None:
-        with events.subscribe("tab-a") as first, events.subscribe("tab-b") as second:
-            events.publish({"type": "job", "job": {"id": "job-1"}})
+        with self.events.subscribe("tab-a") as first, self.events.subscribe("tab-b") as second:
+            self.events.publish({"type": "job", "job": {"id": "job-1"}})
 
             self.assertIsNotNone(await first.next_event(1.0))
             self.assertIsNotNone(await second.next_event(1.0))
@@ -341,10 +344,8 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         with TempMediaFolder() as root:
             for index in range(folder_watch.MAX_WATCHED_TABS + 25):
-                folder_watch.touch(f"tab-{index}", str(root))
-            self.assertLessEqual(
-                len(folder_watch.current_watch()._watches), folder_watch.MAX_WATCHED_TABS
-            )
+                self.watch.touch(f"tab-{index}", str(root))
+            self.assertLessEqual(len(self.watch._watches), folder_watch.MAX_WATCHED_TABS)
 
     async def test_isolated_watch_scans_its_own_snapshot_service(self) -> None:
         from types import SimpleNamespace
@@ -363,10 +364,13 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
                 return SimpleNamespace(revision=77)
 
         fake = FakeSnapshots()
-        service = folder_watch.FolderWatchService(snapshots=fake)  # type: ignore[arg-type]
+        service = folder_watch.FolderWatchService(
+            snapshots=fake,  # type: ignore[arg-type]
+            events=self.events,
+        )
         with (
-            events.subscribe("tab-iso") as subscriber,
-            patch("dataforge.library.watch.current_snapshots") as global_snapshots,
+            self.events.subscribe("tab-iso") as subscriber,
+            patch.object(self.ctx.snapshots, "refresh") as global_refresh,
             patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
         ):
             service.touch("tab-iso", "C:\\Isolated")
@@ -377,12 +381,7 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(event and event["revision"], 77)
         self.assertEqual(len(seen_paths), 1)
-        global_snapshots.assert_not_called()
-
-
-def _fake_subscriber(tab_id: str):
-    """A live stream for ``tab_id``, so the registry counts it as connected."""
-    return events.subscribe(tab_id)
+        global_refresh.assert_not_called()
 
 
 if __name__ == "__main__":

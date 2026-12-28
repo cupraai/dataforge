@@ -14,7 +14,7 @@ from dataforge.modules.review.quality_findings import (
     save_quality_findings,
 )
 from dataforge.modules.review.wire import QualityFinding
-from testing_fixtures import TempMediaFolder, write_media
+from testing_fixtures import TempMediaFolder, get_test_context, write_media
 
 SOFT = QualityFinding(check="soft", severity="warning", message="Soft at training size.")
 
@@ -33,7 +33,13 @@ def findings_for(media_path):
 
 def save_for(media_path, findings):
     stat = media_path.stat()
-    save_quality_findings(media_path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+    save_quality_findings(
+        media_path,
+        findings,
+        size=stat.st_size,
+        mtime_ns=stat.st_mtime_ns,
+        changes=get_test_context().changes,
+    )
 
 
 class QualityFindingsTests(unittest.TestCase):
@@ -100,7 +106,6 @@ class QualityFindingsTests(unittest.TestCase):
             self.assertEqual(findings_for(media), [])
 
     def test_refuses_busy_sidecar_and_closes_changes_row(self) -> None:
-        from dataforge.assets.changes import current_changes
         from dataforge.assets.claims import MediaBusyError
         from testing_fixtures import claimed_elsewhere
 
@@ -111,7 +116,7 @@ class QualityFindingsTests(unittest.TestCase):
                 save_for(media, [SOFT])
 
             save_for(media, [SOFT])
-            self.assertEqual(current_changes().list_rows(folder=media.parent), [])
+            self.assertEqual(get_test_context().changes.list_rows(folder=media.parent), [])
 
 
 if __name__ == "__main__":

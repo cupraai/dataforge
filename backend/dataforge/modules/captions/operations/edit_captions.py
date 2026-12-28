@@ -6,6 +6,7 @@ import json
 import textwrap
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
@@ -83,6 +84,7 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
 REJECTED = "rejected"
@@ -369,7 +371,7 @@ def process_media(
         model_caption, prompts = ref_caption, system_prompts
     frames: MediaFrames | None = None
     if vision:
-        loaded = load_media_images(media_path)
+        loaded = load_media_images(media_path, settings=settings.app_settings)
         if isinstance(loaded, MediaLoadError):
             return None, loaded.status, loaded.message or "Could not read the media."
         frames = loaded
@@ -467,6 +469,7 @@ def preview_caption_edits(
     sysprompt_placement: SyspromptPlacement = "off",
     selected_paths: list[Path] | None = None,
     on_thinking: ThinkingObserver | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> EditCaptionsPreviewResponse:
     """Up to three readable captions, without writing sidecars."""
     validate_edit_captions_folder(folder, instruction=instruction)
@@ -477,7 +480,11 @@ def preview_caption_edits(
     samples: list[CaptionEditPreviewSample] = []
 
     with model_session(
-        None, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        None,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -545,6 +552,8 @@ def run_edit_captions_job(
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
+    changes: Changes,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     validate_edit_captions_folder(folder, instruction=instruction)
 
@@ -558,13 +567,17 @@ def run_edit_captions_job(
     def backup_before_write(caption_path: Path) -> None:
         assert backup_dir is not None
         try:
-            back_up_caption(caption_path, backup_dir)
+            back_up_caption(caption_path, backup_dir, changes=changes)
         except OSError as exc:
             # A failed backup would break the restore promise.
             raise OSError(f"Could not back up the caption: {exc}") from exc
 
     with model_session(
-        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        model,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -609,6 +622,7 @@ def run_edit_captions_job(
                     base_revision=reference.revision,
                     before_write=backup_before_write if backup_dir is not None else None,
                     journal=journal,
+                    changes=changes,
                 )
             except MediaBusyError as exc:
                 return FileOutcome.counted("busy", exc)
@@ -726,6 +740,7 @@ def sample_edit_captions(
         sysprompt_placement=settings.sysprompt_placement,
         selected_paths=scope.files,
         on_thinking=ctx.thinking_recorder,
+        app_settings=ctx.settings,
     )
 
 
@@ -741,6 +756,7 @@ def _run_edit_captions(
     settings: EditCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_edit_captions_job(
         scope.folder,
         instruction=settings.instruction,
@@ -754,6 +770,8 @@ def _run_edit_captions(
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
         on_thinking=ctx.thinking_recorder,
+        changes=ctx.changes,
+        app_settings=ctx.settings,
     )
     return caption_result(raw)
 

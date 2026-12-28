@@ -4,16 +4,19 @@ import unittest
 import uuid
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
-from dataforge.app.catalog import OperationCatalog, get_default_catalog
-from dataforge.engine.manager import Job, job_manager
-from dataforge.engine.store import get_job as get_job_from_store
-from dataforge.engine.store import save_job
+from dataforge.app.api._test_client import client, context
+from dataforge.app.catalog import OperationCatalog
+from dataforge.engine.manager import Job
+from dataforge.engine.store import get_job as _get_job_from_store
+from dataforge.engine.store import save_job as _save_job
 from dataforge.modules.captions.files import restore_caption
-from dataforge.modules.captions.operations.set_captions import run_set_captions_job
+from dataforge.modules.captions.operations.set_captions import (
+    run_set_captions_job as _run_set_captions_job,
+)
 from dataforge.platform.files.write import write_bytes_atomic
 from testing_fixtures import (
     ProcessKilled,
@@ -25,6 +28,16 @@ from testing_fixtures import (
     write_sysprompt,
     write_txt_caption,
 )
+
+job_manager = context.engine
+get_job_from_store = partial(_get_job_from_store, context.db)
+save_job = partial(_save_job, context.db)
+run_set_captions_job = partial(_run_set_captions_job, changes=context.changes)
+
+
+def get_default_catalog():
+    return context.catalog
+
 
 # Longer than ``DRAFT_CAPTION_THRESHOLD``.
 CAPTION = (
@@ -250,8 +263,6 @@ class JobHistoryTests(unittest.TestCase):
             self.assertIsNotNone(get_job_from_store(job_ids[0]))
 
     def test_restarting_the_manager_keeps_earlier_runs(self) -> None:
-        from dataforge.engine.manager import job_manager
-
         _stored("older", created_at="2026-01-01T00:00:00+00:00")
         _stored("newer", created_at="2026-01-02T00:00:00+00:00")
 

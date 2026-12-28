@@ -8,19 +8,20 @@ import unittest
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
 from PIL import Image
 
-from dataforge.app.api._test_client import client
-from dataforge.app.catalog import get_default_catalog
+from dataforge.app.api._test_client import client, context
 from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
-from dataforge.engine.manager import job_manager
 from dataforge.engine.operation import RunResult
-from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
-from dataforge.modules.editing.image import apply_image_edit
+from dataforge.modules.captions.operations.backup_captions import (
+    run_backup_captions_job as _run_backup_captions_job,
+)
+from dataforge.modules.editing.image import apply_image_edit as _apply_image_edit
 from dataforge.modules.editing.operations.watermark import watermark_image_path
 from dataforge.modules.editing.wire import ImageEditSpec
 from dataforge.platform.comfy.settings import get_comfy_workflows_dir
@@ -36,6 +37,15 @@ from testing_fixtures import (
     write_sysprompt,
     write_txt_caption,
 )
+
+job_manager = context.engine
+run_backup_captions_job = partial(_run_backup_captions_job, changes=context.changes)
+apply_image_edit = partial(_apply_image_edit, changes=context.changes)
+
+
+def get_default_catalog():
+    return context.catalog
+
 
 #: The shipped examples load no model, so a showcase start needs a preset of its own.
 SHOWCASE_PRESET = {

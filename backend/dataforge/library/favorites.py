@@ -3,8 +3,7 @@ import threading
 from pathlib import Path
 
 from dataforge.assets.folders import get_home_folder, resolve_folder
-from dataforge.platform.context import current_service
-from dataforge.platform.db import Database, current_db
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import folder_display_name, normalize_user_path, resolve_path
 
 FOLDER_FAVORITES_KEY = "folder_favorites"
@@ -41,22 +40,19 @@ def _normalize_stored_paths(paths: list[str]) -> list[str]:
 class FavoritesStore:
     """Serializes mutations to the persisted favorite folders list."""
 
-    def __init__(self, *, db: Database | None = None) -> None:
+    def __init__(self, *, db: Database) -> None:
         self._db = db
         self._lock = threading.Lock()
 
-    def _active_db(self) -> Database:
-        return self._db if self._db is not None else current_db()
-
     def get_paths(self) -> list[str]:
-        raw = self._active_db().get_preference(FOLDER_FAVORITES_KEY)
+        raw = self._db.get_preference(FOLDER_FAVORITES_KEY)
         if raw is None:
             return [str(get_home_folder())]
         return _normalize_stored_paths(_parse_paths(raw))
 
     def _save_paths(self, paths: list[str]) -> list[str]:
         normalized = _normalize_stored_paths(paths)
-        self._active_db().set_preference(FOLDER_FAVORITES_KEY, json.dumps(normalized))
+        self._db.set_preference(FOLDER_FAVORITES_KEY, json.dumps(normalized))
         return normalized
 
     def list_favorites(self) -> list[dict[str, str]]:
@@ -110,47 +106,3 @@ class FavoritesStore:
             paths = self.get_paths()
             if folder_str in paths:
                 self._save_paths([renamed if entry == folder_str else entry for entry in paths])
-
-
-_default_favorites: FavoritesStore | None = None
-
-
-def set_default_favorites(store: FavoritesStore | None) -> None:
-    global _default_favorites
-    _default_favorites = store
-
-
-def _fallback_favorites() -> FavoritesStore:
-    global _default_favorites
-    if _default_favorites is None:
-        _default_favorites = FavoritesStore()
-    return _default_favorites
-
-
-def current_favorites() -> FavoritesStore:
-    """Return the active :class:`FavoritesStore` (from context, else lazy default)."""
-    return current_service("favorites", _fallback_favorites)
-
-
-def get_folder_favorite_paths() -> list[str]:
-    return current_favorites().get_paths()
-
-
-def list_folder_favorites() -> list[dict[str, str]]:
-    return current_favorites().list_favorites()
-
-
-def add_folder_favorite(path: str) -> list[dict[str, str]]:
-    return current_favorites().add(path)
-
-
-def reorder_folder_favorites(order: list[str]) -> list[dict[str, str]]:
-    return current_favorites().reorder(order)
-
-
-def remove_folder_favorite(path: str) -> list[dict[str, str]]:
-    return current_favorites().remove(path)
-
-
-def rename_folder_favorite(path: str, renamed: str) -> None:
-    current_favorites().rename(path, renamed)

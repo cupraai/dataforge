@@ -141,12 +141,12 @@ def start_operation(
 
     # Only an operation that actually queued is remembered.
     if op.memory is not None:
-        op.memory.save(preference_folder_key(str(folder)), validated)
+        op.memory.save(context.db, preference_folder_key(str(folder)), validated)
 
     job = context.engine.get_job(run.id)
     if job is None:
         raise HTTPException(status_code=500, detail="Started job was not recorded")
-    return job_response(job)
+    return job_response(job, context.catalog)
 
 
 @router.post("/operations/{operation_id}/sample")
@@ -185,6 +185,12 @@ def sample_operation(
         undo_journal=lambda _record: None,
         thinking_recorder=lambda _thinking: None,
         folder_view=folder_view,
+        events=context.events,
+        claims=context.claims,
+        db=context.db,
+        revisions=context.revisions,
+        comfy_gate=context.comfy_gate,
+        trash=context.trash,
     )
     try:
         sampled = op.sample(run_ctx, scope, validated)

@@ -16,7 +16,11 @@ from dataforge.modules.captions.files import (
     normalize_issue_fixes,
     save_issue_findings,
 )
-from testing_fixtures import TempMediaFolder, write_issue_sidecar, write_media
+from testing_fixtures import TempMediaFolder, get_test_context, write_issue_sidecar, write_media
+
+
+def _changes():
+    return get_test_context().changes
 
 
 class NormalizeIssueFixesTests(unittest.TestCase):
@@ -106,7 +110,11 @@ class SaveIssueFixesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             save_issue_findings(
-                media, "fixes", [r'Replace \\"blue lake,\\" with \"river,\".'], revision=None
+                media,
+                "fixes",
+                [r'Replace \\"blue lake,\\" with \"river,\".'],
+                revision=None,
+                changes=_changes(),
             )
 
             expected = ['Replace "blue lake" with "river".']
@@ -118,7 +126,9 @@ class SaveIssueFixesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            save_issue_findings(media, "fixes", ['Remove "dusk".'], revision=None)
+            save_issue_findings(
+                media, "fixes", ['Remove "dusk".'], revision=None, changes=_changes()
+            )
 
             payload = json.loads(issue_file_path(media).read_text(encoding="utf-8"))
             self.assertEqual(payload, {"fixes": ['Remove "dusk".']})
@@ -132,6 +142,7 @@ class SaveIssueFixesTests(unittest.TestCase):
                 "fixes",
                 [f"Fix {index}." for index in range(MAX_ISSUE_FIXES + 2)],
                 revision=None,
+                changes=_changes(),
             )
 
             self.assertEqual(len(load_issue_summary(media)[0]), MAX_ISSUE_FIXES)
@@ -141,7 +152,7 @@ class SaveIssueFixesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, 'Remove "dusk".')
 
-            save_issue_findings(media, "fixes", [], revision=None)
+            save_issue_findings(media, "fixes", [], revision=None, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -149,7 +160,7 @@ class SaveIssueFixesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            save_issue_findings(media, "fixes", [], revision=None)
+            save_issue_findings(media, "fixes", [], revision=None, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -162,7 +173,9 @@ class IssueSourcesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, "The caption omits the mountains.")
 
-            save_issue_findings(media, "rules", ['Flagged "floating".'], revision=None)
+            save_issue_findings(
+                media, "rules", ['Flagged "floating".'], revision=None, changes=_changes()
+            )
 
             self.assertEqual(
                 load_issue_summary(media),
@@ -174,7 +187,13 @@ class IssueSourcesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, "Old finding.", rules=('Flagged "floating".',))
 
-            save_issue_findings(media, "fixes", ["The caption omits the mountains."], revision=None)
+            save_issue_findings(
+                media,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision=None,
+                changes=_changes(),
+            )
 
             self.assertEqual(
                 load_issue_summary(media),
@@ -186,7 +205,7 @@ class IssueSourcesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, "Old finding.", rules=('Flagged "floating".',))
 
-            save_issue_findings(media, "fixes", [], revision=None)
+            save_issue_findings(media, "fixes", [], revision=None, changes=_changes())
 
             payload = json.loads(issue_file_path(media).read_text(encoding="utf-8"))
             self.assertEqual(payload, {"rules": ['Flagged "floating".']})
@@ -195,8 +214,16 @@ class IssueSourcesTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            save_issue_findings(media, "fixes", ["The caption omits the mountains."], revision="a1")
-            save_issue_findings(media, "rules", ['Flagged "floating".'], revision="b2")
+            save_issue_findings(
+                media,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision="a1",
+                changes=_changes(),
+            )
+            save_issue_findings(
+                media, "rules", ['Flagged "floating".'], revision="b2", changes=_changes()
+            )
 
             summary = load_issue_summary(media)
             self.assertEqual((summary.fixes_revision, summary.rules_revision), ("a1", "b2"))
@@ -204,10 +231,18 @@ class IssueSourcesTests(unittest.TestCase):
     def test_a_clean_source_drops_only_its_own_revision(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
-            save_issue_findings(media, "fixes", ["The caption omits the mountains."], revision="a1")
-            save_issue_findings(media, "rules", ['Flagged "floating".'], revision="b2")
+            save_issue_findings(
+                media,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision="a1",
+                changes=_changes(),
+            )
+            save_issue_findings(
+                media, "rules", ['Flagged "floating".'], revision="b2", changes=_changes()
+            )
 
-            save_issue_findings(media, "fixes", [], revision="c3")
+            save_issue_findings(media, "fixes", [], revision="c3", changes=_changes())
 
             payload = json.loads(issue_file_path(media).read_text(encoding="utf-8"))
             self.assertEqual(
@@ -217,9 +252,13 @@ class IssueSourcesTests(unittest.TestCase):
     def test_a_recheck_without_a_revision_forgets_the_old_one(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
-            save_issue_findings(media, "rules", ['Flagged "floating".'], revision="b2")
+            save_issue_findings(
+                media, "rules", ['Flagged "floating".'], revision="b2", changes=_changes()
+            )
 
-            save_issue_findings(media, "rules", ['Flagged "drifting".'], revision=None)
+            save_issue_findings(
+                media, "rules", ['Flagged "drifting".'], revision=None, changes=_changes()
+            )
 
             self.assertIsNone(load_issue_summary(media).rules_revision)
 
@@ -228,7 +267,7 @@ class IssueSourcesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             write_issue_sidecar(media, rules=('Flagged "floating".',))
 
-            save_issue_findings(media, "rules", [], revision=None)
+            save_issue_findings(media, "rules", [], revision=None, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -245,7 +284,9 @@ class IssueSourcesTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             issue_file_path(media).write_text("{not json", encoding="utf-8")
 
-            save_issue_findings(media, "rules", ['Flagged "floating".'], revision=None)
+            save_issue_findings(
+                media, "rules", ['Flagged "floating".'], revision=None, changes=_changes()
+            )
 
             self.assertEqual(
                 load_issue_summary(media), IssueSummary([], ['Flagged "floating".'], True)
@@ -266,9 +307,19 @@ class SidecarNamingTests(unittest.TestCase):
             first = write_media(root, "clip.png")
             second = write_media(root, "clip.jpg")
 
-            save_issue_findings(first, "fixes", ["The caption omits the mountains."], revision=None)
             save_issue_findings(
-                second, "fixes", ["The caption says dusk, the sky is bright."], revision=None
+                first,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision=None,
+                changes=_changes(),
+            )
+            save_issue_findings(
+                second,
+                "fixes",
+                ["The caption says dusk, the sky is bright."],
+                revision=None,
+                changes=_changes(),
             )
 
             self.assertEqual(load_issue_summary(first)[0], ["The caption omits the mountains."])
@@ -282,10 +333,14 @@ class SidecarNamingTests(unittest.TestCase):
             flagged = write_media(root, "clip.png")
             clean = write_media(root, "clip.jpg")
             save_issue_findings(
-                flagged, "fixes", ["The caption omits the mountains."], revision=None
+                flagged,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision=None,
+                changes=_changes(),
             )
 
-            save_issue_findings(clean, "fixes", [], revision=None)
+            save_issue_findings(clean, "fixes", [], revision=None, changes=_changes())
 
             self.assertEqual(
                 load_issue_summary(flagged),
@@ -296,12 +351,22 @@ class SidecarNamingTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "clip.png")
             stem_sharer = write_media(root, "clip.jpg")
-            save_issue_findings(media, "fixes", ["The caption omits the mountains."], revision=None)
             save_issue_findings(
-                stem_sharer, "fixes", ["The caption says dusk, the sky is bright."], revision=None
+                media,
+                "fixes",
+                ["The caption omits the mountains."],
+                revision=None,
+                changes=_changes(),
+            )
+            save_issue_findings(
+                stem_sharer,
+                "fixes",
+                ["The caption says dusk, the sky is bright."],
+                revision=None,
+                changes=_changes(),
             )
 
-            delete_issue_file(media)
+            delete_issue_file(media, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
             self.assertTrue(issue_file_path(stem_sharer).is_file())

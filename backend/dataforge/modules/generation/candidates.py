@@ -15,8 +15,7 @@ from dataforge.assets.candidate_pairing import (
     candidate_path_for,
     candidate_sidecar_path,
 )
-from dataforge.assets.changes import FileChange, current_changes
-from dataforge.assets.companions import current_companions
+from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIX,
     COMFY_CANDIDATE_SUFFIXES,
@@ -134,8 +133,8 @@ def has_candidate(media: Path) -> bool:
     return candidate_path_for(media) is not None
 
 
-def sweep_comfy_temp_files(folder: Path) -> None:
-    current_changes().sweep(folder)
+def sweep_comfy_temp_files(folder: Path, *, changes: Changes) -> None:
+    changes.sweep(folder)
 
 
 def encode_candidate_sidecar(sidecar: ComfyCandidateSidecar) -> str:
@@ -147,13 +146,16 @@ def write_candidate_sidecar(
     sidecar: ComfyCandidateSidecar,
     *,
     change: FileChange | None = None,
+    changes: Changes | None = None,
 ) -> None:
     sidecar_path = candidate_sidecar_path(candidate)
     encoded = encode_candidate_sidecar(sidecar)
     if change is not None:
         change.write(sidecar_path, encoded)
         return
-    with current_changes().begin([sidecar_path], "stage", direction="replace") as own_change:
+    if changes is None:
+        raise RuntimeError("write_candidate_sidecar requires change or changes")
+    with changes.begin([sidecar_path], "stage", direction="replace") as own_change:
         own_change.write(sidecar_path, encoded, commit_point=True)
 
 
@@ -271,7 +273,11 @@ def _discard_edit(media: Path, paths: Sequence[Path], *, change: FileChange) -> 
 
 
 def accept_candidate(
-    media: Path, *, discard_edit: bool = False, keep_metadata: bool = False
+    media: Path,
+    *,
+    discard_edit: bool = False,
+    keep_metadata: bool = False,
+    changes: Changes,
 ) -> ComfyCandidateResponse:
     """Refused while a ``.bak`` exists unless ``discard_edit``: edits render from that file."""
     candidate = candidate_path_for(media)
@@ -286,13 +292,13 @@ def accept_candidate(
         claim_paths.append(sidecar)
 
     # A sweep must treat its temp file as in use.
-    with current_changes().begin(claim_paths, "settle", direction="replace") as change:
+    with changes.begin(claim_paths, "settle", direction="replace") as change:
         # Inside the claim, so no render creates the backup after the check.
         if backup_path_for(media).is_file() and not discard_edit:
             raise ValueError(EDITED_MESSAGE)
         validate_candidate_destination(media, candidate)
         validate_candidate_media(candidate, complete=True)
-        sweep_comfy_temp_files(media.parent)
+        sweep_comfy_temp_files(media.parent, changes=changes)
 
         edit_paths: list[Path] = []
         if discard_edit:
@@ -307,7 +313,7 @@ def accept_candidate(
             ]
         drop_unlinks: list[Path] = []
         drop_trashes: list[Path] = []
-        for companion, path in current_companions().drop_on_replace(
+        for companion, path in changes.companions.drop_on_replace(
             media, exclude_ids=_MANAGED_REPLACE_COMPANIONS
         ):
             if companion.in_fingerprint:
@@ -317,7 +323,7 @@ def accept_candidate(
 
         carried: list[tuple[Path, Path, bytes]] = []
         if target != media:
-            for source_finding, target_finding in current_companions().carry_on_replace(
+            for source_finding, target_finding in changes.companions.carry_on_replace(
                 media, target
             ):
                 try:
@@ -368,7 +374,7 @@ def accept_candidate(
         _drop_replaced_companions(drop_unlinks, drop_trashes, change=change)
         if target != media:
             _migrate_finding_sidecars(carried, target, change=change)
-            move_star(media, target)
+            move_star(changes.db, media, target)
             if media.is_file():
                 try:
                     change.trash(media, trasher=delete_path)
@@ -380,7 +386,7 @@ def accept_candidate(
     return _describe(target, accepted=True)
 
 
-def reject_candidate(media: Path) -> ComfyCandidateResponse:
+def reject_candidate(media: Path, *, changes: Changes) -> ComfyCandidateResponse:
     """The source may already be gone."""
     candidate = candidate_path_for(media)
     if candidate is None:
@@ -390,7 +396,7 @@ def reject_candidate(media: Path) -> ComfyCandidateResponse:
     discard_paths = [path for path in (candidate, sidecar) if path.is_file()]
     claim_paths = [media, *discard_paths]
 
-    with current_changes().begin(claim_paths, "settle", direction="delete") as change:
+    with changes.begin(claim_paths, "settle", direction="delete") as change:
         stats_from = media if media.is_file() else candidate
         described = _describe(stats_from, accepted=False, path=media)
         discard_candidate_paths(discard_paths, change=change)

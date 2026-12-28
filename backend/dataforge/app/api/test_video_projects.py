@@ -241,8 +241,12 @@ class AllProjectsEndpointTests(unittest.TestCase):
 
     def test_drafts_from_every_folder_the_app_has_seen_are_listed_newest_first(self) -> None:
         with TempMediaFolder() as first, TempMediaFolder() as second:
+            from dataforge.app.api._test_client import context
+
             # Found once its folder is listed.
-            elsewhere, _ = save_project(second, None, None, new_empty_project())
+            elsewhere, _ = save_project(
+                second, None, None, new_empty_project(), changes=context.changes
+            )
             saved = self.save_new(first, "Trip")
             self.assertEqual(self.all_paths(first, second), [saved])
 
@@ -254,7 +258,7 @@ class AllProjectsEndpointTests(unittest.TestCase):
 
             elsewhere.unlink()
             self.assertEqual(self.all_paths(first, second), [])
-            self.assertNotIn(str(elsewhere), map(str, known_draft_paths()))
+            self.assertNotIn(str(elsewhere), map(str, known_draft_paths(context.db)))
 
 
 class ExportEndpointTests(unittest.TestCase):

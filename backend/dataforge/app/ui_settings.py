@@ -9,6 +9,7 @@ from dataforge.app.wire import (
     UiSettingsResponse,
 )
 from dataforge.assets.wire import FolderCoverOrder
+from dataforge.platform.db import Database
 from dataforge.platform.preferences import JsonPreference
 
 UI_SETTINGS_KEY = "ui_settings"
@@ -16,11 +17,12 @@ UI_SETTINGS_KEY = "ui_settings"
 _settings: JsonPreference[UiSettingsResponse] = JsonPreference(UI_SETTINGS_KEY, UiSettingsResponse)
 
 
-def get_ui_settings() -> UiSettingsResponse:
-    return _settings.get()
+def get_ui_settings(db: Database) -> UiSettingsResponse:
+    return _settings.get(db)
 
 
 def update_ui_settings(
+    db: Database,
     *,
     show_automation_specs: bool | None = None,
     theme: ThemePreference | None = None,
@@ -35,6 +37,7 @@ def update_ui_settings(
     desktop_notification_level: DesktopNotificationLevel | None = None,
 ) -> UiSettingsResponse:
     return _settings.update(
+        db,
         show_automation_specs=show_automation_specs,
         theme=theme,
         keep_candidate_metadata=keep_candidate_metadata,

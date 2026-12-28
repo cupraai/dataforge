@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import STAGING_DIR_NAME
 from dataforge.assets.numbered_files import NameConflict
 from dataforge.engine.messages import count_stats
@@ -70,6 +70,7 @@ from dataforge.platform.comfy.workflows import (
     generation_seed_nodes,
 )
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from dataforge.platform.settings import EffectiveSettings
 
 #: Counted apart from the generations, all of which are kept.
 SHEET_ERROR = "sheet_error"
@@ -125,9 +126,11 @@ class _ShowcaseRun:
         plan: ShowcasePlan,
         on_progress: ProgressCallback | None,
         should_cancel: ShouldCancel | None,
+        *,
         acquire_slot: SlotAcquirer | None = None,
-        changes: Changes | None = None,
+        changes: Changes,
         run_id: str | None = None,
+        app_settings: EffectiveSettings | None = None,
     ) -> None:
         self.folder = folder
         self.plan = plan
@@ -135,6 +138,7 @@ class _ShowcaseRun:
         self.should_cancel = should_cancel
         self.changes = changes
         self.run_id = run_id
+        self._app_settings = app_settings
         self.workflow = replace(plan.workflow, seed_nodes=generation_seed_nodes(plan.workflow))
         self.generator = Generator(
             folder,
@@ -316,7 +320,7 @@ class _ShowcaseRun:
         self.results.insert(0, self.generator.success_row(sheet, ["Showcase sheet"]))
 
     def run(self) -> None:
-        client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS)
+        client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=self._app_settings)
         try:
             self.prepare(client)
             for entry in self.plan.entries:
@@ -337,15 +341,15 @@ def run_comfy_showcase_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
+    app_settings: EffectiveSettings | None = None,
     **params: object,
 ) -> dict[str, object]:
     del selected_paths
     # The preset or a start file may have changed while queued.
     plan = plan_showcase(folder, **params)
-    active_changes = changes if changes is not None else current_changes()
-    active_changes.sweep(folder)
+    changes.sweep(folder)
 
     showcase = _ShowcaseRun(
         folder,
@@ -353,8 +357,9 @@ def run_comfy_showcase_job(
         on_progress,
         should_cancel,
         acquire_slot=acquire_slot,
-        changes=active_changes,
+        changes=changes,
         run_id=run_id,
+        app_settings=app_settings,
     )
     showcase.run()
     stats = showcase.stats
@@ -443,6 +448,7 @@ def _run_comfy_showcase(
     settings: ComfyShowcaseJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_comfy_showcase_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -450,6 +456,7 @@ def _run_comfy_showcase(
         acquire_slot=ctx.slot,
         changes=ctx.changes,
         run_id=ctx.run_id,
+        app_settings=ctx.settings,
         **settings.model_dump(),
     )
     return generation_result(raw)
@@ -467,10 +474,12 @@ def verdict_comfy_showcase(stats: RunStats, _generates: bool) -> Verdict:
 
 COMFY_SHOWCASE_MEMORY: SettingsMemory[ComfyShowcaseJobSettings] = SettingsMemory(
     response=ComfyShowcaseJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["comfy_showcase"].get(folder_key),
-    save=lambda folder_key, settings: SETTINGS_STORES["comfy_showcase"].save(folder_key, settings),
-    folder_keys=lambda: SETTINGS_STORES["comfy_showcase"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["comfy_showcase"].forget_folders(),
+    load=lambda db, folder_key: SETTINGS_STORES["comfy_showcase"].get(db, folder_key),
+    save=lambda db, folder_key, settings: SETTINGS_STORES["comfy_showcase"].save(
+        db, folder_key, settings
+    ),
+    folder_keys=lambda db: SETTINGS_STORES["comfy_showcase"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["comfy_showcase"].forget_folders(db),
 )
 
 

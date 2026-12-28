@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.probe.video import probe_source
 from dataforge.engine.operation import (
@@ -88,6 +89,7 @@ def auto_adjust_image(
     replace: bool = False,
     reset: bool = False,
     pool: ComputeExecutor | None = None,
+    changes: Changes,
 ) -> None:
     spec = read_image_edit_spec(media) or ImageEditSpec()
     if reset:
@@ -98,7 +100,7 @@ def auto_adjust_image(
             original_path_for(media), spec.masks, spec.crop, **pool_kwargs
         )
         adjusted = _auto_adjusted(spec, suggestion, replace=replace)
-    save_image_spec(media, adjusted)
+    save_image_spec(media, adjusted, changes=changes)
 
 
 def auto_adjust_video(
@@ -109,6 +111,7 @@ def auto_adjust_video(
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
     pool: ComputeExecutor | None = None,
+    changes: Changes,
 ) -> None:
     spec = read_edit_spec(media) or VideoEditSpec()
     probe = None
@@ -128,7 +131,14 @@ def auto_adjust_video(
             **pool_kwargs,
         )
         adjusted = _auto_adjusted(spec, suggestion, replace=replace)
-    save_video_spec(media, adjusted, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
+    save_video_spec(
+        media,
+        adjusted,
+        ffmpeg=ffmpeg,
+        should_cancel=should_cancel,
+        probe=probe,
+        changes=changes,
+    )
 
 
 def auto_adjust_file(
@@ -139,6 +149,7 @@ def auto_adjust_file(
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
     pool: ComputeExecutor | None = None,
+    changes: Changes,
 ) -> str:
     """Returns ``image`` or ``video``."""
     if media.suffix.lower() in VIDEO_EDIT_EXTENSIONS:
@@ -149,10 +160,11 @@ def auto_adjust_file(
             ffmpeg=ffmpeg,
             should_cancel=should_cancel,
             pool=pool,
+            changes=changes,
         )
         return "video"
 
-    auto_adjust_image(media, replace=replace, reset=reset, pool=pool)
+    auto_adjust_image(media, replace=replace, reset=reset, pool=pool, changes=changes)
     return "image"
 
 
@@ -166,6 +178,7 @@ def run_auto_adjust_job(
     replace_adjustments: bool = False,
     reset_adjustments: bool = False,
     pool: ComputeExecutor | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     media_files = edit_job_files(folder, selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
@@ -179,12 +192,14 @@ def run_auto_adjust_job(
             ffmpeg=resolved_ffmpeg,
             should_cancel=should_cancel,
             pool=pool,
+            changes=changes,
         ),
         unchanged=AlreadyAdjustedError,
         skipped=(NothingToAnalyseError, AnimatedImageError),
         by_kind=True,
         on_progress=on_progress,
         should_cancel=should_cancel,
+        claims=changes.claims,
     )
 
 
@@ -248,6 +263,7 @@ def _run_auto_adjust(
     prepared: object,
 ) -> RunResult:
     resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    assert ctx.changes is not None
     raw = run_auto_adjust_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -257,6 +273,7 @@ def _run_auto_adjust(
         replace_adjustments=settings.replace_adjustments,
         reset_adjustments=settings.reset_adjustments,
         pool=ctx.compute,
+        changes=ctx.changes,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

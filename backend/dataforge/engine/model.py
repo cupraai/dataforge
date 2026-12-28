@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
 from pydantic import BaseModel
 
-from dataforge.engine.catalog_slot import maybe_default_catalog
 from dataforge.engine.operation import Operation, Run, Scope
 from dataforge.engine.wire import JobStatus, JobType, OnFailedFiles
 from dataforge.platform.errors import ConflictError
@@ -162,10 +161,9 @@ class Job:
     def derived_error(self, catalog: Catalog | None = None) -> str | None:
         if self.error:
             return self.error
-        resolved = catalog if catalog is not None else maybe_default_catalog()
-        if resolved is None:
+        if catalog is None:
             return None
-        op = resolved.maybe_get(self.job_type)
+        op = catalog.maybe_get(self.job_type)
         if op is None:
             return None
         return op.verdict(self.stats, self.generates).error
@@ -175,10 +173,9 @@ class Job:
             return None
         if self.warning:
             return self.warning
-        resolved = catalog if catalog is not None else maybe_default_catalog()
-        if resolved is None:
+        if catalog is None:
             return None
-        op = resolved.maybe_get(self.job_type)
+        op = catalog.maybe_get(self.job_type)
         if op is None:
             return None
         verdict = op.verdict(self.stats, self.generates)
@@ -189,10 +186,9 @@ class Job:
             return False
         if self.lets_next_start is not None:
             return self.lets_next_start
-        resolved = catalog if catalog is not None else maybe_default_catalog()
-        if resolved is None:
+        if catalog is None:
             return None
-        op = resolved.maybe_get(self.job_type)
+        op = catalog.maybe_get(self.job_type)
         if op is None:
             return None
         verdict = op.verdict(self.stats, self.generates)

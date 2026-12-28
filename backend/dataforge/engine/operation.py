@@ -13,7 +13,8 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel
 
 from dataforge.assets.changes import Changes
-from dataforge.assets.claims import ClaimActivity
+from dataforge.assets.claims import ClaimActivity, ClaimRegistry
+from dataforge.assets.media_cache import MediaCache
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, OutcomeRules, OutcomeRulesMap
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.wire import (
@@ -26,7 +27,12 @@ from dataforge.engine.wire import (
     ServiceNeed,
     UndoKind,
 )
+from dataforge.platform.comfy.execution import ComfyGate
 from dataforge.platform.compute import ComputeExecutor
+from dataforge.platform.db import Database
+from dataforge.platform.events import EventHub
+from dataforge.platform.files.trash import TrashService
+from dataforge.platform.revisions import RevisionCounter
 from dataforge.platform.settings import EffectiveSettings
 
 type Resource = Literal["cpu", "vision", "comfy"]
@@ -164,6 +170,13 @@ class RunContext:
     thinking_recorder: ThinkingRecorder
     tab: str | None = None
     folder_view: FolderView | None = None
+    events: EventHub | None = None
+    claims: ClaimRegistry | None = None
+    db: Database | None = None
+    revisions: RevisionCounter | None = None
+    comfy_gate: ComfyGate | None = None
+    trash: TrashService | None = None
+    media_cache: MediaCache | None = None
 
 
 @dataclass(frozen=True)
@@ -212,10 +225,10 @@ class SettingsMemory[S: BaseModel]:
     """What the dialog remembers per folder (or per preset), and how it loads/saves it."""
 
     response: type[BaseModel]
-    load: Callable[[str], BaseModel]
-    save: Callable[[str, S], None]
-    folder_keys: Callable[[], set[str]] | None = None
-    forget_folders: Callable[[], None] | None = None
+    load: Callable[[Database, str], BaseModel]
+    save: Callable[[Database, str, S], None]
+    folder_keys: Callable[[Database], set[str]] | None = None
+    forget_folders: Callable[[Database], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -233,7 +246,7 @@ class Operation[S: BaseModel]:
     memory: SettingsMemory[S] | None = None
     step_settings: type[BaseModel] | None = None
     step_last: bool = False
-    undo: Callable[[UndoRecords], UndoOutcome] | None = None
+    undo: Callable[[UndoRecords, Changes], UndoOutcome] | None = None
     undo_kind: UndoKind = "none"
     needs: ServiceNeed | None = None
     slot: Resource | None = None
@@ -427,6 +440,7 @@ def per_file[S: BaseModel](
             should_cancel=ctx.should_cancel,
             processed_stat_keys=processed_stat_keys,
             claim_activity=activity,
+            claims=ctx.claims,
         )
         raw_stats = raw.get("stats")
         raw_results = raw.get("results")

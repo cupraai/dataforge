@@ -28,6 +28,7 @@ from dataforge.platform.comfy.workflows import (
     parse_comfy_workflow,
     resolve_custom_inputs,
 )
+from dataforge.platform.settings import EffectiveSettings
 
 FILL_TEMPLATES: dict[FillPreset, str] = {
     "fast": "qwen21_fill_fast",
@@ -216,9 +217,11 @@ def _preset_reason(
     return None
 
 
-def describe_fill_presets(client: httpx.Client) -> list[FillPresetState]:
+def describe_fill_presets(
+    client: httpx.Client, *, app_settings: EffectiveSettings | None = None
+) -> list[FillPresetState]:
     """And what to install when it cannot."""
-    settings = get_fill_settings()
+    settings = get_fill_settings(app_settings)
     templates: dict[FillPreset, FillTemplate | str] = {}
     for preset in FILL_TEMPLATES:
         try:
@@ -242,7 +245,7 @@ def describe_fill_presets(client: httpx.Client) -> list[FillPresetState]:
             nodes[class_type] = fetch_node_info(client, class_type)
     except ComfyUnavailableError:
         unreachable = (
-            f"ComfyUI is not reachable at {get_comfy_base_url()}. Start it, or check "
+            f"ComfyUI is not reachable at {get_comfy_base_url(app_settings)}. Start it, or check "
             "Settings > Integrations."
         )
     except ComfyError as error:

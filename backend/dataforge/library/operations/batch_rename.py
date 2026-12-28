@@ -7,14 +7,13 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from dataforge.assets.changes import Changes, current_changes
-from dataforge.assets.claims import is_claimed
-from dataforge.assets.companions import media_group_paths
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.rename_journal import (
     MAX_RENAME_JOURNAL_BYTES,
     RENAME_JOURNAL_NAME,
     RENAME_TEMP_PREFIX,
+    RenameChangeRecorder,
     RenameEntry,
     check_rename_conflicts,
     close_rename_journal,
@@ -47,6 +46,7 @@ from dataforge.engine.scope import filter_media_list, list_folder_media, require
 from dataforge.engine.wire import OperationPlan
 from dataforge.library.operation_settings import SETTINGS_STORES
 from dataforge.library.wire import BatchRenameJobSettings
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import resolve_path
 
 logger = logging.getLogger(__name__)
@@ -66,9 +66,36 @@ def _close_journal(folder: Path, entries: list[RenameEntry], *, complete: bool =
     close_rename_journal(folder, entries, complete=complete)
 
 
-def restore_interrupted_rename(folder: Path) -> None:
+def _group_renamer(changes: Changes):
+    def rename_one(
+        source: Path,
+        target: Path,
+        *,
+        change: RenameChangeRecorder | None = None,
+        repoint: bool = True,
+        repoint_from: Path | None = None,
+    ) -> None:
+        rename_media_group(
+            source,
+            target,
+            companions=changes.companions,
+            db=changes.db,
+            change=change,
+            repoint=repoint,
+            repoint_from=repoint_from,
+        )
+
+    return rename_one
+
+
+def restore_interrupted_rename(folder: Path, *, changes: Changes) -> None:
     """Put back every name a rename moved before the server died; nothing without a journal."""
-    _restore_interrupted_rename(folder, rename_group=rename_media_group, log=logger)
+    _restore_interrupted_rename(
+        folder,
+        rename_group=_group_renamer(changes),
+        log=logger,
+        claims=changes.claims,
+    )
 
 
 def normalize_name_stem(stem: str) -> str:
@@ -111,7 +138,12 @@ def list_rename_media(folder: Path) -> list[Path]:
 
 
 def _validate_target_names(
-    folder: Path, media_files: list[Path], stem: str, start_number: int
+    folder: Path,
+    media_files: list[Path],
+    stem: str,
+    start_number: int,
+    *,
+    changes: Changes,
 ) -> None:
     if not media_files:
         return
@@ -119,17 +151,19 @@ def _validate_target_names(
 
     moving_sources: set[Path] = set()
     for media_path in media_files:
-        if is_claimed(media_path):
+        if changes.claims.is_claimed(media_path):
             raise ValueError(
                 f'Cannot rename files: "{media_path.name}" is being changed. '
                 "Try again when it finishes."
             )
-        for related in media_group_paths(media_path):
+        for related in changes.companions.media_group_paths(media_path):
             moving_sources.add(resolve_path(related))
 
     for index, media_path in enumerate(media_files, start=start_number):
         target_media = folder / build_target_name(stem, index, padding, media_path.suffix.lower())
-        check_rename_conflicts(media_path, target_media, moving_sources)
+        check_rename_conflicts(
+            media_path, target_media, moving_sources, companions=changes.companions
+        )
 
 
 def validate_rename_media_folder(
@@ -138,10 +172,11 @@ def validate_rename_media_folder(
     stem: str,
     start_number: int = 1,
     selected_paths: list[Path] | None = None,
+    changes: Changes,
 ) -> None:
     require_folder(folder)
 
-    restore_interrupted_rename(folder)
+    restore_interrupted_rename(folder, changes=changes)
     # Its original name is lost, and this run's temporary names would land on it.
     leftover = next((p for p in folder.iterdir() if p.name.startswith(RENAME_TEMP_PREFIX)), None)
     if leftover is not None:
@@ -157,7 +192,7 @@ def validate_rename_media_folder(
 
     normalized_stem = normalize_name_stem(stem)
     normalized_start = normalize_start_number(start_number)
-    _validate_target_names(folder, media_files, normalized_stem, normalized_start)
+    _validate_target_names(folder, media_files, normalized_stem, normalized_start, changes=changes)
 
 
 def _progress_files(step: int, total: int) -> int:
@@ -165,17 +200,19 @@ def _progress_files(step: int, total: int) -> int:
     return min(total, (step + 1) // 2)
 
 
-def _rollback_temp_entries(temp_entries: list[RenameEntry]) -> None:
-    rollback_temp_entries(temp_entries, rename_group=rename_media_group, log=logger)
+def _rollback_temp_entries(temp_entries: list[RenameEntry], changes: Changes) -> None:
+    rollback_temp_entries(temp_entries, rename_group=_group_renamer(changes), log=logger)
 
 
-def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry]) -> bool:
-    return undo_second_pass(folder, temp_entries, rename_group=rename_media_group, log=logger)
+def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry], changes: Changes) -> bool:
+    return undo_second_pass(folder, temp_entries, rename_group=_group_renamer(changes), log=logger)
 
 
-def _rollback_after_phase2_failure(folder: Path, temp_entries: list[RenameEntry]) -> bool:
+def _rollback_after_phase2_failure(
+    folder: Path, temp_entries: list[RenameEntry], changes: Changes
+) -> bool:
     return rollback_after_phase2_failure(
-        folder, temp_entries, rename_group=rename_media_group, log=logger
+        folder, temp_entries, rename_group=_group_renamer(changes), log=logger
     )
 
 
@@ -187,7 +224,7 @@ def run_rename_media_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     normalized_stem = normalize_name_stem(stem)
     normalized_start = normalize_start_number(start_number)
@@ -196,6 +233,7 @@ def run_rename_media_job(
         stem=normalized_stem,
         start_number=normalized_start,
         selected_paths=selected_paths,
+        changes=changes,
     )
 
     media_files = filter_media_list(list_rename_media(folder), selected_paths)
@@ -216,20 +254,24 @@ def run_rename_media_job(
     ]
 
     # Held for both passes so nothing writes under a name about to change.
-    claimed = [path for source, target in plan for path in (*media_group_paths(source), target)]
+    claimed = [
+        path
+        for source, target in plan
+        for path in (*changes.companions.media_group_paths(source), target)
+    ]
     planned: list[RenameEntry] = [
         (source, source.with_name(f"{RENAME_TEMP_PREFIX}{index}{source.suffix.lower()}"), target)
         for index, (source, target) in enumerate(plan, start=1)
     ]
-    active_changes = changes if changes is not None else current_changes()
     # Register folder/volume in Changes so startup recovery sweeps the rename journal and temps.
-    with active_changes.begin(claimed, "rename", direction="undo"):
+    with changes.begin(claimed, "rename", direction="undo"):
         _write_journal(folder, planned, phase=1)
         journal_complete = [True]
         try:
             return _rename_planned(
                 folder,
                 planned,
+                changes=changes,
                 stats=stats,
                 on_progress=on_progress,
                 should_cancel=should_cancel,
@@ -243,6 +285,7 @@ def _rename_planned(
     folder: Path,
     planned: list[RenameEntry],
     *,
+    changes: Changes,
     stats: dict[str, int],
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel | None,
@@ -256,11 +299,13 @@ def _rename_planned(
     for index, (source_media, temp_media, target_media) in enumerate(planned, start=1):
         if should_cancel and should_cancel():
             stats["cancelled"] = total - index + 1
-            _rollback_temp_entries(temp_entries)
+            _rollback_temp_entries(temp_entries, changes)
             break
 
         try:
-            rename_media_group(source_media, temp_media)
+            rename_media_group(
+                source_media, temp_media, companions=changes.companions, db=changes.db
+            )
         except OSError as exc:
             stats["rename_error"] += 1
             file_results.append(
@@ -271,7 +316,7 @@ def _rename_planned(
                     "message": str(exc),
                 }
             )
-            _rollback_temp_entries(temp_entries)
+            _rollback_temp_entries(temp_entries, changes)
             return {
                 "folder": str(folder),
                 "total": total,
@@ -304,7 +349,7 @@ def _rename_planned(
     for index, (original_media, temp_media, target_media) in enumerate(temp_entries, start=1):
         if should_cancel and should_cancel():
             stats["cancelled"] = total - index + 1
-            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries)
+            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries, changes)
             break
 
         result: dict[str, object] = {
@@ -314,7 +359,9 @@ def _rename_planned(
         }
 
         try:
-            rename_media_group(temp_media, target_media)
+            rename_media_group(
+                temp_media, target_media, companions=changes.companions, db=changes.db
+            )
             stats["success"] += 1
         except OSError as exc:
             stats["rename_error"] += 1
@@ -323,7 +370,7 @@ def _rename_planned(
             result["path"] = str(original_media)
             result["name"] = original_media.name
             file_results.append(result)
-            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries)
+            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries, changes)
             if on_progress:
                 on_progress(
                     str(temp_media),
@@ -399,12 +446,14 @@ def plan_batch_rename(
     return build_plan(items, _RENAME_OUTCOMES, lambda _item: "write", problem=problem)
 
 
-def prepare_batch_rename(_ctx: RunContext, scope: Scope, settings: BatchRenameJobSettings) -> None:
+def prepare_batch_rename(ctx: RunContext, scope: Scope, settings: BatchRenameJobSettings) -> None:
+    assert ctx.changes is not None
     validate_rename_media_folder(
         scope.folder,
         stem=settings.stem,
         start_number=settings.start_number,
         selected_paths=scope.files,
+        changes=ctx.changes,
     )
 
 
@@ -414,6 +463,7 @@ def _run_batch_rename_operation(
     settings: BatchRenameJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_rename_media_job(
         scope.folder,
         stem=settings.stem,
@@ -443,16 +493,18 @@ def verdict_batch_rename(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", lets_next_start=clean)
 
 
-def _save_batch_rename_memory(folder_key: str, settings: BatchRenameJobSettings) -> None:
-    SETTINGS_STORES["batch_rename"].save(folder_key, settings)
+def _save_batch_rename_memory(
+    db: Database, folder_key: str, settings: BatchRenameJobSettings
+) -> None:
+    SETTINGS_STORES["batch_rename"].save(db, folder_key, settings)
 
 
 BATCH_RENAME_MEMORY: SettingsMemory[BatchRenameJobSettings] = SettingsMemory(
     response=BatchRenameJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["batch_rename"].get(folder_key),
+    load=lambda db, folder_key: SETTINGS_STORES["batch_rename"].get(db, folder_key),
     save=_save_batch_rename_memory,
-    folder_keys=lambda: SETTINGS_STORES["batch_rename"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["batch_rename"].forget_folders(),
+    folder_keys=lambda db: SETTINGS_STORES["batch_rename"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["batch_rename"].forget_folders(db),
 )
 
 

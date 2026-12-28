@@ -17,8 +17,7 @@ from typing import NamedTuple
 from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.constants import AUDIO_EXTENSIONS
-from dataforge.platform.context import current_service
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +36,8 @@ class ColorRow(NamedTuple):
     color: str
 
 
-def init_media_colors_table(db: Database | None = None) -> None:
-    conn_ctx = db.get_connection() if db is not None else get_connection()
-    with conn_ctx as conn:
+def init_media_colors_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS media_colors (
@@ -69,16 +67,14 @@ def average_color(image_path: Path) -> str:
 class MediaColorStore:
     """Owns the bounded in-memory set of files whose placeholder colour is already persisted."""
 
-    def __init__(
-        self, *, db: Database | None = None, max_remembered: int = _MAX_REMEMBERED
-    ) -> None:
+    def __init__(self, *, db: Database, max_remembered: int = _MAX_REMEMBERED) -> None:
         self._db = db
         self._max_remembered = max_remembered
         self._remembered: OrderedDict[tuple[str, int, int], None] = OrderedDict()
         self._lock = threading.Lock()
 
     def _active_conn(self):
-        return self._db.get_connection() if self._db is not None else get_connection()
+        return self._db.get_connection()
 
     def folder_color_rows(self, folder: Path) -> dict[str, ColorRow]:
         with self._active_conn() as conn:
@@ -132,35 +128,3 @@ class MediaColorStore:
             self._remembered[key] = None
             while len(self._remembered) > self._max_remembered:
                 self._remembered.popitem(last=False)
-
-
-_default_colors: MediaColorStore | None = None
-
-
-def set_default_colors(store: MediaColorStore | None) -> None:
-    global _default_colors
-    _default_colors = store
-
-
-def _fallback_colors() -> MediaColorStore:
-    global _default_colors
-    if _default_colors is None:
-        _default_colors = MediaColorStore()
-    return _default_colors
-
-
-def current_colors() -> MediaColorStore:
-    """Return the active :class:`MediaColorStore` (from context, else lazy default)."""
-    return current_service("colors", _fallback_colors)
-
-
-def folder_color_rows(folder: Path) -> dict[str, ColorRow]:
-    return current_colors().folder_color_rows(folder)
-
-
-def forget_media_colors(folder: Path, names: Iterable[str]) -> None:
-    current_colors().forget_media_colors(folder, names)
-
-
-def remember_thumbnail_color(source: Path, thumbnail: Path) -> None:
-    current_colors().remember_thumbnail_color(source, thumbnail)

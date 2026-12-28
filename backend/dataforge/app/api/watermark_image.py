@@ -2,6 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 
+from dataforge.app.context import ContextDep
 from dataforge.modules.editing.operations.watermark import (
     read_watermark_image_info,
     save_watermark_image,
@@ -33,10 +34,11 @@ def get_watermark_image() -> Response:
 
 @router.put("/automation/watermark/image", response_model=WatermarkImageInfo)
 async def put_watermark_image(
+    context: ContextDep,
     file: UploadFile = File(..., description="The PNG to use as the watermark"),
 ) -> WatermarkImageInfo:
     try:
-        return await asyncio.to_thread(save_watermark_image, file.file)
+        return await asyncio.to_thread(save_watermark_image, file.file, claims=context.claims)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:

@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataforge.assets.changes import current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import DUPLICATE_SIDECAR_SUFFIX
 from dataforge.assets.scan import FolderScan
 from dataforge.assets.stat_cache import cached_by_stat
@@ -87,10 +87,12 @@ def duplicate_finding_from_sidecar(
     )
 
 
-def save_duplicate_finding(media_path: Path, finding: DuplicateFinding | None) -> None:
+def save_duplicate_finding(
+    media_path: Path, finding: DuplicateFinding | None, *, changes: Changes
+) -> None:
     sidecar_path = duplicate_file_path(media_path)
 
-    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+    with changes.begin([sidecar_path], "caption", direction="replace") as change:
         if finding is None:
             if sidecar_path.is_file():
                 change.remove(sidecar_path, commit_point=True)
@@ -104,9 +106,9 @@ def save_duplicate_finding(media_path: Path, finding: DuplicateFinding | None) -
         change.write(sidecar_path, json.dumps(payload, indent=2) + "\n", commit_point=True)
 
 
-def delete_duplicate_file(media_path: Path) -> None:
+def delete_duplicate_file(media_path: Path, *, changes: Changes) -> None:
     sidecar_path = duplicate_file_path(media_path)
-    with current_changes().begin([sidecar_path], "caption", direction="replace") as change:
+    with changes.begin([sidecar_path], "caption", direction="replace") as change:
         if sidecar_path.is_file():
             change.remove(sidecar_path, commit_point=True)
 

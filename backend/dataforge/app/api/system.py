@@ -33,15 +33,14 @@ def read_system_performance(
 def read_vision_llm_info(
     context: AppContext = Depends(get_context),
 ) -> VisionLlmInfoResponse:
-    configured = get_openai_model()
-    with model_client() as client:
+    effective = context.settings.effective()
+    configured = get_openai_model(effective)
+    with model_client(effective) as client:
         served = read_served_model(client, configured)
-    context.service_status.record(
-        "vision", context.settings.effective(), reachable=served.reachable
-    )
+    context.service_status.record("vision", effective, reachable=served.reachable)
     return VisionLlmInfoResponse(
         model=configured,
-        base_url=get_openai_base_url(),
+        base_url=get_openai_base_url(effective),
         served_model=served.model,
         thinking_choices=None if served.thinking is None else list(served.thinking),
         detail=served.problem,
@@ -50,5 +49,5 @@ def read_vision_llm_info(
 
 
 @router.get("/system/about", response_model=AboutResponse)
-def read_about() -> AboutResponse:
-    return describe_installation()
+def read_about(context: AppContext = Depends(get_context)) -> AboutResponse:
+    return describe_installation(db=context.db)

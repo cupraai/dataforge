@@ -5,13 +5,13 @@ from __future__ import annotations
 from contextlib import suppress
 from time import monotonic
 
-from dataforge.engine import notifications
 from dataforge.engine import outcome as job_outcome
+from dataforge.engine.notifications import NotificationService
 from dataforge.engine.outcome import OutcomeRulesMap
 from dataforge.engine.wire import JobsRemovedEvent, run_progress_payload
-from dataforge.platform import events
+from dataforge.platform.events import EventHub
 from dataforge.platform.files.paths import path_leaf_name
-from dataforge.platform.revisions import next_revision
+from dataforge.platform.revisions import RevisionCounter
 
 # Mid-run frames go out at most this often; a status change always goes out.
 JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
@@ -20,7 +20,16 @@ JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
 class JobAnnouncer:
     """Tracks published job status frames, thins progress bursts, and records notifications."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        events: EventHub,
+        revisions: RevisionCounter,
+        notifications: NotificationService,
+    ) -> None:
+        self._events = events
+        self._revisions = revisions
+        self._notifications = notifications
         self.published: dict[str, tuple[float, str]] = {}
 
     def is_thinned(self, job_id: str, snapshot: dict[str, object]) -> bool:
@@ -49,7 +58,7 @@ class JobAnnouncer:
         progress = (
             min(1.0, max(0.0, response.processed / response.total)) if response.total > 0 else None
         )
-        events.publish(
+        self._events.publish(
             run_progress_payload(
                 kind="job",
                 id=response.id,
@@ -68,7 +77,9 @@ class JobAnnouncer:
 
     def publish_removed(self, job_ids: list[str]) -> None:
         """Caller holds ``JobManager._lock``, so the revision orders against concurrent saves."""
-        events.publish(JobsRemovedEvent(ids=job_ids, revision=next_revision()).model_dump())
+        self._events.publish(
+            JobsRemovedEvent(ids=job_ids, revision=self._revisions.next()).model_dump()
+        )
 
     def notify_queue_cancelled(
         self,
@@ -85,7 +96,7 @@ class JobAnnouncer:
             place = f'{place} (workflow "{workflow_run.get("name")}")'
         message = f"{jobs} in {place} cancelled: {detail}."
         with suppress(Exception):
-            notifications.record_notification(message, "warning", source="job", job_id=finished_id)
+            self._notifications.record(message, "warning", source="job", job_id=finished_id)
 
     def notify_outcome(self, snapshot: dict[str, object], *, rules: OutcomeRulesMap) -> None:
         outcome = job_outcome.completion_notification(snapshot, rules=rules)
@@ -95,7 +106,7 @@ class JobAnnouncer:
         variant, message = outcome
         # A finished job must not fail because its notification could not be stored.
         with suppress(Exception):
-            notifications.record_notification(
+            self._notifications.record(
                 message, variant, source="job", job_id=str(snapshot.get("id") or "")
             )
 

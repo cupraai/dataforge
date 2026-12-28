@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.assets import edit_state as edit_sidecars
-from dataforge.assets.claims import claim
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.modules.editing.wire import (
     AutoAdjust,
     ColorAdjust,
@@ -32,13 +32,15 @@ from testing_fixtures import (
     write_mp4_video,
 )
 
+_CLAIMS = ClaimRegistry()
+
 
 def _publish(media: Path, data: bytes, spec: ImageEditSpec | VideoEditSpec) -> None:
     """What a render does once it has its output: a temp file published with its spec."""
     temp = edit_sidecars.temp_path_for(media)
     temp.write_bytes(data)
-    with claim([media], "render"):
-        edit_sidecars.publish_with_spec(media, spec)
+    with _CLAIMS.claim([media], "render"):
+        edit_sidecars.publish_with_spec(media, spec, claims=_CLAIMS)
 
 
 @contextmanager
@@ -56,8 +58,8 @@ def _publish_killed_before_the_file_lands(media: Path, data: bytes, spec: ImageE
     """A render killed between writing its record and moving its file into place."""
     temp = edit_sidecars.temp_path_for(media)
     temp.write_bytes(data)
-    with claim([media], "render"), _killed_at_the_publish():
-        edit_sidecars.publish_with_spec(media, spec)
+    with _CLAIMS.claim([media], "render"), _killed_at_the_publish():
+        edit_sidecars.publish_with_spec(media, spec, claims=_CLAIMS)
 
 
 def _replace_externally(media: Path, data: bytes) -> None:
@@ -119,7 +121,7 @@ class EditRecordTests(unittest.TestCase):
             temp.write_bytes(b"rendered")
 
             with self.assertRaises(RuntimeError):
-                edit_sidecars.publish_with_spec(media, ImageEditSpec(rotate=90))
+                edit_sidecars.publish_with_spec(media, ImageEditSpec(rotate=90), claims=_CLAIMS)
 
     def test_a_failed_publish_rolls_back_the_spec(self) -> None:
         with TempMediaFolder() as root:
@@ -185,8 +187,8 @@ class BeginEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
             original = media.read_bytes()
 
-            with claim([media], "render"):
-                start = edit_sidecars.begin_edit(media)
+            with _CLAIMS.claim([media], "render"):
+                start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertEqual(start.source.name, "clip.mp4.bak")
             self.assertEqual(start.source.read_bytes(), original)
@@ -198,8 +200,8 @@ class BeginEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
             backup = write_edit_backup(media, b"the-real-original")
 
-            with claim([media], "render"):
-                edit_sidecars.begin_edit(media)
+            with _CLAIMS.claim([media], "render"):
+                edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertEqual(backup.read_bytes(), b"the-real-original")
 
@@ -208,11 +210,11 @@ class BeginEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
 
             with (
-                claim([media], "render"),
+                _CLAIMS.claim([media], "render"),
                 patch("dataforge.assets.edit_state.shutil.copy2", side_effect=OSError("disk full")),
                 self.assertRaises(OSError),
             ):
-                edit_sidecars.begin_edit(media)
+                edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertEqual(list(root.glob("*-tmp")), [])
@@ -249,9 +251,11 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
-                with claim([media], "render"):
-                    start = edit_sidecars.begin_edit(media)
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
+                with _CLAIMS.claim([media], "render"):
+                    start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertTrue(start.adopted)
             self.assertEqual(start.source.read_bytes(), b"replacement")
@@ -262,9 +266,11 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
-                with claim([media], "render"):
-                    reverted = edit_sidecars.restore_backup(media)
+            with patch(
+                "dataforge.assets.edit_state.delete_path", lambda path, **_kw: path.unlink()
+            ):
+                with _CLAIMS.claim([media], "render"):
+                    reverted = edit_sidecars.restore_backup(media, claims=_CLAIMS)
 
             self.assertFalse(reverted)
             self.assertEqual(media.read_bytes(), b"replacement")
@@ -276,8 +282,8 @@ class ExternalReplacementTests(unittest.TestCase):
             rewritten = root / "stripped.png"
             rewritten.write_bytes(b"metadata stripped")
 
-            with claim([media], "strip"):
-                edit_sidecars.publish_rewrite(rewritten, media)
+            with _CLAIMS.claim([media], "strip"):
+                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS)
 
             self.assertEqual(media.read_bytes(), b"metadata stripped")
             self.assertTrue(edit_sidecars.has_backup(media))
@@ -292,8 +298,8 @@ class ExternalReplacementTests(unittest.TestCase):
             rewritten = root / "stripped.png"
             rewritten.write_bytes(b"replacement, stripped")
 
-            with claim([media], "strip"):
-                edit_sidecars.publish_rewrite(rewritten, media)
+            with _CLAIMS.claim([media], "strip"):
+                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS)
 
             self.assertEqual(media.read_bytes(), b"replacement, stripped")
             self.assertFalse(edit_sidecars.has_backup(media))
@@ -303,11 +309,11 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             rewritten = root / "stripped.png"
             rewritten.write_bytes(b"metadata stripped")
-            with claim([media], "strip"), _killed_at_the_publish():
-                edit_sidecars.publish_rewrite(rewritten, media)
+            with _CLAIMS.claim([media], "strip"), _killed_at_the_publish():
+                edit_sidecars.publish_rewrite(rewritten, media, claims=_CLAIMS)
 
-            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
-                start = edit_sidecars.begin_edit(media)
+            with _CLAIMS.claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertFalse(start.adopted)
             self.assertEqual(media.read_bytes(), b"metadata stripped")
@@ -319,8 +325,8 @@ class ExternalReplacementTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             backup = write_edit_backup(media, b"pristine-original")
 
-            with claim([media], "render"):
-                start = edit_sidecars.begin_edit(media)
+            with _CLAIMS.claim([media], "render"):
+                start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertFalse(start.adopted)
             self.assertEqual(start.source, backup)
@@ -357,8 +363,8 @@ class CutOffPublishTests(unittest.TestCase):
                 media, b"second render", ImageEditSpec(rotate=180)
             )
 
-            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
-                start = edit_sidecars.begin_edit(media)
+            with _CLAIMS.claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                start = edit_sidecars.begin_edit(media, claims=_CLAIMS)
 
             self.assertFalse(start.adopted)
             self.assertEqual(media.read_bytes(), b"second render")
@@ -372,8 +378,8 @@ class CutOffPublishTests(unittest.TestCase):
                 media, b"second render", ImageEditSpec(rotate=180)
             )
 
-            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
-                self.assertTrue(edit_sidecars.restore_backup(media))
+            with _CLAIMS.claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                self.assertTrue(edit_sidecars.restore_backup(media, claims=_CLAIMS))
 
             self.assertEqual(media.read_bytes(), b"pristine-original")
 
@@ -387,7 +393,7 @@ class CutOffPublishTests(unittest.TestCase):
             os.replace(media, edit_sidecars.stale_path_for(media))
 
             with self.assertLogs(edit_sidecars.logger, "WARNING"):
-                edit_sidecars.sweep_edit_temp_files(root)
+                edit_sidecars.sweep_edit_temp_files(root, claims=_CLAIMS)
 
             self.assertEqual(media.read_bytes(), b"second render")
             self.assertFalse(edit_sidecars.stale_path_for(media).exists())
@@ -400,8 +406,8 @@ class CutOffPublishTests(unittest.TestCase):
                 media, b"second render", ImageEditSpec(rotate=180)
             )
 
-            with claimed_elsewhere(media):
-                edit_sidecars.sweep_edit_temp_files(root)
+            with claimed_elsewhere(media, claims=_CLAIMS):
+                edit_sidecars.sweep_edit_temp_files(root, claims=_CLAIMS)
 
             self.assertEqual(media.read_bytes(), b"first render")
             self.assertTrue(edit_sidecars.temp_path_for(media).exists())
@@ -414,8 +420,8 @@ class RestoreBackupTests(unittest.TestCase):
             write_edit_backup(media, b"pristine-original")
             write_edit_spec(media, ImageEditSpec(rotate=180))
 
-            with claim([media], "render"):
-                self.assertTrue(edit_sidecars.restore_backup(media))
+            with _CLAIMS.claim([media], "render"):
+                self.assertTrue(edit_sidecars.restore_backup(media, claims=_CLAIMS))
 
             self.assertEqual(media.read_bytes(), b"pristine-original")
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
@@ -425,8 +431,8 @@ class RestoreBackupTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with claim([media], "render"), self.assertRaises(ValueError):
-                edit_sidecars.restore_backup(media)
+            with _CLAIMS.claim([media], "render"), self.assertRaises(ValueError):
+                edit_sidecars.restore_backup(media, claims=_CLAIMS)
 
     def test_a_failed_install_keeps_the_backup(self) -> None:
         with TempMediaFolder() as root:
@@ -434,13 +440,13 @@ class RestoreBackupTests(unittest.TestCase):
             backup = write_edit_backup(media, b"pristine-original")
 
             with (
-                claim([media], "render"),
+                _CLAIMS.claim([media], "render"),
                 patch(
                     "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("denied")
                 ),
                 self.assertRaises(OSError),
             ):
-                edit_sidecars.restore_backup(media)
+                edit_sidecars.restore_backup(media, claims=_CLAIMS)
 
             self.assertEqual(backup.read_bytes(), b"pristine-original")
 
@@ -478,8 +484,8 @@ class CreationTimeTests(unittest.TestCase):
             write_edit_backup(media, b"pristine-original")
             time.sleep(0.05)
 
-            with claim([media], "render"):
-                self.assertTrue(edit_sidecars.restore_backup(media))
+            with _CLAIMS.claim([media], "render"):
+                self.assertTrue(edit_sidecars.restore_backup(media, claims=_CLAIMS))
 
             self.assertEqual(media.read_bytes(), b"pristine-original")
             self.assertCreatedAt(media, created)
@@ -489,8 +495,8 @@ class StagedEditTests(unittest.TestCase):
     def test_failed_first_edit_cleans_temp_and_created_backup(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
-            with claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
-                with edit_sidecars.staged_edit(media) as edit:
+            with _CLAIMS.claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
+                with edit_sidecars.staged_edit(media, claims=_CLAIMS) as edit:
                     edit.temp_path.write_bytes(b"partial")
                     self.assertTrue(edit.created_backup)
                     raise RuntimeError("boom")
@@ -502,8 +508,8 @@ class StagedEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
             write_edit_backup(media, b"pristine")
-            with claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
-                with edit_sidecars.staged_edit(media) as edit:
+            with _CLAIMS.claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
+                with edit_sidecars.staged_edit(media, claims=_CLAIMS) as edit:
                     edit.temp_path.write_bytes(b"partial")
                     self.assertFalse(edit.created_backup)
                     raise RuntimeError("boom")
@@ -516,8 +522,8 @@ class StagedEditTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             original = media.read_bytes()
             spec = ImageEditSpec(rotate=90)
-            with claim([media], "render"):
-                with edit_sidecars.staged_edit(media) as edit:
+            with _CLAIMS.claim([media], "render"):
+                with edit_sidecars.staged_edit(media, claims=_CLAIMS) as edit:
                     edit.temp_path.write_bytes(b"rendered")
                     edit.publish(spec)
 

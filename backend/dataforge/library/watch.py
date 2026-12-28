@@ -9,10 +9,9 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dataforge.library.snapshots import SnapshotService, current_snapshots
+from dataforge.library.snapshots import SnapshotService
 from dataforge.library.wire import FolderEvent
-from dataforge.platform import events
-from dataforge.platform.context import current_service
+from dataforge.platform.events import EventHub
 from dataforge.platform.files.paths import looks_like_windows_path, preference_folder_key
 
 logger = logging.getLogger(__name__)
@@ -59,17 +58,15 @@ def watch_key(path: str) -> str:
 class FolderWatchService:
     """Tracks implicit per-tab folder watches and pushes snapshot revision updates."""
 
-    def __init__(self, *, snapshots: SnapshotService | None = None) -> None:
+    def __init__(self, *, snapshots: SnapshotService, events: EventHub) -> None:
         self._snapshots = snapshots
+        self._events = events
         self._lock = threading.Lock()
         self._watches: OrderedDict[str, dict[str, float]] = OrderedDict()
 
-    def _active_snapshots(self) -> SnapshotService:
-        return self._snapshots if self._snapshots is not None else current_snapshots()
-
     def _scan(self, folder: str) -> int | None:
-        # Runs on an executor thread without ContextVars, so resolve self._snapshots directly.
-        snap = self._active_snapshots().refresh(Path(folder))
+        # Runs on an executor thread using this service's explicit snapshots instance.
+        snap = self._snapshots.refresh(Path(folder))
         return None if snap is None else snap.revision
 
     def touch(self, tab_id: str, path: str) -> None:
@@ -92,7 +89,7 @@ class FolderWatchService:
 
     def watchers_by_folder(self) -> dict[str, set[str]]:
         """Only tabs holding a live stream count."""
-        connected = events.connected_tab_ids()
+        connected = self._events.connected_tab_ids()
         cutoff = time.monotonic() - WATCH_TTL_SECONDS
 
         watchers: dict[str, set[str]] = {}
@@ -148,7 +145,7 @@ class FolderWatchService:
                 return
 
             seen[folder] = revision
-            events.publish_to_tabs(
+            self._events.publish_to_tabs(
                 tab_ids,
                 FolderEvent(path=folder, revision=revision).model_dump(),
             )
@@ -161,7 +158,7 @@ class FolderWatchService:
         try:
             while True:
                 watchers = self.watchers_by_folder()
-                self._active_snapshots().set_watched_folders(set(watchers.keys()))
+                self._snapshots.set_watched_folders(set(watchers.keys()))
                 if not watchers:
                     # The next watcher hydrates over REST.
                     seen.clear()
@@ -187,35 +184,3 @@ class FolderWatchService:
             for task in scanning.values():
                 task.cancel()
             executor.shutdown(wait=False)
-
-
-_default_watch: FolderWatchService | None = None
-
-
-def set_default_watch(service: FolderWatchService | None) -> None:
-    global _default_watch
-    _default_watch = service
-
-
-def _fallback_watch() -> FolderWatchService:
-    global _default_watch
-    if _default_watch is None:
-        _default_watch = FolderWatchService()
-    return _default_watch
-
-
-def current_watch() -> FolderWatchService:
-    """Return the active :class:`FolderWatchService` (from context, else lazy default)."""
-    return current_service("watch", _fallback_watch)
-
-
-def touch(tab_id: str, path: str) -> None:
-    current_watch().touch(tab_id, path)
-
-
-def watchers_by_folder() -> dict[str, set[str]]:
-    return current_watch().watchers_by_folder()
-
-
-async def run_folder_watch_feed() -> None:
-    await current_watch().run_feed()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from dataforge.platform.data_dir import REPO_ROOT
 from dataforge.platform.env_file import env_str
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 DEFAULT_WORKFLOWS_DIR = REPO_ROOT / "comfy_workflows"
 
@@ -37,9 +37,9 @@ def _env_seconds(name: str, default: float, minimum: float) -> float:
     return seconds if math.isfinite(seconds) and seconds >= minimum else default
 
 
-def get_comfy_base_url() -> str:
+def get_comfy_base_url(settings: EffectiveSettings | None = None) -> str:
     """Origin without a trailing slash, so paths can be appended."""
-    return effective_settings().comfy_base_url
+    return (settings if settings is not None else resolve_env_settings()).comfy_base_url
 
 
 def get_comfy_workflows_dir() -> Path:
@@ -82,13 +82,13 @@ class FillSettings:
     quality_cfg: float
 
 
-def get_fill_settings() -> FillSettings:
-    settings = effective_settings()
+def get_fill_settings(settings: EffectiveSettings | None = None) -> FillSettings:
+    active = settings if settings is not None else resolve_env_settings()
     return FillSettings(
-        diffusion_model=settings.fill_diffusion_model,
-        text_encoder=settings.fill_text_encoder,
-        vae=settings.fill_vae,
-        turbo_lora=settings.fill_turbo_lora,
-        quality_steps=int(settings.fill_quality_steps),
-        quality_cfg=float(settings.fill_quality_cfg),
+        diffusion_model=active.fill_diffusion_model,
+        text_encoder=active.fill_text_encoder,
+        vae=active.fill_vae,
+        turbo_lora=active.fill_turbo_lora,
+        quality_steps=int(active.fill_quality_steps),
+        quality_cfg=float(active.fill_quality_cfg),
     )

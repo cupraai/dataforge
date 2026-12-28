@@ -20,7 +20,7 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseLora,
     ComfyShowcaseSet,
 )
-from dataforge.platform.db import get_connection
+from testing_fixtures import get_test_context
 
 
 def _set(name: str, prompt: str = "a beach") -> ComfyShowcaseSet:
@@ -29,12 +29,16 @@ def _set(name: str, prompt: str = "a beach") -> ComfyShowcaseSet:
     )
 
 
+def _db():
+    return get_test_context().db
+
+
 def _names() -> list[str]:
-    return [saved.name for saved in list_showcase_sets().sets]
+    return [saved.name for saved in list_showcase_sets(_db()).sets]
 
 
 def _clear() -> None:
-    with get_connection() as conn:
+    with _db().get_connection() as conn:
         conn.execute("DELETE FROM preferences WHERE key = ?", (SHOWCASE_SETS_KEY,))
         conn.commit()
 
@@ -44,33 +48,33 @@ class ShowcaseSetStoreTests(unittest.TestCase):
         _clear()
 
     def test_sets_are_sorted_ignoring_case_and_keep_their_items(self) -> None:
-        save_showcase_set(_set("portraits"))
-        save_showcase_set(_set("Beaches", "sand"))
+        save_showcase_set(_db(), _set("portraits"))
+        save_showcase_set(_db(), _set("Beaches", "sand"))
 
         self.assertEqual(_names(), ["Beaches", "portraits"])
-        self.assertEqual(list_showcase_sets().sets[0].items[0].prompt_text, "sand")
+        self.assertEqual(list_showcase_sets(_db()).sets[0].items[0].prompt_text, "sand")
 
     def test_same_name_ignoring_case_replaces(self) -> None:
-        save_showcase_set(_set("Portraits", "one"))
-        save_showcase_set(_set("portraits", "two"))
+        save_showcase_set(_db(), _set("Portraits", "one"))
+        save_showcase_set(_db(), _set("portraits", "two"))
 
-        [saved] = list_showcase_sets().sets
+        [saved] = list_showcase_sets(_db()).sets
         self.assertEqual((saved.name, saved.items[0].prompt_text), ("portraits", "two"))
 
     def test_the_limit_refuses_a_new_name_but_allows_replacing(self) -> None:
         with patch.object(showcase_sets, "MAX_SHOWCASE_SETS", 1):
-            save_showcase_set(_set("one"))
-            save_showcase_set(_set("ONE"))
+            save_showcase_set(_db(), _set("one"))
+            save_showcase_set(_db(), _set("ONE"))
             with self.assertRaises(TooManyShowcaseSetsError):
-                save_showcase_set(_set("two"))
+                save_showcase_set(_db(), _set("two"))
 
         self.assertEqual(_names(), ["ONE"])
 
     def test_delete_matches_ignoring_case_and_tolerates_missing(self) -> None:
-        save_showcase_set(_set("Portraits"))
+        save_showcase_set(_db(), _set("Portraits"))
 
-        delete_showcase_set(" portraits ")
-        delete_showcase_set("missing")
+        delete_showcase_set(_db(), " portraits ")
+        delete_showcase_set(_db(), "missing")
 
         self.assertEqual(_names(), [])
 
@@ -115,14 +119,14 @@ class ShowcaseSetEndpointTests(unittest.TestCase):
                         items=[ComfyShowcaseItem(inputs={"cfg": bad})],
                     )
 
-        save_showcase_set(_set("ValidSet"))
+        save_showcase_set(_db(), _set("ValidSet"))
         response = client.put(
             "/api/automation/comfy-showcase/sets",
             content='{"name":"Bad","preset":"demo","items":[{"inputs":{"cfg":NaN}}]}',
             headers={"Content-Type": "application/json"},
         )
         self.assertEqual(response.status_code, 422)
-        self.assertIn("ValidSet", [s.name for s in list_showcase_sets().sets])
+        self.assertIn("ValidSet", [s.name for s in list_showcase_sets(_db()).sets])
 
 
 if __name__ == "__main__":

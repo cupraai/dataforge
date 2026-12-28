@@ -5,14 +5,23 @@ from unittest.mock import patch
 
 import httpx
 
-from dataforge.app.service_probe import probe_service
+from dataforge.app.service_probe import probe_service as _probe_service
 from dataforge.app.wire import ServiceProbeRequest
 from dataforge.modules.training.fizgig_client import FizgigTokenStore
-from dataforge.platform.settings import update_app_settings
+from dataforge.platform.settings import SettingsStore
 from dataforge.platform.wire import AppSettingsUpdate
-from testing_fixtures import forget_saved_settings, isolate_test_database
+from testing_fixtures import create_test_db, forget_saved_settings, isolate_test_database
 
 isolate_test_database()
+
+_DB = create_test_db()
+_SETTINGS = SettingsStore(db=_DB)
+update_app_settings = _SETTINGS.update
+
+
+def probe_service(request: ServiceProbeRequest, **kwargs):
+    return _probe_service(request, settings=_SETTINGS.effective(), **kwargs)
+
 
 _real_client = httpx.Client
 
@@ -44,7 +53,7 @@ class ProbeTests(unittest.TestCase):
         self.fizgig_tokens = FizgigTokenStore()
 
     def tearDown(self) -> None:
-        forget_saved_settings()
+        forget_saved_settings(_SETTINGS)
         self.fizgig_tokens.clear()
 
     def test_the_vision_server_lists_its_models(self) -> None:

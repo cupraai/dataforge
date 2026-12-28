@@ -165,9 +165,9 @@ if __name__ == "__main__":
     )
     result = runner.run(suite)
     counter.current_test = "after the last test"
-    from dataforge.platform.db import close_all_connections
+    from testing_fixtures import get_test_context
 
-    close_all_connections()
+    get_test_context().db.close_all_connections()
     if collector is not None:
         write_coverage(collector)
     if counter.count:

@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 
 from dataforge.modules.editing.wire import ColorAdjust
 from dataforge.modules.timeline.wire import VideoProjectGrade
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 
 
-def init_video_project_grades_table() -> None:
-    with get_connection() as conn:
+def init_video_project_grades_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS video_project_grades (
@@ -26,7 +26,7 @@ def init_video_project_grades_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("video_project_grades", init_video_project_grades_table)
+    db.register_table("video_project_grades", lambda: init_video_project_grades_table(db))
 
 
 def _grade(row: tuple) -> VideoProjectGrade:
@@ -39,8 +39,8 @@ def _grade(row: tuple) -> VideoProjectGrade:
     )
 
 
-def list_grades() -> list[VideoProjectGrade]:
-    with get_connection() as conn:
+def list_grades(db: Database) -> list[VideoProjectGrade]:
+    with db.get_connection() as conn:
         rows = conn.execute(
             "SELECT id, name, adjust, created_at FROM video_project_grades"
             " ORDER BY name COLLATE NOCASE"
@@ -48,10 +48,10 @@ def list_grades() -> list[VideoProjectGrade]:
     return [_grade(row) for row in rows]
 
 
-def save_grade(name: str, adjust: ColorAdjust) -> VideoProjectGrade:
+def save_grade(db: Database, name: str, adjust: ColorAdjust) -> VideoProjectGrade:
     """A taken name, in any case, is replaced and keeps its id."""
     stamp = datetime.now(tz=UTC).isoformat()
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.execute(
             "INSERT INTO video_project_grades (id, name, adjust, created_at) VALUES (?, ?, ?, ?)"
             " ON CONFLICT(name) DO UPDATE SET name = excluded.name, adjust = excluded.adjust,"
@@ -66,8 +66,8 @@ def save_grade(name: str, adjust: ColorAdjust) -> VideoProjectGrade:
     return _grade(row)
 
 
-def delete_grade(grade_id: str) -> bool:
-    with get_connection() as conn:
+def delete_grade(db: Database, grade_id: str) -> bool:
+    with db.get_connection() as conn:
         deleted = conn.execute(
             "DELETE FROM video_project_grades WHERE id = ?", (grade_id,)
         ).rowcount

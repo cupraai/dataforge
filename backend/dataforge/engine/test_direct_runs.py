@@ -6,12 +6,11 @@ import unittest
 
 from pydantic import BaseModel
 
-from testing_fixtures import isolate_test_database
+from testing_fixtures import create_test_changes, get_test_context, isolate_test_database
 
 isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog
-from dataforge.assets.changes import Changes
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.manager import DirectLimitError, JobManager
 from dataforge.engine.operation import (
@@ -28,6 +27,20 @@ from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.wire import OperationPlan
 from dataforge.platform.compute import InlineComputePool
 from testing_fixtures import TempMediaFolder, write_media
+
+
+def _new_engine(catalog: OperationCatalog, *, changes=None, compute=None) -> JobManager:
+    ctx = get_test_context()
+    return JobManager(
+        catalog=catalog,
+        changes=changes if changes is not None else ctx.changes,
+        compute=compute if compute is not None else InlineComputePool(),
+        db=ctx.db,
+        events=ctx.events,
+        settings=ctx.settings,
+        revisions=ctx.revisions,
+        notifications=ctx.notifications,
+    )
 
 
 class _DirectSettings(BaseModel):
@@ -91,7 +104,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=4, per_target=1, remembered=20),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -107,7 +120,7 @@ class DirectRunEngineTests(unittest.TestCase):
             self.assertEqual(run_handle.tab, "t1")
             self.assertTrue(started.wait(timeout=5.0))
             # Direct runs stay out of SQLite job history.
-            self.assertIsNone(get_job_from_store(run_handle.id))
+            self.assertIsNone(get_job_from_store(get_test_context().db, run_handle.id))
 
             release.set()
             result = engine.wait(run_handle.id, timeout=5.0)
@@ -152,7 +165,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=2, per_target=1, remembered=2),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             a = write_media(root, "a.png")
@@ -205,7 +218,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=None, per_target=None, remembered=5),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             run_handle = engine.start_direct("cancellable_export", root, _DirectSettings())
@@ -244,7 +257,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=4, per_target=None, remembered=10),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             runs = [engine.start_direct("slot_probe", root, _DirectSettings()) for _ in range(3)]
@@ -291,7 +304,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=None, per_target=None, remembered=20),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             r1 = engine.start_direct("seeded_direct", root, _DirectSettings(label="clip"))
@@ -327,7 +340,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=None, per_target=None, remembered=5),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             ids: list[str] = []
@@ -368,7 +381,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=None, per_target=None, remembered=0),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             # Start a burst and wait only after threads have already finished and trimmed.
@@ -420,7 +433,7 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=4, per_target=1, remembered=5),
             )
         )
-        engine = JobManager(catalog=catalog)
+        engine = _new_engine(catalog)
 
         with TempMediaFolder() as root:
             a = write_media(root, "a.png")
@@ -468,9 +481,9 @@ class DirectRunEngineTests(unittest.TestCase):
                 direct=DirectLimits(active=2, per_target=1, remembered=5),
             )
         )
-        changes = Changes()
+        changes = create_test_changes()
         compute = InlineComputePool()
-        engine = JobManager(catalog=catalog, changes=changes, compute=compute)
+        engine = _new_engine(catalog, changes=changes, compute=compute)
 
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")

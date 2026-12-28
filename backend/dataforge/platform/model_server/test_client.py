@@ -126,27 +126,39 @@ class CancelWhileWaitingTests(unittest.TestCase):
             write_sysprompt(root, "# Describe the scene.")
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
+        from testing_fixtures import create_test_changes
+
+        changes = create_test_changes()
         self._assert_drops_in_flight_request(
-            lambda root, should_cancel: run_auto_caption_job(root, should_cancel=should_cancel),
+            lambda root, should_cancel: run_auto_caption_job(
+                root, should_cancel=should_cancel, changes=changes
+            ),
             folder_setup,
             "dataforge.platform.model_server.client.create_openai_client",
         )
 
     def test_verify_captions_cancels_without_waiting_for_the_model(self) -> None:
         from dataforge.modules.captions.operations.verify_captions import run_verify_captions_job
+        from testing_fixtures import create_test_changes
+
+        changes = create_test_changes()
 
         def folder_setup(root) -> None:
             write_txt_caption(write_media(root, "photo.png"), "A caption to verify.")
 
         self._assert_drops_in_flight_request(
-            lambda root, should_cancel: run_verify_captions_job(root, should_cancel=should_cancel),
+            lambda root, should_cancel: run_verify_captions_job(
+                root, should_cancel=should_cancel, changes=changes
+            ),
             folder_setup,
             "dataforge.platform.model_server.client.create_openai_client",
         )
 
     def test_abandoned_caption_leaves_the_draft_sidecar_untouched(self) -> None:
         from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
+        from testing_fixtures import create_test_changes
 
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             write_sysprompt(root, "# Describe the scene.")
             media = write_media(root, "photo.png")
@@ -160,7 +172,7 @@ class CancelWhileWaitingTests(unittest.TestCase):
 
             def run() -> None:
                 try:
-                    run_auto_caption_job(root, should_cancel=cancelled.is_set)
+                    run_auto_caption_job(root, should_cancel=cancelled.is_set, changes=changes)
                 finally:
                     job_finished.set()
 
@@ -186,11 +198,15 @@ class UnreadableCaptionTests(unittest.TestCase):
         from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
         from dataforge.modules.captions.operations.edit_captions import run_edit_captions_job
         from dataforge.modules.captions.operations.verify_captions import run_verify_captions_job
+        from testing_fixtures import create_test_changes
 
+        changes = create_test_changes()
         jobs = {
-            "auto_caption": run_auto_caption_job,
-            "verify_captions": run_verify_captions_job,
-            "edit_captions": lambda root: run_edit_captions_job(root, instruction="Shorten it."),
+            "auto_caption": lambda root: run_auto_caption_job(root, changes=changes),
+            "verify_captions": lambda root: run_verify_captions_job(root, changes=changes),
+            "edit_captions": lambda root: run_edit_captions_job(
+                root, instruction="Shorten it.", changes=changes
+            ),
         }
         for name, run in jobs.items():
             with (
@@ -405,7 +421,9 @@ class ModelClientScopeTests(unittest.TestCase):
                 write_sysprompt(root, "# Describe the scene.")
                 write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
-                run(root)
+                from testing_fixtures import create_test_changes
+
+                run(root, changes=create_test_changes())
 
                 self.assertEqual(client.close_count, 1)
 

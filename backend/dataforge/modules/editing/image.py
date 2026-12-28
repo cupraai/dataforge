@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from dataforge.assets.changes import FileChange, current_changes
+from dataforge.assets.changes import Changes, FileChange
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.engine.operation import (
@@ -243,20 +244,24 @@ def describe_edited(
     )
 
 
-def apply_image_edit(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
+def apply_image_edit(media: Path, spec: ImageEditSpec, *, changes: Changes) -> ImageEditResponse:
     """On failure the live file is left byte-identical."""
-    with current_changes().begin([media], "render", direction="replace") as change:
-        return _apply_claimed(media, spec, change=change)
+    with changes.begin([media], "render", direction="replace") as change:
+        return _apply_claimed(media, spec, claims=changes.claims, change=change)
 
 
 def _apply_claimed(
-    media: Path, spec: ImageEditSpec, *, change: FileChange | None = None
+    media: Path,
+    spec: ImageEditSpec,
+    *,
+    claims: ClaimRegistry,
+    change: FileChange | None = None,
 ) -> ImageEditResponse:
     suffix = resolve_image_format(media)
     # Before `staged_edit`, which would keep a backup of a file that is never edited.
     refuse_animated_webp(original_path_for(media))
 
-    with staged_edit(media, change=change) as edit:
+    with staged_edit(media, claims=claims, change=change) as edit:
         # An adopted replacement has no saved fills left.
         saved = read_image_edit_spec(media)
         # The live file, not the original, so metadata stripped since the last edit stays gone.
@@ -286,9 +291,9 @@ def _apply_claimed(
     return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
-def revert_image_edit(media: Path) -> ImageEditResponse:
-    with current_changes().begin([media], "render", direction="replace") as change:
-        reverted = restore_backup(media, change=change)
+def revert_image_edit(media: Path, *, changes: Changes) -> ImageEditResponse:
+    with changes.begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, claims=changes.claims, change=change)
 
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)
 
@@ -314,9 +319,9 @@ def _run_image_edit_direct(
 ) -> RunResult:
     assert scope.files
     media = scope.files[0]
-    active_changes = ctx.changes if ctx.changes is not None else current_changes()
-    with active_changes.begin([media], "render", run_id=ctx.run_id, direction="replace") as change:
-        response = _apply_claimed(media, settings, change=change)
+    assert ctx.changes is not None
+    with ctx.changes.begin([media], "render", run_id=ctx.run_id, direction="replace") as change:
+        response = _apply_claimed(media, settings, claims=ctx.changes.claims, change=change)
     return RunResult(total=1, processed=1, stats={"success": 1}, details=response)
 
 

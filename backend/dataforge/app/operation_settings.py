@@ -21,6 +21,7 @@ from dataforge.modules.generation.operation_settings import (
 )
 from dataforge.modules.generation.wire import ComfyRunSettingsResponse
 from dataforge.modules.review import operation_settings as review_settings
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import preference_folder_key
 from dataforge.platform.preferences import FolderScopedPreference
 
@@ -54,19 +55,21 @@ _STORES: dict[str, FolderScopedPreference] = {
 }
 
 
-def get_automation_settings(*, folder_path: str) -> AutomationSettingsResponse:
+def get_automation_settings(db: Database, *, folder_path: str) -> AutomationSettingsResponse:
     folder_key = preference_folder_key(folder_path)
     return AutomationSettingsResponse(
         folder_path=folder_key,
-        comfy_run=ComfyRunSettingsResponse(**get_comfy_run_settings_payload(folder_key)),
-        **{job_type: store.get(folder_key) for job_type, store in _STORES.items()},
+        comfy_run=ComfyRunSettingsResponse(**get_comfy_run_settings_payload(db, folder_key)),
+        **{job_type: store.get(db, folder_key) for job_type, store in _STORES.items()},
     )
 
 
-def remember_job_settings(job_type: str, body: BaseModel, *, folder_path: str) -> None:
+def remember_job_settings(
+    db: Database, job_type: str, body: BaseModel, *, folder_path: str
+) -> None:
     """Job types with no registered model are skipped."""
     if job_type == COMFY_RUN_JOB_TYPE:
-        remember_comfy_run_settings(body, preference_folder_key(folder_path))
+        remember_comfy_run_settings(db, body, preference_folder_key(folder_path))
         return
 
     model = JOB_SETTINGS_MODELS.get(job_type)
@@ -74,17 +77,17 @@ def remember_job_settings(job_type: str, body: BaseModel, *, folder_path: str) -
         return
 
     settings = model.model_validate(body.model_dump(include=set(model.model_fields)))
-    _STORES[job_type].save(preference_folder_key(folder_path), settings)
+    _STORES[job_type].save(db, preference_folder_key(folder_path), settings)
 
 
 def _folder_stores() -> list[FolderScopedPreference]:
     return [*_STORES.values(), COMFY_FOLDER_STORE]
 
 
-def remembered_folder_count() -> int:
-    return len(set().union(*(store.folder_keys() for store in _folder_stores())))
+def remembered_folder_count(db: Database) -> int:
+    return len(set().union(*(store.folder_keys(db) for store in _folder_stores())))
 
 
-def forget_folder_settings() -> None:
+def forget_folder_settings(db: Database) -> None:
     for store in _folder_stores():
-        store.forget_folders()
+        store.forget_folders(db)

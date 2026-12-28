@@ -9,13 +9,8 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
-from dataforge.assets.companions import (
-    media_group_paths,
-    publish_leftover_paths,
-    shared_stem_paths,
-)
 from dataforge.assets.constants import VIDEO_EXTENSIONS
 from dataforge.assets.probe.scene_detect import (
     ANALYSIS_FRAME_BYTES,
@@ -231,9 +226,9 @@ def earlier_clips(output_dir: Path, stem: str) -> list[Path]:
     return sorted(entry for entry in entries if pattern.fullmatch(entry.name) and entry.is_file())
 
 
-def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> None:
+def _sweep_temp_files(output_dir: Path, *, changes: Changes) -> None:
     # Registered leftover rules are anchored at the dataset root (`folder/clips`).
-    (changes if changes is not None else current_changes()).sweep(output_dir.parent)
+    changes.sweep(output_dir.parent)
 
 
 def split_file(
@@ -244,7 +239,7 @@ def split_file(
     ffmpeg: str,
     stem: str | None = None,
     should_cancel: ShouldCancel | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
 ) -> int:
     """Write ``<stem>_001.mp4`` on into ``output_dir``; returns how many were kept."""
@@ -274,7 +269,12 @@ def split_file(
         output_dir / f"{stem}_{number:03d}{CLIP_EXTENSION}" for number in range(1, len(temps) + 1)
     ]
     final_keys = {os.path.normcase(os.path.abspath(path)) for path in finals}
-    claimed = [source, *(path for clip in old_clips for path in media_group_paths(clip)), *finals]
+    companions = changes.companions
+    claimed = [
+        source,
+        *(path for clip in old_clips for path in companions.media_group_paths(clip)),
+        *finals,
+    ]
     stales = [
         final.with_name(f"{final.stem}{SPLIT_STALE_MARKER}{CLIP_EXTENSION}") for final in finals
     ]
@@ -282,9 +282,9 @@ def split_file(
     trash_paths: list[Path] = []
     seen_trash: set[str] = set()
     for clip in old_clips:
-        shared = shared_stem_paths(clip)
-        related = [path for path in media_group_paths(clip)[1:] if path not in shared]
-        related.extend(publish_leftover_paths(clip))
+        shared = companions.shared_stem_paths(clip)
+        related = [path for path in companions.media_group_paths(clip)[1:] if path not in shared]
+        related.extend(companions.publish_leftover_paths(clip))
         candidates = (
             related if os.path.normcase(os.path.abspath(clip)) in final_keys else [clip, *related]
         )
@@ -294,9 +294,8 @@ def split_file(
                 seen_trash.add(key)
                 trash_paths.append(path)
 
-    active_changes = changes if changes is not None else current_changes()
     # Open Changes before ffmpeg so mid-encode crashes sweep clips/*.split-tmp-*.
-    with active_changes.begin(claimed, "export", run_id=run_id, direction="replace") as change:
+    with changes.begin(claimed, "export", run_id=run_id, direction="replace") as change:
         try:
             for piece, temp in zip(kept, temps, strict=True):
                 run_ffmpeg(
@@ -325,7 +324,7 @@ def split_file(
             for path in trash_paths:
                 change.trash(path, trasher=delete_path)
             for clip in old_clips:
-                forget_star(clip)
+                forget_star(changes.db, clip)
         finally:
             for temp in temps:
                 unlink_quietly(temp)
@@ -340,7 +339,7 @@ def run_split_video_job(
     should_cancel: ShouldCancel | None = None,
     ffmpeg: str | None = None,
     selected_paths: list[Path] | None = None,
-    changes: Changes | None = None,
+    changes: Changes,
     run_id: str | None = None,
     **settings: object,
 ) -> dict[str, object]:
@@ -487,6 +486,7 @@ def _run_split_video(
     settings: SplitVideoJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_split_video_job(
         scope.folder,
         on_progress=ctx.on_progress,
@@ -520,10 +520,12 @@ def verdict_split_video(stats: RunStats, _generates: bool) -> Verdict:
 
 SPLIT_VIDEO_MEMORY: SettingsMemory[SplitVideoJobSettings] = SettingsMemory(
     response=SplitVideoJobSettings,
-    load=lambda folder_key: SETTINGS_STORES["split_video"].get(folder_key),
-    save=lambda folder_key, settings: SETTINGS_STORES["split_video"].save(folder_key, settings),
-    folder_keys=lambda: SETTINGS_STORES["split_video"].folder_keys(),
-    forget_folders=lambda: SETTINGS_STORES["split_video"].forget_folders(),
+    load=lambda db, folder_key: SETTINGS_STORES["split_video"].get(db, folder_key),
+    save=lambda db, folder_key, settings: SETTINGS_STORES["split_video"].save(
+        db, folder_key, settings
+    ),
+    folder_keys=lambda db: SETTINGS_STORES["split_video"].folder_keys(db),
+    forget_folders=lambda db: SETTINGS_STORES["split_video"].forget_folders(db),
 )
 
 

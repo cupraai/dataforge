@@ -9,8 +9,9 @@ from urllib.parse import quote, urlencode
 import httpx
 from PIL import Image
 
-from dataforge.app.api._test_client import client
-from dataforge.engine.manager import job_manager
+from dataforge.app.api._test_client import client, context
+
+job_manager = context.engine
 from dataforge.modules.editing.fill.chain import file_digest, save_result
 from dataforge.modules.editing.fill.test_chain import (
     ResultsFolder,
@@ -45,7 +46,7 @@ class FillRouteCase(ResultsFolder):
         # The worker opens its client after the start request answers.
         comfy = patch(
             "dataforge.modules.editing.fill.operations.open_comfy_client",
-            lambda _t: mock_comfy_client(refused),
+            lambda _t, **_kw: mock_comfy_client(refused),
         )
         comfy.start()
         self.addCleanup(comfy.stop)
@@ -108,11 +109,13 @@ class StartTests(FillRouteCase):
         self.assertEqual(job_manager.list_direct("image_fill"), [])
 
     def test_an_accepted_start_reports_its_operation(self) -> None:
+        from dataforge.app.api._test_client import context
         from dataforge.app.wire import RunProgressEvent
 
         published: list[tuple[list[str], dict]] = []
-        with patch(
-            "dataforge.modules.editing.fill.operations.events.publish_to_tabs",
+        with patch.object(
+            context.events,
+            "publish_to_tabs",
             side_effect=lambda tabs, event: published.append((list(tabs), event)),
         ):
             response = client.post(url(path=str(self.media), tab="tab-fill"), json=self.body())
@@ -150,7 +153,7 @@ class PresetTests(FillRouteCase):
     def test_presets_report_their_availability(self) -> None:
         with patch(
             "dataforge.app.api.image_fills.open_comfy_client",
-            lambda _timeout: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
+            lambda _timeout, **_kw: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
         ):
             response = client.get(url("/presets"))
 

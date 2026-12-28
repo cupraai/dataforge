@@ -8,7 +8,7 @@ isolate_test_database()
 
 from dataforge.assets.constants import SYSPROMPT_FILENAME
 from dataforge.modules.captions.sysprompt import load_sysprompt, save_sysprompt, validate_sysprompt
-from testing_fixtures import TempMediaFolder, write_sysprompt
+from testing_fixtures import TempMediaFolder, get_test_context, write_sysprompt
 
 
 class SyspromptValidationTests(unittest.TestCase):
@@ -47,7 +47,9 @@ class SyspromptValidationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             path = write_sysprompt(root, "# Instructions\n\nDescribe the scene.\n")
             with self.assertRaisesRegex(ValueError, "heading"):
-                save_sysprompt(root, "Plain text without a heading.")
+                save_sysprompt(
+                    root, "Plain text without a heading.", changes=get_test_context().changes
+                )
             self.assertEqual(
                 path.read_text(encoding="utf-8"), "# Instructions\n\nDescribe the scene.\n"
             )
@@ -59,5 +61,5 @@ class SyspromptValidationTests(unittest.TestCase):
             child.mkdir()
             (child / SYSPROMPT_FILENAME).write_text("Plain text.", encoding="utf-8")
             self.assertIsNone(load_sysprompt(child))
-            save_sysprompt(child, " ")
+            save_sysprompt(child, " ", changes=get_test_context().changes)
             self.assertEqual(load_sysprompt(child), "# Instructions\n\nDescribe the scene.")

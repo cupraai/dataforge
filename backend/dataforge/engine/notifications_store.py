@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from dataforge.platform.db import Database, get_connection
+from dataforge.platform.db import Database
 
 #: Older rows are dropped on write.
 MAX_NOTIFICATIONS = 50
@@ -30,9 +30,9 @@ _PLACEHOLDERS = ", ".join("?" for _ in _COLUMN_NAMES)
 _NEWEST_FIRST = "ORDER BY created_at DESC, rowid DESC"
 
 
-def init_notifications_table() -> None:
+def init_notifications_table(db: Database) -> None:
     columns = ", ".join(f"{name} {definition}" for name, definition in _NOTIFICATION_SCHEMA)
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.execute(f"CREATE TABLE IF NOT EXISTS notifications ({columns})")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC)"
@@ -41,7 +41,7 @@ def init_notifications_table() -> None:
 
 
 def register_tables(db: Database) -> None:
-    db.register_table("notifications", init_notifications_table)
+    db.register_table("notifications", lambda: init_notifications_table(db))
 
 
 def _row_to_dict(row: tuple[object, ...]) -> dict[str, object]:
@@ -56,6 +56,7 @@ def _collapses_into(row: tuple[object, ...], message: str, variant: str, source:
 
 
 def insert_notification(
+    db: Database,
     *,
     message: str,
     variant: str,
@@ -65,7 +66,7 @@ def insert_notification(
     """Collapses an immediate repeat and trims to the newest 50."""
     now = datetime.now(tz=UTC).isoformat()
 
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         # Acquire the write lock upfront so concurrent inserts wait instead of failing SQLITE_BUSY.
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -103,8 +104,8 @@ def insert_notification(
     return _row_to_dict(row)
 
 
-def list_notifications() -> list[dict[str, object]]:
-    with get_connection() as conn:
+def list_notifications(db: Database) -> list[dict[str, object]]:
+    with db.get_connection() as conn:
         rows = conn.execute(
             f"SELECT {_COLUMNS} FROM notifications {_NEWEST_FIRST} LIMIT ?",
             (MAX_NOTIFICATIONS,),
@@ -112,15 +113,15 @@ def list_notifications() -> list[dict[str, object]]:
     return [_row_to_dict(row) for row in rows]
 
 
-def mark_all_read() -> None:
+def mark_all_read(db: Database) -> None:
     now = datetime.now(tz=UTC).isoformat()
-    with get_connection() as conn:
+    with db.get_connection() as conn:
         conn.execute("UPDATE notifications SET read_at = ? WHERE read_at IS NULL", (now,))
         conn.commit()
 
 
-def prune_notifications(days: int) -> int:
-    with get_connection() as conn:
+def prune_notifications(db: Database, days: int) -> int:
+    with db.get_connection() as conn:
         cursor = conn.execute(
             "DELETE FROM notifications WHERE julianday(created_at) < julianday('now', ?)",
             (f"-{days} days",),
@@ -129,12 +130,8 @@ def prune_notifications(days: int) -> int:
     return cursor.rowcount
 
 
-def delete_all_notifications() -> int:
-    with get_connection() as conn:
+def delete_all_notifications(db: Database) -> int:
+    with db.get_connection() as conn:
         cursor = conn.execute("DELETE FROM notifications")
         conn.commit()
     return cursor.rowcount
-
-
-def clear_notifications_for_tests() -> None:
-    delete_all_notifications()

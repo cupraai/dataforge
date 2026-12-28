@@ -18,6 +18,7 @@ import openai
 from dataforge.platform.model_server.chat_template import supported_thinking, template_thinking
 from dataforge.platform.model_server.client import ModelSettings, model_client
 from dataforge.platform.model_server.settings import get_openai_model
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
 logger = logging.getLogger(__name__)
@@ -139,11 +140,15 @@ def model_session(
     thinking: str,
     preserve_thinking: bool,
     on_thinking: ThinkingObserver | None = None,
+    app_settings: EffectiveSettings | None = None,
 ) -> Generator[tuple[Any, ModelSettings]]:
     """A job's client, and the settings each of its requests sends."""
-    resolved_model = model if model is not None else get_openai_model()
-    with model_client() as client:
+    resolved_model = model if model is not None else get_openai_model(app_settings)
+    with model_client(app_settings) as client:
         resolved = resolve_thinking(client, thinking, model=resolved_model)
         if on_thinking is not None:
             on_thinking(resolved)
-        yield client, ModelSettings(resolved_model, resolved, preserve_thinking)
+        yield (
+            client,
+            ModelSettings(resolved_model, resolved, preserve_thinking, app_settings=app_settings),
+        )

@@ -39,7 +39,7 @@ def write_app_settings(
     if _COMFY_STATUS_KEYS & changed:
         context.service_status.invalidate("comfy")
     if _RETENTION_KEYS & changed:
-        tasks.add_task(prune_history)
+        tasks.add_task(prune_history, context.engine, context.notifications, context.settings)
     return settings
 
 
@@ -62,7 +62,11 @@ def probe_settings_service(
     context: AppContext = Depends(get_context),
 ) -> ServiceProbeResponse:
     try:
-        result = probe_service(body, probe_fizgig_fn=context.training.probe_fizgig)
+        result = probe_service(
+            body,
+            settings=context.settings.effective(),
+            probe_fizgig_fn=context.training.probe_fizgig,
+        )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=f"URL {error}.") from error
     _record_probe_result(context, body, reachable=result.reachable)

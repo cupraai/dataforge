@@ -2,10 +2,9 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_video
-from dataforge.assets.claims import cancel
+from dataforge.app.context import ContextDep
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.video import probe_source
-from dataforge.engine.manager import job_manager
 from dataforge.modules.editing.color.auto import suggest_video_adjust
 from dataforge.modules.editing.video import (
     FFMPEG_MISSING_MESSAGE,
@@ -48,6 +47,7 @@ def read_video_edit(
 
 @router.post("/media/video-edit", response_model=VideoEditResponse)
 def edit_video(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video file"),
     tab: str = Query("", description="Client tab id, so progress reaches the right stream"),
     body: VideoEditSpec = ...,
@@ -68,7 +68,7 @@ def edit_video(
     )
 
     try:
-        result = job_manager.run_and_wait(
+        result = context.engine.run_and_wait(
             VIDEO_EDIT_DIRECT_OPERATION_ID, media, request, tab=tab or None
         )
         if not isinstance(result.details, VideoEditResponse):
@@ -102,23 +102,25 @@ def auto_adjust_video(
 
 @router.post("/media/video-edit/cancel", status_code=204)
 def cancel_video_edit(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video file"),
 ) -> Response:
     """Silent when there is none; cancels both direct edits and job renders."""
     media = resolve_editable_video(path)
-    job_manager.cancel_target(media, operation_id=VIDEO_EDIT_DIRECT_OPERATION_ID)
-    cancel(media, "render")
+    context.engine.cancel_target(media, operation_id=VIDEO_EDIT_DIRECT_OPERATION_ID)
+    context.claims.cancel(media, "render")
 
     return Response(status_code=204)
 
 
 @router.post("/media/video-edit/revert", response_model=VideoEditResponse)
 def revert_video(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video file"),
 ) -> VideoEditResponse:
     media = resolve_editable_video(path)
 
     try:
-        return revert_video_edit(media)
+        return revert_video_edit(media, changes=context.changes)
     except (ValueError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS) from exc

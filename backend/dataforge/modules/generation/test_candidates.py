@@ -35,11 +35,16 @@ from dataforge.modules.generation.constants import COMFY_TEMP_SUFFIX
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from testing_fixtures import (
     claimed_elsewhere,
+    get_test_context,
     make_png_bytes,
     playable_video_bytes,
     write_jpeg,
     write_mp4_video,
 )
+
+
+def _changes():
+    return get_test_context().changes
 
 
 def write_image(path: Path, size: tuple[int, int], colour: str) -> Path:
@@ -83,7 +88,7 @@ class CandidateFolder:
 
         if staged:
             self.candidate = write_image(candidate_write_path(self.media), (64, 64), "blue")
-            write_candidate_sidecar(self.candidate, sidecar())
+            write_candidate_sidecar(self.candidate, sidecar(), changes=_changes())
         else:
             self.candidate = candidate_write_path(self.media)
 
@@ -109,7 +114,7 @@ class CandidatePathTests(unittest.TestCase):
             media = write_image(folder / "photo.jpg", (32, 32), "red")
             write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
 
-            response = accept_candidate(media)
+            response = accept_candidate(media, changes=_changes())
 
             published = folder / "photo.png"
             self.assertFalse(media.exists())
@@ -125,11 +130,14 @@ class CandidatePathTests(unittest.TestCase):
             media = write_image(folder / "photo.jpg", (32, 32), "red")
             write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
             starred_us = 1_700_000_000_000_000
-            set_star_times({media: starred_us})
+            set_star_times(get_test_context().db, {media: starred_us})
 
-            accept_candidate(media)
+            accept_candidate(media, changes=_changes())
 
-            self.assertEqual(folder_star_times(folder), {star_name_key("photo.png"): starred_us})
+            self.assertEqual(
+                folder_star_times(get_test_context().db, folder),
+                {star_name_key("photo.png"): starred_us},
+            )
 
     def test_accepting_carries_findings_onto_the_new_filename(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -140,7 +148,7 @@ class CandidatePathTests(unittest.TestCase):
             (folder / "photo.jpg.duplicate.json").write_text("{}", encoding="utf-8")
             write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
 
-            accept_candidate(media)
+            accept_candidate(media, changes=_changes())
 
             # Caption is stem-based, so it already belongs to photo.png untouched.
             self.assertTrue((folder / "photo.txt").is_file())
@@ -162,7 +170,7 @@ class CandidatePathTests(unittest.TestCase):
                 make_png_bytes(text_chunks={"prompt": '{"1": {"class_type": "Upscale"}}'})
             )
 
-            accept_candidate(media, keep_metadata=True)
+            accept_candidate(media, keep_metadata=True, changes=_changes())
 
             with Image.open(folder / "photo.png") as opened:
                 self.assertEqual(opened.getexif()[0x010E], "A lake at dawn")
@@ -178,7 +186,7 @@ class CandidatePathTests(unittest.TestCase):
             candidate.write_bytes(make_png_bytes(text_chunks={"prompt": "{}"}))
             expected = candidate.read_bytes()
 
-            accept_candidate(folder / "photo.jpg")
+            accept_candidate(folder / "photo.jpg", changes=_changes())
 
             self.assertEqual((folder / "photo.png").read_bytes(), expected)
 
@@ -190,7 +198,7 @@ class CandidatePathTests(unittest.TestCase):
             candidate = write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
 
             with self.assertRaisesRegex(ValueError, "Keep original metadata"):
-                accept_candidate(media, keep_metadata=True)
+                accept_candidate(media, keep_metadata=True, changes=_changes())
 
             self.assertEqual(media.read_bytes(), b"not really a jpeg")
             self.assertTrue(candidate.is_file())
@@ -226,9 +234,9 @@ class VideoCandidateTests(unittest.TestCase):
             staging.mkdir()
             candidate = staging / "clip.mp4"
             candidate.write_bytes(playable_video_bytes())
-            write_candidate_sidecar(candidate, sidecar(source_name="clip.mov"))
+            write_candidate_sidecar(candidate, sidecar(source_name="clip.mov"), changes=_changes())
 
-            response = accept_candidate(source)
+            response = accept_candidate(source, changes=_changes())
 
             self.assertTrue(response.accepted)
             self.assertFalse(source.exists())
@@ -252,9 +260,11 @@ class VideoCandidateTests(unittest.TestCase):
                 staging.mkdir()
                 candidate = staging / "clip.mp4"
                 candidate.write_bytes(playable_video_bytes())
-                write_candidate_sidecar(candidate, sidecar(source_name=source_name))
+                write_candidate_sidecar(
+                    candidate, sidecar(source_name=source_name), changes=_changes()
+                )
 
-                accept_candidate(source)
+                accept_candidate(source, changes=_changes())
 
                 self.assertFalse(source.exists())
                 self.assertTrue((folder / published_name).is_file())
@@ -271,10 +281,10 @@ class VideoCandidateTests(unittest.TestCase):
             staging.mkdir()
             candidate = staging / "clip.mp4"
             candidate.write_bytes(_zero_mdat_tail(playable_video_bytes(duration=10)))
-            write_candidate_sidecar(candidate, sidecar(source_name="clip.mp4"))
+            write_candidate_sidecar(candidate, sidecar(source_name="clip.mp4"), changes=_changes())
 
             with self.assertRaises(ValueError):
-                accept_candidate(source)
+                accept_candidate(source, changes=_changes())
 
             self.assertEqual(source.read_bytes(), original)
             self.assertTrue(candidate.is_file())
@@ -290,7 +300,7 @@ class VideoCandidateTests(unittest.TestCase):
             write_mp4_video(staging, "clip.mp4")
 
             with self.assertRaises(ValueError) as caught:
-                accept_candidate(source)
+                accept_candidate(source, changes=_changes())
 
             self.assertIn("unreverted edit", str(caught.exception))
 
@@ -303,7 +313,7 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
             backup_path_for(fixture.media).write_bytes(b"pre-edit original")
             edit_spec_path(fixture.media).write_text("{}", encoding="utf-8")
 
-            response = accept_candidate(fixture.media, discard_edit=True)
+            response = accept_candidate(fixture.media, discard_edit=True, changes=_changes())
 
             self.assertTrue(response.accepted)
             self.assertFalse(backup_path_for(fixture.media).exists())
@@ -313,7 +323,7 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
 
     def test_discarding_is_harmless_when_there_is_no_edit(self) -> None:
         with CandidateFolder() as fixture:
-            response = accept_candidate(fixture.media, discard_edit=True)
+            response = accept_candidate(fixture.media, discard_edit=True, changes=_changes())
 
             self.assertTrue(response.accepted)
 
@@ -325,7 +335,7 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
             backup.write_bytes(b"pre-edit original")
 
             with self.assertRaises(ValueError):
-                accept_candidate(fixture.media, discard_edit=True)
+                accept_candidate(fixture.media, discard_edit=True, changes=_changes())
 
             self.assertTrue(backup.is_file())
 
@@ -342,7 +352,9 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
                 side_effect=ValueError("Could not keep the original metadata"),
             ):
                 with self.assertRaises(ValueError):
-                    accept_candidate(fixture.media, discard_edit=True, keep_metadata=True)
+                    accept_candidate(
+                        fixture.media, discard_edit=True, keep_metadata=True, changes=_changes()
+                    )
 
             self.assertEqual(backup.read_bytes(), b"pre-edit original")
             self.assertTrue(spec.is_file())
@@ -353,7 +365,7 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
 class AcceptCandidateTests(unittest.TestCase):
     def test_accepting_publishes_the_candidate_over_the_original(self) -> None:
         with CandidateFolder() as fixture:
-            response = accept_candidate(fixture.media)
+            response = accept_candidate(fixture.media, changes=_changes())
 
             self.assertTrue(response.accepted)
             # The candidate's pixels are now the file's, with no copy or temp files left behind.
@@ -366,11 +378,11 @@ class AcceptCandidateTests(unittest.TestCase):
 
     def test_a_second_accept_publishes_over_the_first(self) -> None:
         with CandidateFolder() as fixture:
-            accept_candidate(fixture.media)
+            accept_candidate(fixture.media, changes=_changes())
 
             write_image(fixture.candidate, (128, 128), "green")
-            write_candidate_sidecar(fixture.candidate, sidecar())
-            accept_candidate(fixture.media)
+            write_candidate_sidecar(fixture.candidate, sidecar(), changes=_changes())
+            accept_candidate(fixture.media, changes=_changes())
 
             with Image.open(fixture.media) as opened:
                 self.assertEqual(opened.size, (128, 128))
@@ -382,7 +394,7 @@ class AcceptCandidateTests(unittest.TestCase):
             backup_path_for(fixture.media).write_bytes(b"the untouched original")
 
             with self.assertRaises(ValueError) as caught:
-                accept_candidate(fixture.media)
+                accept_candidate(fixture.media, changes=_changes())
 
             self.assertIn("in the editor", str(caught.exception))
             # Nothing moved.
@@ -393,13 +405,13 @@ class AcceptCandidateTests(unittest.TestCase):
     def test_accepting_without_a_candidate_is_a_missing_candidate(self) -> None:
         with CandidateFolder(staged=False) as fixture:
             with self.assertRaises(NoCandidateError):
-                accept_candidate(fixture.media)
+                accept_candidate(fixture.media, changes=_changes())
 
 
 class RejectCandidateTests(unittest.TestCase):
     def test_rejecting_discards_the_candidate_and_leaves_the_image_alone(self) -> None:
         with CandidateFolder() as fixture:
-            response = reject_candidate(fixture.media)
+            response = reject_candidate(fixture.media, changes=_changes())
 
             self.assertFalse(response.accepted)
             self.assertFalse(fixture.candidate.is_file())
@@ -410,19 +422,19 @@ class RejectCandidateTests(unittest.TestCase):
     def test_rejecting_nothing_is_a_missing_candidate(self) -> None:
         with CandidateFolder(staged=False) as fixture:
             with self.assertRaises(NoCandidateError):
-                reject_candidate(fixture.media)
+                reject_candidate(fixture.media, changes=_changes())
 
     def test_rejecting_discards_a_candidate_whose_source_is_gone(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             folder = Path(raw)
             media = write_image(folder / "photo.jpg", (32, 32), "red")
             candidate = write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
-            write_candidate_sidecar(candidate, sidecar())
+            write_candidate_sidecar(candidate, sidecar(), changes=_changes())
             media.unlink()
 
             # The review queue keys orphans by the staged name: the jpg is gone.
             reconstructed = folder / "photo.png"
-            response = reject_candidate(reconstructed)
+            response = reject_candidate(reconstructed, changes=_changes())
 
             self.assertFalse(response.accepted)
             self.assertEqual(response.path, str(reconstructed))
@@ -436,7 +448,7 @@ class RejectCandidateTests(unittest.TestCase):
             candidate = write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
             media.unlink()
 
-            response = reject_candidate(media)
+            response = reject_candidate(media, changes=_changes())
 
             self.assertFalse(response.accepted)
             self.assertFalse(candidate.is_file())
@@ -448,22 +460,20 @@ class SettleClaimTests(unittest.TestCase):
         with CandidateFolder() as fixture:
             with claimed_elsewhere(fixture.media, activity="settle"):
                 with self.assertRaises(MediaBusyError):
-                    accept_candidate(fixture.media)
+                    accept_candidate(fixture.media, changes=_changes())
 
     def test_reject_refuses_when_candidate_is_claimed_and_closes_journal(self) -> None:
-        from dataforge.assets.changes import current_changes
-
         with CandidateFolder() as fixture:
             with claimed_elsewhere(fixture.candidate, activity="stage"):
                 with self.assertRaises(MediaBusyError):
-                    reject_candidate(fixture.media)
+                    reject_candidate(fixture.media, changes=_changes())
 
-            reject_candidate(fixture.media)
+            reject_candidate(fixture.media, changes=_changes())
             self.assertFalse(fixture.candidate.exists())
-            self.assertEqual(current_changes().list_rows(folder=fixture.media.parent), [])
+            self.assertEqual(_changes().list_rows(folder=fixture.media.parent), [])
 
     def test_same_extension_accept_crash_with_stale_finishes_forward(self) -> None:
-        from dataforge.assets.changes import FileStamp, current_changes, os_volume_id, stamp_file
+        from dataforge.assets.changes import FileStamp, os_volume_id, stamp_file
 
         with CandidateFolder() as fixture:
             folder = fixture.folder.resolve()
@@ -483,7 +493,7 @@ class SettleClaimTests(unittest.TestCase):
             # Simulate crash right after moving live file to stale before placing staged file.
             media.replace(stale_path)
 
-            changes = current_changes()
+            changes = _changes()
             vol_folder = os_volume_id(folder) or "unknown"
             vol_staging = os_volume_id(staging) or "unknown"
             changes._ensure_table()
@@ -549,7 +559,9 @@ class SettleClaimTests(unittest.TestCase):
 class CandidateStateTests(unittest.TestCase):
     def test_state_reports_the_record_that_produced_the_candidate(self) -> None:
         with CandidateFolder() as fixture:
-            write_candidate_sidecar(fixture.candidate, sidecar(difference_percent=41.5))
+            write_candidate_sidecar(
+                fixture.candidate, sidecar(difference_percent=41.5), changes=_changes()
+            )
             state = describe_candidate_state(fixture.media)
 
             self.assertTrue(state.has_candidate)
@@ -613,7 +625,7 @@ class SweepTests(unittest.TestCase):
             temp.write_bytes(b"partial")
             stale.write_bytes(b"displaced")
 
-            sweep_comfy_temp_files(fixture.folder)
+            sweep_comfy_temp_files(fixture.folder, changes=_changes())
 
             self.assertFalse(temp.exists())
             self.assertFalse(stale.exists())

@@ -19,7 +19,6 @@ from dataforge.assets.companions import (
     PairedNameRule,
     SuffixRule,
     any_media,
-    current_companions,
 )
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
@@ -33,21 +32,20 @@ from dataforge.assets.constants import (
     VIDEO_PROJECT_SUFFIX,
     WATERMARK_DIR_NAME,
 )
-from dataforge.assets.facets import Facet, FacetContext, FacetRegistry, current_facets
+from dataforge.assets.facets import Facet, FacetContext, FacetRegistry
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.scan import FolderScan, ScannedEntry, scan_folder
 from dataforge.assets.stars import folder_star_times, star_time, starred_at_text
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import FolderFile
-from dataforge.library.colors import ColorRow, MediaColorStore, current_colors
+from dataforge.library.colors import ColorRow, MediaColorStore
 from dataforge.modules.captions.instructions import find_instruction_file
 from dataforge.modules.captions.operations.backup_captions import has_caption_backup
 from dataforge.modules.captions.sysprompt import load_sysprompt
 from dataforge.modules.timeline.project import is_draft_file
-from dataforge.platform.context import current_service
 from dataforge.platform.files.paths import resolve_path
-from dataforge.platform.revisions import RevisionCounter, current_revisions
+from dataforge.platform.revisions import RevisionCounter
 from dataforge.platform.time_format import format_iso_timestamp, optional_iso_timestamp
 
 MAX_SNAPSHOTS = 512
@@ -263,12 +261,11 @@ def _folder_key(folder: Path) -> str:
     return os.path.normcase(resolved)
 
 
-def _folder_colors(scan: FolderScan, store: MediaColorStore | None = None) -> dict[str, ColorRow]:
-    active = store if store is not None else current_colors()
-    colors = active.folder_color_rows(scan.folder)
+def _folder_colors(scan: FolderScan, store: MediaColorStore) -> dict[str, ColorRow]:
+    colors = store.folder_color_rows(scan.folder)
     gone = colors.keys() - {media.name for media in scan.media}
     if gone:
-        active.forget_media_colors(scan.folder, gone)
+        store.forget_media_colors(scan.folder, gone)
     return colors
 
 
@@ -680,10 +677,10 @@ class SnapshotService:
     def __init__(
         self,
         *,
-        facets: FacetRegistry | None = None,
-        companions: CompanionRegistry | None = None,
-        colors: MediaColorStore | None = None,
-        revisions: RevisionCounter | None = None,
+        facets: FacetRegistry,
+        companions: CompanionRegistry,
+        colors: MediaColorStore,
+        revisions: RevisionCounter,
         max_snapshots: int = MAX_SNAPSHOTS,
         max_history: int = MAX_REVISION_HISTORY,
     ) -> None:
@@ -723,9 +720,7 @@ class SnapshotService:
                         self._key_locks[key] = (cur_lock, count - 1)
 
     def _registry_pair(self) -> tuple[FacetRegistry, CompanionRegistry]:
-        facets = self._facets if self._facets is not None else current_facets()
-        companions = self._companions if self._companions is not None else current_companions()
-        return facets, companions
+        return self._facets, self._companions
 
     def clear(self) -> None:
         with self._lock:
@@ -773,7 +768,7 @@ class SnapshotService:
             companions, facets.tracked_companion_ids()
         )
         folder_colors = _folder_colors(scan, self._colors) if colors is None else colors
-        folder_stars = folder_star_times(scan.folder) if stars is None else stars
+        folder_stars = folder_star_times(self._colors._db, scan.folder) if stars is None else stars
 
         ordered: list[_ItemEntry | None] = [None] * len(media_list)
         to_build: list[
@@ -912,11 +907,7 @@ class SnapshotService:
                 items = [entry.item for entry in entries_list]
                 counts = _counts_from_entries(entries_list)
 
-            revision = (
-                self._revisions.next()
-                if self._revisions is not None
-                else current_revisions().next()
-            )
+            revision = self._revisions.next()
             with self._lock:
                 current_prev = self._snapshots.get(key)
                 if current_prev is not None and current_prev is prev and not shell_changed:
@@ -986,7 +977,11 @@ class SnapshotService:
         snapshot = self.refresh(folder)
         if snapshot is None:
             return empty_summary()
-        stars = folder_star_times(snapshot.scan.folder) if cover_order == "starred" else None
+        stars = (
+            folder_star_times(self._colors._db, snapshot.scan.folder)
+            if cover_order == "starred"
+            else None
+        )
         counts: FolderCounts = {
             "file_count": snapshot.counts["file_count"],
             "captioned_count": snapshot.counts["captioned_count"],
@@ -1020,42 +1015,3 @@ class SnapshotService:
             return SnapshotFolderView(folder, None)
         snapshot = self.refresh(folder)
         return SnapshotFolderView(folder, snapshot)
-
-
-_default_lock = threading.Lock()
-_default_snapshots: SnapshotService | None = None
-_default_snapshots_factory: Callable[[], SnapshotService] | None = None
-
-
-def register_default_snapshots_factory(factory: Callable[[], SnapshotService]) -> None:
-    global _default_snapshots_factory
-    with _default_lock:
-        _default_snapshots_factory = factory
-
-
-def set_default_snapshots(service: SnapshotService | None) -> None:
-    global _default_snapshots
-    with _default_lock:
-        _default_snapshots = service
-
-
-def _fallback_snapshots() -> SnapshotService:
-    global _default_snapshots
-    with _default_lock:
-        if _default_snapshots is not None:
-            return _default_snapshots
-        factory = _default_snapshots_factory
-    built = SnapshotService() if factory is None else factory()
-    with _default_lock:
-        if _default_snapshots is None:
-            _default_snapshots = built
-        return _default_snapshots
-
-
-def current_snapshots() -> SnapshotService:
-    """Return the active :class:`SnapshotService` (from context, else lazy default)."""
-    return current_service("snapshots", _fallback_snapshots)
-
-
-def clear_snapshots_for_tests() -> None:
-    current_snapshots().clear()

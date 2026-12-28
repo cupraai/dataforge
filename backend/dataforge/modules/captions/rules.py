@@ -9,6 +9,7 @@ from typing import Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.constants import CAPTION_RULES_FILENAME
 from dataforge.modules.captions.constants import MAX_RULE_FINDINGS
 from dataforge.modules.captions.instructions import (
@@ -290,8 +291,8 @@ def load_caption_rules_for(folder: Path) -> CaptionRules:
     return parse_caption_rules(text)
 
 
-def save_caption_rules(folder: Path, text: str) -> None:
+def save_caption_rules(folder: Path, text: str, *, changes: Changes) -> None:
     """Blank text removes the file."""
     if text.strip():
         parse_caption_rules(text)
-    save_instruction_file(folder, CAPTION_RULES_FILENAME, text)
+    save_instruction_file(folder, CAPTION_RULES_FILENAME, text, changes=changes)

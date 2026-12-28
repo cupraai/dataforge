@@ -7,8 +7,8 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from dataforge.modules.generation.wire import ComfyPresetsEvent
-from dataforge.platform import events
 from dataforge.platform.comfy.workflows import comfy_presets_fingerprint
+from dataforge.platform.events import EventHub
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ SCAN_SECONDS = 1.0
 IDLE_SECONDS = 2.0
 
 
-async def run_comfy_preset_feed() -> None:
+async def run_comfy_preset_feed(events: EventHub) -> None:
     # Kept while no tab is open: a change meanwhile is announced to the next one.
     seen: str | None = None
 

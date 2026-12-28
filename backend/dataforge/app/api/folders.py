@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from dataforge.app.api.resolve import resolve_folder
-from dataforge.app.context import AppContext, get_context
+from dataforge.app.context import AppContext, ContextDep, get_context
 from dataforge.assets.folders import (
     FolderExplorerError,
     delete_empty_folder,
@@ -102,11 +102,12 @@ def open_folder_in_explorer(
 
 @router.post("/folders/create", response_model=FolderCreateResponse)
 def create_folder(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to parent folder"),
     name: str = Query(..., description="Name for the new subfolder"),
 ) -> FolderCreateResponse:
     parent = resolve_folder(path)
-    created = create_subfolder(parent, name)
+    created = create_subfolder(parent, name, snapshots=context.snapshots)
     return FolderCreateResponse.model_validate(created)
 
 
@@ -116,7 +117,7 @@ def delete_folder(
     context: AppContext = Depends(get_context),
 ) -> FolderDeleteResponse:
     folder = resolve_folder(path)
-    parent, recycled = delete_empty_folder(folder)
+    parent, recycled = delete_empty_folder(folder, trash=context.trash)
     # Otherwise a recreated folder would come back as a favorite.
     context.favorites.remove(str(folder))
     return FolderDeleteResponse(

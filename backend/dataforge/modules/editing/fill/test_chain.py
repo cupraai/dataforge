@@ -18,7 +18,6 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from dataforge.assets import edit_state as edit_sidecars
-from dataforge.assets.companions import media_group_paths
 from dataforge.assets.rename import rename_media_file
 from dataforge.assets.transfer import transfer_media_with_sidecars
 from dataforge.modules.editing import image as image_edit
@@ -43,7 +42,13 @@ from dataforge.modules.editing.fill.chain import (
     sweep_results,
 )
 from dataforge.modules.editing.wire import FillBox, ImageEditSpec, ImageFill
-from testing_fixtures import TempMediaFolder, write_image, write_jpeg
+from testing_fixtures import (
+    TempMediaFolder,
+    create_test_changes,
+    get_test_context,
+    write_image,
+    write_jpeg,
+)
 
 GREY = (128, 128, 128)
 MAGENTA = (255, 0, 255, 255)
@@ -390,6 +395,7 @@ def _fill_for(media: Path, box: FillBox, **kwargs) -> ImageFill:
 
 class ApplyWithFillsTests(ResultsFolder):
     def test_a_kept_fill_renders_under_later_geometry_and_color_without_comfyui(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             media = root / "scene.png"
             Image.new("RGB", (40, 20), GREY).save(media)
@@ -400,7 +406,9 @@ class ApplyWithFillsTests(ResultsFolder):
             with patch(
                 "dataforge.platform.comfy.client.httpx.Client", side_effect=AssertionError("comfy")
             ):
-                image_edit.apply_image_edit(media, ImageEditSpec(fills=[asset.fill], mirror_h=True))
+                image_edit.apply_image_edit(
+                    media, ImageEditSpec(fills=[asset.fill], mirror_h=True), changes=changes
+                )
                 with Image.open(media) as rendered:
                     self.assertEqual(rendered.convert("RGB").getpixel((39, 5)), MAGENTA[:3])
                     self.assertEqual(rendered.convert("RGB").getpixel((0, 5)), GREY)
@@ -408,18 +416,19 @@ class ApplyWithFillsTests(ResultsFolder):
                 # Later edits reuse the archived pixels, even with the temporary result gone.
                 discard_result(media, asset.fill.id)
                 image_edit.apply_image_edit(
-                    media, ImageEditSpec(fills=[asset.fill], rotate=90, scale=0.5)
+                    media, ImageEditSpec(fills=[asset.fill], rotate=90, scale=0.5), changes=changes
                 )
             with Image.open(media) as rendered:
                 self.assertEqual(rendered.size, (10, 20))
                 self.assertEqual(rendered.convert("RGB").getpixel((5, 0)), MAGENTA[:3])
 
     def test_the_archive_follows_the_saved_spec_and_revert_removes_it(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             media = write_image(root, "scene.png", width=40, height=20)
             first = solid_asset(_fill_for(media, FillBox(left=0, top=0, width=10, height=20)))
             save_result(media, first)
-            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill]))
+            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill]), changes=changes)
             archive = edit_sidecars.fill_assets_path(media)
             self.assertTrue(archive.is_file())
 
@@ -433,23 +442,26 @@ class ApplyWithFillsTests(ResultsFolder):
                 color=(0, 255, 0, 255),
             )
             save_result(media, second)
-            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill, second.fill]))
+            image_edit.apply_image_edit(
+                media, ImageEditSpec(fills=[first.fill, second.fill]), changes=changes
+            )
             with zipfile.ZipFile(archive) as opened:
                 self.assertEqual(
                     {name.split("/")[0] for name in opened.namelist()},
                     {first.fill.id, second.fill.id},
                 )
 
-            image_edit.revert_image_edit(media)
+            image_edit.revert_image_edit(media, changes=changes)
             self.assertFalse(archive.exists())
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
 
     def test_a_failed_publish_leaves_the_saved_edit_reopenable(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             media = write_image(root, "scene.png", width=40, height=20)
             first = solid_asset(_fill_for(media, FillBox(left=0, top=0, width=10, height=20)))
             save_result(media, first)
-            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill]))
+            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill]), changes=changes)
             discard_result(media, first.fill.id)
             published = media.read_bytes()
 
@@ -457,27 +469,31 @@ class ApplyWithFillsTests(ResultsFolder):
                 "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("disk full")
             ):
                 with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90), changes=changes)
 
             self.assertEqual(media.read_bytes(), published)
             saved = image_edit.read_image_edit_spec(media)
             assert saved is not None
             self.assertEqual(saved.fills, [first.fill])
             # Its pixels are still there to render from.
-            image_edit.apply_image_edit(media, ImageEditSpec(fills=[first.fill], rotate=180))
+            image_edit.apply_image_edit(
+                media, ImageEditSpec(fills=[first.fill], rotate=180), changes=changes
+            )
 
     def test_a_missing_fill_fails_the_apply_and_keeps_the_live_file(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             media = write_image(root, "scene.png", width=40, height=20)
             before = media.read_bytes()
             fill = _fill_for(media, FillBox(left=0, top=0, width=10, height=20))
 
             with self.assertRaises(FillUnavailableError):
-                image_edit.apply_image_edit(media, ImageEditSpec(fills=[fill]))
+                image_edit.apply_image_edit(media, ImageEditSpec(fills=[fill]), changes=changes)
 
             self.assertEqual(media.read_bytes(), before)
 
     def test_fills_are_drawn_in_the_oriented_frame(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             # Stored 40 x 20 and turned a quarter by EXIF: the editor sees 20 x 40.
             media = write_jpeg(
@@ -487,7 +503,7 @@ class ApplyWithFillsTests(ResultsFolder):
             asset = solid_asset(fill, color=(255, 255, 255, 255))
             save_result(media, asset)
 
-            image_edit.apply_image_edit(media, ImageEditSpec(fills=[fill]))
+            image_edit.apply_image_edit(media, ImageEditSpec(fills=[fill]), changes=changes)
 
             with Image.open(media) as rendered:
                 upright = rendered.convert("RGB")
@@ -497,27 +513,32 @@ class ApplyWithFillsTests(ResultsFolder):
 
 
 class RelatedFileTests(ResultsFolder):
+    def setUp(self) -> None:
+        super().setUp()
+        self.changes = create_test_changes()
+
     def _edited(self, root: Path, name: str) -> Path:
         media = write_image(root, name, width=40, height=20)
         asset = solid_asset(_fill_for(media, FillBox(left=0, top=0, width=10, height=20)))
         save_result(media, asset)
-        image_edit.apply_image_edit(media, ImageEditSpec(fills=[asset.fill]))
+        image_edit.apply_image_edit(media, ImageEditSpec(fills=[asset.fill]), changes=self.changes)
         return media
 
     def test_same_stem_siblings_never_share_fill_pixels(self) -> None:
+        companions = get_test_context().companions
         with TempMediaFolder() as root:
             png = self._edited(root, "scene.png")
             jpg = write_image(root, "scene.jpg")
 
-            self.assertIn(edit_sidecars.fill_assets_path(png), media_group_paths(png))
-            self.assertNotIn(edit_sidecars.fill_assets_path(png), media_group_paths(jpg))
+            self.assertIn(edit_sidecars.fill_assets_path(png), companions.media_group_paths(png))
+            self.assertNotIn(edit_sidecars.fill_assets_path(png), companions.media_group_paths(jpg))
             self.assertFalse(edit_sidecars.fill_assets_path(jpg).exists())
 
     def test_rename_takes_the_archive_and_the_edit_still_reopens(self) -> None:
         with TempMediaFolder() as root:
             media = self._edited(root, "scene.png")
 
-            rename_media_file(media, "renamed")
+            rename_media_file(media, "renamed", changes=self.changes)
 
             renamed = root / "renamed.png"
             self.assertTrue(edit_sidecars.fill_assets_path(renamed).is_file())
@@ -525,7 +546,9 @@ class RelatedFileTests(ResultsFolder):
             spec = image_edit.read_image_edit_spec(renamed)
             assert spec is not None
             # The temporary result was made for the old name, so only the archive can serve this.
-            image_edit.apply_image_edit(renamed, spec.model_copy(update={"rotate": 90}))
+            image_edit.apply_image_edit(
+                renamed, spec.model_copy(update={"rotate": 90}), changes=self.changes
+            )
 
     def test_copy_brings_the_archive_along(self) -> None:
         with TempMediaFolder() as root:
@@ -533,20 +556,24 @@ class RelatedFileTests(ResultsFolder):
             target = root / "elsewhere"
             target.mkdir()
 
-            transfer_media_with_sidecars(media, target, mode="copy")
+            transfer_media_with_sidecars(media, target, mode="copy", changes=self.changes)
 
             copied = target / "scene.png"
             self.assertTrue(edit_sidecars.fill_assets_path(copied).is_file())
             spec = image_edit.read_image_edit_spec(copied)
             assert spec is not None
-            image_edit.apply_image_edit(copied, spec.model_copy(update={"mirror_v": True}))
+            image_edit.apply_image_edit(
+                copied, spec.model_copy(update={"mirror_v": True}), changes=self.changes
+            )
 
     def test_adopting_an_external_replacement_discards_the_archive(self) -> None:
         with TempMediaFolder() as root:
             media = self._edited(root, "scene.png")
             Image.new("RGB", (30, 30), (1, 2, 3)).save(media)
 
-            response = image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            response = image_edit.apply_image_edit(
+                media, ImageEditSpec(rotate=90), changes=self.changes
+            )
 
             self.assertTrue(response.replaced_externally)
             self.assertFalse(edit_sidecars.fill_assets_path(media).exists())

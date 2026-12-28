@@ -10,22 +10,28 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.assets import edit_state as edit_sidecars
 from dataforge.assets.changes import FileChange
-from dataforge.assets.claims import MediaBusyError, cancel, claim, holds_claim, is_claimed
+from dataforge.assets.claims import ClaimRegistry, MediaBusyError
 from dataforge.modules.editing import image as image_edit
 from dataforge.modules.editing.wire import ImageEditSpec
 from testing_fixtures import TempMediaFolder, claimed_elsewhere, write_image, write_media
 
 
 class ClaimTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.claims = ClaimRegistry()
+
     def test_a_second_claim_from_another_thread_is_refused(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with claimed_elsewhere(media), self.assertRaises(MediaBusyError) as caught:
-                with claim([media], "delete"):
+            with (
+                claimed_elsewhere(media, claims=self.claims),
+                self.assertRaises(MediaBusyError) as caught,
+            ):
+                with self.claims.claim([media], "delete"):
                     pass
 
             self.assertIn("sunset.png is being edited", str(caught.exception))
@@ -35,31 +41,37 @@ class ClaimTests(unittest.TestCase):
             free = write_media(root, "free.png")
             held = write_media(root, "held.png")
 
-            with claimed_elsewhere(held), self.assertRaises(MediaBusyError):
-                with claim([free, held], "rename"):
+            with (
+                claimed_elsewhere(held, claims=self.claims),
+                self.assertRaises(MediaBusyError),
+            ):
+                with self.claims.claim([free, held], "rename"):
                     pass
 
-            self.assertFalse(is_claimed(free))
+            self.assertFalse(self.claims.is_claimed(free))
 
     def test_the_same_thread_may_claim_again(self) -> None:
         """An operation may call another that claims the same file, as a job's render does."""
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with claim([media], "render") as outer, claim([media], "render") as inner:
+            with (
+                self.claims.claim([media], "render") as outer,
+                self.claims.claim([media], "render") as inner,
+            ):
                 self.assertIs(inner, outer)
-                self.assertTrue(holds_claim(media))
+                self.assertTrue(self.claims.holds_claim(media))
 
-            self.assertFalse(is_claimed(media))
+            self.assertFalse(self.claims.is_claimed(media))
 
     def test_the_claim_is_released_even_when_the_work_raises(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with self.assertRaises(RuntimeError), claim([media], "render"):
+            with self.assertRaises(RuntimeError), self.claims.claim([media], "render"):
                 raise RuntimeError("bad filter")
 
-            self.assertFalse(is_claimed(media))
+            self.assertFalse(self.claims.is_claimed(media))
 
     def test_a_case_variant_of_the_name_is_the_same_file_where_the_disk_says_so(self) -> None:
         with TempMediaFolder() as root:
@@ -68,8 +80,11 @@ class ClaimTests(unittest.TestCase):
             if not variant.exists():
                 self.skipTest("case-sensitive file system")
 
-            with claimed_elsewhere(media), self.assertRaises(MediaBusyError):
-                with claim([variant], "delete"):
+            with (
+                claimed_elsewhere(media, claims=self.claims),
+                self.assertRaises(MediaBusyError),
+            ):
+                with self.claims.claim([variant], "delete"):
                     pass
 
     def test_a_waiting_claim_gets_the_file_once_it_is_free(self) -> None:
@@ -79,7 +94,7 @@ class ClaimTests(unittest.TestCase):
             held = threading.Event()
 
             def hold() -> None:
-                with claim([caption], "caption"):
+                with self.claims.claim([caption], "caption"):
                     held.set()
                     release.wait(timeout=5)
 
@@ -88,8 +103,8 @@ class ClaimTests(unittest.TestCase):
             held.wait(timeout=5)
             threading.Timer(0.05, release.set).start()
 
-            with claim([caption], "caption", wait_s=5):
-                self.assertTrue(holds_claim(caption))
+            with self.claims.claim([caption], "caption", wait_s=5):
+                self.assertTrue(self.claims.holds_claim(caption))
             worker.join(timeout=5)
 
     def test_cancelling_sets_the_flag_the_work_polls(self) -> None:
@@ -99,7 +114,7 @@ class ClaimTests(unittest.TestCase):
             seen: list[bool] = []
 
             def render() -> None:
-                with claim([media], "render") as held:
+                with self.claims.claim([media], "render") as held:
                     entered.set()
                     while not held.should_cancel():
                         pass
@@ -109,15 +124,15 @@ class ClaimTests(unittest.TestCase):
             worker.start()
             entered.wait(timeout=5)
 
-            self.assertFalse(cancel(media, "delete"))
-            self.assertTrue(cancel(media, "render"))
+            self.assertFalse(self.claims.cancel(media, "delete"))
+            self.assertTrue(self.claims.cancel(media, "render"))
             worker.join(timeout=5)
 
             self.assertEqual(seen, [True])
 
     def test_cancelling_an_idle_file_reports_that_there_was_nothing_to_stop(self) -> None:
         with TempMediaFolder() as root:
-            self.assertFalse(cancel(write_media(root, "sunset.png"), "render"))
+            self.assertFalse(self.claims.cancel(write_media(root, "sunset.png"), "render"))
 
 
 class DeleteDuringRenderTests(unittest.TestCase):
@@ -134,16 +149,21 @@ class DeleteDuringRenderTests(unittest.TestCase):
                 target: Path,
                 spec: ImageEditSpec,
                 *,
+                claims: ClaimRegistry,
                 change: FileChange | None = None,
             ) -> None:
                 publishing.set()
                 proceed.wait(timeout=5)
-                real_publish(target, spec, change=change)
+                real_publish(target, spec, claims=claims, change=change)
 
             results: list[object] = []
 
             def render() -> None:
-                results.append(image_edit.apply_image_edit(media, ImageEditSpec(rotate=90)))
+                results.append(
+                    image_edit.apply_image_edit(
+                        media, ImageEditSpec(rotate=90), changes=context.changes
+                    )
+                )
 
             with patch("dataforge.assets.edit_state.publish_with_spec", paused_publish):
                 worker = threading.Thread(target=render)

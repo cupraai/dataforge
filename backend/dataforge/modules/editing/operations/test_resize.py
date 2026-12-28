@@ -28,6 +28,8 @@ from dataforge.platform.wire import SizeFit
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
+    create_test_changes,
+    get_test_context,
     write_animated_webp,
     write_edit_backup,
     write_edit_spec,
@@ -37,28 +39,33 @@ from testing_fixtures import (
 
 
 class ImageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = get_test_context().changes
+
     def test_renders_the_fit_and_keeps_the_original_for_a_revert(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "wide.png", width=400, height=150)
             original = media.read_bytes()
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32)
+            result = run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
 
             self.assertEqual(result["stats"]["image_success"], 1)
             with Image.open(media) as resized:
                 self.assertEqual(resized.size, (224, 96))
             self.assertEqual(backup_path_for(media).read_bytes(), original)
 
-            revert_image_edit(media)
+            revert_image_edit(media, changes=self.changes)
             self.assertEqual(media.read_bytes(), original)
 
     def test_the_fit_replaces_a_scale_and_keeps_every_other_edit(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "shot.png", width=400, height=300)
             crop = EditCropRect(x=0, y=0, width=0.5, height=1)
-            apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90, scale=0.5))
+            apply_image_edit(
+                media, ImageEditSpec(crop=crop, rotate=90, scale=0.5), changes=self.changes
+            )
 
-            run_resize_job(root, megapixels=0.02, multiple=8)
+            run_resize_job(root, megapixels=0.02, multiple=8, changes=self.changes)
 
             spec = read_image_edit_spec(media)
             assert spec is not None
@@ -70,10 +77,10 @@ class ImageTests(unittest.TestCase):
     def test_a_second_run_with_the_same_fit_leaves_the_file_alone(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "wide.png", width=400, height=150)
-            run_resize_job(root, megapixels=0.02, multiple=32)
+            run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
             resized = media.read_bytes()
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32)
+            result = run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), resized)
@@ -83,7 +90,7 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "grid.png", width=64, height=48)
             original = media.read_bytes()
 
-            result = run_resize_job(root, megapixels=2.0, multiple=16)
+            result = run_resize_job(root, megapixels=2.0, multiple=16, changes=self.changes)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -93,7 +100,7 @@ class ImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "strip.png", width=400, height=20)
 
-            result = run_resize_job(root, megapixels=1.0, multiple=32)
+            result = run_resize_job(root, megapixels=1.0, multiple=32, changes=self.changes)
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertIsNone(read_image_edit_spec(media))
@@ -103,7 +110,7 @@ class ImageTests(unittest.TestCase):
             media = write_animated_webp(root, width=400, height=150)
             original = media.read_bytes()
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32)
+            result = run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
 
             self.assertEqual(result["stats"]["skipped"], 1)
             [entry] = result["results"]
@@ -116,7 +123,9 @@ class ImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "small.png", width=100, height=50)
 
-            result = run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=8, mode="larger", changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["image_success"], 1)
             with Image.open(media) as snapped:
@@ -127,7 +136,9 @@ class ImageTests(unittest.TestCase):
             small = write_image(root, "small.png", width=100, height=50)
             large = write_image(root, "large.png", width=400, height=300)
 
-            result = run_resize_job(root, megapixels=0.02, multiple=8, mode="smaller")
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=8, mode="smaller", changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["image_success"], 2)
             with Image.open(small) as enlarged, Image.open(large) as snapped:
@@ -141,7 +152,7 @@ class ImageTests(unittest.TestCase):
             small = write_image(root, "small.png", width=100, height=50)
             large = write_image(root, "large.png", width=400, height=300)
 
-            run_resize_job(root, megapixels=0.02, multiple=8, mode="both")
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="both", changes=self.changes)
 
             with Image.open(small) as enlarged, Image.open(large) as shrunk:
                 self.assertEqual((enlarged.size, shrunk.size), ((208, 104), (168, 128)))
@@ -150,10 +161,12 @@ class ImageTests(unittest.TestCase):
         with TempMediaFolder() as root:
             small = write_image(root, "small.png", width=100, height=50)
             large = write_image(root, "large.png", width=400, height=300)
-            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger", changes=self.changes)
             shrunk = large.read_bytes()
 
-            result = run_resize_job(root, megapixels=0.05, multiple=8, mode="smaller")
+            result = run_resize_job(
+                root, megapixels=0.05, multiple=8, mode="smaller", changes=self.changes
+            )
 
             self.assertEqual(
                 (result["stats"]["image_success"], result["stats"]["unchanged"]), (1, 1)
@@ -165,9 +178,11 @@ class ImageTests(unittest.TestCase):
     def test_a_manual_scale_the_mode_would_not_touch_is_kept(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "small.png", width=100, height=50)
-            apply_image_edit(media, ImageEditSpec(scale=0.5))
+            apply_image_edit(media, ImageEditSpec(scale=0.5), changes=self.changes)
 
-            result = run_resize_job(root, megapixels=2.0, multiple=8, mode="larger")
+            result = run_resize_job(
+                root, megapixels=2.0, multiple=8, mode="larger", changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             spec = read_image_edit_spec(media)
@@ -177,9 +192,11 @@ class ImageTests(unittest.TestCase):
     def test_a_file_only_snapped_to_the_grid_moves_to_a_new_grid(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "small.png", width=100, height=50)
-            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger", changes=self.changes)
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32, mode="larger")
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=32, mode="larger", changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["image_success"], 1)
             with Image.open(media) as snapped:
@@ -190,7 +207,7 @@ class ImageTests(unittest.TestCase):
             media = write_image(root, "busy.png", width=400, height=150)
 
             with claimed_elsewhere(media):
-                result = run_resize_job(root, megapixels=0.02, multiple=32)
+                result = run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
 
             self.assertEqual(result["stats"]["busy"], 1)
 
@@ -199,21 +216,30 @@ class ImageTests(unittest.TestCase):
             chosen = write_image(root, "chosen.png", width=400, height=150)
             other = write_image(root, "other.png", width=400, height=150)
 
-            run_resize_job(root, megapixels=0.02, multiple=32, selected_paths=[chosen])
+            run_resize_job(
+                root, megapixels=0.02, multiple=32, selected_paths=[chosen], changes=self.changes
+            )
 
             self.assertTrue(backup_path_for(chosen).exists())
             self.assertFalse(backup_path_for(other).exists())
 
 
 class ResetTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_reset_clears_the_fit_and_scale_but_keeps_other_edits(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "shot.png", width=400, height=300)
             crop = EditCropRect(x=0, y=0, width=0.5, height=1)
-            apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90, scale=0.5))
-            run_resize_job(root, megapixels=0.02, multiple=8)
+            apply_image_edit(
+                media, ImageEditSpec(crop=crop, rotate=90, scale=0.5), changes=self.changes
+            )
+            run_resize_job(root, megapixels=0.02, multiple=8, changes=self.changes)
 
-            result = run_resize_job(root, megapixels=0.02, multiple=8, reset_size=True)
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=8, reset_size=True, changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["image_success"], 1)
             spec = read_image_edit_spec(media)
@@ -227,9 +253,11 @@ class ResetTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "wide.png", width=400, height=150)
             original = media.read_bytes()
-            run_resize_job(root, megapixels=0.02, multiple=32)
+            run_resize_job(root, megapixels=0.02, multiple=32, changes=self.changes)
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32, reset_size=True)
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=32, reset_size=True, changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["image_success"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -241,7 +269,9 @@ class ResetTests(unittest.TestCase):
             media = write_image(root, "wide.png", width=400, height=150)
             original = media.read_bytes()
 
-            result = run_resize_job(root, megapixels=0.02, multiple=32, reset_size=True)
+            result = run_resize_job(
+                root, megapixels=0.02, multiple=32, reset_size=True, changes=self.changes
+            )
 
             self.assertEqual(result["stats"]["unchanged"], 1)
             self.assertEqual(media.read_bytes(), original)
@@ -249,13 +279,18 @@ class ResetTests(unittest.TestCase):
 
 
 class PreviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_an_edited_image_starts_from_its_cropped_and_turned_original(self) -> None:
         with TempMediaFolder() as root:
             write_image(root, "plain.png", width=400, height=150)
             media = write_image(root, "shot.png", width=400, height=300)
             crop = EditCropRect(x=0, y=0, width=0.5, height=1)
-            apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90))
-            run_resize_job(root, megapixels=0.02, multiple=8, selected_paths=[media])
+            apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90), changes=self.changes)
+            run_resize_job(
+                root, megapixels=0.02, multiple=8, selected_paths=[media], changes=self.changes
+            )
 
             sources = preview_resize(root)
 
@@ -267,7 +302,7 @@ class PreviewTests(unittest.TestCase):
             chosen = write_image(root, "chosen.png", width=400, height=300)
             other = write_image(root, "other.png", width=400, height=300)
             for media in (chosen, other):
-                apply_image_edit(media, ImageEditSpec(scale=0.5))
+                apply_image_edit(media, ImageEditSpec(scale=0.5), changes=self.changes)
 
             sources = preview_resize(root, selected_paths=[chosen])
 
@@ -276,7 +311,7 @@ class PreviewTests(unittest.TestCase):
     def test_a_file_replaced_outside_dataforge_starts_from_itself(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "shot.png", width=400, height=300)
-            apply_image_edit(media, ImageEditSpec(scale=0.5))
+            apply_image_edit(media, ImageEditSpec(scale=0.5), changes=self.changes)
             write_image(root, "shot.png", width=640, height=480)
 
             self.assertEqual(preview_resize(root), {})
@@ -284,7 +319,7 @@ class PreviewTests(unittest.TestCase):
     def test_an_unreadable_original_has_no_size(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "shot.png", width=400, height=300)
-            apply_image_edit(media, ImageEditSpec(scale=0.5))
+            apply_image_edit(media, ImageEditSpec(scale=0.5), changes=self.changes)
             backup_path_for(media).write_bytes(b"not a picture")
 
             [source] = preview_resize(root).values()
@@ -297,6 +332,9 @@ class PreviewTests(unittest.TestCase):
     return_value=SourceProbe(size=(3840, 2160)),
 )
 class VideoTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_the_preview_reads_the_cropped_frame_and_the_stored_rate(self, _probe) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root)
@@ -315,7 +353,9 @@ class VideoTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(trim_start=1.0, scale=0.5))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
+                result = run_resize_job(
+                    root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg", changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["video_success"], 1)
             spec = apply.call_args.args[1]
@@ -328,7 +368,14 @@ class VideoTests(unittest.TestCase):
             write_mp4_video(root)
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                run_resize_job(root, megapixels=2.0, multiple=32, mode="both", ffmpeg="ffmpeg")
+                run_resize_job(
+                    root,
+                    megapixels=2.0,
+                    multiple=32,
+                    mode="both",
+                    ffmpeg="ffmpeg",
+                    changes=self.changes,
+                )
 
             self.assertEqual(
                 apply.call_args.args[1].fit, SizeFit(megapixels=2.0, multiple=32, mode="both")
@@ -339,7 +386,14 @@ class VideoTests(unittest.TestCase):
             write_mp4_video(root)
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                run_resize_job(root, megapixels=2.0, multiple=32, frame_rate=16, ffmpeg="ffmpeg")
+                run_resize_job(
+                    root,
+                    megapixels=2.0,
+                    multiple=32,
+                    frame_rate=16,
+                    ffmpeg="ffmpeg",
+                    changes=self.changes,
+                )
 
             self.assertEqual(apply.call_args.args[1].frame_rate, 16)
 
@@ -351,9 +405,16 @@ class VideoTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 changed = run_resize_job(
-                    root, megapixels=2.0, multiple=32, frame_rate=16, ffmpeg="ffmpeg"
+                    root,
+                    megapixels=2.0,
+                    multiple=32,
+                    frame_rate=16,
+                    ffmpeg="ffmpeg",
+                    changes=self.changes,
                 )
-                kept = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
+                kept = run_resize_job(
+                    root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg", changes=self.changes
+                )
 
             self.assertEqual(changed["stats"]["video_success"], 1)
             self.assertEqual(apply.call_args.args[1].frame_rate, 16)
@@ -368,7 +429,14 @@ class VideoTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(fit=fit, frame_rate=16))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                run_resize_job(root, megapixels=2.0, multiple=32, reset_size=True, ffmpeg="ffmpeg")
+                run_resize_job(
+                    root,
+                    megapixels=2.0,
+                    multiple=32,
+                    reset_size=True,
+                    ffmpeg="ffmpeg",
+                    changes=self.changes,
+                )
 
             self.assertEqual(
                 (apply.call_args.args[1].fit, apply.call_args.args[1].frame_rate), (None, 16)
@@ -382,7 +450,9 @@ class VideoTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.spec_batch.apply_video_edit",
                 side_effect=RuntimeError("ffmpeg failed"),
             ):
-                result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
+                result = run_resize_job(
+                    root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg", changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["ffmpeg_error"], 1)
             self.assertIsNone(read_edit_spec(media))
@@ -396,7 +466,9 @@ class VideoTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.spec_batch.apply_video_edit",
                 side_effect=FfmpegCancelled,
             ):
-                result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
+                result = run_resize_job(
+                    root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg", changes=self.changes
+                )
 
             self.assertEqual(result["stats"]["cancelled"], 2)
 
@@ -409,7 +481,12 @@ class VideoTests(unittest.TestCase):
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 result = run_resize_job(
-                    root, megapixels=2.0, multiple=32, reset_size=True, ffmpeg="ffmpeg"
+                    root,
+                    megapixels=2.0,
+                    multiple=32,
+                    reset_size=True,
+                    ffmpeg="ffmpeg",
+                    changes=self.changes,
                 )
 
             self.assertEqual(result["stats"]["video_success"], 1)

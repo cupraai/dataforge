@@ -11,9 +11,10 @@ from pathlib import Path
 
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.stars import StarRow, all_star_rows, set_star_times, star_name_key
-from dataforge.library.snapshots import current_snapshots
+from dataforge.library.snapshots import SnapshotService
 from dataforge.library.wire import GalleryItem, StarredResponse
 from dataforge.platform.constants import POSIX_VOLUME_PARENTS
+from dataforge.platform.db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,9 @@ def _folder_is_gone(folder: Path) -> bool:
         return False
 
 
-def _list_folder(folder: Path, rows: list[StarRow]) -> tuple[list[dict], list[Path], int]:
+def _list_folder(
+    folder: Path, rows: list[StarRow], *, snapshots: SnapshotService
+) -> tuple[list[dict], list[Path], int]:
     """``(items, rows to forget, unavailable count)`` for one folder's starred files."""
     scan = scan_folder(folder)
     if scan is None:
@@ -72,13 +75,13 @@ def _list_folder(folder: Path, rows: list[StarRow]) -> tuple[list[dict], list[Pa
             gone.append(row.path)
         else:
             names.add(name)
-    return current_snapshots().items_named(scan, names) if names else [], gone, 0
+    return snapshots.items_named(scan, names) if names else [], gone, 0
 
 
-def build_starred_response() -> StarredResponse:
+def build_starred_response(*, db: Database, snapshots: SnapshotService) -> StarredResponse:
     # Keyed as the rows are, so spellings that differ only in case still scan the folder once.
     by_folder: dict[str, list[StarRow]] = defaultdict(list)
-    for row in all_star_rows():
+    for row in all_star_rows(db):
         by_folder[os.path.normcase(str(row.path.parent))].append(row)
 
     items: list[GalleryItem] = []
@@ -88,7 +91,8 @@ def build_starred_response() -> StarredResponse:
         workers = min(_MAX_SCAN_WORKERS, len(by_folder))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = pool.map(
-                lambda rows: _list_folder(rows[0].path.parent, rows), by_folder.values()
+                lambda rows: _list_folder(rows[0].path.parent, rows, snapshots=snapshots),
+                by_folder.values(),
             )
             for folder_items, folder_gone, folder_unavailable in results:
                 items.extend(GalleryItem.model_validate(item) for item in folder_items)
@@ -97,5 +101,5 @@ def build_starred_response() -> StarredResponse:
 
     if gone:
         logger.debug("Forgetting %d stars whose files are gone", len(gone))
-        set_star_times(dict.fromkeys(gone))
+        set_star_times(db, dict.fromkeys(gone))
     return StarredResponse(items=items, unavailable_count=unavailable)

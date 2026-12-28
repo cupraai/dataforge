@@ -14,7 +14,9 @@ from dataforge.platform.files.paths import (
     preference_folder_key,
     sanitize_entry_name,
 )
-from testing_fixtures import TempMediaFolder
+from testing_fixtures import TempMediaFolder, get_test_context, isolate_test_database
+
+isolate_test_database()
 
 
 class SanitizeEntryNameTests(unittest.TestCase):
@@ -103,7 +105,7 @@ class ListChildFoldersTests(unittest.TestCase):
 class CreateSubfolderTests(unittest.TestCase):
     def test_creates_folder_on_disk(self) -> None:
         with TempMediaFolder() as root:
-            created = create_subfolder(root, "New Album")
+            created = create_subfolder(root, "New Album", snapshots=get_test_context().snapshots)
 
             self.assertEqual(created["name"], "New Album")
             self.assertEqual(created["path"], str((root / "New Album").resolve()))
@@ -114,7 +116,7 @@ class CreateSubfolderTests(unittest.TestCase):
             (root / "Album").mkdir()
 
             with self.assertRaises(ConflictError) as ctx:
-                create_subfolder(root, "Album")
+                create_subfolder(root, "Album", snapshots=get_test_context().snapshots)
 
             self.assertEqual(ctx.exception.kind, "conflict")
 

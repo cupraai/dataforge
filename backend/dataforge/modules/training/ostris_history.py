@@ -26,7 +26,7 @@ from dataforge.modules.training.wire import (
     TrainingSamplesResponse,
 )
 from dataforge.platform.files.paths import is_unc_path
-from dataforge.platform.settings import is_loopback_url
+from dataforge.platform.settings import EffectiveSettings, is_loopback_url
 
 SAMPLES_DIR_NAME = "samples"
 # AI-Toolkit's own loss graph reads this log (toolkit/logging_aitk.py).
@@ -94,21 +94,25 @@ def list_training_samples(
     return samples, latest_step
 
 
-def _is_local_training_folder(training_folder: str | None) -> bool:
+def _is_local_training_folder(
+    training_folder: str | None, *, settings: EffectiveSettings | None = None
+) -> bool:
     return (
         isinstance(training_folder, str)
         and bool(training_folder)
         and not is_unc_path(training_folder)
-        and is_loopback_url(get_ostris_base_url())
+        and is_loopback_url(get_ostris_base_url(settings))
     )
 
 
-def fetch_training_samples(name: str) -> TrainingSamplesResponse:
+def fetch_training_samples(
+    name: str, *, settings: EffectiveSettings | None = None
+) -> TrainingSamplesResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
-        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             training_folder = fetch_ostris_training_folder(client)
-            if not _is_local_training_folder(training_folder):
+            if not _is_local_training_folder(training_folder, settings=settings):
                 return TrainingSamplesResponse(available=True)
             assert training_folder is not None
             raw_job = fetch_ostris_job_by_name(client, name)
@@ -150,14 +154,16 @@ def read_training_loss(log_path: Path) -> TrainingLossResponse:
     )
 
 
-def fetch_training_loss(name: str) -> TrainingLossResponse:
+def fetch_training_loss(
+    name: str, *, settings: EffectiveSettings | None = None
+) -> TrainingLossResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
-        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
+        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
             training_folder = fetch_ostris_training_folder(client)
     except httpx.HTTPError, ValueError, TypeError:
         return TrainingLossResponse(available=False)
-    if not _is_local_training_folder(training_folder):
+    if not _is_local_training_folder(training_folder, settings=settings):
         return TrainingLossResponse(available=True)
     assert training_folder is not None
     return read_training_loss(Path(training_folder) / name / LOSS_LOG_NAME)

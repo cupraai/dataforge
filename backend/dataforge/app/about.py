@@ -11,7 +11,7 @@ from dataforge.assets.media_cache import get_thumbnail_cache_dir
 from dataforge.modules.editing.operations.watermark import watermark_image_path
 from dataforge.platform.comfy.settings import get_comfy_workflows_dir
 from dataforge.platform.data_dir import BACKEND_ROOT
-from dataforge.platform.db import get_db_path
+from dataforge.platform.db import Database
 from dataforge.platform.env_file import loaded_env_file
 from dataforge.platform.ffmpeg.binary import locate_ffmpeg
 
@@ -24,7 +24,7 @@ def app_version() -> str:
         return str(tomllib.load(handle)["project"]["version"])
 
 
-def describe_installation() -> AboutResponse:
+def describe_installation(*, db: Database) -> AboutResponse:
     ffmpeg = locate_ffmpeg()
     env_file = loaded_env_file()
     return AboutResponse(
@@ -34,7 +34,7 @@ def describe_installation() -> AboutResponse:
         ffmpeg_path=ffmpeg[0] if ffmpeg else None,
         ffmpeg_source=ffmpeg[1] if ffmpeg else None,
         env_file=str(env_file) if env_file else None,
-        database_path=str(get_db_path()),
+        database_path=str(db.db_path()),
         thumbnail_cache_dir=str(get_thumbnail_cache_dir()),
         workflows_dir=str(get_comfy_workflows_dir()),
         watermark_image_path=str(watermark_image_path()),

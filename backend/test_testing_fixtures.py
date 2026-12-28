@@ -65,13 +65,13 @@ class DataFolderTests(unittest.TestCase):
     def test_the_app_keeps_its_files_in_a_temporary_folder(self) -> None:
         from dataforge.assets.media_cache import get_thumbnail_cache_dir
         from dataforge.modules.editing.fill.chain import results_root
-        from dataforge.platform.db import get_db_path
+        from dataforge.platform.data_dir import data_path
 
         folder = data_dir()
 
         self.assertNotEqual(folder, Path(__file__).resolve().parent / "data")
         for path in (
-            get_db_path(),
+            data_path("dataforge.db", "DATAFORGE_DB_PATH"),
             get_thumbnail_cache_dir(),
             results_root(),
         ):

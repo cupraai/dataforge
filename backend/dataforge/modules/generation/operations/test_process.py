@@ -24,7 +24,6 @@ from dataforge.modules.generation.operations.process import (
     run_comfy_process_job,
     validate_comfy_process_folder,
 )
-from dataforge.platform.comfy import execution as comfy_execution
 from testing_fixtures import COMFY_TEST_URL, playable_video_bytes, write_gif
 
 WORKFLOW = {
@@ -251,7 +250,16 @@ def run_with(handler, folder: Path, *, preset: str = "upscale", **kwargs: object
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
     with patch("dataforge.modules.generation.operations.process.httpx.Client", make_client):
-        return run_comfy_process_job(folder, preset=preset, **kwargs)
+        from testing_fixtures import get_test_context
+
+        app_ctx = get_test_context()
+        return run_comfy_process_job(
+            folder,
+            preset=preset,
+            changes=app_ctx.changes,
+            comfy_gate=app_ctx.comfy_gate,
+            **kwargs,
+        )
 
 
 class ValidateTests(unittest.TestCase):
@@ -549,11 +557,11 @@ class RunJobTests(unittest.TestCase):
             self.assertIn("not reachable", result["results"][0]["message"])
 
     def test_waiting_on_comfy_holds_no_file_claim_and_staging_does(self) -> None:
-        from dataforge.assets.changes import current_changes
-        from dataforge.assets.claims import is_claimed
+        from testing_fixtures import get_test_context
 
         observed: dict[str, bool] = {}
         serve = comfy_handler()
+        app_ctx = get_test_context()
 
         with Workspace(names=("a.png",)) as workspace:
             media = workspace.folder / "a.png"
@@ -561,9 +569,13 @@ class RunJobTests(unittest.TestCase):
 
             def checking_handler(request: httpx.Request) -> httpx.Response:
                 if request.url.path.startswith("/history/"):
-                    observed["claimed_during_wait"] = is_claimed(media) or is_claimed(dest)
+                    observed["claimed_during_wait"] = app_ctx.claims.is_claimed(
+                        media
+                    ) or app_ctx.claims.is_claimed(dest)
                 elif request.url.path == "/view":
-                    observed["claimed_during_stage"] = is_claimed(media) and is_claimed(dest)
+                    observed["claimed_during_stage"] = app_ctx.claims.is_claimed(
+                        media
+                    ) and app_ctx.claims.is_claimed(dest)
                 return serve(request)
 
             result = run_with(checking_handler, workspace.folder)
@@ -571,7 +583,7 @@ class RunJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertFalse(observed["claimed_during_wait"])
             self.assertTrue(observed["claimed_during_stage"])
-            self.assertEqual(current_changes().list_rows(folder=workspace.folder), [])
+            self.assertEqual(app_ctx.changes.list_rows(folder=workspace.folder), [])
 
 
 class VideoJobTests(unittest.TestCase):
@@ -706,7 +718,9 @@ class VideoJobTests(unittest.TestCase):
             def run() -> None:
                 outcome["result"] = self.run_video(workspace, should_cancel=should_cancel)
 
-            gate = comfy_execution.current_comfy_gate()
+            from testing_fixtures import get_test_context
+
+            gate = get_test_context().comfy_gate
             gate._lock.acquire()
             try:
                 worker = threading.Thread(target=run, daemon=True)

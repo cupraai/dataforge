@@ -45,6 +45,8 @@ from dataforge.modules.timeline.wire import (
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_changes,
+    get_test_context,
     playable_video_bytes,
     write_image,
     write_mp4_video,
@@ -177,15 +179,19 @@ class ProjectStructureTests(unittest.TestCase):
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
 class SaveAndReopenTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+        self.claims = get_test_context().claims
+
     def test_the_first_save_allocates_a_draft_and_later_saves_bump_the_revision(self) -> None:
         with TempMediaFolder() as root:
             project = new_project_for_video(write_video(root))
 
-            path, saved = save_project(root, None, None, project)
+            path, saved = save_project(root, None, None, project, changes=self.changes)
             self.assertEqual(path.name, "clip-edit.video-project.json")
             self.assertEqual(saved.revision, 1)
 
-            path_again, saved_again = save_project(root, path, 1, saved)
+            path_again, saved_again = save_project(root, path, 1, saved, changes=self.changes)
             self.assertEqual(path_again, path)
             self.assertEqual(saved_again.revision, 2)
             self.assertEqual(read_project_file(path).revision, 2)
@@ -193,20 +199,22 @@ class SaveAndReopenTests(unittest.TestCase):
     def test_a_save_from_a_stale_revision_is_refused(self) -> None:
         with TempMediaFolder() as root:
             project = new_project_for_video(write_video(root))
-            path, saved = save_project(root, None, None, project)
-            save_project(root, path, 1, saved)
+            path, saved = save_project(root, None, None, project, changes=self.changes)
+            save_project(root, path, 1, saved, changes=self.changes)
 
             with self.assertRaises(ProjectConflictError):
-                save_project(root, path, 1, saved)
+                save_project(root, path, 1, saved, changes=self.changes)
 
             self.assertEqual(read_project_file(path).revision, 2)
 
     def test_a_second_draft_of_the_same_video_gets_a_numbered_name(self) -> None:
         with TempMediaFolder() as root:
             media = write_video(root)
-            save_project(root, None, None, new_project_for_video(media))
+            save_project(root, None, None, new_project_for_video(media), changes=self.changes)
 
-            path, _ = save_project(root, None, None, new_project_for_video(media))
+            path, _ = save_project(
+                root, None, None, new_project_for_video(media), changes=self.changes
+            )
 
             self.assertEqual(path.name, "clip-edit-2.video-project.json")
 
@@ -220,16 +228,18 @@ class SaveAndReopenTests(unittest.TestCase):
             self.assertFalse(is_draft_file(snapshot))
             self.assertEqual(list_drafts(root), [])
             with self.assertRaisesRegex(ValueError, "export's record"):
-                save_project(root, snapshot, 0, project)
+                save_project(root, snapshot, 0, project, changes=self.changes)
             with self.assertRaisesRegex(ValueError, "export's record"):
-                delete_draft(root, snapshot)
+                delete_draft(root, snapshot, claims=self.claims)
 
     def test_deleting_a_draft_leaves_its_sources(self) -> None:
         with TempMediaFolder() as root:
             media = write_video(root)
-            path, _ = save_project(root, None, None, new_project_for_video(media))
+            path, _ = save_project(
+                root, None, None, new_project_for_video(media), changes=self.changes
+            )
 
-            delete_draft(root, path)
+            delete_draft(root, path, claims=self.claims)
 
             self.assertFalse(path.exists())
             self.assertTrue(media.is_file())
@@ -237,7 +247,9 @@ class SaveAndReopenTests(unittest.TestCase):
     def test_listing_reports_each_draft(self) -> None:
         with TempMediaFolder() as root:
             media = write_video(root)
-            path, _ = save_project(root, None, None, new_project_for_video(media))
+            path, _ = save_project(
+                root, None, None, new_project_for_video(media), changes=self.changes
+            )
 
             (summary,) = list_drafts(root)
 
@@ -268,7 +280,7 @@ class SaveAndReopenTests(unittest.TestCase):
             project = project.model_copy(
                 update={"sources": [*project.sources, *sources], "clips": clips}
             )
-            save_project(root, None, None, project)
+            save_project(root, None, None, project, changes=self.changes)
             self.assertEqual(list_drafts(root)[0].thumbnail_path, str(first))
 
             first.unlink()

@@ -14,7 +14,9 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.changes import Changes
+from dataforge.assets.claims import ClaimRegistry
+from dataforge.assets.media_cache import MediaCache
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.model import ACTIVE_STATUSES, DirectLimitError, copy_run, utc_now
 from dataforge.engine.operation import (
@@ -27,10 +29,14 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.resources import ResourcePool
 from dataforge.engine.runner import ProgressCallback
-from dataforge.platform.compute import ComputeExecutor, get_compute_pool
+from dataforge.platform.comfy.execution import ComfyGate
+from dataforge.platform.compute import ComputeExecutor
+from dataforge.platform.db import Database
+from dataforge.platform.events import EventHub
 from dataforge.platform.files.paths import resolve_path
-from dataforge.platform.revisions import next_revision
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.files.trash import TrashService
+from dataforge.platform.revisions import RevisionCounter
+from dataforge.platform.settings import SettingsStore
 
 #: Caps finished runs kept solely so an in-flight ``wait(run_id)`` never misses a trimmed run.
 _MAX_EVICTED_AWAITABLE = 512
@@ -88,12 +94,28 @@ class DirectRunRegistry:
         self,
         resources: ResourcePool,
         *,
-        changes_provider: Callable[[], Changes] | None = None,
-        compute_provider: Callable[[], ComputeExecutor] | None = None,
+        changes: Changes,
+        compute: ComputeExecutor,
+        settings: SettingsStore,
+        revisions: RevisionCounter,
+        events: EventHub | None = None,
+        claims: ClaimRegistry | None = None,
+        db: Database | None = None,
+        comfy_gate: ComfyGate | None = None,
+        trash: TrashService | None = None,
+        media_cache: MediaCache | None = None,
     ) -> None:
         self._resources = resources
-        self._changes_provider = changes_provider or current_changes
-        self._compute_provider = compute_provider or get_compute_pool
+        self._changes = changes
+        self._compute = compute
+        self._settings = settings
+        self._revisions = revisions
+        self._events = events
+        self._claims = claims
+        self._db = db
+        self._comfy_gate = comfy_gate
+        self._trash = trash
+        self._media_cache = media_cache
         #: Serializes ``start()`` prepare-and-register so filename/limit checks are atomic;
         #: lock order is strictly ``_start_lock`` -> ``_lock``.
         self._start_lock = threading.Lock()
@@ -123,9 +145,9 @@ class DirectRunRegistry:
     ) -> DirectRunContext:
         return DirectRunContext(
             run_id=run_id,
-            changes=self._changes_provider(),
-            compute=self._compute_provider(),
-            settings=effective_settings(),
+            changes=self._changes,
+            compute=self._compute,
+            settings=self._settings.effective(),
             should_cancel=cancel_event.is_set,
             on_progress=on_progress,
             slot=lambda resource: self._resources.acquire(resource, cancel_event),
@@ -133,6 +155,13 @@ class DirectRunRegistry:
             thinking_recorder=_noop_thinking,
             tab=tab,
             folder_view=ScanFolderView(folder),
+            events=self._events,
+            claims=self._claims,
+            db=self._db,
+            revisions=self._revisions,
+            comfy_gate=self._comfy_gate,
+            trash=self._trash,
+            media_cache=self._media_cache,
             active_runs=lambda: self._active_runs(operation_id),
             update_details=update_details,
         )
@@ -186,7 +215,7 @@ class DirectRunRegistry:
                 folder=str(folder),
                 target=str(resolved_target),
                 status="queued",
-                revision=next_revision(),
+                revision=self._revisions.next(),
                 details=initial_details,
                 tab=tab,
                 direct=True,
@@ -315,7 +344,7 @@ class DirectRunRegistry:
         if state.run.status == "queued":
             state.run.status = "cancelled"
             state.run.finished_at = state.run.finished_at or utc_now()
-            state.run.revision = next_revision()
+            state.run.revision = self._revisions.next()
             self._trim_remembered_unlocked(state.run.operation, state.limits.remembered)
 
     def clear(self) -> None:
@@ -381,12 +410,12 @@ class DirectRunRegistry:
                         if state.run.status != "cancelled":
                             state.run.status = "cancelled"
                             state.run.finished_at = state.run.finished_at or utc_now()
-                            state.run.revision = next_revision()
+                            state.run.revision = self._revisions.next()
                             self._trim_remembered_unlocked(op.id, limits.remembered)
                         return
                     state.run.status = "running"
                     state.run.started_at = state.run.started_at or utc_now()
-                    state.run.revision = next_revision()
+                    state.run.revision = self._revisions.next()
 
                 def on_progress(
                     current_file: str,
@@ -401,12 +430,12 @@ class DirectRunRegistry:
                         state.run.processed = processed
                         state.run.total = total
                         state.run.stats = dict(stats)
-                        state.run.revision = next_revision()
+                        state.run.revision = self._revisions.next()
 
                 def update_details(details: BaseModel) -> None:
                     with self._lock:
                         state.run.details = details
-                        state.run.revision = next_revision()
+                        state.run.revision = self._revisions.next()
 
                 ctx = self._make_context(
                     run_id=state.run.id,
@@ -427,7 +456,7 @@ class DirectRunRegistry:
                             None if cancel_event.is_set() else (str(exc) or exc.__class__.__name__)
                         )
                         state.run.finished_at = utc_now()
-                        state.run.revision = next_revision()
+                        state.run.revision = self._revisions.next()
                         self._trim_remembered_unlocked(op.id, limits.remembered)
                     return
 
@@ -449,7 +478,7 @@ class DirectRunRegistry:
                         state.run.status = verdict.status
                         state.run.error = verdict.error
                         state.run.warning = verdict.warning
-                    state.run.revision = next_revision()
+                    state.run.revision = self._revisions.next()
                     self._trim_remembered_unlocked(op.id, limits.remembered)
         finally:
             state.done_event.set()

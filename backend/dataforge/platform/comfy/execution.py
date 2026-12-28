@@ -21,7 +21,6 @@ from dataforge.platform.comfy.client import (
     history_outputs,
     interrupt,
 )
-from dataforge.platform.context import current_service
 
 NO_OUTPUT_MESSAGE = "The workflow produced no output"
 
@@ -51,33 +50,10 @@ class ComfyGate:
             self._lock.release()
 
 
-_default_comfy_gate: ComfyGate | None = None
-
-
-def set_default_comfy_gate(gate: ComfyGate | None) -> None:
-    global _default_comfy_gate
-    _default_comfy_gate = gate
-
-
-def _fallback_comfy_gate() -> ComfyGate:
-    global _default_comfy_gate
-    if _default_comfy_gate is None:
-        _default_comfy_gate = ComfyGate()
-    return _default_comfy_gate
-
-
-def current_comfy_gate() -> ComfyGate:
-    """Return the active :class:`ComfyGate` (from context, else lazy default)."""
-    return current_service("comfy_gate", _fallback_comfy_gate)
-
-
 @contextmanager
-def gpu_slot(
-    should_cancel: ShouldCancel | None, *, gate: ComfyGate | None = None
-) -> Generator[None]:
-    """Acquire ``gate`` (or the active context's :class:`ComfyGate`)."""
-    active = gate if gate is not None else current_comfy_gate()
-    with active.slot(should_cancel):
+def gpu_slot(should_cancel: ShouldCancel | None, *, gate: ComfyGate) -> Generator[None]:
+    """Acquire ``gate`` while checking ``should_cancel``."""
+    with gate.slot(should_cancel):
         yield
 
 

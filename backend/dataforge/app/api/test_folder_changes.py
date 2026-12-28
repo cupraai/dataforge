@@ -3,9 +3,10 @@ from __future__ import annotations
 import os
 import shutil
 import unittest
+from functools import partial
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_RULES_FILENAME,
@@ -13,13 +14,20 @@ from dataforge.assets.constants import (
     SYSPROMPT_FILENAME,
     WATERMARK_DIR_NAME,
 )
-from dataforge.library.snapshots import clear_snapshots_for_tests
-from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
+from dataforge.modules.captions.operations.backup_captions import (
+    run_backup_captions_job as _run_backup_captions_job,
+)
 from testing_fixtures import (
     TempMediaFolder,
     write_media,
     write_txt_caption,
 )
+
+run_backup_captions_job = partial(_run_backup_captions_job, changes=context.changes)
+
+
+def clear_snapshots_for_tests() -> None:
+    context.snapshots.clear()
 
 
 class FolderChangesTests(unittest.TestCase):

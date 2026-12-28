@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import unittest
 
-from dataforge.app.api._test_client import client
-from dataforge.app.context import get_default_context
+from dataforge.app.api._test_client import client, context
 from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
+
+
+def get_default_context():
+    return context
+
+
 from dataforge.modules.training.port import ExternalJobStopError
 from dataforge.modules.training.wire import (
     ExternalJobResponse,

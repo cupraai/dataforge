@@ -3,18 +3,19 @@ from __future__ import annotations
 import unittest
 from datetime import UTC, datetime, timedelta
 
-from testing_fixtures import forget_saved_settings, isolate_test_database
+from testing_fixtures import forget_saved_settings, get_test_context, isolate_test_database
 
 isolate_test_database()
 
-from dataforge.engine.manager import job_manager
-from dataforge.engine.notifications_store import clear_notifications_for_tests
+from dataforge.engine.notifications_store import delete_all_notifications
 from dataforge.engine.retention import prune_history
-from dataforge.platform.db import get_connection
-from dataforge.platform.settings import update_app_settings
 from dataforge.platform.wire import AppSettingsUpdate
 
 FOLDER = r"C:\datasets\sample"
+
+
+def _ctx():
+    return get_test_context()
 
 
 def iso_days_ago(days: float) -> str:
@@ -27,7 +28,7 @@ def sqlite_days_ago(days: float) -> str:
 
 
 def add_job(job_id: str, status: str, *, created_at: str, finished_at: str | None) -> None:
-    with get_connection() as conn:
+    with _ctx().db.get_connection() as conn:
         conn.execute(
             "INSERT INTO jobs (id, folder, job_type, status, created_at, finished_at)"
             " VALUES (?, ?, 'auto_caption', ?, ?, ?)",
@@ -37,7 +38,7 @@ def add_job(job_id: str, status: str, *, created_at: str, finished_at: str | Non
 
 
 def add_notification(row_id: str, created_at: str) -> None:
-    with get_connection() as conn:
+    with _ctx().db.get_connection() as conn:
         conn.execute(
             "INSERT INTO notifications (id, message, variant, source, count, created_at)"
             " VALUES (?, 'Done.', 'success', 'job', 1, ?)",
@@ -47,24 +48,24 @@ def add_notification(row_id: str, created_at: str) -> None:
 
 
 def job_ids() -> set[str]:
-    with get_connection() as conn:
+    with _ctx().db.get_connection() as conn:
         return {row[0] for row in conn.execute("SELECT id FROM jobs")}
 
 
 def notification_ids() -> set[str]:
-    with get_connection() as conn:
+    with _ctx().db.get_connection() as conn:
         return {row[0] for row in conn.execute("SELECT id FROM notifications")}
 
 
 class HistoryRetentionTests(unittest.TestCase):
     def setUp(self) -> None:
-        job_manager.delete_all_jobs()
-        clear_notifications_for_tests()
+        _ctx().engine.delete_all_jobs()
+        delete_all_notifications(_ctx().db)
 
     def tearDown(self) -> None:
-        job_manager.delete_all_jobs()
-        clear_notifications_for_tests()
-        forget_saved_settings()
+        _ctx().engine.delete_all_jobs()
+        delete_all_notifications(_ctx().db)
+        forget_saved_settings(_ctx().settings)
 
     def test_old_finished_jobs_go_and_everything_else_stays(self) -> None:
         add_job("old-iso", "completed", created_at=iso_days_ago(40), finished_at=iso_days_ago(40))
@@ -79,7 +80,7 @@ class HistoryRetentionTests(unittest.TestCase):
         add_job("old-running", "running", created_at=iso_days_ago(40), finished_at=None)
         add_job("old-queued", "queued", created_at=iso_days_ago(40), finished_at=None)
 
-        prune_history()
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
 
         self.assertEqual(job_ids(), {"recent", "old-running", "old-queued"})
 
@@ -87,7 +88,7 @@ class HistoryRetentionTests(unittest.TestCase):
         add_notification("old", iso_days_ago(40))
         add_notification("recent", iso_days_ago(1))
 
-        prune_history()
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
 
         self.assertEqual(notification_ids(), {"recent"})
 
@@ -95,7 +96,7 @@ class HistoryRetentionTests(unittest.TestCase):
         add_notification("four-days", iso_days_ago(4))
         add_notification("two-days", iso_days_ago(2))
 
-        prune_history()
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
 
         self.assertEqual(notification_ids(), {"two-days"})
 
@@ -103,12 +104,12 @@ class HistoryRetentionTests(unittest.TestCase):
         add_job("week-old", "completed", created_at=iso_days_ago(8), finished_at=iso_days_ago(8))
         add_notification("two-days", iso_days_ago(2))
 
-        prune_history()
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
         self.assertEqual(job_ids(), {"week-old"})
         self.assertEqual(notification_ids(), {"two-days"})
 
-        update_app_settings(AppSettingsUpdate(job_history_days=7, notification_history_days=1))
-        prune_history()
+        _ctx().settings.update(AppSettingsUpdate(job_history_days=7, notification_history_days=1))
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
 
         self.assertEqual(job_ids(), set())
         self.assertEqual(notification_ids(), set())
@@ -116,9 +117,9 @@ class HistoryRetentionTests(unittest.TestCase):
     def test_zero_days_keeps_everything(self) -> None:
         add_job("ancient", "completed", created_at=iso_days_ago(900), finished_at=iso_days_ago(900))
         add_notification("ancient", iso_days_ago(900))
-        update_app_settings(AppSettingsUpdate(job_history_days=0, notification_history_days=0))
+        _ctx().settings.update(AppSettingsUpdate(job_history_days=0, notification_history_days=0))
 
-        prune_history()
+        prune_history(_ctx().engine, _ctx().notifications, _ctx().settings)
 
         self.assertEqual(job_ids(), {"ancient"})
         self.assertEqual(notification_ids(), {"ancient"})

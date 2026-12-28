@@ -42,6 +42,7 @@ from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSett
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
+    get_test_context,
     image_urls,
     stub_served_model,
     write_gif,
@@ -454,6 +455,10 @@ class VerifyCaptionsFolderValidationTests(unittest.TestCase):
                 validate_verify_captions_folder(root)
 
 
+def _changes():
+    return get_test_context().changes
+
+
 class VerifyCaptionsJobRunTests(unittest.TestCase):
     def test_run_job_writes_issue_file_when_issue_detected(self) -> None:
         with TempMediaFolder() as root:
@@ -464,7 +469,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json('Replace "blue" with "red".', 'Remove "in the rain".'),
             ):
-                result = run_verify_captions_job(root)
+                result = run_verify_captions_job(root, changes=_changes())
 
             issue_data = json.loads(issue_file_path(media).read_text(encoding="utf-8"))
             checked = read_caption(media).revision
@@ -492,7 +497,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.verify_captions.verify_caption",
                     return_value=_fixes_json(),
                 ) as verify:
-                    run_verify_captions_job(root, sysprompt_placement=placement)
+                    run_verify_captions_job(root, sysprompt_placement=placement, changes=_changes())
 
                 system_prompt = verify.call_args.args[2]
                 self.assertEqual("Name the subject first." in system_prompt, expected)
@@ -506,7 +511,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                result = run_verify_captions_job(root)
+                result = run_verify_captions_job(root, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -523,7 +528,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                run_verify_captions_job(root)
+                run_verify_captions_job(root, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 
@@ -537,7 +542,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
-                run_verify_captions_job(root)
+                run_verify_captions_job(root, changes=_changes())
 
             self.assertEqual(
                 load_issue_summary(media), IssueSummary([], ['Flagged "floating".'], True)
@@ -560,7 +565,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 side_effect=verdict,
             ):
-                run_verify_captions_job(root)
+                run_verify_captions_job(root, changes=_changes())
 
             self.assertEqual(load_issue_summary(flagged)[0], ["The caption omits the mountains."])
             self.assertEqual(load_issue_summary(clean), IssueSummary([], [], False))
@@ -577,7 +582,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             ):
                 write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
-                result = run_verify_captions_job(root)
+                result = run_verify_captions_job(root, changes=_changes())
 
                 self.assertEqual(result["stats"][status], 1)
                 self.assertEqual(mock_verify.call_count, MAX_MODEL_ATTEMPTS)
@@ -639,7 +644,10 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 side_effect=fake_verify,
             ):
                 result = run_verify_captions_job(
-                    root, thinking="medium", instruction="Test instruction."
+                    root,
+                    thinking="medium",
+                    instruction="Test instruction.",
+                    changes=_changes(),
                 )
 
         self.assertEqual(result["total"], 2)
@@ -661,14 +669,14 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             with (
                 patch(
                     "dataforge.modules.captions.operations.verify_captions.load_media_images",
-                    side_effect=lambda _path: MediaFrames(images=frames),
+                    side_effect=lambda _path, **_kw: MediaFrames(images=frames),
                 ),
                 patch(
                     "dataforge.modules.captions.operations.verify_captions.verify_caption",
                     return_value=_fixes_json(),
                 ) as mock_verify,
             ):
-                result = run_verify_captions_job(root)
+                result = run_verify_captions_job(root, changes=_changes())
 
         self.assertEqual(result["stats"]["success"], 3)
         prompts = {call.args[1].name: call.args[2] for call in mock_verify.call_args_list}
@@ -686,7 +694,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.verify_captions.load_media_images",
                 return_value=MediaLoadError(FRAME_ERROR),
             ):
-                result = run_verify_captions_job(root)
+                result = run_verify_captions_job(root, changes=_changes())
 
             self.assertFalse(issue_file_path(media).exists())
 

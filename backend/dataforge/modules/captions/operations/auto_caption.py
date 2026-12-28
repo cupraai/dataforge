@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import get_args
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames, MediaKind, media_kind_for
@@ -84,12 +85,12 @@ from dataforge.platform.model_server.client import (
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
-from dataforge.platform.settings import effective_settings
+from dataforge.platform.settings import EffectiveSettings, resolve_env_settings
 
 
-def get_draft_caption_threshold() -> int:
+def get_draft_caption_threshold(settings: EffectiveSettings | None = None) -> int:
     """Generated captions this short or shorter are retried."""
-    return effective_settings().draft_caption_threshold
+    return (settings if settings is not None else resolve_env_settings()).draft_caption_threshold
 
 
 # Counted, not failed; the file is still captioned as silent.
@@ -384,7 +385,10 @@ def process_media(
     """
     reference = reference or load_reference_caption(media_path)
     media_kind = media_kind_for(media_path)
-    ref_caption, status = _draft_caption(reference, caption_format, media_kind=media_kind)
+    threshold = get_draft_caption_threshold(settings.app_settings)
+    ref_caption, status = _draft_caption(
+        reference, caption_format, media_kind=media_kind, threshold=threshold
+    )
     if status != "ok" or ref_caption is None:
         return None, status, None, False
 
@@ -392,8 +396,8 @@ def process_media(
     # In the Prose format an Ideogram caption keeps its JSON, with the prose as its description.
     keeps_json = not ideogram and is_ideogram_caption(reference.text)
     # Only an Ideogram 4 run gets here with a description long enough to keep.
-    keep_description = len(ref_caption) > get_draft_caption_threshold()
-    frames = load_media_images(media_path)
+    keep_description = len(ref_caption) > threshold
+    frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message, False
 
@@ -442,7 +446,7 @@ def process_media(
             return ModelOutcome(status="api_error")
 
         clean_text = clean_model_text(raw_caption)
-        if len(clean_text.strip()) <= get_draft_caption_threshold():
+        if len(clean_text.strip()) <= threshold:
             return ModelOutcome(status="too_short", value=clean_text)
         if keeps_json:
             clean_text = with_ideogram_description(reference.text, clean_text)
@@ -554,6 +558,7 @@ def _caption_outcome(
     reference: ReferenceCaption,
     caption_format: CaptionFormat = "text",
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> FileOutcome:
     """``clean_text`` is the caption as written, JSON and all for an Ideogram caption."""
     if status == "cancelled":
@@ -572,6 +577,7 @@ def _caption_outcome(
                 trailing_newline=False,
                 new_extension=".json" if ideogram else ".txt",
                 journal=journal,
+                changes=changes,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -599,6 +605,8 @@ def run_auto_caption_job(
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
     on_thinking: ThinkingObserver | None = None,
+    changes: Changes,
+    app_settings: EffectiveSettings | None = None,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -608,7 +616,11 @@ def run_auto_caption_job(
     system_prompts = build_system_prompts(folder, caption_audio=caption_audio, ideogram=ideogram)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
     with model_session(
-        model, thinking=thinking, preserve_thinking=preserve_thinking, on_thinking=on_thinking
+        model,
+        thinking=thinking,
+        preserve_thinking=preserve_thinking,
+        on_thinking=on_thinking,
+        app_settings=app_settings,
     ) as (
         client,
         settings,
@@ -638,6 +650,7 @@ def run_auto_caption_job(
                 reference=reference,
                 caption_format=caption_format,
                 journal=journal,
+                changes=changes,
             )
             if not audio_missing or outcome.status == "cancelled":
                 return outcome
@@ -785,6 +798,7 @@ def _run_auto_caption(
     settings: AutoCaptionJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_auto_caption_job(
         scope.folder,
         thinking=settings.thinking,
@@ -796,6 +810,8 @@ def _run_auto_caption(
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
         on_thinking=ctx.thinking_recorder,
+        changes=ctx.changes,
+        app_settings=ctx.settings,
     )
     return caption_result(raw)
 

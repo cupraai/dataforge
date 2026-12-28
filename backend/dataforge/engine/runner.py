@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dataforge.assets.claims import ClaimActivity, MediaBusyError, claim
+from dataforge.assets.claims import ClaimActivity, ClaimRegistry, MediaBusyError
 
 ProgressCallback = Callable[[str, str, int, int, dict[str, int]], None]
 ShouldCancel = Callable[[], bool]
@@ -47,6 +47,7 @@ def run_media_job(
     should_cancel: ShouldCancel | None = None,
     processed_stat_keys: tuple[str, ...] | None = None,
     claim_activity: ClaimActivity | None = None,
+    claims: ClaimRegistry | None = None,
 ) -> dict[str, object]:
     """Run ``process`` over ``media_files``; a file another operation holds is reported ``busy``."""
     file_results: list[dict[str, object]] = []
@@ -60,7 +61,7 @@ def run_media_job(
         if on_progress:
             on_progress(str(media_path), media_path.name, index - 1, total, dict(stats))
 
-        outcome = _process_claimed(media_path, process, claim_activity)
+        outcome = _process_claimed(media_path, process, claim_activity, claims)
 
         for key, delta in outcome.stats.items():
             stats[key] = stats.get(key, 0) + delta
@@ -97,12 +98,15 @@ def run_media_job(
 
 
 def _process_claimed(
-    media_path: Path, process: ProcessFile, activity: ClaimActivity | None
+    media_path: Path,
+    process: ProcessFile,
+    activity: ClaimActivity | None,
+    claims: ClaimRegistry | None,
 ) -> FileOutcome:
     try:
-        if activity is None:
+        if activity is None or claims is None:
             return process(media_path)
-        with claim([media_path], activity):
+        with claims.claim([media_path], activity):
             return process(media_path)
     except MediaBusyError as exc:
         return FileOutcome.counted(BUSY, exc)

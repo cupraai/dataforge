@@ -4,6 +4,7 @@ from typing import BinaryIO
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
 from dataforge.app.api.resolve import resolve_folder
+from dataforge.app.context import ContextDep
 from dataforge.assets.importing import import_uploaded_files, preview_import
 from dataforge.assets.wire import (
     FileImportPreviewRequest,
@@ -16,16 +17,18 @@ router = APIRouter()
 
 @router.post("/files/import/preview", response_model=FileImportPreviewResponse)
 def preview_file_import(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to destination folder"),
     body: FileImportPreviewRequest = ...,
 ) -> FileImportPreviewResponse:
     folder = resolve_folder(path)
-    result = preview_import(folder, body.filenames)
+    result = preview_import(folder, body.filenames, companions=context.companions)
     return FileImportPreviewResponse(**result)
 
 
 @router.post("/files/import", response_model=FileImportResponse)
 async def import_files(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to destination folder"),
     overwrite: bool = Query(False, description="Replace files that already exist in the folder"),
     files: list[UploadFile] = File(..., description="Files to copy into the folder"),
@@ -47,7 +50,7 @@ async def import_files(
     try:
         # Off the event loop, or thumbnail requests stall.
         result = await asyncio.to_thread(
-            import_uploaded_files, folder, uploads, overwrite=overwrite
+            import_uploaded_files, folder, uploads, changes=context.changes, overwrite=overwrite
         )
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to import files: {exc}") from exc

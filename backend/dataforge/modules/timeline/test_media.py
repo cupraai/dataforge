@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from dataforge.assets.media_cache import MediaCache
 from dataforge.modules.timeline.media import WAVEFORM_HEIGHT, waveform
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import CacheFolderTestCase, TempMediaFolder
@@ -37,12 +38,18 @@ def drawn(image: Image.Image, box: tuple[int, int, int, int]) -> bool:
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not available")
 class WaveformTileTests(CacheFolderTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.media_cache = MediaCache()
+
     def test_each_channel_has_its_own_lane(self) -> None:
         with TempMediaFolder() as root:
             media = write_left_only(root, seconds=2)
 
             # Asked at the pixel size the timeline draws it, so the browser never stretches it.
-            tile = waveform(ffmpeg_path() or "", media, 0.5, 1.0, 128, 34)
+            tile = waveform(
+                ffmpeg_path() or "", media, 0.5, 1.0, 128, 34, media_cache=self.media_cache
+            )
 
             with Image.open(tile) as image:
                 self.assertEqual(image.size, (128, 34))
@@ -53,7 +60,16 @@ class WaveformTileTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             media = write_left_only(root, seconds=2)
 
-            tile = waveform(ffmpeg_path() or "", media, 0.5, 1.0, 128, 34, combined=True)
+            tile = waveform(
+                ffmpeg_path() or "",
+                media,
+                0.5,
+                1.0,
+                128,
+                34,
+                combined=True,
+                media_cache=self.media_cache,
+            )
 
             with Image.open(tile) as image:
                 self.assertTrue(drawn(image, (0, 0, 128, 16)))
@@ -64,7 +80,7 @@ class WaveformTileTests(CacheFolderTestCase):
             media = write_left_only(root, seconds=1)
 
             # One second of a file that holds half a second from here: the left half only.
-            tile = waveform(ffmpeg_path() or "", media, 0.5, 1.0, 128)
+            tile = waveform(ffmpeg_path() or "", media, 0.5, 1.0, 128, media_cache=self.media_cache)
 
             with Image.open(tile) as image:
                 self.assertTrue(drawn(image, (4, 0, 60, WAVEFORM_HEIGHT)))

@@ -41,7 +41,14 @@ from dataforge.modules.timeline.wire import (
 )
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
-from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image
+from testing_fixtures import (
+    TempMediaFolder,
+    create_test_changes,
+    create_test_context,
+    get_test_context,
+    playable_video_bytes,
+    write_image,
+)
 
 
 def write_video(root: Path, name: str = "clip.mp4") -> Path:
@@ -106,8 +113,9 @@ class OutputNameTests(unittest.TestCase):
         self.assertEqual(sanitize_output_stem("  ", "fallback"), "fallback")
 
     def test_any_related_file_makes_a_name_taken(self) -> None:
+        companions = get_test_context().companions
         with TempMediaFolder() as root:
-            self.assertFalse(name_is_taken(root, "clip-edited.mp4", set()))
+            self.assertFalse(name_is_taken(root, "clip-edited.mp4", set(), companions=companions))
 
             for blocker in (
                 "clip-edited.txt",
@@ -118,25 +126,36 @@ class OutputNameTests(unittest.TestCase):
                 with self.subTest(blocker=blocker):
                     path = root / blocker
                     path.write_bytes(b"x")
-                    self.assertTrue(name_is_taken(root, "clip-edited.mp4", set()))
+                    self.assertTrue(
+                        name_is_taken(root, "clip-edited.mp4", set(), companions=companions)
+                    )
                     path.unlink()
 
-            self.assertTrue(name_is_taken(root, "clip-edited.mp4", {"clip-edited.mp4"}))
+            self.assertTrue(
+                name_is_taken(root, "clip-edited.mp4", {"clip-edited.mp4"}, companions=companions)
+            )
 
     def test_a_taken_name_moves_on_to_the_next_number(self) -> None:
+        companions = get_test_context().companions
         with TempMediaFolder() as root:
             (root / "clip-edited.mp4").write_bytes(b"x")
             (root / "clip-edited-2.txt").write_text("caption", encoding="utf-8")
 
-            self.assertEqual(allocate_output_name(root, "clip-edited", set()), "clip-edited-3.mp4")
+            self.assertEqual(
+                allocate_output_name(root, "clip-edited", set(), companions=companions),
+                "clip-edited-3.mp4",
+            )
 
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
 class ExportTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.engine = JobManager()
-        events = patch("dataforge.modules.timeline.export.events.publish")
-        notes = patch("dataforge.modules.timeline.export.notifications.record_notification")
+        self.ctx = create_test_context()
+        self.engine = self.ctx.engine
+        events = patch.object(self.ctx.events, "publish", wraps=self.ctx.events.publish)
+        notes = patch(
+            "dataforge.engine.notifications.NotificationService.record",
+        )
         self.published = events.start()
         self.notified = notes.start()
         self.addCleanup(events.stop)
@@ -160,7 +179,7 @@ class ExportTests(unittest.TestCase):
 
             self.assertEqual(state.status, "completed", state.error)
             # Direct runs never enter SQLite job history.
-            self.assertIsNone(get_job_from_store(state.id))
+            self.assertIsNone(get_job_from_store(self.ctx.db, state.id))
             output = root / "trip.mp4"
             self.assertEqual(state.output_path, str(output))
             self.assertTrue(output.stat().st_size > 0)
@@ -385,35 +404,38 @@ class SnapshotFollowsItsVideoTests(unittest.TestCase):
         return source, video, snapshot
 
     def test_deleting_the_video_deletes_its_snapshot_but_not_its_sources(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             source, video, snapshot = self.export_with_snapshot(root)
 
-            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
-                delete_media_with_sidecars(video)
+            with patch("dataforge.assets.changes.delete_path", lambda path, **_kw: path.unlink()):
+                delete_media_with_sidecars(video, changes=changes)
 
             self.assertFalse(snapshot.exists())
             self.assertTrue(source.is_file())
 
     def test_moving_and_copying_the_video_carry_its_snapshot(self) -> None:
+        changes = create_test_changes()
         for mode in ("move", "copy"):
             with self.subTest(mode=mode), TempMediaFolder() as root:
                 source, video, snapshot = self.export_with_snapshot(root)
                 destination = root / "elsewhere"
                 destination.mkdir()
 
-                transfer_media_batch(destination, [video], mode=mode)
+                transfer_media_batch(destination, [video], mode=mode, changes=changes)
 
                 self.assertTrue((destination / snapshot.name).is_file())
                 self.assertEqual(snapshot.exists(), mode == "copy")
                 self.assertFalse((destination / source.name).exists())
 
     def test_renaming_the_video_renames_its_snapshot(self) -> None:
+        changes = create_test_changes()
         with TempMediaFolder() as root:
             video = root / "source-edited.mp4"
             video.write_bytes(playable_video_bytes(duration=1))
             snapshot_path_for(video).write_text("{}", encoding="utf-8")
 
-            run_rename_media_job(root, stem="trip")
+            run_rename_media_job(root, stem="trip", changes=changes)
 
             self.assertTrue((root / "trip_001.mp4.video-project.json").is_file())
             self.assertFalse(snapshot_path_for(video).exists())
@@ -463,8 +485,6 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
     def test_posix_hardlink_cut_range_export_recovers_cleanly(self) -> None:
         import shutil
 
-        from dataforge.assets.changes import Changes
-
         class _HardlinkCrash(RuntimeError):
             pass
 
@@ -473,7 +493,7 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
             raise _HardlinkCrash("simulated POSIX cut after os.link")
 
         with TempMediaFolder() as root:
-            changes = Changes()
+            changes = create_test_changes()
             output = root / "clip-range.mp4"
             temp_path = root / f"clip-range.mp4{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}"
             temp_path.write_bytes(b"mp4-range")
@@ -494,8 +514,6 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
     def test_posix_hardlink_cut_full_export_rolls_back_before_snapshot_commit(self) -> None:
         import shutil
 
-        from dataforge.assets.changes import Changes
-
         class _HardlinkCrash(RuntimeError):
             pass
 
@@ -504,7 +522,7 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
             raise _HardlinkCrash("simulated POSIX cut after os.link")
 
         with TempMediaFolder() as root:
-            changes = Changes()
+            changes = create_test_changes()
             output = root / "trip.mp4"
             snapshot = snapshot_path_for(output)
             caption = root / "trip.txt"
@@ -527,13 +545,11 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
             self.assertFalse(caption.exists())
 
     def test_full_export_crash_after_snapshot_commit_finishes_caption(self) -> None:
-        from dataforge.assets.changes import Changes
-
         class _CrashAfterSnapshot(RuntimeError):
             pass
 
         with TempMediaFolder() as root:
-            changes = Changes()
+            changes = create_test_changes()
             output = root / "trip.mp4"
             snapshot = snapshot_path_for(output)
             caption = root / "trip.txt"
@@ -561,7 +577,6 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
     def test_posix_hardlink_cut_compatible_copy_recovers_cleanly(self) -> None:
         import shutil
 
-        from dataforge.assets.changes import Changes
         from dataforge.modules.timeline.compatible_copy import COMPATIBLE_COPY_TEMP_SUFFIX
 
         class _HardlinkCrash(RuntimeError):
@@ -572,7 +587,7 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
             raise _HardlinkCrash("simulated POSIX cut after os.link")
 
         with TempMediaFolder() as root:
-            changes = Changes()
+            changes = create_test_changes()
             output = root / "clip-h264.mp4"
             temp_path = root / f"clip-h264.mp4{COMPATIBLE_COPY_TEMP_SUFFIX}"
             temp_path.write_bytes(b"compat-mp4")
@@ -600,7 +615,21 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
 
         with TempMediaFolder() as root:
             source = write_video(root, "source.mp4")
-            engine = JobManager(catalog=create_catalog())
+            ctx = create_test_context()
+            engine = JobManager(
+                catalog=create_catalog(),
+                changes=ctx.changes,
+                compute=ctx.compute,
+                db=ctx.db,
+                events=ctx.events,
+                settings=ctx.settings,
+                revisions=ctx.revisions,
+                notifications=ctx.notifications,
+                claims=ctx.claims,
+                comfy_gate=ctx.comfy_gate,
+                trash=ctx.trash,
+                media_cache=ctx.media_cache,
+            )
             both_entered = threading.Barrier(2, timeout=10)
 
             def fake_ffmpeg(command, **_kwargs) -> str:
@@ -632,14 +661,13 @@ class TimelineChangesRecoveryTests(unittest.TestCase):
             self.assertTrue((root / "source-h264-2.mp4").is_file())
 
     def test_project_save_mid_write_crash_preserves_old_draft_and_sweeps_temp(self) -> None:
-        from dataforge.assets.changes import Changes
         from dataforge.modules.timeline.project import save_project
 
         class _WriteCrash(RuntimeError):
             pass
 
         with TempMediaFolder() as root:
-            changes = Changes()
+            changes = create_test_changes()
             project = new_project_for_video(write_video(root))
             draft, saved = save_project(root, None, None, project, changes=changes)
             original_text = draft.read_text(encoding="utf-8")

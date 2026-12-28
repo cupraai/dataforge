@@ -12,7 +12,6 @@ isolate_test_database()
 
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
-from dataforge.assets.changes import current_changes
 from dataforge.assets.edit_state import has_backup, read_spec
 from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
@@ -33,6 +32,8 @@ from dataforge.modules.generation.prompts.metadata import (
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
+    create_test_changes,
+    get_test_context,
     make_minimal_mp4_bytes,
     png_chunk,
     write_animated_webp,
@@ -141,7 +142,7 @@ class StripMetadataFileTests(unittest.TestCase):
             with patch(
                 "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata"
             ) as strip_video:
-                result = run_strip_metadata_job(root)
+                result = run_strip_metadata_job(root, changes=create_test_changes())
 
             strip_video.assert_called_once()
             self.assertEqual(_parse_png_text_chunks(png.read_bytes()), {})
@@ -158,7 +159,7 @@ class StripMetadataFileTests(unittest.TestCase):
             leftover = root / "photo.strip-meta.png"
             leftover.write_bytes(b"half-written")
 
-            result = run_strip_metadata_job(root)
+            result = run_strip_metadata_job(root, changes=create_test_changes())
 
             self.assertFalse(leftover.exists())
             self.assertEqual(result["total"], 1)
@@ -177,7 +178,7 @@ class StripMetadataFileTests(unittest.TestCase):
                 real_unlink(path, missing_ok=missing_ok)
 
             with patch.object(Path, "unlink", unlink):
-                current_changes().sweep(root)
+                create_test_changes().sweep(root)
 
             self.assertTrue(locked.exists())
             self.assertFalse(other.exists())
@@ -188,7 +189,7 @@ class StripMetadataFileTests(unittest.TestCase):
             write_edit_backup(media, b"pristine-original")
             write_edit_spec(media, ImageEditSpec(rotate=90))
 
-            result = run_strip_metadata_job(root)
+            result = run_strip_metadata_job(root, changes=create_test_changes())
 
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(_parse_png_text_chunks(media.read_bytes()), {})
@@ -207,7 +208,7 @@ class StripJpegMetadataTests(unittest.TestCase):
             with Image.open(media) as opened:
                 self.assertTrue(dict(opened.getexif()))
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             stripped = media.read_bytes()
             with Image.open(media) as opened:
@@ -227,7 +228,7 @@ class StripJpegMetadataTests(unittest.TestCase):
                 media, format="JPEG", exif=exif, icc_profile=profile
             )
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             with Image.open(media) as stripped:
                 self.assertEqual(dict(stripped.getexif()), {})
@@ -246,7 +247,7 @@ class StripWebpMetadataTests(unittest.TestCase):
             with Image.open(media) as opened:
                 pixels = opened.convert("RGB").tobytes()
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             stripped = webp_chunks(media.read_bytes())
             with Image.open(media) as opened:
@@ -261,7 +262,7 @@ class StripWebpMetadataTests(unittest.TestCase):
             media = write_image(root, "plain.webp")
             original = media.read_bytes()
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             self.assertEqual(media.read_bytes(), original)
 
@@ -330,7 +331,7 @@ class StripPngMetadataTests(unittest.TestCase):
             )
             self.assertIn(b"eXIf", [chunk_type for chunk_type, _ in png_chunks(media.read_bytes())])
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             after = [chunk_type for chunk_type, _ in png_chunks(media.read_bytes())]
             with Image.open(media) as opened:
@@ -349,7 +350,7 @@ class StripPngMetadataTests(unittest.TestCase):
             image.putpalette([0, 0, 0, 255, 255, 255] + [0] * (256 * 3 - 6))
             image.save(media, format="PNG", transparency=0)
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             self.assertIn(b"tRNS", [chunk_type for chunk_type, _ in png_chunks(media.read_bytes())])
             with Image.open(media) as opened:
@@ -363,7 +364,7 @@ class StripPngMetadataTests(unittest.TestCase):
             self.assertTrue(media_has_comfy_workflow(media))
             original_idat = png_idat(media.read_bytes())
 
-            strip_file_metadata(media)
+            strip_file_metadata(media, changes=create_test_changes())
 
             stripped = media.read_bytes()
             self.assertFalse(media_has_comfy_workflow(media))
@@ -374,6 +375,10 @@ class StripPngMetadataTests(unittest.TestCase):
 
 
 class StripFileMetadataDispatchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.ctx = get_test_context()
+        self.changes = self.ctx.changes
+
     def test_stripping_twice_changes_nothing(self) -> None:
         writers = {
             "jpeg": lambda root: write_jpeg(root, "photo.jpg", orientation=3),
@@ -384,9 +389,9 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
             with self.subTest(kind=kind), TempMediaFolder() as root:
                 media = write(root)
 
-                strip_file_metadata(media)
+                strip_file_metadata(media, changes=self.changes)
                 once = media.read_bytes()
-                strip_file_metadata(media)
+                strip_file_metadata(media, changes=self.changes)
 
                 self.assertEqual(media.read_bytes(), once)
 
@@ -401,7 +406,7 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
                 media.write_bytes(data)
 
                 with self.assertRaises(UnidentifiedImageError):
-                    strip_file_metadata(media)
+                    strip_file_metadata(media, changes=self.changes)
 
                 # No half-written temp over the original.
                 self.assertEqual(media.read_bytes(), data)
@@ -412,7 +417,7 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
             media = write_image(root, "photo.bmp")
             original = media.read_bytes()
 
-            self.assertEqual(strip_file_metadata(media), "image")
+            self.assertEqual(strip_file_metadata(media, changes=self.changes), "image")
 
             # A rewrite would only risk the pixels.
             self.assertEqual(media.read_bytes(), original)
@@ -424,14 +429,14 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
                 with patch(
                     "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata"
                 ) as strip_video:
-                    self.assertEqual(strip_file_metadata(media, ffmpeg="ffmpeg"), "video")
+                    self.assertEqual(
+                        strip_file_metadata(media, ffmpeg="ffmpeg", changes=self.changes), "video"
+                    )
                 strip_video.assert_called_once_with(
-                    media, ffmpeg="ffmpeg", should_cancel=None, changes=None, run_id=None
+                    media, ffmpeg="ffmpeg", should_cancel=None, changes=self.changes, run_id=None
                 )
 
     def test_video_strip_claims_and_journals_during_ffmpeg(self) -> None:
-        from dataforge.assets.changes import current_changes
-        from dataforge.assets.claims import is_claimed
         from dataforge.modules.editing.operations.strip_metadata import strip_isobmff_metadata
 
         observed: dict[str, object] = {}
@@ -439,10 +444,10 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
 
             def fake_ffmpeg(command, **_kwargs) -> None:
-                observed["claimed"] = is_claimed(media)
+                observed["claimed"] = self.ctx.claims.is_claimed(media)
                 observed["open_rows"] = sum(
                     1
-                    for row in current_changes().list_rows(status="open")
+                    for row in self.changes.list_rows(status="open")
                     if Path(str(row["folder"])) == root
                 )
                 Path(command[-1]).write_bytes(b"stripped")
@@ -451,12 +456,12 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.strip_metadata.run_ffmpeg",
                 side_effect=fake_ffmpeg,
             ):
-                strip_isobmff_metadata(media, ffmpeg="ffmpeg")
+                strip_isobmff_metadata(media, ffmpeg="ffmpeg", changes=self.changes)
 
             self.assertTrue(observed["claimed"])
             self.assertEqual(observed["open_rows"], 1)
             self.assertEqual(
-                [row for row in current_changes().list_rows() if Path(str(row["folder"])) == root],
+                [row for row in self.changes.list_rows() if Path(str(row["folder"])) == root],
                 [],
             )
 
@@ -465,16 +470,19 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
             media = write_gif(root, "loop.gif")
 
             with self.assertRaises(UnidentifiedImageError):
-                strip_file_metadata(media)
+                strip_file_metadata(media, changes=self.changes)
 
 
 class StripIsobmffMetadataTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
+
     def test_requires_ffmpeg(self) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
             with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaisesRegex(RuntimeError, "ffmpeg is required"):
-                    strip_isobmff_metadata(media)
+                    strip_isobmff_metadata(media, changes=self.changes)
 
     def test_strips_metadata_with_ffmpeg_copy(self) -> None:
         with TempMediaFolder() as root:
@@ -492,7 +500,7 @@ class StripIsobmffMetadataTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.strip_metadata.run_ffmpeg",
                 side_effect=fake_run,
             ):
-                strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg))
+                strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg), changes=self.changes)
 
             self.assertFalse(_parse_isobmff_metadata(media.read_bytes()))
 
@@ -519,7 +527,7 @@ class StripIsobmffMetadataTests(unittest.TestCase):
                 side_effect=fake_run,
             ):
                 with self.assertRaises(FfmpegCancelled):
-                    strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg))
+                    strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg), changes=self.changes)
 
             self.assertEqual(media.read_bytes(), original)
             self.assertEqual(list(root.glob("*.strip-meta.*")), [])
@@ -540,7 +548,7 @@ class StripIsobmffMetadataTests(unittest.TestCase):
             ):
                 write_mp4_video(root, "clip.mp4", metadata={"comment": "secret"})
 
-                result = run_strip_metadata_job(root)
+                result = run_strip_metadata_job(root, changes=self.changes)
 
                 self.assertEqual(result["stats"][status], 1)
                 self.assertEqual(result["results"][0]["status"], status)
@@ -548,6 +556,9 @@ class StripIsobmffMetadataTests(unittest.TestCase):
 
 class StripKeepsOrientationTests(unittest.TestCase):
     """Dropping Orientation would turn the training image."""
+
+    def setUp(self) -> None:
+        self.changes = create_test_changes()
 
     def _photo(self, root: Path, suffix: str, orientation: int) -> Path:
         exif = Image.Exif()
@@ -566,7 +577,7 @@ class StripKeepsOrientationTests(unittest.TestCase):
                         with Image.open(media) as before:
                             shown = ImageOps.exif_transpose(before).size
 
-                        strip_file_metadata(media)
+                        strip_file_metadata(media, changes=self.changes)
 
                         with Image.open(media) as after:
                             exif = after.getexif()
@@ -582,7 +593,7 @@ class StripKeepsOrientationTests(unittest.TestCase):
                 "dataforge.modules.editing.operations.strip_metadata.Image.open", side_effect=bomb
             ):
                 self.assertEqual(orientation_of(img.read_bytes()), 1)
-                result = run_strip_metadata_job(root)
+                result = run_strip_metadata_job(root, changes=self.changes)
             self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
 
 

@@ -3,6 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api.resolve import resolve_folder, resolve_media_file
+from dataforge.app.context import ContextDep
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.delete import delete_media_with_sidecars
 from dataforge.assets.errors import folder_not_found
@@ -28,6 +29,7 @@ router = APIRouter()
 
 @router.get("/duplicates", response_model=DuplicateGroupsResponse)
 def list_duplicates(
+    context: ContextDep,
     folder: str = Query(..., description="Absolute path to the folder to report on"),
 ) -> DuplicateGroupsResponse:
     folder_path = resolve_folder(folder)
@@ -40,7 +42,12 @@ def list_duplicates(
     grouped = group_duplicate_findings(scan)
     all_names = {media_path.name for members in grouped.values() for media_path, _ in members}
     listed = (
-        [GalleryItem(**item) for item in media_items_named(scan, all_names)] if all_names else []
+        [
+            GalleryItem(**item)
+            for item in media_items_named(scan, all_names, snapshots=context.snapshots)
+        ]
+        if all_names
+        else []
     )
     items_by_name = {item.file.name: (order, item) for order, item in enumerate(listed)}
 
@@ -78,7 +85,9 @@ def list_duplicates(
 
 
 @router.post("/duplicates/resolve", response_model=DuplicateResolveResponse)
-def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolveResponse:
+def resolve_duplicate_group(
+    request: DuplicateResolveRequest, context: ContextDep
+) -> DuplicateResolveResponse:
     """And clear the keeper's sidecar."""
     keep_path = resolve_media_file(request.keep)
 
@@ -100,7 +109,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
     deletes: list[MediaDeleteResponse] = []
     for path in discard_paths:
         try:
-            result = delete_media_with_sidecars(path)
+            result = delete_media_with_sidecars(path, changes=context.changes)
         except OSError, MediaBusyError:
             failed.append(path.name)
             continue
@@ -110,7 +119,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
     # Otherwise two files remain with no finding.
     if not failed:
         try:
-            delete_duplicate_file(keep_path)
+            delete_duplicate_file(keep_path, changes=context.changes)
         except OSError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -120,7 +129,9 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
 
 
 @router.post("/duplicates/dismiss", response_model=DuplicateDismissResponse)
-def dismiss_duplicate_group(request: DuplicateDismissRequest) -> DuplicateDismissResponse:
+def dismiss_duplicate_group(
+    request: DuplicateDismissRequest, context: ContextDep
+) -> DuplicateDismissResponse:
     """Leaves every file where it is."""
     if len(request.paths) < 2:
         raise HTTPException(status_code=400, detail="A duplicate group needs at least two members")
@@ -131,7 +142,7 @@ def dismiss_duplicate_group(request: DuplicateDismissRequest) -> DuplicateDismis
     failed: list[str] = []
     for path in paths:
         try:
-            delete_duplicate_file(path)
+            delete_duplicate_file(path, changes=context.changes)
         except OSError:
             failed.append(path.name)
             continue

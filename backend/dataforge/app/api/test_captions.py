@@ -473,7 +473,9 @@ class CaptionBackupEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "Current caption.")
-            run_backup_captions_job(root)
+            from dataforge.app.api._test_client import context
+
+            run_backup_captions_job(root, changes=context.changes)
             write_txt_caption(media, "Edited since the backup.")
 
             response = client.get(f"/api/caption/backup?path={quote(str(media))}")
@@ -485,10 +487,12 @@ class CaptionBackupEndpointTests(unittest.TestCase):
 
     def test_dates_a_backup_by_when_it_was_made_not_by_the_caption(self) -> None:
         with TempMediaFolder() as root:
+            from dataforge.app.api._test_client import context
+
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "Written long ago.")
             os.utime(caption, (1_000_000_000, 1_000_000_000))
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=context.changes)
 
             payload = client.get(f"/api/caption/backup?path={quote(str(media))}").json()
 
@@ -497,9 +501,11 @@ class CaptionBackupEndpointTests(unittest.TestCase):
 
     def test_ignores_a_backup_belonging_to_another_file(self) -> None:
         with TempMediaFolder() as root:
+            from dataforge.app.api._test_client import context
+
             backed_up = write_media(root, "sunset.png")
             write_txt_caption(backed_up, "Sunset caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=context.changes)
 
             other = write_media(root, "harbour.png")
 
@@ -510,9 +516,11 @@ class CaptionBackupEndpointTests(unittest.TestCase):
 
     def test_an_empty_backup_counts_as_a_backup(self) -> None:
         with TempMediaFolder() as root:
+            from dataforge.app.api._test_client import context
+
             media = write_media(root, "sunset.png")
             write_txt_caption(media, "Current caption.")
-            run_backup_captions_job(root)
+            run_backup_captions_job(root, changes=context.changes)
             (root / CAPTION_BACKUP_DIR_NAME / "sunset.txt").write_text("   ", encoding="utf-8")
 
             response = client.get(f"/api/caption/backup?path={quote(str(media))}")

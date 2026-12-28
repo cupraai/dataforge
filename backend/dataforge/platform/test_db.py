@@ -26,7 +26,7 @@ def _open_as(main_module: str | None, *, isolated: bool) -> None:
     ):
         if not isolated:
             os.environ.pop(db.DB_PATH_ENV, None)
-        with db.get_connection():
+        with db.Database().get_connection():
             pass
 
 
@@ -60,13 +60,13 @@ class DatabaseRegistrationTests(unittest.TestCase):
 
             def create_first() -> None:
                 order.append("first")
-                with db.get_connection() as conn:
+                with database.get_connection() as conn:
                     conn.execute("CREATE TABLE IF NOT EXISTS sample_first (id TEXT PRIMARY KEY)")
                     conn.commit()
 
             def create_second() -> None:
                 order.append("second")
-                with db.get_connection() as conn:
+                with database.get_connection() as conn:
                     conn.execute("CREATE TABLE IF NOT EXISTS sample_second (id TEXT PRIMARY KEY)")
                     conn.commit()
 

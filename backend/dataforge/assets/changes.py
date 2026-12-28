@@ -25,33 +25,30 @@ import threading
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
-from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
-from dataforge.assets.claims import (
-    ClaimActivity,
-    ClaimRegistry,
-    MediaBusyError,
-    current_claim_registry,
-)
-from dataforge.assets.companions import CompanionRegistry, SweepResult, current_companions
+from dataforge.assets.claims import ClaimActivity, ClaimRegistry, MediaBusyError
+from dataforge.assets.companions import CompanionRegistry, SweepResult
 from dataforge.assets.constants import (
     EDIT_SIDECAR_SUFFIX,
     EDIT_STALE_SUFFIX,
     EDIT_TEMP_SUFFIX,
 )
-from dataforge.assets.rename_journal import RENAME_JOURNAL_NAME
+from dataforge.assets.rename_journal import (
+    RENAME_JOURNAL_NAME,
+    rename_media_group,
+)
 from dataforge.assets.rename_journal import (
     restore_interrupted_rename as _restore_interrupted_rename_journal,
 )
-from dataforge.platform.context import current_service
-from dataforge.platform.db import Database, current_db
+from dataforge.platform.db import Database
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.files.publish import copy_creation_time, publish_replacing, unlink_quietly
-from dataforge.platform.files.trash import delete_path, restore_from_trash
+from dataforge.platform.files.trash import TrashService, delete_path, restore_from_trash
 from dataforge.platform.files.write import publish_new_file, retry_while_locked, write_bytes_atomic
 
 logger = logging.getLogger(__name__)
@@ -101,9 +98,8 @@ CREATE INDEX IF NOT EXISTS idx_file_changes_volume_status
 """
 
 
-def init_file_changes_table(db: Database | None = None) -> None:
-    target_db = db if db is not None else current_db()
-    with target_db.get_connection() as conn:
+def init_file_changes_table(db: Database) -> None:
+    with db.get_connection() as conn:
         conn.executescript(_SCHEMA)
         conn.commit()
 
@@ -593,6 +589,10 @@ class FileChange:
         self._created_dirs: list[str] = []
         self._closed = False
 
+    @property
+    def trash_service(self) -> TrashService | None:
+        return self._manager.trash
+
     def record_created_dir(self, directory: Path) -> None:
         """Remember a newly created subdirectory so undo recovery can remove it when empty."""
         resolved = str(resolve_path(directory))
@@ -1074,7 +1074,9 @@ class FileChange:
             self._steps.append(step)
         self._persist()
 
-        recycled = (trasher if trasher is not None else delete_path)(path)
+        recycled = (
+            trasher(path) if trasher is not None else delete_path(path, trash=self._manager.trash)
+        )
         step["status"] = "done"
         self._persist()
         return recycled
@@ -1113,7 +1115,11 @@ class FileChange:
             self._steps.append(step)
         self._persist()
 
-        restored = (restorer if restorer is not None else restore_from_trash)(path)
+        restored = (
+            restorer(path)
+            if restorer is not None
+            else restore_from_trash(path, trash=self._manager.trash)
+        )
         step["after_target"] = (
             stamp_file(path).to_dict() if restored else FileStamp(exists=False).to_dict()
         )
@@ -1136,12 +1142,14 @@ class Changes:
         db: Database | None = None,
         claims: ClaimRegistry | None = None,
         companions: CompanionRegistry | None = None,
+        trash: TrashService | None = None,
         volume_id_of: Callable[[Path], str | None] | None = None,
         on_warning: Callable[[str], None] | None = None,
     ) -> None:
         self._db = db
         self._claims = claims
         self._companions_override = companions
+        self._trash = trash
         self._volume_id_fn = volume_id_of if volume_id_of is not None else os_volume_id
         self._on_warning = on_warning
         self._recover_lock = threading.Lock()
@@ -1150,6 +1158,10 @@ class Changes:
         self._folder_locks: dict[str, threading.Lock] = {}
         self._active_recovery_threads: list[threading.Thread] = []
         self._in_settlement = threading.local()
+
+    @property
+    def trash(self) -> TrashService | None:
+        return self._trash
 
     def _is_active(self, change_id: str) -> bool:
         with self._state_lock:
@@ -1190,18 +1202,32 @@ class Changes:
             return None
         return _row_to_dict(row) if row is not None else None
 
+    @property
+    def db(self) -> Database:
+        return self._database()
+
+    @property
+    def claims(self) -> ClaimRegistry:
+        return self._claim_registry()
+
+    @property
+    def companions(self) -> CompanionRegistry:
+        return self._companions()
+
     def _database(self) -> Database:
-        return self._db if self._db is not None else current_db()
+        if self._db is None:
+            raise RuntimeError("Changes requires an explicit Database instance")
+        return self._db
 
     def _claim_registry(self) -> ClaimRegistry:
-        return self._claims if self._claims is not None else current_claim_registry()
+        if self._claims is None:
+            raise RuntimeError("Changes requires an explicit ClaimRegistry instance")
+        return self._claims
 
     def _companions(self) -> CompanionRegistry:
-        return (
-            self._companions_override
-            if self._companions_override is not None
-            else current_companions()
-        )
+        if self._companions_override is None:
+            raise RuntimeError("Changes requires an explicit CompanionRegistry instance")
+        return self._companions_override
 
     def _volume_id(self, path: Path) -> str | None:
         return self._volume_id_fn(path)
@@ -1415,7 +1441,13 @@ class Changes:
         is_busy = self._claim_registry().is_claimed
         if (folder / RENAME_JOURNAL_NAME).exists():
             try:
-                _restore_interrupted_rename_journal(folder, claims=self._claim_registry())
+                _restore_interrupted_rename_journal(
+                    folder,
+                    rename_group=partial(
+                        rename_media_group, companions=self._companions(), db=self.db
+                    ),
+                    claims=self._claim_registry(),
+                )
             except MediaBusyError:
                 pass
             except OSError, ValueError:
@@ -1522,11 +1554,9 @@ class Changes:
 
         threads: list[threading.Thread] = []
         for volume_id, rows in by_volume.items():
-            # Preserve caller's ContextVar (e.g. scoped AppContext) inside the recovery worker.
-            caller_ctx = copy_context()
             thread = threading.Thread(
-                target=caller_ctx.run,
-                args=(self._recover_volume_rows, volume_id, rows),
+                target=self._recover_volume_rows,
+                args=(volume_id, rows),
                 name=f"changes-recover-{volume_id[:16]}",
                 daemon=True,
             )
@@ -1758,7 +1788,7 @@ class Changes:
                 elif kind == "trash":
                     target = Path(step["target"])
                     if target.exists():
-                        delete_path(target)
+                        delete_path(target, trash=self._trash)
             return
 
         if half_move and matched_k < len(steps):
@@ -1826,17 +1856,17 @@ class Changes:
                 elif kind == "trash":
                     target = Path(step["target"])
                     if target.exists():
-                        delete_path(target)
+                        delete_path(target, trash=self._trash)
                 elif kind == "restore":
                     target = Path(step["target"])
                     if target.exists():
                         continue
-                    if restore_from_trash(target):
+                    if restore_from_trash(target, trash=self._trash):
                         owner_raw = step.get("owner_media")
                         if isinstance(owner_raw, str) and not self._is_owned_by_media(
                             Path(owner_raw), target
                         ):
-                            delete_path(target)
+                            delete_path(target, trash=self._trash)
         else:
             # Roll back newly created pre-commit files (such as an unreferenced `.bak`).
             for step in reversed(steps[:matched_k]):
@@ -1854,30 +1884,3 @@ class Changes:
             staged = step.get("staged")
             if isinstance(staged, str):
                 unlink_quietly(Path(staged))
-
-
-# ------------------------------------------------------------------
-# Lazy default slot (temporary accessor until T5.3)
-# ------------------------------------------------------------------
-
-_default_lock = threading.Lock()
-_default_changes: Changes | None = None
-
-
-def set_default_changes(changes: Changes | None) -> None:
-    global _default_changes
-    with _default_lock:
-        _default_changes = changes
-
-
-def _fallback_changes() -> Changes:
-    global _default_changes
-    with _default_lock:
-        if _default_changes is None:
-            _default_changes = Changes()
-        return _default_changes
-
-
-def current_changes() -> Changes:
-    """Return the active :class:`Changes` service (from context, else default)."""
-    return current_service("changes", _fallback_changes)

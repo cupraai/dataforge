@@ -2,17 +2,22 @@ from __future__ import annotations
 
 import json
 import unittest
+from functools import partial
 from urllib.parse import quote
 
-from dataforge.app.api._test_client import client
+from dataforge.app.api._test_client import client, context
 from dataforge.app.operation_settings import (
     AUTOMATION_SETTINGS_KEY_PREFIX,
     JOB_SETTINGS_MODELS,
-    remember_job_settings,
+)
+from dataforge.app.operation_settings import (
+    remember_job_settings as _remember_job_settings,
 )
 from dataforge.app.ui_settings import UI_SETTINGS_KEY
 from dataforge.library.display_settings import GALLERY_DISPLAY_SETTINGS_KEY
-from dataforge.platform.db import get_connection
+
+get_connection = context.db.get_connection
+remember_job_settings = partial(_remember_job_settings, context.db)
 
 
 class UiPreferencesEndpointTests(unittest.TestCase):

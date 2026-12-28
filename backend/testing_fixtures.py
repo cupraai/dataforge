@@ -19,21 +19,19 @@ from unittest.mock import patch
 import httpx
 import httpx2
 
-from dataforge.assets.companions import CompanionRegistry, register_default_companions_factory
 from dataforge.platform.data_dir import DATA_DIR_ENV
 from dataforge.platform.files.trash import TRASH_DISABLED_ENV
 
 if TYPE_CHECKING:
-    from dataforge.assets.claims import ClaimActivity
+    from fastapi import FastAPI
 
-
-def _lazy_default_companions() -> CompanionRegistry:
-    from dataforge.app.companions import get_default_companions
-
-    return get_default_companions()
-
-
-register_default_companions_factory(_lazy_default_companions)
+    from dataforge.app.context import AppContext
+    from dataforge.assets.changes import Changes
+    from dataforge.assets.claims import ClaimActivity, ClaimRegistry
+    from dataforge.assets.companions import CompanionRegistry
+    from dataforge.engine.manager import JobManager
+    from dataforge.platform.db import Database
+    from dataforge.platform.settings import SettingsStore
 
 COMFY_TEST_URL = "http://comfy.test"
 
@@ -43,6 +41,7 @@ def mock_comfy_client(handler: Callable[[httpx.Request], httpx.Response]) -> htt
 
 
 _test_data_dir: tempfile.TemporaryDirectory[str] | None = None
+_test_context: AppContext | None = None
 
 #: Real HTTP requests refused since the last check; ``run_tests.py`` fails the test that made one.
 refused_requests: list[str] = []
@@ -119,14 +118,15 @@ def image_urls(messages: list[dict]) -> list[str]:
 
 
 def _cleanup_test_database() -> None:
-    global _test_data_dir
+    global _test_data_dir, _test_context
+
+    if _test_context is not None:
+        _test_context.db.close_all_connections()
+        _test_context = None
 
     if _test_data_dir is None:
         return
 
-    from dataforge.platform.db import close_all_connections
-
-    close_all_connections()
     _test_data_dir.cleanup()
     _test_data_dir = None
 
@@ -181,10 +181,9 @@ def isolate_test_database(*, allow_requests: bool = False) -> Path:
 
     os.environ["DATAFORGE_DISABLE_DOTENV"] = "1"
     os.environ[TRASH_DISABLED_ENV] = "1"
-    from dataforge.platform.compute import COMPUTE_MODE_ENV, InlineComputePool, set_compute_pool
+    from dataforge.platform.compute import COMPUTE_MODE_ENV
 
     os.environ[COMPUTE_MODE_ENV] = "inline"
-    set_compute_pool(InlineComputePool())
     if not allow_requests:
         _refuse_real_requests()
 
@@ -193,12 +192,72 @@ def isolate_test_database(*, allow_requests: bool = False) -> Path:
         os.environ[DATA_DIR_ENV] = _test_data_dir.name
         db_path = Path(_test_data_dir.name) / "test.db"
         os.environ["DATAFORGE_DB_PATH"] = str(db_path)
-        from dataforge.app.context import initialize_database
-
-        initialize_database()
+        get_test_context()
         atexit.register(_cleanup_test_database)
 
     return Path(os.environ["DATAFORGE_DB_PATH"])
+
+
+def create_test_context(*, db_path: Path | None = None, **overrides: Any) -> AppContext:
+    """Build and initialize an isolated ``AppContext`` backed by ``InlineComputePool``."""
+    from dataforge.app.context import create_context
+    from dataforge.platform.compute import InlineComputePool
+
+    target = db_path if db_path is not None else isolate_test_database()
+    if "compute" not in overrides:
+        overrides["compute"] = InlineComputePool()
+    ctx = create_context(db_path=target, **overrides)
+    ctx.init_storage()
+    return ctx
+
+
+def get_test_context() -> AppContext:
+    """Return the shared process-wide test ``AppContext`` initialized on the temp test DB."""
+    global _test_context
+
+    if _test_context is None:
+        db_path = (
+            Path(os.environ["DATAFORGE_DB_PATH"])
+            if os.environ.get("DATAFORGE_DB_PATH")
+            else isolate_test_database()
+        )
+        _test_context = create_test_context(db_path=db_path)
+    return _test_context
+
+
+def create_test_db(path: Path | None = None) -> Database:
+    """Build an initialized ``Database`` with all package tables registered."""
+    from dataforge.app.context import register_all_tables
+    from dataforge.platform.db import Database
+
+    db = Database(path=path if path is not None else isolate_test_database())
+    register_all_tables(db)
+    db.init_db()
+    return db
+
+
+def create_test_changes(
+    *,
+    db: Database | None = None,
+    claims: ClaimRegistry | None = None,
+    companions: CompanionRegistry | None = None,
+) -> Changes:
+    """Build a ``Changes`` instance wired to isolated test collaborators."""
+    from dataforge.app.companions import create_companions
+    from dataforge.assets.changes import Changes
+    from dataforge.assets.claims import ClaimRegistry
+
+    database = db if db is not None else get_test_context().db
+    claim_registry = claims if claims is not None else ClaimRegistry()
+    companion_registry = companions if companions is not None else create_companions()
+    return Changes(db=database, claims=claim_registry, companions=companion_registry)
+
+
+def create_test_app(context: AppContext | None = None) -> FastAPI:
+    """Build a FastAPI app backed by ``context`` (or a fresh isolated test context)."""
+    from dataforge.app.factory import create_app
+
+    return create_app(context if context is not None else create_test_context())
 
 
 class CacheFolderTestCase(unittest.TestCase):
@@ -220,20 +279,19 @@ class CacheFolderTestCase(unittest.TestCase):
         return path
 
 
-def forget_saved_settings() -> None:
+def forget_saved_settings(settings: SettingsStore | None = None) -> None:
     from typing import get_args
 
-    from dataforge.platform.settings import update_app_settings
     from dataforge.platform.wire import AppSettingKey, AppSettingsUpdate
 
-    update_app_settings(AppSettingsUpdate(reset=list(get_args(AppSettingKey.__value__))))
+    store = settings if settings is not None else get_test_context().settings
+    store.update(AppSettingsUpdate(reset=list(get_args(AppSettingKey.__value__))))
 
 
-def forget_preferences(prefix: str) -> None:
+def forget_preferences(prefix: str, db: Database | None = None) -> None:
     """Delete every stored preference whose key starts with ``prefix``."""
-    from dataforge.platform.db import get_connection
-
-    with get_connection() as conn:
+    database = db if db is not None else get_test_context().db
+    with database.get_connection() as conn:
         conn.execute("DELETE FROM preferences WHERE key LIKE ?", (f"{prefix}%",))
         conn.commit()
 
@@ -707,17 +765,20 @@ def write_edit_backup(media: Path, data: bytes | None = None) -> Path:
 
 
 @contextmanager
-def claimed_elsewhere(*paths: Path, activity: ClaimActivity = "render") -> Generator[None]:
+def claimed_elsewhere(
+    *paths: Path,
+    activity: ClaimActivity = "render",
+    claims: ClaimRegistry | None = None,
+) -> Generator[None]:
     """From another thread, since this thread's own claims are reentrant."""
     import threading
 
-    from dataforge.assets.claims import claim
-
+    registry = claims if claims is not None else get_test_context().claims
     held = threading.Event()
     release = threading.Event()
 
     def hold() -> None:
-        with claim(paths, activity):
+        with registry.claim(paths, activity):
             held.set()
             release.wait(timeout=30)
 
@@ -775,32 +836,39 @@ def private_trash() -> Generator[Path]:
                 os.environ[TRASH_DISABLED_ENV] = disabled
 
 
-def reset_job_manager() -> None:
+def reset_job_manager(engine: JobManager | None = None) -> None:
     """Clear in-memory and SQLite job state. Wiping memory alone left persisted running rows."""
-    from dataforge.engine.manager import job_manager
+    target = engine if engine is not None else get_test_context().engine
+    target.delete_all_jobs()
 
-    job_manager.delete_all_jobs()
 
-
-def wait_for_job(job_id: str, *, timeout: float = 5.0):
+def wait_for_job(
+    job_id: str,
+    engine: JobManager | None = None,
+    db: Database | None = None,
+    *,
+    timeout: float = 5.0,
+):
     """Wait until memory and the persisted row agree on a terminal status."""
     import time
 
-    from dataforge.engine.manager import ACTIVE_STATUSES, job_manager
+    from dataforge.engine.manager import ACTIVE_STATUSES
     from dataforge.engine.store import get_job as get_job_from_store
 
+    target_engine = engine if engine is not None else get_test_context().engine
+    target_db = db if db is not None else get_test_context().db
     deadline = time.time() + timeout
     while time.time() < deadline:
-        job = job_manager.get_job(job_id)
+        job = target_engine.get_job(job_id)
         if job is not None and job.status not in ACTIVE_STATUSES:
-            stored = get_job_from_store(job_id)
+            stored = get_job_from_store(target_db, job_id)
             if stored is not None and stored.get("status") == job.status:
                 return job
         time.sleep(0.05)
 
-    job = job_manager.get_job(job_id)
+    job = target_engine.get_job(job_id)
     status = job.status if job is not None else "missing"
-    stored = get_job_from_store(job_id)
+    stored = get_job_from_store(target_db, job_id)
     stored_status = stored.get("status") if stored is not None else "missing"
     raise TimeoutError(
         f"Job {job_id} did not finish in time (memory={status}, store={stored_status})"

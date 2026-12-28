@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_candidate_media, resolve_candidate_source
+from dataforge.app.context import ContextDep
 from dataforge.assets.claims import MediaBusyError
 from dataforge.modules.generation.candidates import (
     NoCandidateError,
@@ -47,6 +48,7 @@ def read_comfy_candidate(path: str = _CANDIDATE_PATH) -> ComfyCandidateStateResp
 
 @router.post("/media/comfy-candidate/accept", response_model=ComfyCandidateResponse)
 def accept_comfy_candidate(
+    context: ContextDep,
     path: str = _CANDIDATE_PATH,
     discard_edit: bool = _DISCARD_EDIT,
     keep_metadata: bool = _KEEP_METADATA,
@@ -54,17 +56,25 @@ def accept_comfy_candidate(
     media = resolve_candidate_media(path)
 
     try:
-        return accept_candidate(media, discard_edit=discard_edit, keep_metadata=keep_metadata)
+        return accept_candidate(
+            media,
+            discard_edit=discard_edit,
+            keep_metadata=keep_metadata,
+            changes=context.changes,
+        )
     except (NoCandidateError, ValueError, OSError) as exc:
         raise _http_error(exc, _CANDIDATE_ERRORS) from exc
 
 
 @router.post("/media/comfy-candidate/reject", response_model=ComfyCandidateResponse)
-def reject_comfy_candidate(path: str = _CANDIDATE_PATH) -> ComfyCandidateResponse:
+def reject_comfy_candidate(
+    context: ContextDep,
+    path: str = _CANDIDATE_PATH,
+) -> ComfyCandidateResponse:
     media = resolve_candidate_source(path)
 
     try:
-        return reject_candidate(media)
+        return reject_candidate(media, changes=context.changes)
     except (NoCandidateError, ValueError, OSError) as exc:
         raise _http_error(exc, _CANDIDATE_ERRORS) from exc
 
@@ -97,15 +107,30 @@ def _settle_candidates(
 
 
 @router.post("/media/comfy-candidates/accept", response_model=ComfyCandidateBatchResponse)
-def accept_comfy_candidates(body: ComfyCandidateBatchRequest) -> ComfyCandidateBatchResponse:
+def accept_comfy_candidates(
+    body: ComfyCandidateBatchRequest,
+    context: ContextDep,
+) -> ComfyCandidateBatchResponse:
     """Discards unreverted edits."""
     return _settle_candidates(
         body.paths,
         resolve_candidate_media,
-        partial(accept_candidate, discard_edit=True, keep_metadata=body.keep_metadata),
+        partial(
+            accept_candidate,
+            discard_edit=True,
+            keep_metadata=body.keep_metadata,
+            changes=context.changes,
+        ),
     )
 
 
 @router.post("/media/comfy-candidates/reject", response_model=ComfyCandidateBatchResponse)
-def reject_comfy_candidates(body: ComfyCandidateBatchRequest) -> ComfyCandidateBatchResponse:
-    return _settle_candidates(body.paths, resolve_candidate_source, reject_candidate)
+def reject_comfy_candidates(
+    body: ComfyCandidateBatchRequest,
+    context: ContextDep,
+) -> ComfyCandidateBatchResponse:
+    return _settle_candidates(
+        body.paths,
+        resolve_candidate_source,
+        partial(reject_candidate, changes=context.changes),
+    )

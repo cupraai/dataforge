@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
@@ -180,6 +181,7 @@ def run_restore_captions_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     journal: CaptionJournal | None = None,
+    changes: Changes,
 ) -> dict[str, object]:
     validate_restore_captions_folder(folder)
 
@@ -203,6 +205,7 @@ def run_restore_captions_job(
                 sidecar.read_bytes(),
                 remove_shadowing=remove_shadowing,
                 journal=journal,
+                changes=changes,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -388,12 +391,14 @@ def _run_restore_captions(
     _settings: RestoreCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
+    assert ctx.changes is not None
     raw = run_restore_captions_job(
         scope.folder,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
         journal=caption_undo_journal(ctx),
+        changes=ctx.changes,
     )
     return caption_result(raw)
 

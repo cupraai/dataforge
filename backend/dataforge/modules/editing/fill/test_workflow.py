@@ -19,16 +19,19 @@ from dataforge.modules.editing.fill.workflow import (
     fill_prompt_text,
     load_fill_template,
 )
-from dataforge.platform.comfy.settings import FILL_TEMPLATES_DIR, FillSettings
+from dataforge.platform.comfy.settings import (
+    FILL_TEMPLATES_DIR,
+    FillSettings,
+    get_fill_settings,
+)
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflowError,
     build_comfy_prompt,
     list_comfy_presets,
     parse_comfy_workflow,
 )
-from dataforge.platform.settings import update_app_settings
 from dataforge.platform.wire import AppSettingsUpdate
-from testing_fixtures import forget_saved_settings, mock_comfy_client
+from testing_fixtures import forget_saved_settings, get_test_context, mock_comfy_client
 
 SETTINGS = FillSettings(
     diffusion_model="qwen_image_2.1_bf16.safetensors",
@@ -188,7 +191,14 @@ class PresetStateTests(unittest.TestCase):
         forget_saved_settings()
 
     def describe(self, handler) -> dict:
-        with mock_comfy_client(handler) as client:
+        settings = get_fill_settings(get_test_context().settings.effective())
+        with (
+            patch(
+                "dataforge.modules.editing.fill.workflow.get_fill_settings",
+                return_value=settings,
+            ),
+            mock_comfy_client(handler) as client,
+        ):
             return {state.preset: state for state in describe_fill_presets(client)}
 
     def test_everything_installed_makes_both_available(self) -> None:
@@ -218,7 +228,7 @@ class PresetStateTests(unittest.TestCase):
         # ComfyUI lists subfolder files with its host's separator.
         for typed, listed in (("/", "\\"), ("\\", "/")):
             with self.subTest(typed=typed):
-                update_app_settings(
+                get_test_context().settings.update(
                     AppSettingsUpdate(
                         fill_diffusion_model=f"QW21{typed}model.safetensors",
                         fill_text_encoder=f"te{typed}encoder.safetensors",
@@ -239,7 +249,9 @@ class PresetStateTests(unittest.TestCase):
                 self.assertTrue(states["quality"].available, states["quality"].reason)
 
     def test_a_separator_never_matches_a_different_file(self) -> None:
-        update_app_settings(AppSettingsUpdate(fill_turbo_lora="QW21/turbo.safetensors"))
+        get_test_context().settings.update(
+            AppSettingsUpdate(fill_turbo_lora="QW21/turbo.safetensors")
+        )
         models = {**DEFAULT_MODELS, "LoraLoaderModelOnly": ["QW22\\turbo.safetensors"]}
 
         states = self.describe(object_info(models=models))
