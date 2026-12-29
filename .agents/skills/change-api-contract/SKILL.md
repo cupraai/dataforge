@@ -19,7 +19,7 @@ nullable fields, defaults, and enum values.
   models needing generated runtime guards. Update these registries only when the changed
   model requires it.
 - `scripts/generate_types.py` generates frontend `types.ts` (including operation catalog maps `OperationId`, `OperationSettings`, and `RememberedSettings`), `constants.ts`, `wireGuards.ts`, `src/test/colorAdjustCases.ts`, and `src/test/parityCases.ts`. Inspect the relevant generator path if the output differs from the intended contract; do not patch the output.
-- Folder listings use grouped `GalleryItem` (`file`, `caption`, `edit`, `review`, `candidate`, `model`) and monotonic revision/delta sync (`/api/folders/changes?since=<revision>`). Live run progress shares the single `RunProgressEvent` (`type: "run_progress"`).
+- Folder listings use grouped `GalleryItem` (`file`, `caption`, `edit`, `review`, `candidate`, `model`) and monotonic revision/delta sync (`/api/folders/changes?since=<revision>`). Live run progress shares `RunProgressEvent` (`type: "run_progress"`), and Vision server / ComfyUI reachability pushes through `ServiceStatusEvent` (`type: "service_status"`).
 
 Change the owning schema or constant and update its producer and consumers together.
 Use the project's venv interpreter from `AGENTS.md` to run

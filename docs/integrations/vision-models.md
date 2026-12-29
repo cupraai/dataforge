@@ -22,12 +22,13 @@ For Settings UI behavior and environment precedence, see [Settings dialog & defa
 
 1. Open **Settings > Vision model > Server** (`Ctrl+,`).
 2. Enter the **API URL** including `/v1` (default `http://127.0.0.1:8888/v1`) and an **API key** if your server enforces one.
-3. Click **Test connection** to query `/v1/models` and list the server's loaded model IDs.
+3. Click **Test connection** to query `/v1/models` and list the model IDs reported by the server (and refresh live service status immediately).
 4. Pick or enter the server's exact **Model ID** (the default `Qwen/Qwen4-35B-A3B` is an identifier, not an automatic download).
 5. Test on a few files with **Auto-caption**, **Edit captions**, or **Verify captions**. Remember that **Auto-caption** also requires a `#`-headed [system prompt](../guides/captions.md#folder-instructions).
 
 > [!IMPORTANT]
 > - **Test connection** checks only the model list endpoint—it does not verify that a multimodal projector or audio input is loaded.
+> - **Live status states.** The status bar and Job sheet sync live across open tabs (refreshing immediately when you change settings or click **Test connection**). Rather than falling back to the configured model ID, the status bar reports **Vision offline** when the server is unreachable, **No model loaded** when `/v1/models` is empty, has no matching single loaded model, or lists only unloaded models on a router/catalog server (tooltip notes `<model> loads on request`), and **Vision error** on HTTP or API-key errors.
 > - **API key protection.** Saved keys are never displayed again (leaving the key field blank during a test reuses the saved or environment key). Changing the server URL to a **different origin** automatically clears any saved key unless you supply a new one in the same save, and an `.env` `OPENAI_API_KEY` is never sent to a different saved origin.
 
 **Running with `llama.cpp`:** Load both the GGUF model and its matching multimodal projector (`--mmproj`), which enables vision input:
@@ -174,7 +175,7 @@ In **Auto-caption**, **Verify captions**, and **Edit captions**, the **Thinking*
 
 ## Troubleshooting
 
-- **Server unreachable.** Confirm the server is running, the URL ends with `/v1`, the API key matches `--api-key`, and the exact model ID matches `/v1/models`. Raise `OPENAI_TIMEOUT` only for slow-but-reachable servers.
+- **Vision offline, No model loaded, or Vision error.** For **Vision offline**, confirm the server is running and the URL ends with `/v1` (raise `OPENAI_TIMEOUT` only for slow-but-reachable servers). For **No model loaded**, load a model on the server or pick an exact model ID matching `/v1/models`—on router/catalog servers (such as `llama.cpp` router mode or Unsloth Studio) that load models on first request, the status tooltip notes `<model> loads on request`. For **Vision error**, verify the API key matches `--api-key` and check the server log.
 - **Model hallucinates or ignores the image.** Verify the server loaded a vision model **and** its matching `--mmproj` projector (`Test connection` does not check image input).
 - **Empty, cut-off, or failing responses on long videos.** Inspect the server log and **Activity > Jobs > Show files**. Empty responses usually indicate exhausted VRAM/context or unsupported thinking flags—lower [Media input budgets](#media-input-budgets) first, or raise `OPENAI_MAX_TOKENS` / server context size for truncated captions.
 - **`.env` edits have no effect.** Restart DataForge, then check [Settings precedence](../reference/environment.md#how-settings-are-loaded) (a value saved in Settings overrides `.env`).

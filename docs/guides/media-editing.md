@@ -83,7 +83,7 @@ The image editor's **Fill** tool removes or replaces painted regions using **Qwe
 
 1. **Paint** over the target object (`B` paint, `E` erase, `[` / `]` or `Alt`+wheel to size the brush, middle-drag to pan, `Clear` to reset strokes). Cover the full object, including its edge and cast shadow (at least 4 painted pixels).
 2. **Instruction.** Leave blank to remove the painted region and seamlessly continue the background, or type what should replace it (up to 1,000 characters).
-3. **Generate.** Pick **Fast** (Turbo LoRA, 8 steps) or **Quality** (base model; steps and CFG configurable in Settings), then click **Generate** (`Enter` from the instruction field). Click **Cancel** to interrupt only this generation.
+3. **Generate.** Pick **Fast** (Turbo LoRA, 8 steps) or **Quality** (base model; steps and CFG configurable in Settings), then click **Generate** (`Enter` from the instruction field). The panel displays live step progress (`Step X of Y`), a progress bar, and an estimated time remaining; click **Cancel** to interrupt only this generation.
 4. **Compare and decide.** Hold **Before** (or press and hold on the picture) to compare against the prior state, click **Regenerate** to try a new seed without losing the current candidate, or click **Keep fill** / **Discard**.
 
 - **Stacking.** Kept fills become part of the non-destructive edit chain—up to **16 fills** per image—and Crop, Color, Effects, and Masks operate on top of them. **Undo last fill** removes the newest fill; earlier fills cannot be removed out of order.

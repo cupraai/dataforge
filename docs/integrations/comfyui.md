@@ -35,7 +35,8 @@ Install and start ComfyUI separately, then:
 Environment variables require a restart; values saved in Settings win over `.env` (see [How settings are loaded](../reference/environment.md#how-settings-are-loaded)). Generative fill settings are listed in [ComfyUI presets & fill setup](comfyui-presets.md#presets-and-settings).
 
 > [!NOTE]
-> DataForge uploads inputs to ComfyUI's `input/dataforge/` directory. Because ComfyUI has no API endpoint to delete uploads, clean out old files in `input/dataforge/` periodically. All ComfyUI jobs, Studio renders, and Generative fill runs share a single execution queue so ComfyUI never runs overlapping requests.
+> - DataForge uploads inputs to ComfyUI's `input/dataforge/` directory. Because ComfyUI has no API endpoint to delete uploads, clean out old files in `input/dataforge/` periodically. All ComfyUI jobs, Studio renders, and Generative fill runs share a single execution queue so ComfyUI never runs overlapping requests.
+> - **Live step progress.** While **Run ComfyUI workflow**, **LoRA showcase**, **Generative fill**, or **Studio** runs, DataForge connects to ComfyUI's WebSocket (`/ws`) to show combined sampling step counts across single- and multi-pass workflows (`Step X of Y`) and remaining-time estimates from the first item. If WebSocket upgrades are unavailable, runs still complete without per-step counts.
 
 ## Try it without downloading models
 
@@ -126,6 +127,7 @@ Running **Strip metadata** permanently deletes embedded workflows.
 
 - **Preset missing from dialogs.** Verify the `.json` extension and preset folder (`COMFY_WORKFLOWS_DIR`), export using **Save (API Format)**, and make sure the file is not a symlink and is under 4 MB. Edit-only dialogs (such as Workflow steps) hide generation presets; Studio hides presets without `DataForge Prompt`.
 - **ComfyUI unavailable.** Confirm ComfyUI is running, check **ComfyUI URL** in Settings, and click **Test connection**.
+- **No live step counts during runs.** If ComfyUI runs behind a reverse proxy or remote host, ensure WebSocket upgrades (`/ws`) are forwarded; jobs still complete without WebSocket progress.
 - **Ambiguous workflow or refused input.** Title source and output nodes `DataForge Input` and `DataForge Output`. Ensure `DataForge Prompt`, `DataForge Seed`, and custom input nodes hold direct widget values rather than incoming links, then re-export in API format.
 - **Timeout or failed output.** Inspect ComfyUI's queue/history and **Activity > Jobs > Show files**. Raise `COMFY_IMAGE_TIMEOUT` or `COMFY_VIDEO_TIMEOUT` for long renders (GIFs use the video timeout; fills use the image timeout). Video validation requires FFmpeg.
 - **Fill unavailable or kept fill fails to apply.** Check the Fill panel's readiness status for missing nodes/models (see [Generative fill setup](comfyui-presets.md#generative-fill-setup)). If a kept fill fails on Apply, the original changed externally or cached fill pixels were removed—undo the named fills and regenerate them.

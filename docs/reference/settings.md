@@ -60,7 +60,7 @@ For `.env` configuration, precedence rules, server ports, and Windows hardware s
 ### About
 
 - **About > About:** Displays DataForge version, Python/Node/FFmpeg runtime versions, detected GPU, active storage/config paths, and **Copy diagnostics** (automatically omits your Vision API key).
-- **About > Performance:** Live CPU load, CPU temperature & package power (where available), RAM usage, GPU load/VRAM/temperature/power (with per-program VRAM breakdown), disk, and network telemetry.
+- **About > Performance:** Live sparklines, CPU load (overall and per-thread), CPU temperature & package power (where available), RAM usage, GPU load/VRAM/temperature/power (with per-program VRAM breakdown), disk, and network telemetry.
 
 ## Job dialog options
 

@@ -68,7 +68,7 @@ Any edit or file modification made outside Review also clears outdated quality f
 
 Populated by **[Run ComfyUI workflow](../integrations/comfyui.md#edit-media-in-a-folder)** in **Edit files** mode, which stages outputs into `staging/` alongside `.comfy.json` run records without touching your originals.
 
-For images, switch between three comparison views in the right panel:
+For images, switch between three comparison views in the right panel (your choice is remembered across files and sessions):
 
 - **Slider** (default): drag the vertical divider—or nudge it 5% with `←`/`→` when focused—to sweep between **Now** and **Result**.
 - **Side by side**: inspect both full images next to each other with synchronized zoom and pan.

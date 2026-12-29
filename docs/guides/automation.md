@@ -39,7 +39,7 @@ An empty scope cannot launch a job.
 
 ## Queues, concurrency, and Activity
 
-Jobs execute in the background—**one active job per folder**, while jobs in different folders run side by side. Open **Activity** from the top bar (or click the live progress strip in the status bar) to inspect **Jobs**, **Video exports**, external **Training** runs, and **Notifications**. The Activity badge counts unread job and export outcomes (never your own manual edits, moves, or deletes).
+Jobs execute in the background—**one active job per folder**, while jobs in different folders run side by side. Open **Activity** from the top bar (or click the live progress strip in the status bar) to inspect **Jobs**, **Video exports**, external **Training** runs, and **Notifications**. ComfyUI jobs (**Run ComfyUI workflow** and **LoRA showcase**) stream live combined sampling step counts (`Step X of Y`, including multi-pass workflows) and remaining-time estimates inside the active progress bar from the first item. The Activity badge counts unread job and export outcomes (never your own manual edits, moves, or deletes).
 
 - **Folder queue.** Starting a job while another runs in the same folder queues it behind the active job. Each queued job re-validates when its turn arrives (so if an earlier step empties the folder or removes files, it catches that cleanly) and reads folder instructions (`.sysprompt`, `.captionrules`) at start time.
 - **Crash recovery.** Restarting DataForge drops pending queues and settles any interrupted file change cleanly on startup or next folder open—finishing in-flight edits with originals intact, and rolling back an interrupted **Rename** to original filenames.
