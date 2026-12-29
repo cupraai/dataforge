@@ -347,7 +347,6 @@ export function GalleryItemCaption({
             className="gallery-item-dialog__caption-compare"
             role="region"
             aria-label={`Caption compared with its backup for ${item.file.name}`}
-            tabIndex={0}
           >
             <div className="gallery-item-dialog__caption-compare-body">
               {backupCaption !== null && (

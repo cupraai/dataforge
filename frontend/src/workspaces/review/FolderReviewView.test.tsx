@@ -723,6 +723,29 @@ describe("FolderReviewView", () => {
 
       await waitFor(() => expect(acceptSpy).toHaveBeenCalledWith(sourceA.file.path, true, true));
     });
+
+    it("drops stale focus on a side-by-side image container when stepping with arrow keys", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const { sourceA, sourceB } = setupCandidates(false);
+
+      renderReview({
+        allItems: [sourceA, sourceB],
+        items: [sourceA, sourceB],
+        queue: "candidates",
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      });
+
+      expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: "Side by side" }));
+      const zoomBox = screen.getAllByRole("button", { name: "Zoom in lake_009.png" })[0];
+      act(() => zoomBox.focus());
+      expect(zoomBox).toHaveFocus();
+
+      await user.keyboard("{ArrowRight}");
+      expect(await screen.findByRole("heading", { name: "inlet_008.jpg" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Zoom in inlet_008.jpg" })[0]).not.toHaveFocus();
+    });
   });
 
   it("offers Next queue when another queue still has items", async () => {

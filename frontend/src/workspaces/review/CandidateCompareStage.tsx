@@ -286,7 +286,7 @@ export function CandidateCompareStage({
     }
 
     return (
-      <figure key={side} className="review-compare__figure">
+      <figure key={`${entry.path}:${side}`} className="review-compare__figure">
         <div
           className={classNames(
             "zoomable-image review-compare__zoom",

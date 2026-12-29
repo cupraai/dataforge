@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import focusCss from "@/styles/base/_focus.scss?inline";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
+import { suppressesFocusRing } from "@/test/focusRing";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -1500,5 +1502,88 @@ describe("GalleryItemDialog video editor action", () => {
     await screen.findByRole("dialog", { name: "Viewing clip.mkv" });
 
     expect(screen.queryByRole("button", { name: /in the video editor/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("GalleryItemDialog container focus rings", () => {
+  beforeEach(() => {
+    installMockBackend();
+  });
+
+  it("suppresses the focus ring on the docked inspector container while keeping button rings", async () => {
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[makeItem("sunset.png"), makeItem("beach.jpg")]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        focusView={false}
+        onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+      />,
+    );
+
+    const aside = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    const panel = aside.querySelector("[tabindex='-1']");
+    expect(panel).not.toBeNull();
+    expect(suppressesFocusRing(panel!, focusCss)).toBe(true);
+    expect(
+      suppressesFocusRing(within(aside).getByRole("button", { name: "Next item" }), focusCss),
+    ).toBe(false);
+  });
+
+  it("suppresses the focus ring on the workspace Focus container while keeping button rings", async () => {
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[makeItem("sunset.png"), makeItem("beach.jpg")]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        focusView
+        onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+      />,
+    );
+
+    const focusView = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    expect(focusView).toHaveAttribute("tabindex", "-1");
+    expect(suppressesFocusRing(focusView, focusCss)).toBe(true);
+    expect(
+      suppressesFocusRing(within(focusView).getByRole("button", { name: "Next item" }), focusCss),
+    ).toBe(false);
+  });
+
+  it("does not make the non-scrolling backup comparison container focusable", async () => {
+    const user = userEvent.setup();
+    installMockBackend({
+      captionBackups: { [`${HOME_PATH}\\sunset.png`]: "An older caption" },
+    });
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[makeItem("sunset.png"), makeItem("beach.jpg")]}
+        index={0}
+        hasCaptionBackup
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        focusView={false}
+        onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+      />,
+    );
+
+    const aside = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    await user.click(
+      await within(aside).findByRole("button", {
+        name: "Compare the caption for sunset.png with its backup",
+      }),
+    );
+
+    const compare = within(aside).getByRole("region", {
+      name: "Caption compared with its backup for sunset.png",
+    });
+    expect(compare).not.toHaveAttribute("tabindex");
   });
 });

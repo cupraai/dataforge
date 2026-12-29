@@ -1,6 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import focusCss from "@/styles/base/_focus.scss?inline";
+import { suppressesFocusRing } from "@/test/focusRing";
 import { AnchoredLayer } from "./AnchoredLayer";
 import { DialogShell } from "./DialogShell";
 
@@ -86,5 +88,13 @@ describe("AnchoredLayer", () => {
     });
 
     expect(document.querySelector(".fixture__panel")).toBeNull();
+  });
+
+  it("suppresses the focus ring on the anchored container div in base focus styles", () => {
+    render(<Fixture open />);
+    const panel = screen.getByRole("menu", { name: "Options" });
+
+    expect(panel).toHaveAttribute("tabindex", "-1");
+    expect(suppressesFocusRing(panel, focusCss)).toBe(true);
   });
 });

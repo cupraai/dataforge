@@ -4,3 +4,13 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color, var(--focus-ring));
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
+
+// Container elements with `tabindex="-1"` hold click or programmatic focus without ringing.
+:where(
+  div[tabindex="-1"],
+  aside[tabindex="-1"],
+  section[tabindex="-1"],
+  main[tabindex="-1"]
+):focus-visible {
+  outline: none;
+}
