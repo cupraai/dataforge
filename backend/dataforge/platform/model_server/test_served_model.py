@@ -103,13 +103,38 @@ class ReadServedModelTests(unittest.TestCase):
 
         served = read_served_model(_client(models, seen=seen), "a")
 
-        self.assertEqual(served, ServedModel("a"))
+        self.assertEqual(served, ServedModel("a", loaded=False))
         self.assertEqual([request.url.path for request in seen], ["/v1/models"])
+
+    def test_an_empty_model_list_reports_no_model_loaded(self) -> None:
+        served = read_served_model(_client([]), "qwen38")
+
+        self.assertEqual(
+            served, ServedModel(problem="No model is loaded on the server", loaded=False)
+        )
+
+    def test_only_unloaded_catalog_models_report_no_model_loaded_when_unmatched(self) -> None:
+        single = read_served_model(_client([_model("a", loaded=False)]), "other")
+        multiple = read_served_model(
+            _client(
+                [
+                    _model("a", status={"value": "unloaded"}),
+                    _model("b", status={"value": "loading"}),
+                ]
+            ),
+            "other",
+        )
+        expected = ServedModel(problem="No model is loaded on the server", loaded=False)
+
+        self.assertEqual(single, expected)
+        self.assertEqual(multiple, expected)
 
     def test_an_unknown_id_among_several_models_names_none(self) -> None:
         served = read_served_model(_client([_model("a"), _model("b")]), "c")
 
-        self.assertEqual(served, ServedModel(problem="The server has no single loaded model"))
+        self.assertEqual(
+            served, ServedModel(problem="The server has no single loaded model", loaded=False)
+        )
 
     def test_a_catalog_of_downloads_names_its_one_loaded_model(self) -> None:
         # Unsloth Studio lists every downloaded model and flags the resident one.
@@ -126,7 +151,7 @@ class ReadServedModelTests(unittest.TestCase):
 
         served = read_served_model(_client(models, seen=seen), "inkling")
 
-        self.assertEqual(served, ServedModel("inkling"))
+        self.assertEqual(served, ServedModel("inkling", loaded=False))
         self.assertEqual([request.url.path for request in seen], ["/v1/models"])
 
     def test_a_refused_key_is_reported(self) -> None:
@@ -142,7 +167,9 @@ class ReadServedModelTests(unittest.TestCase):
 
         served = read_served_model(client, "x")
 
-        self.assertEqual(served, ServedModel(problem="The server refused the API key"))
+        self.assertEqual(
+            served, ServedModel(problem="The server refused the API key", loaded=False)
+        )
 
     def test_a_server_without_props_leaves_the_levels_unknown(self) -> None:
         served = read_served_model(_client([_model("vllm-model")], template=None), "x")
@@ -162,7 +189,7 @@ class ReadServedModelTests(unittest.TestCase):
 
         self.assertEqual(
             read_served_model(client, "x"),
-            ServedModel(problem="The server did not answer", reachable=False),
+            ServedModel(problem="The server did not answer", reachable=False, loaded=False),
         )
 
 

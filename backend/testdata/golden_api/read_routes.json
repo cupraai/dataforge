@@ -2148,6 +2148,7 @@
     "body": {
       "base_url": "http://127.0.0.1:8888/v1",
       "detail": null,
+      "loaded": true,
       "model": "Qwen/Qwen4-35B-A3B",
       "reachable": true,
       "served_model": "golden-vision-model",

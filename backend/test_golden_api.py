@@ -903,6 +903,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             test_ctx.watch.clear()
             test_ctx.snapshots.clear()
             test_ctx.training.reset_snapshot()
+            test_ctx.service_status.invalidate()
             clear_direct_runs(test_ctx.engine)
 
             stack.enter_context(
@@ -928,7 +929,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 )
             )
             stack.enter_context(
-                patch("dataforge.app.api.system.read_served_model", return_value=served)
+                patch("dataforge.app.service_status.read_served_model", return_value=served)
             )
             stack.enter_context(
                 patch(

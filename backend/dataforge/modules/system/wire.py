@@ -103,3 +103,5 @@ class VisionLlmInfoResponse(BaseModel):
     detail: str | None = None
     #: False only when the server did not answer, so no job can start.
     reachable: bool = True
+    #: False when no model is currently resident (offline, error, empty list, or unloaded entry).
+    loaded: bool = True

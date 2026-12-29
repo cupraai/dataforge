@@ -10,7 +10,7 @@ import {
   useOperationCatalog,
 } from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
-import { visionModelLabel } from "@/entities/service/visionLlm";
+import { formatModelName } from "@/entities/service/visionLlm";
 import { comfyPresetLoads } from "@/features/operations/forms/comfyRunHelpers";
 import { JobList } from "@/features/operations/sheet/JobList";
 import { JobOutcome } from "@/features/operations/sheet/JobOutcome";
@@ -58,6 +58,7 @@ import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { instructionApplies, type InstructionKind } from "@/entities/caption/folderInstructions";
 import { jobEligibleItems } from "@/entities/asset/model/itemKind";
 import { formatApiError } from "@/shared/api/http";
+import { useOptionalStreamConnected } from "@/shared/events/serverEvents";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
@@ -244,16 +245,16 @@ export function JobSheet({
 
   /* ---------- Service queries (only enabled for jobs that need them) ---------- */
 
+  const streamConnected = useOptionalStreamConnected();
+
   const visionQuery = useQuery({
     ...visionModelQueryOptions(),
     enabled: needsVision,
-    refetchInterval: needsVision ? SERVICE_POLL_MS : false,
+    refetchInterval: needsVision && !streamConnected ? SERVICE_POLL_MS : false,
   });
 
   const visionUnreachable = visionQuery.data?.reachable === false;
-  const visionReady =
-    !needsVision ||
-    (!visionQuery.isPending && !(visionUnreachable && !visionQuery.isFetchedAfterMount));
+  const visionReady = !needsVision || !visionQuery.isPending;
   const visionInfo = visionReady && visionQuery.data ? visionQuery.data : null;
   const visionServiceState: ServiceState = !visionReady
     ? "checking"
@@ -261,18 +262,24 @@ export function JobSheet({
       ? "warning"
       : visionUnreachable
         ? "offline"
-        : visionQuery.data.detail
+        : visionQuery.data.detail || !visionQuery.data.loaded
           ? "warning"
           : "ready";
   const visionIssue =
     visionReady && !visionQuery.data
       ? "Could not reach the backend."
-      : (visionQuery.data?.detail ?? null);
+      : visionQuery.data?.detail
+        ? visionQuery.data.detail
+        : visionQuery.data && visionQuery.data.reachable && !visionQuery.data.loaded
+          ? visionQuery.data.servedModel
+            ? `No model loaded (${formatModelName(visionQuery.data.servedModel)} loads on request)`
+            : "No model is loaded on the server"
+          : null;
 
   const presetsQuery = useQuery({
     ...comfyPresetsQueryOptions(),
     enabled: needsComfy,
-    refetchInterval: needsComfy ? SERVICE_POLL_MS : false,
+    refetchInterval: needsComfy && !streamConnected ? SERVICE_POLL_MS : false,
   });
 
   const allComfyPresets = useMemo(() => presetsQuery.data?.presets ?? [], [presetsQuery.data]);
@@ -280,11 +287,9 @@ export function JobSheet({
     ? presetsQuery.isError
       ? "warning"
       : "checking"
-    : !presetsQuery.isFetchedAfterMount
-      ? "checking"
-      : presetsQuery.data.available
-        ? "ready"
-        : "offline";
+    : presetsQuery.data.available
+      ? "ready"
+      : "offline";
 
   const {
     data: lorasData,
@@ -791,7 +796,9 @@ export function JobSheet({
 
   const footerError = submitError ?? validationError;
   const serviceLabel = needsVision
-    ? (visionInfo ? visionModelLabel(visionInfo) : "") || "Vision server"
+    ? visionInfo?.reachable && visionInfo.loaded && visionInfo.servedModel
+      ? formatModelName(visionInfo.servedModel)
+      : "Vision server"
     : "ComfyUI";
 
   return (

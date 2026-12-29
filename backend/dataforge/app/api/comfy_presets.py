@@ -21,8 +21,6 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseSetsResponse,
     ComfyWorkflowMapRequest,
 )
-from dataforge.platform.comfy.client import probe_available
-from dataforge.platform.comfy.settings import get_comfy_base_url
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
     ComfyWorkflowError,
@@ -78,8 +76,7 @@ def list_comfy_process_presets(
     context: AppContext = Depends(get_context),
 ) -> ComfyPresetsResponse:
     """And whether ComfyUI is answering."""
-    available = probe_available(context.settings.effective())
-    context.service_status.record("comfy", context.settings.effective(), reachable=available)
+    comfy = context.service_status.read_comfy(context.settings.effective())
     return ComfyPresetsResponse(
         presets=[
             ComfyPresetSummary(
@@ -103,8 +100,8 @@ def list_comfy_process_presets(
             )
             for preset in list_comfy_presets()
         ],
-        available=available,
-        base_url=get_comfy_base_url(context.settings.effective()),
+        available=comfy.available,
+        base_url=comfy.base_url,
     )
 
 

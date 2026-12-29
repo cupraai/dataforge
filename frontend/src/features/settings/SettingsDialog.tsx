@@ -1,7 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { GalleryCardOptions } from "@/entities/preferences/cardOptions";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
+import { VISION_MODEL_QUERY_KEY } from "@/entities/service/visionLlm";
 import { formatApiError } from "@/shared/api/http";
 import { VIDEO_KEYFRAME_COUNT } from "@/shared/constants";
+import { useOptionalStreamConnected } from "@/shared/events/serverEvents";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { iconPlug } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -93,6 +98,8 @@ interface SettingsDialogProps {
 
 /** Every setting of the app. A change acts and is saved at once; there is nothing to confirm. */
 export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
+  const queryClient = useQueryClient();
+  const streamConnected = useOptionalStreamConnected();
   const { settings, loadError, refusals, save, reset, clearRefusal } = useAppSettings();
   const ui = useUiSettings();
   const updateUi = useUpdateUiSettings();
@@ -137,6 +144,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const testConnection = async (service: ProbedService) => {
     if (!settings) return;
     const textOf = (key: AppSettingKey) => typedRef.current[key] ?? savedText(settings[key]);
+    const probedUrl = textOf(PROBE_URL_KEY[service]).trim();
     const token = (probeTokensRef.current.get(service) ?? 0) + 1;
     probeTokensRef.current.set(service, token);
     setProbes((current) => ({ ...current, [service]: { status: "testing" } }));
@@ -144,10 +152,23 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
     try {
       const result = await probeService({
         service,
-        base_url: textOf(PROBE_URL_KEY[service]).trim(),
+        base_url: probedUrl,
         api_key: service === "vision" ? textOf("vision_api_key").trim() || null : null,
       });
       next = { status: "done", result };
+      // While connected, the backend pushes probe outcomes globally over SSE.
+      if (!streamConnected) {
+        const savedUrl = savedText(settings[PROBE_URL_KEY[service]]).trim();
+        if (probedUrl.replace(/\/+$/, "") === savedUrl.replace(/\/+$/, "")) {
+          if (service === "vision") {
+            void queryClient.invalidateQueries({ queryKey: VISION_MODEL_QUERY_KEY });
+          } else if (service === "comfy") {
+            void queryClient.invalidateQueries({ queryKey: comfyPresetsQueryOptions().queryKey });
+          } else {
+            void queryClient.invalidateQueries({ queryKey: jobKeys.external });
+          }
+        }
+      }
     } catch (error) {
       next = { status: "failed", message: formatApiError(error) };
     }

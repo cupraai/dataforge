@@ -1,12 +1,11 @@
 import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  fetchVisionLlmInfo,
-  VISION_MODEL_QUERY_KEY,
-  visionModelLabel,
-} from "@/entities/service/visionLlm";
+import { visionStatusDisplay } from "@/entities/service/visionLlm";
 import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/entities/service/useSystemSpecs";
-import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
+import {
+  comfyPresetsQueryOptions,
+  visionModelQueryOptions,
+} from "@/entities/service/automationQueries";
 import type { ActivityTab } from "@/entities/operation/activityPanelStore";
 import { useHasActiveFilters, useHasActiveSearch } from "@/entities/folder/searchFilterStore";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
@@ -24,7 +23,6 @@ import { Tooltip } from "@/shared/ui/Tooltip";
 import { SystemPerformancePopover } from "./SystemPerformancePopover";
 
 const STATUS_SPECS_POLL_MS = 5_000;
-const STATUS_VISION_STALE_MS = 60_000;
 
 interface StatusBarProps {
   starredView?: boolean;
@@ -56,13 +54,7 @@ export function StatusBar({
   const sysMenu = usePopupMenu();
   const specs = useSystemSpecs(true, sysMenu.open ? REFRESH_INTERVAL_MS : STATUS_SPECS_POLL_MS);
 
-  const visionQuery = useQuery({
-    queryKey: VISION_MODEL_QUERY_KEY,
-    queryFn: fetchVisionLlmInfo,
-    staleTime: STATUS_VISION_STALE_MS,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
+  const visionQuery = useQuery(visionModelQueryOptions());
   const comfyQuery = useQuery(comfyPresetsQueryOptions());
 
   const runningJob = jobs.find((job) => job.status === "running") ?? null;
@@ -74,31 +66,21 @@ export function StatusBar({
   const folderOfFoldersOnly = !starredView && totalFiles === 0 && subfolderCount > 0;
   const captionPercent = totalFiles > 0 ? Math.floor((captionedCount / totalFiles) * 100) : 0;
 
-  const visionInfo = visionQuery.data ?? null;
-  const visionName = visionInfo ? visionModelLabel(visionInfo) : "Vision model";
-  const visionTone = !visionInfo
-    ? "idle"
-    : !visionInfo.reachable
-      ? "bad"
-      : visionInfo.detail
-        ? "attn"
-        : "ok";
-  const visionTip = !visionInfo
-    ? "Vision server settings"
-    : !visionInfo.reachable
-      ? `Vision model is unreachable (${visionInfo.baseUrl})`
-      : visionInfo.detail
-        ? `${visionName}: ${visionInfo.detail}`
-        : `${visionName} is ready`;
+  const vision = visionStatusDisplay(visionQuery.data ?? null);
+  const visionName = vision.label;
+  const visionTone = vision.tone;
+  const visionTip = vision.tooltip;
 
   const comfyAvailable = comfyQuery.data?.available ?? false;
   const comfyKnown = comfyQuery.data !== undefined;
   const comfyTone = !comfyKnown ? "idle" : comfyAvailable ? "ok" : "idle";
   const comfyTip = !comfyKnown
-    ? "ComfyUI settings"
+    ? "Checking ComfyUI..."
     : comfyAvailable
       ? "ComfyUI is ready"
-      : "ComfyUI is not reachable";
+      : comfyQuery.data.base_url
+        ? `ComfyUI is offline (${comfyQuery.data.base_url})`
+        : "ComfyUI is offline";
 
   const hasGpuSummary = specs?.gpu_available && specs.gpu_load_percent != null;
   const vramSummary =

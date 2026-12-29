@@ -127,6 +127,12 @@ export interface MockBackendOptions {
   animationFrames?: Record<string, number>;
   /** When true, vision health checks and vision operation plans report the server offline. */
   visionUnreachable?: boolean;
+  /** Served model reported by `/api/system/vision-llm`; defaults to `"qwen38"` when reachable. */
+  visionServedModel?: string | null;
+  /** Whether the vision server reports a loaded model; defaults to `!visionUnreachable`. */
+  visionLoaded?: boolean;
+  /** Detail message returned by `/api/system/vision-llm`. */
+  visionDetail?: string | null;
   /** Dry-run samples returned by `POST /api/operations/edit_captions/sample`. */
   editSamples?: EditCaptionsPreviewResponse["samples"];
   /** When true, ComfyUI preset checks and plans report ComfyUI offline. */
@@ -1386,13 +1392,28 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     }
 
     if (url.pathname === "/api/system/vision-llm") {
+      const reachable = !options.visionUnreachable;
+      const servedModel =
+        options.visionServedModel !== undefined
+          ? options.visionServedModel
+          : reachable
+            ? "qwen38"
+            : null;
+      const loaded = options.visionLoaded ?? (reachable && servedModel !== null);
+      const detail =
+        options.visionDetail !== undefined
+          ? options.visionDetail
+          : options.visionUnreachable
+            ? "Vision server is not reachable."
+            : null;
       return jsonResponse({
         model: "qwen38",
         base_url: "http://127.0.0.1:8888/v1",
-        served_model: null,
+        served_model: servedModel,
         thinking_choices: options.thinkingChoices ?? null,
-        detail: options.visionUnreachable ? "Vision server is not reachable." : null,
-        reachable: !options.visionUnreachable,
+        detail,
+        reachable,
+        loaded,
       });
     }
 

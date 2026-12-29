@@ -7,6 +7,7 @@ import logging
 import threading
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from time import monotonic
 
 import httpx
@@ -63,6 +64,8 @@ class TrainingService:
         self._lock = threading.Lock()
         self._snapshot: dict[str, object] | None = None
         self._observed_at = 0.0
+        self._feed_loop: asyncio.AbstractEventLoop | None = None
+        self._feed_wake: asyncio.Event | None = None
 
     def observe(self, snapshots: list[TrainerSnapshot]) -> dict[str, object]:
         """REST reads and the feed both land here, so a change is announced once."""
@@ -109,10 +112,20 @@ class TrainingService:
             snapshots = list(pool.map(_fetch, trainers))
         return self.observe(snapshots)
 
+    def wake_feed(self) -> None:
+        """Interrupt the background trainer poll sleep after settings or probes change."""
+        with self._lock:
+            loop = self._feed_loop
+            wake = self._feed_wake
+        if loop is not None and wake is not None:
+            with suppress(RuntimeError):
+                loop.call_soon_threadsafe(wake.set)
+
     def reset_snapshot(self) -> None:
         with self._lock:
             self._snapshot = None
             self._observed_at = 0.0
+        self.wake_feed()
 
     def stop_job(self, provider: ExternalTrainer, job_id: str) -> ExternalJobStopResponse:
         return self.trainers[provider].stop_job(job_id)
@@ -127,14 +140,28 @@ class TrainingService:
         probe_fizgig(base_url, tokens=self.fizgig_tokens, transport=transport)
 
     async def run_feed(self) -> None:
-        while True:
-            if self._events.subscriber_count() == 0:
-                await asyncio.sleep(IDLE_INTERVAL_SECONDS)
-                continue
+        loop = asyncio.get_running_loop()
+        wake = asyncio.Event()
+        with self._lock:
+            self._feed_loop = loop
+            self._feed_wake = wake
+        try:
+            while True:
+                wake.clear()
+                if self._events.subscriber_count() == 0:
+                    with suppress(TimeoutError):
+                        await asyncio.wait_for(wake.wait(), timeout=IDLE_INTERVAL_SECONDS)
+                    continue
 
-            try:
-                await asyncio.to_thread(self.poll_jobs)
-            except Exception:
-                logger.debug("External trainer poll failed", exc_info=True)
+                try:
+                    await asyncio.to_thread(self.poll_jobs)
+                except Exception:
+                    logger.debug("External trainer poll failed", exc_info=True)
 
-            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(wake.wait(), timeout=POLL_INTERVAL_SECONDS)
+        finally:
+            with self._lock:
+                if self._feed_wake is wake:
+                    self._feed_loop = None
+                    self._feed_wake = None

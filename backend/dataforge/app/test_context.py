@@ -305,6 +305,7 @@ class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
             external_jobs=lambda: stub_feed("external"),
             folder_watch=lambda: stub_feed("folder"),
             preset_watch=lambda: stub_feed("preset"),
+            service_status=lambda: stub_feed("service"),
             retention=lambda: stub_feed("retention"),
         )
         ctx = create_context(db_path=Path(tmp) / "life.db", feeds=feeds)
@@ -325,8 +326,10 @@ class AppContextLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await ctx.shutdown()
 
         self.assertFalse(ctx.feeds.running)
-        self.assertEqual(set(started), {"prune", "external", "folder", "preset", "retention"})
-        self.assertEqual(set(cancelled), {"external", "folder", "preset", "retention"})
+        self.assertEqual(
+            set(started), {"prune", "external", "folder", "preset", "service", "retention"}
+        )
+        self.assertEqual(set(cancelled), {"external", "folder", "preset", "service", "retention"})
 
 
 if __name__ == "__main__":

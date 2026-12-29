@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { visionModelLabel, type VisionLlmInfo } from "@/entities/service/visionLlm";
+import { formatModelName, type VisionLlmInfo } from "@/entities/service/visionLlm";
 import {
   THINKING_LABELS,
   UNKNOWN_THINKING_CHOICES,
@@ -61,7 +61,10 @@ export function ThinkingControls({
   const labelId = useId();
   const choices = visionInfo?.thinkingChoices ?? UNKNOWN_THINKING_CHOICES;
   const effective = supportedThinking(thinking, choices);
-  const modelName = visionInfo ? visionModelLabel(visionInfo) : "";
+  const modelName =
+    visionInfo?.reachable && visionInfo.loaded && visionInfo.servedModel
+      ? formatModelName(visionInfo.servedModel)
+      : "";
 
   return (
     <>

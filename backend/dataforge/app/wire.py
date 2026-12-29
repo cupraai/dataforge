@@ -22,6 +22,7 @@ from dataforge.library.wire import (
 from dataforge.modules.editing.wire import ImageFillOperationResponse
 from dataforge.modules.generation.wire import ComfyPresetsEvent
 from dataforge.modules.studio.wire import StudioFailure, StudioRender, StudioTakeRecord
+from dataforge.modules.system.wire import VisionLlmInfoResponse
 from dataforge.modules.timeline.wire import VideoProjectExportState
 from dataforge.modules.training.wire import ExternalJobsEvent
 from dataforge.platform.wire import FfmpegSource, HeartbeatEvent, ResyncEvent, _FiniteModel
@@ -237,6 +238,20 @@ class RunProgressEvent(_FiniteModel):
     render: StudioRender | None = None
 
 
+class ComfyServiceStatus(BaseModel):
+    available: bool
+    base_url: str = ""
+
+
+class ServiceStatusEvent(BaseModel):
+    """Live Vision server and ComfyUI status pushed whenever either changes."""
+
+    type: Literal["service_status"] = "service_status"
+    revision: int
+    vision: VisionLlmInfoResponse | None = None
+    comfy: ComfyServiceStatus | None = None
+
+
 type ServerEvent = Annotated[
     RunProgressEvent
     | JobsRemovedEvent
@@ -244,6 +259,7 @@ type ServerEvent = Annotated[
     | HeartbeatEvent
     | FolderEvent
     | ComfyPresetsEvent
+    | ServiceStatusEvent
     | StarsEvent
     | NotificationEvent
     | ResyncEvent,

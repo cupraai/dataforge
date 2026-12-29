@@ -16,24 +16,96 @@ export interface VisionLlmInfo {
   detail: string | null;
   /** False when the server did not answer at all, so no job can start. */
   reachable: boolean;
+  /** False when no model is currently resident on the server. */
+  loaded: boolean;
+}
+
+export type VisionStatusTone = "idle" | "ok" | "attn" | "bad";
+
+export interface VisionStatusDisplay {
+  label: string;
+  tone: VisionStatusTone;
+  tooltip: string;
+}
+
+const NO_MODEL_DETAILS = new Set([
+  "No model is loaded on the server",
+  "The server has no single loaded model",
+]);
+
+export function visionLlmInfoFromResponse(data: VisionLlmInfoResponse): VisionLlmInfo {
+  const reachable = data.reachable !== false;
+  const detail = data.detail ?? null;
+  const loaded = data.loaded ?? (reachable && detail === null);
+  return {
+    model: data.model,
+    baseUrl: data.base_url ?? "",
+    servedModel: data.served_model ?? null,
+    thinkingChoices: data.thinking_choices ?? null,
+    detail,
+    reachable,
+    loaded,
+  };
 }
 
 /** Asks the vision server, so a model swapped on the server shows on the next read. */
 export async function fetchVisionLlmInfo(): Promise<VisionLlmInfo> {
   const data = await requestJson<VisionLlmInfoResponse>("/api/system/vision-llm");
-  return {
-    model: data.model,
-    baseUrl: data.base_url,
-    servedModel: data.served_model ?? null,
-    thinkingChoices: data.thinking_choices ?? null,
-    detail: data.detail ?? null,
-    reachable: data.reachable !== false,
-  };
+  return visionLlmInfoFromResponse(data);
 }
 
 /** A llama.cpp id may be the model's file path; the file name without `.gguf` reads better. */
-export function visionModelLabel(info: VisionLlmInfo): string {
-  const id = info.servedModel ?? info.model;
+export function formatModelName(id: string): string {
   if (!/\.gguf$/i.test(id)) return id;
   return id.replace(/^.*[\\/]/, "").replace(/\.gguf$/i, "");
+}
+
+export function visionModelLabel(info: VisionLlmInfo): string {
+  return formatModelName(info.servedModel ?? info.model);
+}
+
+/** Status bar label, dot tone, and tooltip; never falls back to the configured model id. */
+export function visionStatusDisplay(info: VisionLlmInfo | null): VisionStatusDisplay {
+  if (!info) {
+    return { label: "Vision server", tone: "idle", tooltip: "Checking vision server..." };
+  }
+  const where = info.baseUrl ? ` (${info.baseUrl})` : "";
+  if (!info.reachable) {
+    return {
+      label: "Vision offline",
+      tone: "bad",
+      tooltip: `Vision server is offline${where}`,
+    };
+  }
+  if (!info.loaded && !info.detail) {
+    const onDemand = info.servedModel
+      ? ` ${formatModelName(info.servedModel)} loads on request.`
+      : "";
+    return {
+      label: "No model loaded",
+      tone: "attn",
+      tooltip: `No model loaded${where}.${onDemand}`,
+    };
+  }
+  if (info.detail) {
+    const label = NO_MODEL_DETAILS.has(info.detail) ? "No model loaded" : "Vision error";
+    return {
+      label,
+      tone: "attn",
+      tooltip: `${info.detail}${where}`,
+    };
+  }
+  if (info.servedModel) {
+    const name = formatModelName(info.servedModel);
+    return {
+      label: name,
+      tone: "ok",
+      tooltip: `${name} is ready`,
+    };
+  }
+  return {
+    label: "No model loaded",
+    tone: "attn",
+    tooltip: `No model is loaded on the vision server${where}`,
+  };
 }

@@ -7,6 +7,7 @@ import { BackendUnavailable } from "@/app/components/BackendUnavailable";
 import { useBusyFavicon } from "@/app/hooks/useBusyFavicon";
 import { ActivitySync } from "@/features/activity/ActivitySync";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
+import { ServiceStatusSync } from "@/entities/service/ServiceStatusSync";
 import { DesktopNotificationsProvider } from "@/app/providers/DesktopNotificationsProvider";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
@@ -45,6 +46,7 @@ export default function App() {
             <ServerEventsProvider>
               <NotificationsProvider>
                 <ActivitySync />
+                <ServiceStatusSync />
                 <BusyFavicon />
                 <RouterContextProvider router={router}>
                   <DialogNavigationProvider>

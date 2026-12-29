@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
 import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import { presetSettings } from "@/workspaces/studio/lib/settings";
@@ -13,7 +12,6 @@ export function useStudioWorkflows(story: Story): {
   /** Presets were read, so one that is not among them is really gone. */
   presetsRead: boolean;
 } {
-  useLiveComfyPresets();
   const { data } = useQuery(comfyPresetsQueryOptions());
   const presets = data?.presets;
   const { workflows } = story;

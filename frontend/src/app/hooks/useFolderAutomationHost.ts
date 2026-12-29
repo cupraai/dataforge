@@ -2,7 +2,7 @@ import { useCallback, useInsertionEffect, useMemo, useRef } from "react";
 import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { countResolvableIssues } from "@/entities/asset/model/issues";
 import { useSelectedPaths } from "@/entities/asset/selectionStore";
-import { useComfyPresetsAvailable, useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
+import { useComfyPresetsAvailable } from "@/entities/comfy/useComfyPresets";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { FolderTab, ReviewQueueId } from "@/entities/navigation/folderHistory";
 import { isOperation } from "@/entities/operation/jobMeta";
@@ -47,7 +47,6 @@ export function useFolderAutomationHost({
 }: UseFolderAutomationHostOptions) {
   const notify = useNotify();
   const comfyPresets = useComfyPresetsAvailable();
-  useLiveComfyPresets();
   const session = useGallerySessionSnapshot();
   const selectedPaths = useSelectedPaths();
 

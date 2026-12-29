@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import patch
 import httpx
 
 from dataforge.app.api._test_client import client, context
+from dataforge.app.wire import ServiceProbeResponse, ServiceStatusEvent
 from testing_fixtures import CacheFolderTestCase, forget_saved_settings
 
 effective_settings = context.settings.effective
@@ -126,6 +128,59 @@ class AppSettingsEndpointTests(unittest.TestCase):
         )
         self.assertEqual(replaced.status_code, 200)
         self.assertEqual(effective_settings().vision_api_key, "second-secret")
+
+    def test_changing_trainer_url_resets_cached_trainer_snapshot(self) -> None:
+        with patch.object(context.training, "reset_snapshot") as reset:
+            response = client.put(
+                "/api/settings", json={"ai_toolkit_base_url": "http://127.0.0.1:8676"}
+            )
+        self.assertEqual(response.status_code, 200)
+        reset.assert_called_once()
+
+
+class ServiceProbeEventTests(unittest.IsolatedAsyncioTestCase):
+    def tearDown(self) -> None:
+        context.events.clear_subscribers()
+        context.service_status.invalidate()
+        forget_saved_settings()
+
+    async def test_probing_configured_services_publishes_service_status_events(self) -> None:
+        effective = context.settings.effective()
+        context.service_status.invalidate()
+        with context.events.subscribe("tab-settings") as sub:
+            with patch(
+                "dataforge.app.api.settings.probe_service",
+                return_value=ServiceProbeResponse(reachable=True, models=[]),
+            ):
+                resp = await asyncio.to_thread(
+                    client.post,
+                    "/api/settings/probe",
+                    json={"service": "vision", "base_url": effective.vision_base_url},
+                )
+            self.assertEqual(resp.status_code, 200)
+            raw_vision = await sub.next_event(1.0)
+            self.assertIsNotNone(raw_vision)
+            vision_event = ServiceStatusEvent.model_validate(raw_vision)
+            assert vision_event.vision is not None
+            self.assertTrue(vision_event.vision.reachable)
+            self.assertFalse(vision_event.vision.loaded)
+            self.assertEqual(vision_event.vision.detail, "No model is loaded on the server")
+
+            with patch(
+                "dataforge.app.api.settings.probe_service",
+                return_value=ServiceProbeResponse(reachable=True),
+            ):
+                comfy_resp = await asyncio.to_thread(
+                    client.post,
+                    "/api/settings/probe",
+                    json={"service": "comfy", "base_url": effective.comfy_base_url},
+                )
+            self.assertEqual(comfy_resp.status_code, 200)
+            raw_comfy = await sub.next_event(1.0)
+            self.assertIsNotNone(raw_comfy)
+            comfy_event = ServiceStatusEvent.model_validate(raw_comfy)
+            assert comfy_event.comfy is not None
+            self.assertTrue(comfy_event.comfy.available)
 
 
 class ThumbnailCacheEndpointTests(CacheFolderTestCase):

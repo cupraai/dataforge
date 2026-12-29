@@ -15,6 +15,7 @@ from dataforge.platform.comfy.settings import get_comfy_base_url
 from dataforge.platform.settings import EffectiveSettings
 
 COMFY_REQUEST_TIMEOUT_SECONDS = 10.0
+COMFY_PROBE_TIMEOUT = httpx.Timeout(3.0, connect=1.5)
 # Per read/write, not per transfer, so a long download is covered.
 COMFY_TRANSFER_TIMEOUT_SECONDS = 120.0
 COMFY_DOWNLOAD_MAX_SECONDS = 1200.0
@@ -46,7 +47,9 @@ class ComfyDownloadCancelled(ComfyError):
     """Cancelled while streaming output bytes from ComfyUI."""
 
 
-def open_comfy_client(timeout: float, *, settings: EffectiveSettings) -> httpx.Client:
+def open_comfy_client(
+    timeout: float | httpx.Timeout, *, settings: EffectiveSettings
+) -> httpx.Client:
     """So a job keeps talking to the ComfyUI it started on."""
     return httpx.Client(base_url=get_comfy_base_url(settings), timeout=timeout)
 
@@ -386,8 +389,10 @@ def fetch_lora_names(client: httpx.Client) -> list[str] | None:
 
 
 def probe_available(settings: EffectiveSettings) -> bool:
+    if not get_comfy_base_url(settings).strip():
+        return False
     try:
-        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
+        with open_comfy_client(COMFY_PROBE_TIMEOUT, settings=settings) as client:
             response = client.get("/system_stats")
             response.raise_for_status()
     except httpx.HTTPError:

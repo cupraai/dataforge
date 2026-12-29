@@ -20,10 +20,28 @@ function jobProgressEvent(entry: Job = job()): RunProgressEvent {
 describe("isServerEvent", () => {
   const jobEvent = jobProgressEvent();
   const externalEvent = { type: "external_jobs", ...externalJobsListing([externalJob()]) };
+  const serviceStatusEvent = {
+    type: "service_status",
+    revision: 3,
+    vision: {
+      model: "qwen38",
+      base_url: "http://127.0.0.1:8888/v1",
+      served_model: "Qwen4-35B",
+      thinking_choices: ["off", "on"],
+      detail: null,
+      reachable: true,
+      loaded: true,
+    },
+    comfy: { available: true, base_url: "http://127.0.0.1:9000" },
+  };
 
   it("accepts the frames the backend publishes", () => {
     expect(isServerEvent(jobEvent)).toBe(true);
     expect(isServerEvent(externalEvent)).toBe(true);
+    expect(isServerEvent(serviceStatusEvent)).toBe(true);
+    expect(isServerEvent({ type: "service_status", revision: 4, vision: null, comfy: null })).toBe(
+      true,
+    );
     expect(isServerEvent({ type: "jobs_removed", ids: ["job-1"], revision: 2 })).toBe(true);
     expect(isServerEvent({ type: "resync" })).toBe(true);
   });
@@ -49,6 +67,11 @@ describe("isServerEvent", () => {
     [
       "a run from an unknown trainer",
       { ...externalEvent, jobs: [{ ...externalJob(), provider: "elsewhere" }] },
+    ],
+    ["a service_status frame without revision", { type: "service_status", comfy: null }],
+    [
+      "a service_status frame with malformed comfy payload",
+      { type: "service_status", revision: 1, comfy: { available: "yes", base_url: "" } },
     ],
     ["null", null],
     ["an array", []],

@@ -689,8 +689,11 @@ class WatermarkImageEndpointTests(unittest.TestCase):
 
 
 class ComfyPresetsEndpointTests(unittest.TestCase):
+    def setUp(self) -> None:
+        context.service_status.invalidate("comfy")
+
     def test_lists_the_presets_on_disk(self) -> None:
-        with patch("dataforge.app.api.comfy_presets.probe_available", return_value=True):
+        with patch("dataforge.app.service_status.probe_available", return_value=True):
             response = client.get("/api/automation/comfy-process/presets")
 
         self.assertEqual(response.status_code, 200)
@@ -707,9 +710,10 @@ class ComfyPresetsEndpointTests(unittest.TestCase):
             (False, "http://127.0.0.1:9123", "http://127.0.0.1:9123"),
             (True, "http://gpu-box:8188/", "http://gpu-box:8188"),
         ):
+            context.service_status.invalidate("comfy")
             with (
                 self.subTest(available=available),
-                patch("dataforge.app.api.comfy_presets.probe_available", return_value=available),
+                patch("dataforge.app.service_status.probe_available", return_value=available),
                 patch.dict(os.environ, {"COMFY_BASE_URL": configured}),
             ):
                 payload = client.get("/api/automation/comfy-process/presets").json()
@@ -961,9 +965,10 @@ class ComfyPresetMapRunValuesTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            context.service_status.invalidate("comfy")
             with (
                 patch.dict(os.environ, {"COMFY_WORKFLOWS_DIR": presets}),
-                patch("dataforge.app.api.comfy_presets.probe_available", return_value=True),
+                patch("dataforge.app.service_status.probe_available", return_value=True),
             ):
                 listed = client.get("/api/automation/comfy-process/presets").json()
                 response = client.post(

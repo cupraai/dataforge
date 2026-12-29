@@ -83,20 +83,32 @@ class SystemPerformanceEndpointTests(unittest.TestCase):
 
 
 class VisionLlmInfoEndpointTests(unittest.TestCase):
-    @patch("dataforge.app.api.system.model_client")
-    @patch("dataforge.app.api.system.get_openai_base_url", return_value="http://127.0.0.1:8888/v1")
-    @patch("dataforge.app.api.system.get_openai_model", return_value="qwen38")
+    @patch("dataforge.app.service_status.model_client")
+    @patch(
+        "dataforge.app.service_status.get_openai_base_url", return_value="http://127.0.0.1:8888/v1"
+    )
+    @patch("dataforge.app.service_status.get_openai_model", return_value="qwen38")
     def test_returns_the_configured_and_served_model(self, _model, _base_url, _client) -> None:
+        from dataforge.app.api._test_client import context
+
         cases = (
             (ServedModel("Qwen3.8-27B.gguf", ("off", "low", "xhigh")), ["off", "low", "xhigh"]),
             (ServedModel("gemma", ("off", "on")), ["off", "on"]),
-            (ServedModel(problem="The server refused the API key"), None),
-            (ServedModel(problem="The server did not answer", reachable=False), None),
+            (ServedModel("qwen38", loaded=False), None),
+            (ServedModel(problem="No model is loaded on the server", loaded=False), None),
+            (ServedModel(problem="The server refused the API key", loaded=False), None),
+            (
+                ServedModel(problem="The server did not answer", reachable=False, loaded=False),
+                None,
+            ),
         )
         for served, choices in cases:
+            context.service_status.invalidate("vision")
             with (
                 self.subTest(served=served),
-                patch("dataforge.app.api.system.read_served_model", return_value=served) as read,
+                patch(
+                    "dataforge.app.service_status.read_served_model", return_value=served
+                ) as read,
             ):
                 response = client.get("/api/system/vision-llm")
 
@@ -110,6 +122,7 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
                         "thinking_choices": choices,
                         "detail": served.problem,
                         "reachable": served.reachable,
+                        "loaded": served.loaded,
                     },
                 )
                 self.assertEqual(read.call_args.args[1], "qwen38")

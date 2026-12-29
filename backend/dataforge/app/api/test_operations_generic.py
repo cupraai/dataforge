@@ -235,13 +235,13 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 self.assertEqual(captured["auto_caption"].vision, "offline")
 
             # GET /api/system/vision-llm updates the vision status cache immediately.
+            ctx.service_status.invalidate("vision")
             with (
                 patch(
-                    "dataforge.app.api.system.read_served_model",
+                    "dataforge.app.service_status.read_served_model",
                     return_value=ServedModel(model="qwen", reachable=True),
-                ),
+                ) as bg_vision,
                 patch.object(catalog, "maybe_get", return_value=auto_op),
-                patch("dataforge.app.service_status.read_served_model") as bg_vision,
             ):
                 info_resp = client.get("/api/system/vision-llm")
                 self.assertEqual(info_resp.status_code, 200, info_resp.text)
@@ -250,7 +250,7 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 )
                 self.assertEqual(resp.status_code, 200)
                 self.assertEqual(captured["auto_caption"].vision, "ready")
-                bg_vision.assert_not_called()
+                self.assertEqual(bg_vision.call_count, 1)
 
             # POST /api/settings/probe updates cache for the configured URL, not an unsaved URL.
             effective = ctx.settings.effective()
@@ -338,12 +338,14 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 accepts_loras=True,
                 source_kind="image",
             )
+            ctx.service_status.invalidate("comfy")
             with (
-                patch("dataforge.app.api.comfy_presets.probe_available", return_value=True),
+                patch(
+                    "dataforge.app.service_status.probe_available", return_value=True
+                ) as bg_comfy,
                 patch("dataforge.app.api.comfy_presets.list_comfy_presets", return_value=[preset]),
                 patch.object(catalog, "maybe_get", return_value=comfy_op),
                 patch("dataforge.app.api.operations.list_comfy_presets", return_value=[preset]),
-                patch("dataforge.app.service_status.probe_available") as bg_comfy,
                 patch("dataforge.app.service_status.read_served_model") as vision_probe,
             ):
                 presets_resp = client.get("/api/automation/comfy-process/presets")
@@ -358,11 +360,12 @@ class GenericOperationRoutesTests(unittest.TestCase):
                 self.assertEqual(info.generates, False)
                 self.assertEqual(info.source_kind, "image")
                 self.assertEqual(info.custom_input_kinds, {"steps": "integer"})
-                bg_comfy.assert_not_called()
+                self.assertEqual(bg_comfy.call_count, 1)
                 vision_probe.assert_not_called()
 
+            ctx.service_status.invalidate("comfy")
             with (
-                patch("dataforge.app.api.comfy_presets.probe_available", return_value=False),
+                patch("dataforge.app.service_status.probe_available", return_value=False),
                 patch("dataforge.app.api.comfy_presets.list_comfy_presets", return_value=[]),
                 patch.object(catalog, "maybe_get", return_value=comfy_op),
                 patch("dataforge.app.api.operations.list_comfy_presets", return_value=[]),

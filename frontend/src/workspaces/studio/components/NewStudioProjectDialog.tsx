@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
 import { loadableKind } from "@/entities/asset/model/loadableKind";
 import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
 import { MediaPreview } from "@/entities/asset/ui/MediaPreview";
@@ -39,7 +38,6 @@ export function NewStudioProjectDialog({
   onCreated,
   onClose,
 }: NewStudioProjectDialogProps) {
-  useLiveComfyPresets();
   const queryClient = useQueryClient();
   const query = useQuery(comfyPresetsQueryOptions());
   const presets = studioPresets(query.data?.presets ?? []);

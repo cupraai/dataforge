@@ -9,24 +9,28 @@ export function systemSpecsQueryOptions() {
   return queryOptions({ queryKey: ["system-specs"], queryFn: fetchSystemSpecs });
 }
 
-/** The loaded vision model; a server that did not answer is asked again by the next reader. */
+/** Live vision server status; kept current by `service_status` SSE pushes. */
 export function visionModelQueryOptions() {
   return queryOptions({
     queryKey: VISION_MODEL_QUERY_KEY,
     queryFn: fetchVisionLlmInfo,
-    staleTime: (query) => (query.state.data?.reachable === false ? 0 : Infinity),
+    meta: { pushFed: true },
+    staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
   });
 }
 
+/** Live ComfyUI presets and reachability; kept current by `service_status` and `comfy_presets`. */
 export function comfyPresetsQueryOptions() {
   return queryOptions({
     queryKey: ["comfy-presets"],
     queryFn: ({ signal }) => fetchComfyPresets(signal),
     meta: { pushFed: true },
+    staleTime: Infinity,
     // An unreachable ComfyUI answers `available: false`; a down backend fails at once.
     retry: false,
+    refetchOnWindowFocus: false,
   });
 }
 

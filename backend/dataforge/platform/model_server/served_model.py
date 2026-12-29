@@ -32,13 +32,15 @@ class ServedModel:
     """``thinking`` follows ``template_thinking``: ``None`` is unknown.
 
     ``problem`` says why no model could be named, for the user to fix; ``reachable`` is false
-    only when the server did not answer at all, which no job could get past.
+    only when the server did not answer at all, which no job could get past. ``loaded`` is
+    false when no model is currently resident (offline, error, empty list, or unloaded entry).
     """
 
     model: str | None = None
     thinking: tuple[Thinking, ...] | None = None
     problem: str | None = None
     reachable: bool = True
+    loaded: bool = True
 
 
 def _server_root(base_url: object) -> str:
@@ -97,20 +99,28 @@ def read_served_model(client: Any, configured: str) -> ServedModel:
         return ServedModel(
             problem=_listing_problem(exc),
             reachable=not isinstance(exc, openai.APIConnectionError),
+            loaded=False,
         )
-    loaded = [model for model, entry in entries.items() if _is_loaded(entry)]
+
+    if not entries:
+        return ServedModel(problem="No model is loaded on the server", loaded=False)
+
+    loaded_states = {model: _is_loaded(entry) for model, entry in entries.items()}
+    loaded = [model for model, state in loaded_states.items() if state is True]
     if configured in entries:
         model = configured
     elif len(loaded) == 1:
         model = loaded[0]
-    elif len(entries) == 1:
+    elif len(entries) == 1 and next(iter(loaded_states.values())) is not False:
         model = next(iter(entries))
+    elif all(state is False for state in loaded_states.values()):
+        return ServedModel(problem="No model is loaded on the server", loaded=False)
     else:
-        return ServedModel(problem="The server has no single loaded model")
+        return ServedModel(problem="The server has no single loaded model", loaded=False)
 
     # Reading an unloaded router model's template would load it, and Studio's describes another.
-    if _is_loaded(entries[model]) is False:
-        return ServedModel(model)
+    if loaded_states[model] is False:
+        return ServedModel(model, loaded=False)
     try:
         template = _chat_template(client, model, router=_router_state(entries[model]) is not None)
     except Exception as exc:
