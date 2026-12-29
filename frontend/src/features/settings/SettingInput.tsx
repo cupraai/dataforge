@@ -101,8 +101,8 @@ function TextSetting({
     if (event.key === "Enter") {
       event.preventDefault();
       commit();
-    } else if (event.key === "Escape" && draft !== null) {
-      // The first Escape takes back what was typed; the next closes the dialog.
+    } else if (event.key === "Escape" && (draft !== null || refusal !== undefined)) {
+      // The first Escape takes back what was typed or refused; the next closes the dialog.
       event.preventDefault();
       event.stopPropagation();
       setDraft(null);
@@ -156,14 +156,14 @@ function NumberSetting({
   settingKey,
   state,
   refusal,
+  onEdit,
   onSave,
   onReset,
 }: SettingInputProps & { state: NumberState }) {
   const field = SETTING_FIELDS[settingKey];
+  const saveNow = (next: string) => (next ? onSave(next) : onReset());
   // Text rather than a number, so a refused entry stays as it was typed.
-  const [text, change] = useDeferredSave(refusal?.text ?? savedText(state), (next) =>
-    next ? onSave(next) : onReset(),
-  );
+  const [text, change, cancel] = useDeferredSave(refusal?.text ?? savedText(state), saveNow);
   const typed = Number(text);
 
   return (
@@ -182,7 +182,14 @@ function NumberSetting({
       value={Number.isFinite(typed) ? typed : state.value}
       text={text}
       onChange={(next) => change(next === null ? "" : String(next))}
-      onCommitText={change}
+      onCommitText={(next) => {
+        cancel();
+        saveNow(next);
+      }}
+      onDiscardError={() => {
+        cancel();
+        onEdit?.(savedText(state));
+      }}
     />
   );
 }

@@ -211,7 +211,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       }
 
       // search() must be permanent config; basicSetup only adds the keymap.
-      const viewExtensions: Extension[] = [
+      return [
         languageExtension(language),
         brackets ? bracketFolding : [],
         getCodeEditorHighlightExtension(language),
@@ -226,12 +226,6 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
         }),
         ...(extraExtensions ?? []),
       ];
-
-      if (id) {
-        viewExtensions.push(EditorView.editorAttributes.of({ id }));
-      }
-
-      return viewExtensions;
     }, [
       ariaDescribedBy,
       ariaInvalid,
@@ -240,7 +234,6 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       extraExtensions,
       findBar,
       focusable,
-      id,
       language,
       lineWrap,
       spellcheck,

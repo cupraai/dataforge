@@ -83,5 +83,6 @@ export function useJobOutcomeNotificationActions(options: JobOutcomeNotification
     },
     [optionsRef, queryClient],
   );
-  useNotificationActions("job-outcome", actionFor);
+  // Fallback provider: specific actions like Undo and exports run before general outcomes.
+  useNotificationActions("job-outcome", actionFor, -10);
 }

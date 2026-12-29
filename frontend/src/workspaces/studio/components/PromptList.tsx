@@ -73,7 +73,11 @@ export function PromptList({
         return (
           <Fragment key={part?.id ?? "start"}>
             {part && (
-              <PartHeading part={part} {...tallyOf(prompts, states, listed)} folded={closed}>
+              <PartHeading
+                part={part}
+                {...tallyOf(prompts, states, workflows, listed)}
+                folded={closed}
+              >
                 {closed && !carrying && <PartPictures prompts={prompts} states={states} />}
               </PartHeading>
             )}

@@ -30,7 +30,6 @@ import { useMediaResolution } from "@/features/viewer/useMediaResolution";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useDialogNavigationDraft } from "@/shared/hooks/useDialogNavigationDraft";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
-import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
@@ -182,7 +181,6 @@ export function GalleryItemDialog({
     setComfyWorkflowOpen(false);
   }
 
-  const narrow = useMediaQuery("(max-width: 979px)");
   const dialogRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const inspector = useInspectorWidth(dialogRef);
@@ -322,7 +320,6 @@ export function GalleryItemDialog({
     childOverlayOpen,
     suspended,
     inline,
-    narrow,
     panelRef: dialogRef,
     stageRef,
     editing: media.editing,

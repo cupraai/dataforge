@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { Dialog } from "./Dialog";
 import { NumberField } from "./NumberField";
 
 describe("NumberField", () => {
@@ -86,6 +87,67 @@ describe("NumberField", () => {
     await user.clear(input);
     fireEvent.blur(input);
     expect(onChange).toHaveBeenCalledWith(null, true);
+  });
+
+  it("keeps an enclosing dialog open when Escape discards a draft, then lets the next Escape close it", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    render(
+      <Dialog title="Edit" onClose={onClose}>
+        <NumberField label="Seed" value={42} onChange={vi.fn<() => void>()} />
+      </Dialog>,
+    );
+    const input = screen.getByRole("textbox", { name: "Seed" });
+
+    await user.clear(input);
+    await user.type(input, "99{Escape}");
+    expect(input).toHaveValue("42");
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("calls onDiscardError and keeps an enclosing dialog open when showing an external error", async () => {
+    const user = userEvent.setup();
+    const onDiscardError = vi.fn<() => void>();
+    const onClose = vi.fn<() => void>();
+    const { rerender } = render(
+      <Dialog title="Edit" onClose={onClose}>
+        <NumberField
+          above
+          label="Tokens"
+          value={16384}
+          text="-5"
+          error="Must be at least 1."
+          onChange={vi.fn<() => void>()}
+          onCommitText={vi.fn<() => void>()}
+          onDiscardError={onDiscardError}
+        />
+      </Dialog>,
+    );
+    const input = screen.getByRole("textbox", { name: "Tokens" });
+    await user.click(input);
+    await user.keyboard("{Escape}");
+
+    expect(onDiscardError).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <Dialog title="Edit" onClose={onClose}>
+        <NumberField
+          above
+          label="Tokens"
+          value={16384}
+          text="16384"
+          onChange={vi.fn<() => void>()}
+          onCommitText={vi.fn<() => void>()}
+          onDiscardError={onDiscardError}
+        />
+      </Dialog>,
+    );
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("steps with ArrowUp, ArrowDown, and Shift multiplier", async () => {

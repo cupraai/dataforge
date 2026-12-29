@@ -94,13 +94,38 @@ class FizgigSessionTests(unittest.TestCase):
         self.assertEqual(str(raised.exception), PASSWORD_PROTECTED_MESSAGE)
 
     def test_another_app_on_the_port_is_not_fizgig(self) -> None:
-        def handler(_request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, text="<html>Some other app</html>")
+        for response in (
+            httpx.Response(200, text="<html>Some other app</html>"),
+            httpx.Response(200, json={"ok": True}),
+        ):
+            with self.subTest(body=response.text):
+                with (
+                    _session(lambda _request, resp=response: resp) as session,
+                    self.assertRaises(FizgigUnavailable) as raised,
+                ):
+                    session.get_json("/api/run")
 
-        with _session(handler) as session, self.assertRaises(FizgigUnavailable) as raised:
+                self.assertEqual(str(raised.exception), NOT_FIZGIG_MESSAGE)
+
+    def test_reports_http_errors_from_the_token_page(self) -> None:
+        for status in (503, 500, 404):
+            with self.subTest(status=status):
+                with (
+                    _session(lambda _request, code=status: httpx.Response(code)) as session,
+                    self.assertRaises(FizgigUnavailable) as raised,
+                ):
+                    session.get_json("/api/run")
+
+                self.assertEqual(str(raised.exception), f"HTTP {status}")
+
+    def test_forbidden_token_page_reports_local_only(self) -> None:
+        with (
+            _session(lambda _request: httpx.Response(403)) as session,
+            self.assertRaises(FizgigUnavailable) as raised,
+        ):
             session.get_json("/api/run")
 
-        self.assertEqual(str(raised.exception), NOT_FIZGIG_MESSAGE)
+        self.assertEqual(str(raised.exception), LOCAL_ONLY_MESSAGE)
 
     def test_passes_on_fizgigs_own_refusal(self) -> None:
         fake = FakeFizgig()

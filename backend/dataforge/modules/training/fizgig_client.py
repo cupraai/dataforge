@@ -165,9 +165,11 @@ class FizgigSession:
             raise FizgigUnavailable("Fizgig is not running") from error
         if response.status_code == 403:
             raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
+        if not response.is_success:
+            raise FizgigUnavailable(f"HTTP {response.status_code}")
         if len(response.content) > MAX_FIZGIG_RESPONSE_BYTES:
             raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)
-        match = _TOKEN_META.search(response.text) if response.is_success else None
+        match = _TOKEN_META.search(response.text)
         if match is None:
             raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)
         return match.group(1)

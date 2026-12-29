@@ -112,4 +112,28 @@ describe("CaptionEditor", () => {
     expect(content(container)).toHaveAttribute("lang", "en");
     expect(container.querySelector(".cm-lineNumbers")).toBeNull();
   });
+
+  it("applies the id prop to a single element without duplicating it onto .cm-editor", () => {
+    const { container } = renderWithOptions(
+      <CodeMirrorEditor
+        id="gallery-item-caption"
+        language="plaintext"
+        aria-label="Caption for sunset.png"
+        value="A red fox"
+        onChange={vi.fn<(value: string) => void>()}
+      />,
+    );
+
+    const matches = container.querySelectorAll('[id="gallery-item-caption"]');
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toHaveClass("code-editor__codemirror");
+    expect(container.querySelector(".cm-editor")).not.toHaveAttribute("id");
+
+    // Callers like ComfyPromptField locate the editable surface via document.getElementById(id).
+    const host = document.getElementById("gallery-item-caption");
+    const editable = host?.querySelector<HTMLElement>("[contenteditable='true']");
+    expect(editable).toBe(content(container));
+    editable?.focus();
+    expect(editable).toHaveFocus();
+  });
 });

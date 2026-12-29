@@ -21,6 +21,8 @@ interface NumberFieldProps {
   onChange: (value: number | null, final: boolean) => void;
   /** Takes typed text as it stands, for a caller that answers a bad value with `error`. */
   onCommitText?: (text: string) => void;
+  /** Clears an externally held invalid text on Escape so enclosing dialogs stay open. */
+  onDiscardError?: () => void;
   /** Takes the text with every key, for a form that shows what it leads to; `text` returns it. */
   onText?: (text: string) => void;
   /** Shown in place of the formatted `value`, such as a text the caller refused. */
@@ -70,6 +72,7 @@ export function NumberField({
   value,
   onChange,
   onCommitText,
+  onDiscardError,
   onText,
   text,
   min = -Infinity,
@@ -122,14 +125,26 @@ export function NumberField({
   const fallback = clamp(Number(placeholder) || 0, min, max);
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
+      if (onCommitText) {
+        event.preventDefault();
+        commitDraft();
+        return;
+      }
       const input = event.currentTarget;
       // The same key may confirm the dialog around the field, which then needs the new value.
       flushSync(() => input.blur());
       return;
     }
-    if (event.key === "Escape" && draft !== null && !onText) {
+    if (
+      event.key === "Escape" &&
+      !onText &&
+      (draft !== null || (Boolean(givenError) && Boolean(onDiscardError)))
+    ) {
+      // Prevent native dialog cancel as well as bubbling handlers.
+      event.preventDefault();
       event.stopPropagation();
       setDraft(null);
+      if (givenError) onDiscardError?.();
       return;
     }
     const direction = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;

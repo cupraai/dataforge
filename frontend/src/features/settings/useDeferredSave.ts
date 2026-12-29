@@ -8,7 +8,7 @@ export function useDeferredSave<T>(
   saved: T,
   save: (value: T) => void,
   delayMs = 400,
-): [value: T, change: (value: T) => void] {
+): [value: T, change: (value: T) => void, cancel: () => void] {
   const [draft, setDraft] = useState<{ value: T } | null>(null);
   const saveRef = useRef(save);
   const pendingRef = useRef<{ value: T; timer: number } | null>(null);
@@ -27,6 +27,15 @@ export function useDeferredSave<T>(
   }, []);
   useEffect(() => flush, [flush]);
 
+  const cancel = useCallback(() => {
+    const pending = pendingRef.current;
+    if (pending) {
+      window.clearTimeout(pending.timer);
+      pendingRef.current = null;
+    }
+    setDraft(null);
+  }, []);
+
   const change = useCallback(
     (value: T) => {
       if (pendingRef.current) window.clearTimeout(pendingRef.current.timer);
@@ -36,5 +45,5 @@ export function useDeferredSave<T>(
     [delayMs, flush],
   );
 
-  return [draft ? draft.value : saved, change];
+  return [draft ? draft.value : saved, change, cancel];
 }

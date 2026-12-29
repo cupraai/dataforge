@@ -34,4 +34,19 @@ describe("useDeferredSave", () => {
 
     expect(save).toHaveBeenCalledExactlyOnceWith(5);
   });
+
+  it("drops a pending edit when cancelled", () => {
+    const save = vi.fn<(value: number) => void>();
+    const { result } = renderHook(() => useDeferredSave<number>(1, save));
+
+    act(() => result.current[1](5));
+    expect(result.current[0]).toBe(5);
+    act(() => result.current[2]());
+    expect(result.current[0]).toBe(1);
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
 });

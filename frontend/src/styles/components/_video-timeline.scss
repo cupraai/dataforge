@@ -8,6 +8,8 @@ $ruler-tick-height: 23px;
 /// `CLIP_INSET_PX` in `TimelineClip.tsx` is what these leave of a lane.
 $clip-top: 3px;
 $clip-bottom: 2px;
+$folded-clip-top: 2px;
+$folded-clip-bottom: 1px;
 
 // A fade over pictures, which are as dark or bright in either theme.
 $fade-shade: color-mix(in srgb, var(--media-halo) 78%, transparent);
@@ -551,6 +553,15 @@ $crossfade-lines:
     &--quiet .video-timeline__clip {
       opacity: 0.38;
     }
+
+    &--folded {
+      .video-timeline__clip,
+      .video-timeline__crossfade,
+      .video-timeline__dissolve {
+        top: $folded-clip-top;
+        bottom: $folded-clip-bottom;
+      }
+    }
   }
 
   &__empty {
@@ -688,6 +699,13 @@ $crossfade-lines:
   // Clear of the fade grips in the corners.
   &__clip--wide &__label {
     inset-inline: 16px;
+  }
+
+  // Folded tracks show only the name, so center it vertically inside the slim clip.
+  &__lane--folded &__label {
+    top: 0;
+    bottom: 0;
+    --line: 0.875rem;
   }
 
   &__name {

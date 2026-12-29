@@ -15,6 +15,10 @@ version heading when a minor or major version is cut.
 - Reworked the **Move** and **Copy** dialog into a two-pane folder browser with **Favorites**, **Recent**, and **Locations** (home and drives) on the left, clickable breadcrumbs and subfolders on the right, an inline **New folder** bar, and a live destination summary beside **Move here** / **Copy here**—open the folder you want and confirm, without separate selection vs. navigation rows.
 - Redesigned the status bar's hardware usage popover to match **Settings > About > Performance**, grouping GPU/VRAM and CPU/RAM into live metric tiles with device names, temperature and power readings, working warning and danger highlights, and a full-width **All details** link.
 
+### Fixed
+
+- Fixed several workspace and editor interactions: `Ctrl+Z` inside the quick image, video, and audio editors now undoes only the active media edit instead of an earlier gallery move or delete; `Escape` closes the inspector overlay on narrow windows and reverts refused text or numeric fields in **Settings** without closing the dialog; long caption save errors wrap cleanly inside the caption box so **Retry** stays visible; reversible caption jobs keep their **Undo** button on completion toasts and in **Activity > Notifications**; switching between **System prompt** and **Caption rules** in **Instructions** preserves both drafts without prompting to discard; Studio part headings omit **Render** for prompts whose workflow preset is missing; and collapsed video editor timeline tracks center clip labels cleanly inside their borders.
+
 ## 0.23.0 - 2026-12-29
 
 ### Added

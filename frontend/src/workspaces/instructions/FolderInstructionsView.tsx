@@ -110,6 +110,7 @@ function computeRuleMatches(
     const count = captioned.filter((item) => pattern.test(item.caption.description ?? "")).length;
     hits.push({ label: term, count });
   }
+  const words = (limit: number) => `${limit} ${limit === 1 ? "word" : "words"}`;
   const minMatch = /^\s*min:\s*(\d+)/m.exec(yamlText);
   if (minMatch) {
     const min = Number(minMatch[1]);
@@ -117,7 +118,7 @@ function computeRuleMatches(
       const count = captioned.filter(
         (item) => wordCount(item.caption.description ?? "") < min,
       ).length;
-      hits.push({ label: `fewer than ${min} words`, count });
+      hits.push({ label: `fewer than ${words(min)}`, count });
     }
   }
   const maxMatch = /^\s*max:\s*(\d+)/m.exec(yamlText);
@@ -127,7 +128,7 @@ function computeRuleMatches(
       const count = captioned.filter(
         (item) => wordCount(item.caption.description ?? "") > max,
       ).length;
-      hits.push({ label: `more than ${max} words`, count });
+      hits.push({ label: `more than ${words(max)}`, count });
     }
   }
   return hits;

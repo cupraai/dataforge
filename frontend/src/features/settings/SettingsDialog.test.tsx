@@ -106,6 +106,73 @@ describe("SettingsDialog", () => {
     await user.keyboard("{Escape}");
   });
 
+  it("reverts a refused text value on Escape without closing the dialog, then closes on the next", async () => {
+    const serve = backend.fetchMock.getMockImplementation()!;
+    backend.fetchMock.mockImplementation(async (input, init) =>
+      String(input) === "/api/settings" && init?.method === "PUT"
+        ? new Response(JSON.stringify({ detail: "Server URL must use a port from 1 to 65535." }), {
+            status: 422,
+          })
+        : serve(input, init),
+    );
+    const { user, onClose } = openOn(SERVER);
+    const url = await screen.findByRole("textbox", { name: "Server URL" });
+
+    await user.clear(url);
+    await user.type(url, "http://127.0.0.1:0{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Server URL must use a port from 1 to 65535.",
+    );
+
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(url).toHaveValue("http://127.0.0.1:8888/v1");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("reverts a refused or dirty numeric field on Escape without closing the dialog", async () => {
+    const { user, onClose } = openOn(SERVER);
+    const tokens = await screen.findByRole("textbox", { name: "Max tokens" });
+
+    // Uncommitted dirty draft reverts on Escape and keeps Settings open.
+    await user.clear(tokens);
+    await user.type(tokens, "99999{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(tokens).toHaveValue("16384");
+
+    // Refused value submitted with Enter also reverts on Escape and keeps Settings open.
+    await user.clear(tokens);
+    await user.type(tokens, "-5{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Max tokens needs a whole number of at least 1.",
+    );
+    expect(tokens).toHaveValue("-5");
+
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(tokens).toHaveValue("16384");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Typing over a refusal and pressing Escape reverts all the way to the saved value.
+    await user.clear(tokens);
+    await user.type(tokens, "-5{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Max tokens needs a whole number of at least 1.",
+    );
+    await user.type(tokens, "9{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(tokens).toHaveValue("16384");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // A clean field still closes Settings on Escape.
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(saves()).toEqual([]);
+  });
+
   it("refuses an empty text without asking the server", async () => {
     const { user } = openOn(SERVER);
     const model = await screen.findByRole("textbox", { name: "Model" });

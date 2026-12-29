@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import timelineCss from "@/styles/components/_video-timeline.scss?inline";
 import {
   makeClip as clip,
   makeProject as project,
@@ -785,6 +786,60 @@ describe("Timeline", () => {
       expect(screen.getByRole("button", { name: "Unfold V1" })).toBeInTheDocument();
       // Only the folded lane shrinks.
       expect(find('[data-track="a1"]').style.height).toBe("44px");
+    });
+
+    it("centers folded clip labels cleanly inside the slim clip box", () => {
+      const style = document.createElement("style");
+      style.textContent = timelineCss;
+      document.head.append(style);
+      try {
+        const doc = project({
+          tracks: [track("v1", "video", { collapsed: true }), track("a1", "audio")],
+          sources: [
+            makeSource("still", "still.png", "image"),
+            makeSource("tone", "tone.wav", "audio"),
+          ],
+          clips: [
+            clip("folded-clip", "v1", 0, 2, { kind: "image", source_id: "still" }),
+            clip("open-clip", "a1", 0, 2, { kind: "audio", source_id: "tone" }),
+          ],
+        });
+        const { find } = renderTimeline({ project: doc });
+
+        const foldedLane = find('[data-track="v1"]');
+        const openLane = find('[data-track="a1"]');
+        expect(foldedLane).toHaveClass("video-timeline__lane--folded");
+        expect(openLane).not.toHaveClass("video-timeline__lane--folded");
+
+        const foldedClip = find('[data-clip="folded-clip"]');
+        const foldedLabel = foldedClip.querySelector<HTMLElement>(".video-timeline__label")!;
+        const foldedClipStyle = getComputedStyle(foldedClip);
+        const foldedLabelStyle = getComputedStyle(foldedLabel);
+        const clipHeight =
+          Number.parseFloat(foldedLane.style.height) -
+          1 -
+          Number.parseFloat(foldedClipStyle.top) -
+          Number.parseFloat(foldedClipStyle.bottom);
+        const labelLinePx = Number.parseFloat(foldedLabelStyle.getPropertyValue("--line")) * 16;
+
+        expect(foldedClipStyle.top).toBe("2px");
+        expect(foldedClipStyle.bottom).toBe("1px");
+        expect(foldedLabelStyle.top).toBe("0px");
+        expect(foldedLabelStyle.bottom).toBe("0px");
+        expect(foldedLabelStyle.getPropertyValue("inset-inline")).toBe("16px");
+        // Must clear the 3px top and 3px bottom inset selection ring without clipping glyphs.
+        expect(clipHeight - 6).toBeGreaterThanOrEqual(labelLinePx);
+
+        const openClip = find('[data-clip="open-clip"]');
+        const openLabel = openClip.querySelector<HTMLElement>(".video-timeline__label")!;
+        expect(getComputedStyle(openClip).top).toBe("3px");
+        expect(getComputedStyle(openClip).bottom).toBe("2px");
+        expect(getComputedStyle(openLabel).top).toBe("4px");
+        expect(getComputedStyle(openLabel).bottom).toBe("auto");
+        expect(getComputedStyle(openLabel).getPropertyValue("--line").trim()).toBe("1rem");
+      } finally {
+        style.remove();
+      }
     });
   });
 });

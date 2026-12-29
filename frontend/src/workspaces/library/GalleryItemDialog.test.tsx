@@ -658,6 +658,151 @@ describe("GalleryItemDialog", () => {
         expect(props.onClose).not.toHaveBeenCalled();
         cleanup();
       });
+
+      describe("as a narrow overlay (<= 979px)", () => {
+        function stubNarrowViewport(width = 900) {
+          vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }));
+        }
+
+        it("closes on Escape when focus is inside the narrow overlay Inspector", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          const props = renderKeyboardDialog(docked);
+          const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+          within(panel).getByRole("button", { name: "Close" }).focus();
+
+          await user.keyboard("{Escape}");
+
+          await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+        });
+
+        it("closes on Escape when focus is on a gallery card behind the narrow overlay", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          const cleanup = focusOutside(document.createElement("button"));
+          const props = renderKeyboardDialog(docked);
+          await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+          await user.keyboard("{Escape}");
+
+          await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+          cleanup();
+        });
+
+        it("runs the dirty-caption leave guard on Escape in the narrow overlay", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          vi.spyOn(captionsApi, "saveCaption").mockRejectedValueOnce(new Error("Save failed"));
+          const props = renderKeyboardDialog(docked);
+          const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+          const caption = within(panel).getByRole("textbox", { name: "Caption for sunset.png" });
+          await waitFor(() => expect(caption).toHaveValue("Golden hour over the lake"));
+
+          await user.click(caption);
+          await user.keyboard(" at dusk");
+          await user.keyboard("{Escape}");
+
+          expect(
+            await within(panel).findByRole("button", { name: "Retry and continue" }),
+          ).toBeInTheDocument();
+          expect(props.onClose).not.toHaveBeenCalled();
+        });
+
+        it("preserves nested Escape stacking in the narrow overlay", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          installMockBackend({
+            captionBackups: { [`${HOME_PATH}\\sunset.png`]: "A different caption" },
+          });
+          const onFocusViewChange = vi.fn<(focus: boolean) => void>();
+          const props = renderKeyboardDialog({
+            ...docked,
+            onFocusViewChange,
+            hasCaptionBackup: true,
+          });
+          const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+          // CodeMirror Find/Replace claims Escape via preventDefault before it reaches the window.
+          const caption = within(panel).getByRole("textbox", { name: "Caption for sunset.png" });
+          const handledEscape = new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          });
+          handledEscape.preventDefault();
+          caption.dispatchEvent(handledEscape);
+          expect(props.onClose).not.toHaveBeenCalled();
+
+          // A child modal dialog (e.g. Delete confirm) consumes Escape without closing the panel.
+          await user.click(within(panel).getByRole("button", { name: "Delete sunset.png" }));
+          await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+          await user.keyboard("{Escape}");
+          await waitFor(() =>
+            expect(screen.queryByRole("alertdialog", { name: "Delete 1 file?" })).toBeNull(),
+          );
+          expect(props.onClose).not.toHaveBeenCalled();
+
+          // Backup comparison steps back to editing before Escape closes the narrow overlay.
+          await user.click(
+            await within(panel).findByRole("button", {
+              name: "Compare the caption for sunset.png with its backup",
+            }),
+          );
+          await user.keyboard("{Escape}");
+          expect(
+            within(panel).queryByRole("region", { name: /compared with its backup/ }),
+          ).toBeNull();
+          expect(props.onClose).not.toHaveBeenCalled();
+
+          await user.keyboard("{Escape}");
+          await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+        });
+
+        it("leaves Escape to a suspended parent overlay (e.g. Quick Actions or Settings)", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          const props = renderKeyboardDialog({ ...docked, suspended: true });
+          await screen.findByRole("complementary", { name: "Viewing sunset.png", hidden: true });
+
+          await user.keyboard("{Escape}");
+
+          expect(props.onClose).not.toHaveBeenCalled();
+        });
+
+        it("steps back from Focus view to the narrow overlay Inspector, then closes on Escape", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          const onClose = vi.fn<() => void>();
+          const onFocusViewChange = vi.fn<(focus: boolean) => void>();
+          const items = twoItems();
+          const baseProps = {
+            items,
+            index: 0,
+            onClose,
+            onPrevious: vi.fn<() => void>(),
+            onNext: vi.fn<() => void>(),
+            onCaptionSaved: vi.fn<(path: string, update: CaptionSaveResponse) => void>(),
+            onFocusViewChange,
+          };
+          const { rerender } = renderWithProviders(<GalleryItemDialog {...baseProps} focusView />);
+          await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+
+          await user.keyboard("{Escape}");
+          expect(onFocusViewChange).toHaveBeenCalledExactlyOnceWith(false);
+          expect(onClose).not.toHaveBeenCalled();
+
+          rerender(<GalleryItemDialog {...baseProps} focusView={false} />);
+          await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+          await user.keyboard("{Escape}");
+          await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        });
+      });
     });
 
     it("pages with the arrow keys", async () => {

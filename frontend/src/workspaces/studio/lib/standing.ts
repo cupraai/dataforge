@@ -59,15 +59,18 @@ export interface PartTally {
 export function tallyOf(
   prompts: readonly Prompt[],
   states: PromptStates,
+  workflows: ReadonlyMap<string, OpenWorkflow>,
   listed: boolean,
 ): PartTally {
-  const own = prompts.flatMap(({ id }) => states.get(id) ?? []);
-  const seconds = own.reduce((sum, { take }) => sum + (take?.item.file.duration ?? 0), 0);
-  return {
-    count: prompts.length,
-    toRender: listed ? own.filter(isToRender).length : 0,
-    seconds: Math.round(seconds),
-  };
+  let toRender = 0;
+  let seconds = 0;
+  for (const prompt of prompts) {
+    const state = states.get(prompt.id);
+    if (!state) continue;
+    seconds += state.take?.item.file.duration ?? 0;
+    if (listed && isToRender(state) && workflows.get(prompt.workflow_id)?.preset) toRender += 1;
+  }
+  return { count: prompts.length, toRender, seconds: Math.round(seconds) };
 }
 
 export type PromptFilter = "all" | "open" | "ready";

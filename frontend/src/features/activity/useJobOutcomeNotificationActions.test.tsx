@@ -172,4 +172,72 @@ describe("useJobOutcomeNotificationActions", () => {
 
     expect(showJob.mock.calls).toEqual([["done"], ["unknown"]]);
   });
+
+  it("keeps Undo ahead of Show job when job outcomes register from a child component", async () => {
+    installMockBackend();
+    const undoable = job({
+      id: "undoable",
+      job_type: "replace_captions",
+      status: "completed",
+      undoable: true,
+    });
+    const done = job({
+      id: "done",
+      job_type: "check_quality",
+      status: "completed",
+      finished_cleanly: true,
+    });
+    const failed = job({
+      id: "failed",
+      job_type: "resize",
+      status: "completed",
+      stats: { success: 2, write_error: 1 },
+    });
+
+    function ChildOutcomes() {
+      useJobOutcomeNotificationActions({
+        currentFolder: HOME_PATH,
+        actions: { onRetryFailed },
+        showJob,
+      });
+      return null;
+    }
+
+    function ParentApp({ arriving }: { arriving?: boolean }) {
+      const queryClient = useQueryClient();
+      useState(() =>
+        queryClient.setQueryData<LiveJobs>(jobKeys.live, {
+          jobs: [undoable, done, failed],
+          revision: 1,
+          removed: {},
+        }),
+      );
+      // Matches AppContent + FolderAutomationSync: child effects run before parent effects.
+      useJobUndoNotifications();
+      const { actionFor } = useNotificationHistory();
+      return (
+        <>
+          <ChildOutcomes />
+          {[undoable, done, failed].map((entry) => {
+            const action = actionFor(outcome(entry.id), arriving);
+            return action ? (
+              <button key={entry.id} type="button" onClick={action.run}>
+                {`${action.label} (${entry.id})`}
+              </button>
+            ) : null;
+          })}
+        </>
+      );
+    }
+
+    const toastView = renderWithProviders(<ParentApp arriving />);
+    expect(await screen.findByRole("button", { name: "Undo (undoable)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show job (done)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry 1 failed (failed)" })).toBeInTheDocument();
+    toastView.unmount();
+
+    renderWithProviders(<ParentApp />);
+    expect(await screen.findByRole("button", { name: "Undo (undoable)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show job (done)" })).toBeInTheDocument();
+  });
 });

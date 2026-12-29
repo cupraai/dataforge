@@ -395,6 +395,7 @@ export function Timeline({
               className={classNames(
                 "video-timeline__lane",
                 index === firstAudio && index > 0 && "video-timeline__lane--divided",
+                track.collapsed && "video-timeline__lane--folded",
                 track.locked && "video-timeline__lane--locked",
                 (track.hidden || track.muted) && "video-timeline__lane--quiet",
               )}

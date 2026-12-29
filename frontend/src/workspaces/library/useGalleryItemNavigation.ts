@@ -27,7 +27,6 @@ interface UseGalleryItemNavigationOptions {
   childOverlayOpen: boolean;
   suspended: boolean;
   inline: boolean;
-  narrow: boolean;
   panelRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
   editing: boolean;
@@ -78,7 +77,6 @@ export function useGalleryItemNavigation({
   childOverlayOpen,
   suspended,
   inline,
-  narrow,
   panelRef,
   stageRef,
   editing,
@@ -180,7 +178,7 @@ export function useGalleryItemNavigation({
     index,
     item,
     blocked: childOverlayOpen || busy,
-    inline: inline && !narrow,
+    inline,
     panelRef,
     modeOwnsKeys: editExpanded,
     showingBackupDiff,

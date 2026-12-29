@@ -533,6 +533,41 @@ describe("NotificationsProvider", () => {
     expect(within(plain!).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
   });
 
+  it("prefers higher-priority action providers regardless of effect mount order", () => {
+    const undo = vi.fn<() => void>();
+    const show = vi.fn<() => void>();
+    const fallbackAction: NotificationActionFor = () => ({ label: "Show job", run: show });
+    const undoAction: NotificationActionFor = (entry) =>
+      entry.job_id === "job-1" ? { label: "Undo", run: undo } : undefined;
+    function ChildFallback() {
+      useNotificationActions("job-outcome", fallbackAction, -10);
+      return null;
+    }
+    function ParentUndo() {
+      // Child effect mounts before parent effect; priority must still pick Undo first.
+      useNotificationActions("caption-job-undo", undoAction, 10);
+      return <ChildFallback />;
+    }
+    renderProvider(<ParentUndo />);
+
+    act(() => {
+      emit({ type: "notification", notification: record({ job_id: "job-1" }) });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    });
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(show).not.toHaveBeenCalled();
+
+    act(() => {
+      emit({ type: "notification", notification: record({ id: "other", job_id: "job-2" }) });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show job" }));
+    });
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
   it("does not re-toast a client notification another tab raised", () => {
     renderProvider(null);
 

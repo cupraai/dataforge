@@ -65,7 +65,8 @@ export const NOTIFICATION_DURATION_MS: Record<NotificationVariant, number> = {
 export interface NotificationsActionsContextValue {
   notify: (options: NotifyOptions) => void;
   dismiss: (id: string) => void;
-  provideActions: (key: string, actionFor: NotificationActionFor | null) => void;
+  /** Higher priority runs first; ties keep registration order. */
+  provideActions: (key: string, actionFor: NotificationActionFor | null, priority?: number) => void;
   /** Runs the newest undo still on the session stack; false when there is none. */
   undoLast: () => boolean;
 }
@@ -136,11 +137,15 @@ export function useNotificationHistory() {
 }
 
 /** Offers a feature's follow-ups on the toasts and rows of what it reported, while mounted. */
-export function useNotificationActions(key: string, actionFor: NotificationActionFor) {
+export function useNotificationActions(
+  key: string,
+  actionFor: NotificationActionFor,
+  priority = 0,
+) {
   const { provideActions } = useNotificationActionsContext();
   useEffect(() => {
-    provideActions(key, actionFor);
-  }, [provideActions, key, actionFor]);
+    provideActions(key, actionFor, priority);
+  }, [provideActions, key, actionFor, priority]);
   useEffect(() => () => provideActions(key, null), [provideActions, key]);
 }
 

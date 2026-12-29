@@ -169,6 +169,14 @@ class ProbeTests(unittest.TestCase):
         self.assertFalse(result.reachable)
         self.assertEqual(result.detail, "Not a Fizgig server")
 
+    def test_fizgig_reports_http_status_when_token_page_fails(self) -> None:
+        request = ServiceProbeRequest(service="fizgig", base_url="http://127.0.0.1:8081")
+        with serving_fizgig(lambda _request: httpx.Response(503)):
+            result = probe_service(request, fizgig_tokens=self.fizgig_tokens)
+
+        self.assertFalse(result.reachable)
+        self.assertEqual(result.detail, "HTTP 503")
+
     def test_fizgig_on_another_computer_is_refused_before_any_request(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             raise AssertionError(f"unexpected request to {request.url}")

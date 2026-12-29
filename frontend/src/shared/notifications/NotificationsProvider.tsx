@@ -40,6 +40,11 @@ interface UndoEntry {
   toastId?: string;
 }
 
+interface ActionProviderEntry {
+  actionFor: NotificationActionFor;
+  priority: number;
+}
+
 const NO_HISTORY: NotificationRecord[] = [];
 
 function createToastId(): string {
@@ -54,19 +59,35 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [providers, setProviders] = useState<ReadonlyMap<string, NotificationActionFor>>(
+  const [providers, setProviders] = useState<ReadonlyMap<string, ActionProviderEntry>>(
     () => new Map(),
   );
 
-  const provideActions = useCallback((key: string, provider: NotificationActionFor | null) => {
-    setProviders((current) => {
-      if ((current.get(key) ?? null) === provider) return current;
-      const next = new Map(current);
-      if (provider) next.set(key, provider);
-      else next.delete(key);
-      return next;
-    });
-  }, []);
+  const provideActions = useCallback(
+    (key: string, provider: NotificationActionFor | null, priority = 0) => {
+      setProviders((current) => {
+        const existing = current.get(key);
+        if (provider === null) {
+          if (!existing) return current;
+          const next = new Map(current);
+          next.delete(key);
+          return next;
+        }
+        if (existing && existing.actionFor === provider && existing.priority === priority) {
+          return current;
+        }
+        const next = new Map(current);
+        next.set(key, { actionFor: provider, priority });
+        return next;
+      });
+    },
+    [],
+  );
+
+  const orderedProviders = useMemo(
+    () => [...providers.values()].sort((a, b) => b.priority - a.priority),
+    [providers],
+  );
 
   // The session's reversible operations, newest last; each runs at most once.
   const undoStackRef = useRef<UndoEntry[]>([]);
@@ -146,13 +167,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     (record: NotificationRecord, arriving = false) => {
       const undoId = undoByRecord.get(record.id);
       if (undoId !== undefined) return { label: "Undo", run: () => void takeUndo(undoId) };
-      for (const provider of providers.values()) {
-        const action = provider(record, arriving);
+      for (const { actionFor: resolve } of orderedProviders) {
+        const action = resolve(record, arriving);
         if (action) return action;
       }
       return undefined;
     },
-    [providers, takeUndo, undoByRecord],
+    [orderedProviders, takeUndo, undoByRecord],
   );
 
   const pushToast = useCallback(

@@ -6,6 +6,7 @@ import { visibleFolders } from "@/entities/folder/hiddenFolders";
 import type { SortOption } from "@/entities/folder/query";
 import { useFolderFavorites, useToggleFolderFavorite } from "@/entities/folder/useFolderFavorites";
 import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
+import { useViewerStore } from "@/entities/navigation/viewerStore";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useJobsActions } from "@/entities/operation/jobsActions";
 import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
@@ -33,6 +34,14 @@ import { useOverlaySlot } from "@/shared/overlays/useOverlaySlot";
 import type { FolderResponse, GalleryDisplayMode } from "@/shared/types";
 
 const EMPTY_QUICK_ACTIONS: QuickActionItem[] = [];
+
+// Inline Quick Media Editors run in workspaceFocusView without scroll lock, so they own Ctrl+Z.
+function isInlineMediaEditorActive(): boolean {
+  return (
+    useViewerStore.getState().editExpanded ||
+    document.querySelector(".gallery-item-dialog--editor") !== null
+  );
+}
 
 export interface UsePaletteHostOptions {
   folder: FolderResponse | null;
@@ -243,7 +252,10 @@ export function usePaletteHost({
     ],
   );
 
-  useCommandShortcuts(globalCommandItems);
+  useCommandShortcuts(globalCommandItems, {
+    ignoreEvent: (_event, command) =>
+      command.shortcut === "undoLast" && isInlineMediaEditorActive(),
+  });
 
   const hasGallery = (Boolean(folder) && !folderNotFound) || starredView;
 

@@ -66,5 +66,6 @@ export function useJobUndoNotifications() {
     },
     [queryClient, undo],
   );
-  useNotificationActions("caption-job-undo", actionFor);
+  // Higher priority than general job outcomes so Undo wins regardless of effect mount order.
+  useNotificationActions("caption-job-undo", actionFor, 10);
 }

@@ -534,6 +534,53 @@ describe("rendering", () => {
     await saved();
   });
 
+  it("omits part render when presets are missing and counts only renderable prompts", async () => {
+    const workflows = [
+      {
+        id: "w1",
+        preset: "story_refs",
+        inputs: {},
+        per_prompt: ["Seed"],
+        mentions: "tag" as const,
+      },
+      {
+        id: "w2",
+        preset: "missing_preset",
+        inputs: {},
+        per_prompt: ["Seed"],
+        mentions: "tag" as const,
+      },
+    ];
+    const partItems = [
+      makePart("a", "Gone"),
+      makePrompt("gone1", { workflow_id: "w2", text: "Fog." }),
+      makePrompt("gone2", { workflow_id: "w2", text: "Mist." }),
+      makePart("b", "Mixed"),
+      makePrompt("ok", { workflow_id: "w1", text: "Dawn." }),
+      makePrompt("gone3", { workflow_id: "w2", text: "Dusk." }),
+    ];
+    const { user, saved, backend } = await openStudio({ workflows, items: partItems });
+
+    await screen.findByRole("button", { name: "Render 1" });
+    const gone = screen.getByRole("banner", { name: "Part Gone" });
+    const mixed = screen.getByRole("banner", { name: "Part Mixed" });
+    expect(gone).toHaveTextContent("2 prompts");
+    expect(within(gone).queryByRole("button", { name: /^Render / })).not.toBeInTheDocument();
+    expect(mixed).toHaveTextContent("2 prompts");
+    expect(
+      within(mixed).getByRole("button", { name: "Render 1 prompt of Mixed" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Story" }));
+    const storyGone = screen.getByRole("banner", { name: "Part Gone" });
+    const storyMixed = screen.getByRole("banner", { name: "Part Mixed" });
+    expect(within(storyGone).queryByRole("button", { name: /^Render / })).not.toBeInTheDocument();
+    await user.click(within(storyMixed).getByRole("button", { name: "Render 1 prompt of Mixed" }));
+
+    await waitFor(() => expect(sentIn(backend)).toEqual([["ok"]]));
+    await saved();
+  });
+
   it("keeps how names are sent, and what is written", async () => {
     const { user, saved } = await openStudio({ items }, undefined, { takes });
 

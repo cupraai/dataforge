@@ -284,6 +284,7 @@ export function GalleryItemCaption({
             className={classNames(
               "gallery-item-dialog__caption-foot",
               jsonNoteExpanded && jsonNote && "gallery-item-dialog__caption-foot--long",
+              saveState === "error" && "gallery-item-dialog__caption-foot--error",
             )}
           >
             {saveState === "idle" && !editor.hasUnsavedChanges ? (

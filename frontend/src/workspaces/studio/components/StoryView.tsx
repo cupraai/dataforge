@@ -33,7 +33,13 @@ export function StoryView({ story, states, listed, estimates, scrollerRef }: Sto
     >
       {sectionsOf(story).map(({ part, prompts }) => (
         <Fragment key={part?.id ?? "start"}>
-          {part && <PartHeading part={part} {...tallyOf(prompts, states, listed)} still />}
+          {part && (
+            <PartHeading
+              part={part}
+              {...tallyOf(prompts, states, studio.workflows, listed)}
+              still
+            />
+          )}
           {prompts.length > 0 && (
             <div className="studio-story__pictures">
               {prompts.map((prompt) => {

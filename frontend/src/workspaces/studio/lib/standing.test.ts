@@ -4,7 +4,7 @@ import { makePart, makePreset, makePrompt, makeStory, makeTake } from "@/test/st
 import type { OpenWorkflow } from "./openWorkflow";
 import { presetSettings } from "./settings";
 import { presetSlots } from "./slots";
-import { chooseTake, createStateReader, passesFilter, usualSeconds } from "./standing";
+import { chooseTake, createStateReader, passesFilter, tallyOf, usualSeconds } from "./standing";
 import { editPrompt, promptsOf, type Story } from "./story";
 
 const preset = makePreset();
@@ -117,6 +117,67 @@ describe("the list's filter", () => {
 
     expect(shown("open")).toEqual(["new", "failed", "waiting", "running"]);
     expect(shown("ready")).toEqual(["done"]);
+  });
+});
+
+describe("part tally", () => {
+  it("counts only listed prompts whose workflow has a preset toward toRender", () => {
+    const [w1] = story.workflows;
+    const mixedStory = makeStory({
+      workflows: [w1, { ...w1, id: "w2", preset: "gone" }],
+      items: [
+        makePrompt("ok", { workflow_id: "w1", text: "A quay." }),
+        makePrompt("missing", { workflow_id: "w2", text: "A fog." }),
+        makePrompt("ready", { workflow_id: "w2", text: "A storm." }),
+      ],
+    });
+    const mixedWorkflows = new Map<string, OpenWorkflow>([
+      [
+        "w1",
+        {
+          workflow: mixedStory.workflows[0],
+          preset,
+          groups: presetSlots(preset),
+          settings: presetSettings(preset),
+        },
+      ],
+      ["w2", { workflow: mixedStory.workflows[1], preset: null, groups: [], settings: [] }],
+    ]);
+    const readyTake = makeTake(promptOf(mixedStory, "ready"), 1);
+    readyTake.item.file.duration = 4.6;
+    const mixedFound: StudioTakesResponse = {
+      folder: "x",
+      takes: [readyTake],
+      references: {},
+      failures: [],
+      renders: [],
+    };
+    const states = createStateReader()({
+      story: mixedStory,
+      workflows: mixedWorkflows,
+      files,
+      found: mixedFound,
+    });
+    const partPrompts = promptsOf(mixedStory);
+
+    expect(tallyOf(partPrompts, states, mixedWorkflows, false)).toEqual({
+      count: 3,
+      toRender: 0,
+      seconds: 5,
+    });
+    expect(tallyOf(partPrompts, states, mixedWorkflows, true)).toEqual({
+      count: 3,
+      toRender: 1,
+      seconds: 5,
+    });
+    const allMissing = new Map(
+      [...mixedWorkflows].map(([id, open]) => [id, { ...open, preset: null }]),
+    );
+    expect(tallyOf(partPrompts, states, allMissing, true)).toEqual({
+      count: 3,
+      toRender: 0,
+      seconds: 5,
+    });
   });
 });
 

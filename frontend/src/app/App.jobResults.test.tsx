@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import * as jobsApi from "@/entities/operation/api/jobs";
 import { HOME_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -135,6 +136,52 @@ describe("App: job results", () => {
     });
     await waitFor(() => expect(card).toHaveClass("job-card--marked"));
     expect(within(activity).getByRole("combobox", { name: "Status" })).toHaveValue("all");
+  });
+
+  it("offers Undo for an undoable caption job in Activity Notifications", async () => {
+    const user = userEvent.setup();
+    const undo = vi
+      .spyOn(jobsApi, "undoJob")
+      .mockResolvedValue({ restored: [`${HOME_PATH}\\sunset.png`], changed: [], failed: [] });
+    const undoableJob: Job = {
+      ...captionJob,
+      id: "job-find-replace",
+      job_type: "replace_captions",
+      undoable: true,
+      finished_cleanly: true,
+      stats: { total: 1, success: 1 },
+      settings: {
+        mode: "replace",
+        search: "sunset",
+        replacement: "dusk",
+        use_regex: false,
+        case_sensitive: false,
+      },
+    };
+    installMockBackend({
+      jobs: [undoableJob],
+      notifications: [
+        {
+          id: "n-undo",
+          message: 'Find & replace completed in "Photos".',
+          variant: "success",
+          source: "job",
+          job_id: undoableJob.id,
+          count: 1,
+          created_at: "2026-01-01T00:01:00Z",
+          read_at: null,
+        },
+      ],
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
+    const activity = await screen.findByRole("complementary", { name: "Activity" });
+    await user.click(within(activity).getByRole("tab", { name: /^Notifications/ }));
+    await user.click(await within(activity).findByRole("button", { name: "Undo" }));
+
+    expect(undo).toHaveBeenCalledWith("job-find-replace");
+    expect(await screen.findByText("Restored 1 caption.")).toBeInTheDocument();
   });
 
   it("estimates a run from past runs of the job", async () => {
