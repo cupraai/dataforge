@@ -12,6 +12,7 @@ import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWor
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
+import { readStored, writeStored } from "@/shared/lib/storage";
 import type { CaptionSaveResponse, GalleryItem, OperationId } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -24,6 +25,14 @@ import { pluralize } from "./reviewHelpers";
 import type { ActiveConfirm, PendingAction } from "./reviewQueueMeta";
 import { useFolderReviewActions } from "./useFolderReviewActions";
 import { useReviewQueues } from "./useReviewQueues";
+
+const COMPARE_MODE_STORAGE_KEY = "review-candidate-compare-mode";
+const COMPARE_MODES: readonly CandidateCompareMode[] = ["slide", "side", "hold"];
+
+function readCompareMode(): CandidateCompareMode {
+  const stored = readStored(COMPARE_MODE_STORAGE_KEY);
+  return COMPARE_MODES.find((mode) => mode === stored) ?? "slide";
+}
 
 interface FolderReviewViewProps {
   folderPath: string;
@@ -93,7 +102,11 @@ export function FolderReviewView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ActiveConfirm>(null);
   const [comfyWorkflowTarget, setComfyWorkflowTarget] = useState<GalleryItem | null>(null);
-  const [compareMode, setCompareMode] = useState<CandidateCompareMode>("slide");
+  const [compareMode, setCompareModeState] = useState<CandidateCompareMode>(readCompareMode);
+  const setCompareMode = useCallback((mode: CandidateCompareMode) => {
+    setCompareModeState(mode);
+    writeStored(COMPARE_MODE_STORAGE_KEY, mode);
+  }, []);
   // Leaves the queue at once; the listing that follows says whether it is still flagged.
   const [settledQualityPaths, setSettledQualityPaths] = useState<ReadonlySet<string>>(
     () => new Set(),

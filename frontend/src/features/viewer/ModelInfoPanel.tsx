@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { metadataAsJson, metadataEntries, modelFacts } from "@/entities/asset/model/modelInfo";
 import { canShowcase } from "@/entities/asset/model/modelKind";
@@ -8,6 +8,7 @@ import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { useInspectorSection } from "./useInspectorSection";
 
 type ModelItem = {
   file: Pick<GalleryItem["file"], "path" | "name" | "modified_at" | "size">;
@@ -88,7 +89,7 @@ export function ModelFactRows({ item }: { item: ModelItem }) {
 
 /** Every `__metadata__` key: what the trainer wrote down. */
 export function ModelMetadata({ item }: { item: ModelItem }) {
-  const [open, setOpen] = useState(true);
+  const [open, toggleOpen] = useInspectorSection("modelMetadata");
   const bodyId = useId();
   const state = useModelInfo(item.file);
   const { copyState, copyLabel, copyText } = useCopyFeedback();
@@ -108,7 +109,7 @@ export function ModelMetadata({ item }: { item: ModelItem }) {
         open={open}
         controls={bodyId}
         label="Training metadata"
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggleOpen}
       >
         {entries.length > 0 && <span className="inspector__disc-count">{entries.length}</span>}
       </DisclosureButton>

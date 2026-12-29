@@ -202,14 +202,17 @@
 
   &__findings {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
   }
 
   &__disclosures {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   &__disc {
+    min-width: 0;
     border-top: 1px solid var(--border);
   }
 
@@ -230,12 +233,14 @@
 
   &__disc-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
     padding: 0 0 0.75rem 1.3125rem;
   }
 
   &__facts {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
   }
 
@@ -243,6 +248,7 @@
     display: flex;
     justify-content: space-between;
     gap: 1rem;
+    min-width: 0;
     padding: 0.25rem 0;
     font-size: var(--text-sm);
 
@@ -252,6 +258,7 @@
     }
 
     dd {
+      min-width: 0;
       margin: 0;
       color: var(--text);
       text-align: right;
@@ -270,6 +277,7 @@
 
   &__related {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.3125rem;
     margin: 0;
     padding: 0;
@@ -280,6 +288,7 @@
       display: flex;
       justify-content: space-between;
       gap: 0.75rem;
+      min-width: 0;
     }
 
     code {
@@ -290,7 +299,7 @@
       @include truncate;
     }
 
-    span {
+    &-role {
       flex: none;
       font-size: var(--text-xs);
       color: var(--text-subtle);

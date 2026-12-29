@@ -746,6 +746,110 @@ describe("FolderReviewView", () => {
       expect(await screen.findByRole("heading", { name: "inlet_008.jpg" })).toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: "Zoom in inlet_008.jpg" })[0]).not.toHaveFocus();
     });
+
+    it("remembers the chosen comparison mode across remounts and ignores invalid stored values", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const { sourceA, sourceB } = setupCandidates(false);
+      const props = {
+        allItems: [sourceA, sourceB],
+        items: [sourceA, sourceB],
+        queue: "candidates" as const,
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      };
+
+      localStorage.setItem("review-candidate-compare-mode", "unknown");
+      const first = renderReview(props);
+
+      expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Slider" })).toBeChecked();
+
+      await user.click(screen.getByRole("radio", { name: "Side by side" }));
+      expect(localStorage.getItem("review-candidate-compare-mode")).toBe("side");
+      first.unmount();
+
+      const second = renderReview(props);
+      expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Side by side" })).toBeChecked();
+
+      await user.click(screen.getByRole("radio", { name: "Flip" }));
+      expect(localStorage.getItem("review-candidate-compare-mode")).toBe("hold");
+      second.unmount();
+
+      renderReview(props);
+      expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Flip" })).toBeChecked();
+    });
+
+    it("keeps the remembered image compare mode after stepping past a video candidate", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const staging = `${HOME_PATH}\\staging`;
+      const sourceVideo = mediaItem("clip_001.mp4", HOME_PATH, {
+        file: { media_type: "video", width: 1280, height: 720, size: 5_000_000, duration: 4 },
+        candidate: { has_candidate: true, name: "clip_001.mp4" },
+      });
+      const sourceImage = mediaItem("still_002.png", HOME_PATH, {
+        file: { width: 1024, height: 576, size: 1_200_000 },
+        candidate: { has_candidate: true, name: "still_002.png" },
+      });
+      const candVideo = mediaItem("clip_001.mp4", staging, {
+        file: { media_type: "video", width: 1280, height: 720, size: 6_000_000, duration: 4 },
+      });
+      const candImage = mediaItem("still_002.png", staging, {
+        file: { width: 2048, height: 1152, size: 4_800_000 },
+      });
+
+      vi.spyOn(folderApi, "fetchFolder").mockResolvedValue({
+        path: staging,
+        parent: HOME_PATH,
+        home: HOME_PATH,
+        breadcrumbs: [],
+        subfolders: [],
+        items: [candVideo, candImage],
+        item_count: 2,
+        subfolder_count: 0,
+        revision: 1,
+        has_sysprompt: false,
+        sysprompt_applies: false,
+        has_caption_rules: false,
+        has_caption_backup: false,
+        note: "",
+      });
+      vi.spyOn(candidatesApi, "fetchCandidateState").mockResolvedValue({
+        path: sourceVideo.file.path,
+        candidate_path: candVideo.file.path,
+        has_candidate: true,
+        preset: "Upscale",
+        prompt_id: null,
+        seed: null,
+        difference_percent: 2.0,
+        frame_rate: null,
+        source_frame_rate: null,
+        frame_count: null,
+        source_frame_count: null,
+        duration_seconds: null,
+        source_duration_seconds: null,
+        length_mismatch: false,
+        dropped_audio: false,
+        created_at: null,
+      });
+
+      localStorage.setItem("review-candidate-compare-mode", "hold");
+      renderReview({
+        allItems: [sourceVideo, sourceImage],
+        items: [sourceVideo, sourceImage],
+        queue: "candidates",
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      });
+
+      expect(await screen.findByRole("heading", { name: "clip_001.mp4" })).toBeInTheDocument();
+      expect(screen.queryByRole("radiogroup", { name: "Comparison" })).not.toBeInTheDocument();
+
+      await user.keyboard("{ArrowRight}");
+      expect(await screen.findByRole("heading", { name: "still_002.png" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Flip" })).toBeChecked();
+    });
   });
 
   it("offers Next queue when another queue still has items", async () => {

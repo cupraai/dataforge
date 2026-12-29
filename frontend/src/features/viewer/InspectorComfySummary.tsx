@@ -7,6 +7,7 @@ import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconCopy, iconWorkflow } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
+import { useInspectorSection } from "./useInspectorSection";
 
 function stripExtension(name: string): string {
   const leaf = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
@@ -29,7 +30,7 @@ export function InspectorComfySummary({
   onShowWorkflow,
   onGenerate,
 }: InspectorComfySummaryProps) {
-  const [open, setOpen] = useState(true);
+  const [open, toggleOpen] = useInspectorSection("comfyWorkflow");
   const bodyId = useId();
   const { data } = useComfyWorkflowPrompts(mediaPath, true);
   const { copyState, copyText } = useCopyFeedback();
@@ -93,7 +94,7 @@ export function InspectorComfySummary({
         open={open}
         controls={bodyId}
         label="ComfyUI workflow"
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggleOpen}
       >
         {countLabel && <span className="inspector__disc-count">{countLabel}</span>}
       </DisclosureButton>

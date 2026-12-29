@@ -1,4 +1,4 @@
-import { useId, useState, type RefObject } from "react";
+import { useId, type RefObject } from "react";
 import { formatAspectRatio } from "@/entities/asset/model/aspectRatio";
 import { isAudio, isMotion, isVideo } from "@/entities/asset/model/itemKind";
 import { modelKindLabel } from "@/entities/asset/model/modelKind";
@@ -17,6 +17,7 @@ import type { useQualityKeep } from "@/features/review/useQualityKeep";
 import { InspectorComfySummary } from "@/features/viewer/InspectorComfySummary";
 import { ModelFactRows, ModelMetadata, ModelSummary } from "@/features/viewer/ModelInfoPanel";
 import { QualityFindings } from "@/features/viewer/QualityFindings";
+import { useInspectorSection } from "@/features/viewer/useInspectorSection";
 import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import type { useMediaPlaybackProblem } from "@/shared/hooks/useMediaPlaybackProblem";
 import type { WorkspaceAction } from "@/shared/hooks/useWorkspaceTransitions";
@@ -393,8 +394,8 @@ export function GalleryItemInspectorBody({
   onShowComfyWorkflow,
   onGenerateFromWorkflow,
 }: GalleryItemInspectorBodyProps) {
-  const [detailsOpen, setDetailsOpen] = useState(true);
-  const [relatedOpen, setRelatedOpen] = useState(false);
+  const [detailsOpen, toggleDetails] = useInspectorSection("details");
+  const [relatedOpen, toggleRelated] = useInspectorSection("relatedFiles");
   const detailsBodyId = useId();
   const relatedBodyId = useId();
 
@@ -633,7 +634,7 @@ export function GalleryItemInspectorBody({
               open={detailsOpen}
               controls={detailsBodyId}
               label="Details"
-              onClick={() => setDetailsOpen((current) => !current)}
+              onClick={toggleDetails}
             />
             {detailsOpen && (
               <div id={detailsBodyId} className="inspector__disc-body">
@@ -764,7 +765,7 @@ export function GalleryItemInspectorBody({
                 open={relatedOpen}
                 controls={relatedBodyId}
                 label="Related files"
-                onClick={() => setRelatedOpen((current) => !current)}
+                onClick={toggleRelated}
               >
                 <span className="inspector__disc-count">{relatedFiles.length}</span>
               </DisclosureButton>
@@ -773,8 +774,10 @@ export function GalleryItemInspectorBody({
                   <ul className="inspector__related">
                     {relatedFiles.map(([fileName, role]) => (
                       <li key={fileName}>
-                        <code>{fileName}</code>
-                        <span>{role}</span>
+                        <Tooltip content={fileName} whenTruncated>
+                          <code>{fileName}</code>
+                        </Tooltip>
+                        <span className="inspector__related-role">{role}</span>
                       </li>
                     ))}
                   </ul>

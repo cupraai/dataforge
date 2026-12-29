@@ -180,4 +180,29 @@ describe("GalleryItemDialog for a model file", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Could not read this file's header");
     });
   });
+
+  it("remembers when Training metadata is collapsed across remounts", async () => {
+    const user = userEvent.setup();
+    fetchModelInfoMock.mockResolvedValue(INFO);
+
+    const first = renderDialog(modelItem());
+    const dialog = await screen.findByRole("complementary", {
+      name: "Viewing subject_000001500.safetensors",
+    });
+    const metadataBtn = within(dialog).getByRole("button", { name: /Training metadata/ });
+    expect(metadataBtn).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(metadataBtn);
+    expect(metadataBtn).toHaveAttribute("aria-expanded", "false");
+    first.unmount();
+
+    renderDialog(modelItem());
+    const reopened = await screen.findByRole("complementary", {
+      name: "Viewing subject_000001500.safetensors",
+    });
+    expect(within(reopened).getByRole("button", { name: /Training metadata/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
 });

@@ -1587,3 +1587,133 @@ describe("GalleryItemDialog container focus rings", () => {
     expect(compare).not.toHaveAttribute("tabindex");
   });
 });
+
+describe("GalleryItemDialog inspector disclosures", () => {
+  beforeEach(() => {
+    installMockBackend();
+  });
+
+  it("remembers collapsed and expanded disclosure sections across Focus view and remounts", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(captionsApi, "fetchComfyWorkflow").mockResolvedValue({ has_workflow: true });
+    vi.spyOn(captionsApi, "fetchComfyWorkflowPrompts").mockResolvedValue({
+      has_workflow: true,
+      matched_node_id: "7",
+      orphan_prompts: [],
+      has_editor_workflow: false,
+      matched_by: [],
+      branches: [
+        {
+          node_id: "7",
+          class_type: "SaveImage",
+          label: "Text to Image",
+          filename_prefix: "sunset",
+          is_preview: false,
+          matches_filename: true,
+          mismatches: [],
+          prompts: [],
+          parameters: [],
+          loras: [],
+          stages: [],
+          shared: [],
+          map: [],
+        },
+      ],
+    });
+
+    const item = makeItem("sunset.png", {
+      caption: { has_caption_file: true, extension: ".txt" },
+    });
+    const baseProps = {
+      items: [item],
+      index: 0,
+      onClose: vi.fn<() => void>(),
+      onPrevious: vi.fn<() => void>(),
+      onNext: vi.fn<() => void>(),
+      onCaptionSaved: vi.fn<(path: string, update: CaptionSaveResponse) => void>(),
+      onFocusViewChange: vi.fn<(focus: boolean) => void>(),
+    };
+
+    const view = renderWithProviders(<GalleryItemDialog {...baseProps} focusView={false} />);
+    const aside = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    const detailsBtn = within(aside).getByRole("button", { name: "Details" });
+    const workflowBtn = await within(aside).findByRole("button", { name: /ComfyUI workflow/ });
+    const relatedBtn = within(aside).getByRole("button", { name: /Related files/ });
+
+    expect(detailsBtn).toHaveAttribute("aria-expanded", "true");
+    expect(workflowBtn).toHaveAttribute("aria-expanded", "true");
+    expect(relatedBtn).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(detailsBtn);
+    await user.click(workflowBtn);
+    await user.click(relatedBtn);
+
+    expect(detailsBtn).toHaveAttribute("aria-expanded", "false");
+    expect(workflowBtn).toHaveAttribute("aria-expanded", "false");
+    expect(relatedBtn).toHaveAttribute("aria-expanded", "true");
+
+    // Switching to Focus view remounts the inspector body and keeps every disclosure's state.
+    view.rerender(<GalleryItemDialog {...baseProps} focusView />);
+    const focusDialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    expect(within(focusDialog).getByRole("button", { name: "Details" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(
+      await within(focusDialog).findByRole("button", { name: /ComfyUI workflow/ }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(within(focusDialog).getByRole("button", { name: /Related files/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(within(focusDialog).getByText("sunset.txt")).toBeInTheDocument();
+
+    // Closing and reopening the inspector also restores the remembered states.
+    view.unmount();
+    renderWithProviders(<GalleryItemDialog {...baseProps} focusView={false} />);
+    const reopened = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    expect(within(reopened).getByRole("button", { name: "Details" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(
+      await within(reopened).findByRole("button", { name: /ComfyUI workflow/ }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(within(reopened).getByRole("button", { name: /Related files/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("shows the full filename in a tooltip when a related file name is truncated", async () => {
+    const user = userEvent.setup();
+    const longName =
+      "very_long_dataset_filename_with_many_segments_for_truncation_tooltip_test_00001.png";
+    const item = makeItem(longName, {
+      caption: { has_caption_file: true, extension: ".txt" },
+    });
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[item]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        focusView={false}
+        onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+      />,
+    );
+
+    const aside = await screen.findByRole("complementary", { name: `Viewing ${longName}` });
+    await user.click(within(aside).getByRole("button", { name: /Related files/ }));
+
+    const expectedCaptionName = longName.replace(/\.png$/, ".txt");
+    const code = within(aside).getByText(expectedCaptionName);
+    Object.defineProperty(code, "scrollWidth", { configurable: true, value: 480 });
+    Object.defineProperty(code, "clientWidth", { configurable: true, value: 180 });
+
+    await user.hover(code);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(expectedCaptionName);
+  });
+});
