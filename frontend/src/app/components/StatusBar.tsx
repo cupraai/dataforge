@@ -7,13 +7,6 @@ import {
 } from "@/entities/service/visionLlm";
 import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/entities/service/useSystemSpecs";
 import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
-import {
-  levelClass,
-  memoryPercent,
-  temperatureLevel,
-  usageLevel,
-  type UsageLevel,
-} from "@/entities/service/systemLevels";
 import type { ActivityTab } from "@/entities/operation/activityPanelStore";
 import { useHasActiveFilters, useHasActiveSearch } from "@/entities/folder/searchFilterStore";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
@@ -25,11 +18,10 @@ import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatBytes, formatBytesValue, formatCount } from "@/shared/lib/format";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
-import type { SystemSpecs } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
-import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { SystemPerformancePopover } from "./SystemPerformancePopover";
 
 const STATUS_SPECS_POLL_MS = 5_000;
 const STATUS_VISION_STALE_MS = 60_000;
@@ -46,148 +38,6 @@ interface StatusBarProps {
 
 function plural(count: number, singular: string): string {
   return `${formatCount(count)} ${count === 1 ? singular : `${singular}s`}`;
-}
-
-function MeterRow({
-  label,
-  valueText,
-  percent,
-  level = "normal",
-}: {
-  label: string;
-  valueText: string;
-  percent: number | null;
-  level?: UsageLevel;
-}) {
-  const clamped = percent == null ? 0 : Math.min(100, Math.max(0, percent));
-  return (
-    <div className="status-sys__meter">
-      <div className="status-sys__meter-head">
-        <span className="status-sys__label">{label}</span>
-        <span className={classNames("status-sys__value", levelClass("status-sys__value", level))}>
-          {valueText}
-        </span>
-      </div>
-      <span
-        className="status-sys__track"
-        role={percent != null ? "meter" : undefined}
-        aria-label={percent != null ? label : undefined}
-        aria-valuemin={percent != null ? 0 : undefined}
-        aria-valuemax={percent != null ? 100 : undefined}
-        aria-valuenow={percent != null ? Math.round(clamped) : undefined}
-        aria-hidden={percent == null ? true : undefined}
-      >
-        <span
-          className={classNames("status-sys__fill", levelClass("status-sys__fill", level))}
-          style={{ width: `${clamped}%` }}
-        />
-      </span>
-    </div>
-  );
-}
-
-function SystemPopoverContent({
-  specs,
-  onOpenPerformance,
-}: {
-  specs: SystemSpecs;
-  onOpenPerformance: () => void;
-}) {
-  const ramPct = memoryPercent(specs.memory_used_bytes, specs.memory_total_bytes);
-  const vramPct =
-    specs.gpu_available && specs.gpu_memory_bytes != null && specs.gpu_memory_used_bytes != null
-      ? memoryPercent(specs.gpu_memory_used_bytes, specs.gpu_memory_bytes)
-      : null;
-  const gpuLoad = specs.gpu_load_percent ?? null;
-  const gpuTemp = specs.gpu_temperature_celsius ?? null;
-  const gpuPower = specs.gpu_power_watts ?? null;
-  const gpuPowerLimit = specs.gpu_power_limit_watts ?? null;
-  const cpuLoad = specs.cpu_load_percent ?? null;
-  const cpuTemp = specs.cpu_temperature_celsius ?? null;
-
-  return (
-    <div className="status-sys">
-      {specs.gpu_available && (
-        <section className="status-sys__section">
-          <h4>Graphics</h4>
-          {gpuLoad != null && (
-            <MeterRow
-              label="Load"
-              valueText={`${Math.round(gpuLoad)}%`}
-              percent={gpuLoad}
-              level={usageLevel(gpuLoad)}
-            />
-          )}
-          {specs.gpu_memory_bytes != null && (
-            <MeterRow
-              label="VRAM"
-              valueText={
-                specs.gpu_memory_used_bytes != null
-                  ? `${formatBytesValue(specs.gpu_memory_used_bytes)} / ${formatBytes(specs.gpu_memory_bytes)}`
-                  : formatBytes(specs.gpu_memory_bytes)
-              }
-              percent={vramPct}
-              level={vramPct != null ? usageLevel(vramPct) : "normal"}
-            />
-          )}
-          {gpuTemp != null && (
-            <MeterRow
-              label="Temperature"
-              valueText={`${Math.round(gpuTemp)} °C`}
-              percent={gpuTemp}
-              level={temperatureLevel(gpuTemp)}
-            />
-          )}
-          {gpuPower != null && (
-            <MeterRow
-              label="Power"
-              valueText={
-                gpuPowerLimit != null
-                  ? `${Math.round(gpuPower)} / ${Math.round(gpuPowerLimit)} W`
-                  : `${Math.round(gpuPower)} W`
-              }
-              percent={gpuPowerLimit && gpuPowerLimit > 0 ? (100 * gpuPower) / gpuPowerLimit : null}
-              level={
-                gpuPowerLimit && gpuPowerLimit > 0
-                  ? usageLevel((100 * gpuPower) / gpuPowerLimit)
-                  : "normal"
-              }
-            />
-          )}
-        </section>
-      )}
-
-      <section className="status-sys__section">
-        <h4>Processor and memory</h4>
-        {cpuLoad != null && (
-          <MeterRow
-            label="CPU"
-            valueText={`${Math.round(cpuLoad)}%`}
-            percent={cpuLoad}
-            level={usageLevel(cpuLoad)}
-          />
-        )}
-        {cpuTemp != null && (
-          <MeterRow
-            label="Temperature"
-            valueText={`${Math.round(cpuTemp)} °C`}
-            percent={cpuTemp}
-            level={temperatureLevel(cpuTemp)}
-          />
-        )}
-        <MeterRow
-          label="RAM"
-          valueText={`${formatBytesValue(specs.memory_used_bytes)} / ${formatBytes(specs.memory_total_bytes)}`}
-          percent={ramPct}
-          level={ramPct != null ? usageLevel(ramPct) : "normal"}
-        />
-      </section>
-
-      <Button size="sm" variant="text" onClick={onOpenPerformance}>
-        All details
-      </Button>
-    </div>
-  );
 }
 
 export function StatusBar({
@@ -407,7 +257,7 @@ export function StatusBar({
               label="Hardware usage"
               className="status-bar__popover"
             >
-              <SystemPopoverContent
+              <SystemPerformancePopover
                 specs={specs}
                 onOpenPerformance={() => {
                   sysMenu.close();

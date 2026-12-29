@@ -104,8 +104,8 @@ All default endpoints point to `127.0.0.1` so nothing leaves your machine unless
 
 DataForge surfaces live hardware telemetry in two places:
 
-- **Status bar popover:** GPU load, VRAM, temperature, and power (`nvidia-smi` on NVIDIA; unified GPU load & shared memory on macOS), plus CPU load, CPU temperature, and RAM.
-- **Settings > About > Performance:** All of the above plus CPU package power, per-program VRAM usage, disk, and network telemetry.
+- **Status bar popover:** GPU load, VRAM, temperature, and power (`nvidia-smi` on NVIDIA; unified GPU load & shared memory on macOS), plus CPU load, temperature, package power, and RAM.
+- **Settings > About > Performance:** All of the above plus live sparklines, per-thread CPU load, per-program VRAM usage, disk, and network telemetry.
 
 On **Linux**, DataForge reads CPU temperature and package power from kernel `hwmon`/RAPL interfaces where readable (package power typically requires root). On **macOS**, unprivileged processes cannot read CPU temperature or power, so those stay blank.
 

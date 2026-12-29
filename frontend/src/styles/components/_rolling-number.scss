@@ -32,7 +32,9 @@
 
     position: relative;
     display: inline-block;
-    clip-path: inset(0);
+    // `clip-path` clips paint only; `overflow: clip` also keeps the 10-line stack out of a
+    // scrollable ancestor's scrollHeight.
+    overflow: clip;
 
     @include motion-safe {
       transition: --rolling-digit var(--duration-move) var(--ease);
