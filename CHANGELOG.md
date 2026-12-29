@@ -8,6 +8,8 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.23.0 - 2026-12-29
+
 ### Added
 
 - ComfyUI presets can take image, video, and audio references. Title a loader `DataForge Image 1`, `DataForge Video 1`, `DataForge Audio 1`, or any name of your own, and **Run ComfyUI workflow** shows a slot to choose its file; empty slots keep their place and are left out of the run. ComfyUI's own `LoadVideo` now also works as the source loader.
