@@ -13,16 +13,31 @@ hooks:
 nav:
   - Overview: index.md
   - Getting started: getting-started.md
-  - User guide: user-guide.md
-  - Video editor: video-editor.md
-  - Studio: studio.md
-  - Configuration: configuration.md
+  - Guides:
+      - Gallery & organization: guides/gallery.md
+      - Captions & instructions: guides/captions.md
+      - Review workspace: guides/review.md
+      - Editing media: guides/media-editing.md
+      - Jobs & workflows: guides/automation.md
+  - Video editor:
+      - Overview & editing: video-editor/index.md
+      - Settings, export & reference: video-editor/reference.md
+  - Studio:
+      - Overview & storyboarding: studio/index.md
+      - Render settings, workflows & reference: studio/workflows-and-settings.md
   - Integrations:
-      - ComfyUI: comfyui.md
-      - AI-Toolkit: ai-toolkit.md
-      - Fizgig: fizgig.md
-  - Find a topic: topics.md
+      - Vision models: integrations/vision-models.md
+      - ComfyUI: integrations/comfyui.md
+      - ComfyUI presets & fill setup: integrations/comfyui-presets.md
+      - AI-Toolkit: integrations/ai-toolkit.md
+      - Fizgig: integrations/fizgig.md
+  - Reference & configuration:
+      - Settings dialog & defaults: reference/settings.md
+      - Environment, server & sensors: reference/environment.md
+      - Supported formats & files: reference/formats-and-files.md
+      - Keyboard shortcuts: reference/shortcuts.md
   - Development: development.md
+  - Find a topic: topics.md
   - Changelog: changelog.md
   - Third-party notices: THIRD_PARTY_NOTICES.md
 
@@ -33,6 +48,8 @@ theme:
   # Inter is served from the site itself, as the app bundles it, instead of Google Fonts.
   font: false
   features:
+    - navigation.instant
+    - navigation.path
     - navigation.sections
     - navigation.top
     - navigation.footer
@@ -75,6 +92,7 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+  - pymdownx.details
   - pymdownx.highlight:
       pygments_lang_class: true
       extend_pygments_lang:

@@ -44,6 +44,9 @@ const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
   { id: "fill", railLabel: "Fill", title: "Generative fill", icon: iconPaintBucket },
 ];
 
+// Fill binds `1` to 100% stage zoom, so the rail leaves that digit alone while Fill is active.
+const FILL_ZOOM_DIGITS: ReadonlySet<number> = new Set([1]);
+
 interface ImageEditPanelProps {
   edit: ImageEdit;
   busy: boolean;
@@ -200,6 +203,7 @@ export function ImageEditPanel({
       tools={TOOLS}
       activeTool={activeTool}
       onSelectTool={setActiveTool}
+      reservedDigits={activeTool === "fill" ? FILL_ZOOM_DIGITS : undefined}
       modified={modified}
       locked={locked}
       stage={stage}

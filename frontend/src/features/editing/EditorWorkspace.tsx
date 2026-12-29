@@ -41,6 +41,8 @@ interface EditorWorkspaceProps<T extends string> {
   tools: ReadonlyArray<EditorRailTool<T>>;
   activeTool: T;
   onSelectTool: (tool: T) => void;
+  /** Rail digits owned by the active tool (e.g. `1` for 100% zoom in Fill). */
+  reservedDigits?: ReadonlySet<number>;
   modified: Record<T, boolean>;
   locked: boolean;
   /** Media preview stage; omitted in compact hosts without an embedded stage. */
@@ -86,6 +88,7 @@ export function EditorWorkspace<T extends string>({
   tools,
   activeTool,
   onSelectTool,
+  reservedDigits,
   modified,
   locked,
   stage,
@@ -123,16 +126,18 @@ export function EditorWorkspace<T extends string>({
   useEffect(() => {
     if (locked || suspended) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isEditableTarget(event)) return;
       const digit = Number(event.key);
       if (!Number.isInteger(digit) || digit < 1 || digit > tools.length) return;
+      if (reservedDigits?.has(digit)) return;
       event.preventDefault();
       onSelectTool(tools[digit - 1].id);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [locked, onSelectTool, suspended, tools]);
+  }, [locked, onSelectTool, reservedDigits, suspended, tools]);
 
   // Keep the selected tab visible when the rail scrolls horizontally on narrow screens.
   useEffect(() => {

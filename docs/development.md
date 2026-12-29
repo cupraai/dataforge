@@ -25,7 +25,7 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 
 - **Backend.** Python 3.14.x, FastAPI, SQLite, Pillow, FFmpeg, and the OpenAI client.
 - **Frontend.** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, Zustand for UI stores, and TanStack Router for navigation.
-- **Integrations.** OpenAI-compatible model servers, ComfyUI, AI-Toolkit, and Fizgig; see [Configuration](configuration.md).
+- **Integrations.** OpenAI-compatible model servers, ComfyUI, AI-Toolkit, and Fizgig; see [Vision models](integrations/vision-models.md), [ComfyUI](integrations/comfyui.md), [AI-Toolkit](integrations/ai-toolkit.md), and [Fizgig](integrations/fizgig.md).
 
 ## Run with hot reload
 
@@ -47,9 +47,12 @@ The launcher regenerates API files, starts the API at `http://localhost:18080` a
 - **No reload.** Use it during long jobs, because a reload interrupts every running job.
 - **Detach.** Stop the servers later with `stop.bat` or `./scripts/stop.sh`.
 
+> [!WARNING]
+> Pass `-NoReload` / `--no-reload` when running long AI, video, or ComfyUI jobs in development—saving a backend file triggers a uvicorn reload that interrupts running jobs.
+
 **Consoles and stopping**
 
-- **Consoles.** Windows opens a console per server; Unix uses one terminal with `[api]` and `[ui]` prefixes. On Windows, `scripts/start-backend.ps1` and `scripts/start-frontend.ps1` run one server in the current terminal.
+- **Consoles.** Windows opens a console per server; Unix uses one terminal with `[api]` and `[ui]` prefixes. On Windows, `scripts/start-backend.ps1` (also accepts `-NoReload`) and `scripts/start-frontend.ps1` run one server in the current terminal.
 - **Stopping.** Stopping the launcher stops its servers. Use the stop script for detached or directly started servers and leftovers, after stopping any supervising launcher.
 - **Shared launcher code.** `scripts/dev-common.ps1` and `scripts/dev-common.sh` share port defaults, environment precedence, dependency and build stamps, and leftover-process cleanup. Keep both implementations aligned, and never kill foreign processes to free a port.
 
@@ -60,6 +63,9 @@ The launcher regenerates API files, starts the API at `http://localhost:18080` a
 | `DATAFORGE_PYTHON` | auto-detected | Interpreter for Unix setup |
 | `DATAFORGE_RELOAD` | on | Development API reload |
 | `DATAFORGE_DISABLE_DOTENV` | off | Skips loading `.env` in the Python backend |
+| `DATAFORGE_COMPUTE_MODE` | spawned | Set to `inline` to run Auto-adjust in-process instead of spawned compute workers |
+| `DATAFORGE_DISABLE_TRASH` | off | Any non-empty value disables Recycle Bin / Trash (deletes permanently; for tests only) |
+| `NO_COLOR` | unset | Disables ANSI colors in launchers and check scripts |
 
 - `DATAFORGE_PYTHON`. Set it in the shell when running `./scripts/setup.sh`.
 - `DATAFORGE_RELOAD`. `0`, `false`, `no`, `off`, or blank turns it off. Launcher options override it.
@@ -108,7 +114,7 @@ Packages under `backend/dataforge/` import strictly downward:
 
 - **Module links.** Sibling modules cannot import each other, except that `generation` and `timeline` may import `captions` and `editing`, and `studio` may import `generation`.
 - **HTTP isolation.** Only `app` imports FastAPI; lower layers raise `DomainError` subclasses mapped in `app/errors.py`.
-- **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `compute`, `service_status`, `system`, `training`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; lower layers take required services explicitly with no env fallbacks; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. `Database` reuses one SQLite connection per thread (closed on shutdown and `close_all_connections()`) and startup verifies the `jobs` schema without mutating legacy databases. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
+- **State and dependency injection.** `AppContext` (`app/context.py`) constructs and owns every stateful service (`db`, `events`, `settings`, `claims`, `companions`, `facets`, `snapshots`, `changes`, `catalog`, `engine`, `watch`, `colors`, `favorites`, `media_cache`, `thumbnails`, `trash`, `revisions`, `compute`, `service_status`, `system`, `training`, `feeds`, `notifications`). Routes read `request.app.state.context` via `Depends(get_context)`; lower layers take required services explicitly with no env fallbacks; tests construct isolated contexts via `testing_fixtures.create_test_context()` / `create_test_app()`. `Database` reuses one SQLite connection per thread (closed on shutdown and `close_all_connections()`) and startup verifies the `jobs` schema without mutating legacy databases. Module-level caches are allowed only for pure path+mtime memoization (`assets/stat_cache.py`, `assets/probe/animation_frames.py`, `modules/generation/prompts/metadata.py`, `modules/editing/color/skin.py`).
 - **Crash-safe file changes (`Changes`).** All file-mutating writers (including timeline draft deletion) go through `assets/changes.py` (with stamping and recovery helpers in `assets/change_stamps.py` and `assets/change_recovery.py`), which claims affected paths, journals steps in `file_changes` before touching disk, settles open rows before new work on a folder, runs non-blocking per-volume startup recovery, and prunes resolved or expired (30-day) `needs_attention` rows (with explicit `dismiss_attention(...)`).
 - **Project files.** `assets/project_files.py` saves any project that extends `ProjectRecord` (`assets/wire.py`) by revision, so a second window never overwrites the first, and `assets/project_index.py` remembers where each kind has been seen. The module that owns a kind adds its file suffix, checks, and summaries.
 - **Snapshots and revision sync.** `library/snapshots.py` maintains bounded per-folder snapshots assembled from module facets, monotonic revisions, and folded revision deltas (`GET /api/folders/changes?since=<revision>`). `GalleryItem` groups fields into `file`, `caption`, `edit`, `review`, `candidate`, and `model`.
@@ -170,7 +176,9 @@ Package `wire.py` modules under `backend/dataforge/` define the wire format and 
 | `frontend/src/test/parityCases.ts` | Python size-fit, crop-rounding, placement, fade, keyframe, and ducking cases for timeline parity tests |
 | `frontend/src/test/studioRecipeCases.ts` | What Python says a Studio prompt runs with, for the parity test of `recipe.ts` |
 
-- **Never edit by hand.** These files are gitignored; a fresh clone needs generation before the frontend can build.
+> [!IMPORTANT]
+> Never hand-edit generated frontend files or hashed Python requirement lock files. Regenerate TypeScript/parity files with `scripts/generate_types.py` (or `scripts/run_checks.py`), and regenerate lock files from their `.in` sources with `scripts/lock_requirements.py`.
+
 - **Regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content. If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.
 - **Frontend-only types** belong with the module that uses them.
 
@@ -278,7 +286,7 @@ Before the first end-to-end run, install Chromium once with `npx playwright inst
 
 | Task | Command |
 | --- | --- |
-| Check FFmpeg selection | `<python> scripts/check_ffmpeg.py` |
+| Check FFmpeg selection (pass an optional exact version, e.g. `9.0.3`, to assert a match) | `<python> scripts/check_ffmpeg.py [version]` |
 | Run performance benchmark | `<python> scripts/benchmark.py` |
 | Install Git hooks on Windows | `scripts/install-git-hooks.ps1` |
 | Install Git hooks on Linux/macOS | `scripts/install-git-hooks.sh` |
@@ -329,7 +337,7 @@ When a change moves a control, changes what is kept or replaced, or touches star
 
 - **Moved controls.** Search `docs/` for the old location and label, such as "toolbar gear".
 - **History and retention.** The docs say what a new run keeps or replaces, and for how long.
-- **Scope.** Jobs and Review follow [one scope rule](user-guide.md#scope); link to it rather than paraphrasing it.
+- **Scope.** Jobs and Review follow [one scope rule](guides/automation.md#scope); link to it rather than paraphrasing it.
 - **Recovery text.** In-app help and docs name the command for every platform, or link to [Getting started](getting-started.md).
 - **Third-party works.** When the repository gains or loses third-party code or assets whose license requires attribution, update [Third-party notices](THIRD_PARTY_NOTICES.md).
 - **Tables.** One fact per cell; move conditions and caveats into a sentence below the table.

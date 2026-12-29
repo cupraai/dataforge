@@ -10,6 +10,7 @@ tokens, generated here from the frontend SCSS so the two cannot drift.
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 from collections.abc import Callable
@@ -32,6 +33,58 @@ RENAMED = {
     "docs/README.md": "topics.md",
     "CHANGELOG.md": "changelog.md",
 }
+# Historical doc paths kept working for released entries in CHANGELOG.md.
+HISTORICAL_LINKS: dict[tuple[str, str], tuple[str, str]] = {
+    ("docs/configuration.md", "tested-models"): ("integrations/vision-models.md", "tested-models"),
+    ("docs/fizgig.md", ""): ("integrations/fizgig.md", ""),
+}
+# Old top-level site routes -> (default target, anchor -> target) for client-side redirects.
+LEGACY_REDIRECTS: dict[str, tuple[str, dict[str, str]]] = {
+    "user-guide": (
+        "../guides/gallery/",
+        {
+            "#captions": "../guides/captions/",
+            "#folder-instructions": "../guides/captions/#folder-instructions",
+            "#caption-rules": "../guides/captions/#caption-rules",
+            "#caption-issues": "../guides/review/#caption-issues",
+            "#duplicates": "../guides/review/#duplicates",
+            "#edit-media": "../guides/media-editing/",
+            "#generative-fill": "../guides/media-editing/#generative-fill",
+            "#jobs": "../guides/automation/",
+            "#scope": "../guides/automation/#scope",
+            "#workflows": "../guides/automation/#workflows",
+            "#supported-formats": "../reference/formats-and-files/#supported-formats",
+            "#files-dataforge-creates": "../reference/formats-and-files/#files-dataforge-creates",
+            "#keyboard-shortcuts": "../reference/shortcuts/",
+        },
+    ),
+    "configuration": (
+        "../reference/settings/",
+        {
+            "#connect-a-vision-model": "../integrations/vision-models/#connect-a-vision-model",
+            "#tested-models": "../integrations/vision-models/#tested-models",
+            "#vision-model-settings": "../integrations/vision-models/#vision-model-settings",
+            "#media-input-budgets": "../integrations/vision-models/#media-input-budgets",
+            "#sampling": "../integrations/vision-models/#sampling-and-thinking",
+            "#how-settings-are-loaded": "../reference/environment/#how-settings-are-loaded",
+            "#server-storage-and-logging": "../reference/environment/#server-storage-and-logging",
+            "#data-sent-to-integrations": "../reference/environment/#data-sent-to-integrations",
+            "#hardware-sensors-on-windows": "../reference/environment/#hardware-sensors-on-windows",
+            "#troubleshooting": "../integrations/vision-models/#troubleshooting",
+        },
+    ),
+    "comfyui": (
+        "../integrations/comfyui/",
+        {
+            "#write-a-preset": "../integrations/comfyui-presets/#write-a-preset",
+            "#generative-fill": "../integrations/comfyui-presets/#generative-fill-setup",
+            "#showcases": "../integrations/comfyui/#lora-showcases",
+            "#review-candidates": "../guides/review/#candidates",
+        },
+    ),
+    "ai-toolkit": ("../integrations/ai-toolkit/", {}),
+    "fizgig": ("../integrations/fizgig/", {}),
+}
 SOURCE_OF = {site: repo for repo, site in RENAMED.items()}
 # Repository path -> site path for assets shared with the app.
 SHARED_ASSETS = {"frontend/public/favicon.svg": "assets/favicon.svg"}
@@ -44,7 +97,10 @@ HTML_IMAGE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)')
 EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#|/)", re.IGNORECASE)
 FENCE = re.compile(r"^\s*(```|~~~)")
 CODE_SPAN = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
-BREADCRUMB = re.compile(r"^\[Documentation\]\(README\.md\)\n+", re.MULTILINE)
+BREADCRUMB = re.compile(
+    r"^\[Documentation\]\((?:\.\./)*README\.md\)(?: · \[[^\]]+\]\([^)]+\))*\n+",
+    re.MULTILINE,
+)
 CONTENTS_LINE = re.compile(r"^ *- \[[^\]]+\]\(#[^)]+\)( · \[[^\]]+\]\(#[^)]+\))*$")
 ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\n((?:>.*\n?)*)", re.MULTILINE)
 ADMONITIONS = {
@@ -64,6 +120,8 @@ NAMED_KEYS = {
 }
 # Mouse actions read as words beside the keycaps.
 POINTER = {"click", "drag", "scroll", "wheel", "double-click"}
+KEY_COLUMN_HEADERS = {"key", "keys", "shortcut", "shortcuts"}
+TABLE_SEPARATOR = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*$")
 
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:
@@ -88,11 +146,53 @@ def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, files: Fil
             return match.group(0)
         path, hash_, anchor = target.partition("#")
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(repo_path), path))
+        moved = HISTORICAL_LINKS.get((resolved, anchor))
+        if moved is not None:
+            site_target, moved_anchor = moved
+            rel = posixpath.relpath(site_target, posixpath.dirname(site_path) or ".")
+            return match.group(1) + rel + (f"#{moved_anchor}" if moved_anchor else "")
         return match.group(1) + _site_link(resolved, site_path, path.endswith("/")) + hash_ + anchor
 
     markdown = _outside_fences(markdown, lambda text: ALERT.sub(_admonition, text))
     markdown = _keycaps(markdown)
     return _outside_fences(markdown, lambda text: HTML_IMAGE.sub(rewrite, LINK.sub(rewrite, text)))
+
+
+def on_post_build(config: MkDocsConfig) -> None:
+    """Write lightweight HTML redirects for top-level pages moved into subdirectories."""
+    site_dir = Path(config.site_dir)
+    for old_slug, (default_target, anchor_map) in LEGACY_REDIRECTS.items():
+        stub = site_dir / old_slug / "index.html"
+        if stub.exists():
+            continue
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text(_redirect_html(default_target, anchor_map), encoding="utf-8")
+
+
+def _redirect_html(default_target: str, anchor_map: dict[str, str]) -> str:
+    safe_target = escape(default_target, quote=True)
+    anchors_json = json.dumps(anchor_map)
+    default_json = json.dumps(default_target)
+    return (
+        "<!doctype html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        "  <title>Redirecting...</title>\n"
+        f'  <link rel="canonical" href="{safe_target}">\n'
+        f'  <meta http-equiv="refresh" content="0; url={safe_target}">\n'
+        "  <script>\n"
+        f"    var anchors = {anchors_json};\n"
+        f"    var fallback = {default_json};\n"
+        "    var h = location.hash || '';\n"
+        "    location.replace(anchors[h] || (fallback + h));\n"
+        "  </script>\n"
+        "</head>\n"
+        "<body>\n"
+        f'  <p>This page moved to <a href="{safe_target}">{safe_target}</a>.</p>\n'
+        "</body>\n"
+        "</html>\n"
+    )
 
 
 def _site_link(repo_target: str, from_site_path: str, is_dir: bool) -> str:
@@ -151,12 +251,15 @@ def _admonition(match: re.Match[str]) -> str:
 def _keycaps(markdown: str) -> str:
     """Show code spans that name key combinations as keycaps.
 
-    Every span counts in a shortcuts section; elsewhere only spans with a modifier or a named key,
-    so a lone `?` or `/` in prose stays code.
+    Every span counts on a shortcuts page, in a shortcuts section, or in a Key/Shortcut table
+    column; elsewhere only spans with a modifier or a named key count.
     """
     out: list[str] = []
+    shortcuts_page = False
     in_shortcuts = False
     in_fence: str | None = None
+    in_table = False
+    key_columns: set[int] = set()
     for line in markdown.splitlines(keepends=True):
         fence = FENCE.match(line)
         if in_fence is not None:
@@ -164,13 +267,46 @@ def _keycaps(markdown: str) -> str:
                 in_fence = None
         elif fence:
             in_fence = fence.group(1)
+            in_table = False
+            key_columns = set()
         else:
             heading = re.match(r"^(#{1,2}) (.*)", line)
             if heading:
-                in_shortcuts = "shortcut" in heading.group(2).lower()
+                has_shortcut = "shortcut" in heading.group(2).lower()
+                if heading.group(1) == "#":
+                    shortcuts_page = has_shortcut
+                in_shortcuts = shortcuts_page or has_shortcut
+            stripped = line.strip()
+            if stripped.startswith("|") and stripped.endswith("|"):
+                if not in_table:
+                    in_table = True
+                    headers = [cell.strip().lower() for cell in stripped.strip("|").split("|")]
+                    key_columns = {
+                        idx for idx, header in enumerate(headers) if header in KEY_COLUMN_HEADERS
+                    }
+                elif not TABLE_SEPARATOR.match(stripped) and key_columns and not in_shortcuts:
+                    line = _keycaps_table_row(line, key_columns)
+                    out.append(line)
+                    continue
+            else:
+                in_table = False
+                key_columns = set()
             line = CODE_SPAN.sub(partial(_keycap_span, lone_keys=in_shortcuts), line)
         out.append(line)
     return "".join(out)
+
+
+def _keycaps_table_row(line: str, key_columns: set[int]) -> str:
+    ending = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+    body = line[: -len(ending)] if ending else line
+    lead_len = len(body) - len(body.lstrip())
+    prefix = body[:lead_len]
+    cells = body.strip().strip("|").split("|")
+    rewritten = [
+        CODE_SPAN.sub(partial(_keycap_span, lone_keys=(idx in key_columns)), cell)
+        for idx, cell in enumerate(cells)
+    ]
+    return f"{prefix}|{'|'.join(rewritten)}|{ending}"
 
 
 def _keycap_span(match: re.Match[str], *, lone_keys: bool) -> str:

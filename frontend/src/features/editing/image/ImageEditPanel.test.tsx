@@ -132,6 +132,32 @@ describe("ImageEditPanel", () => {
       expect(tools().getByRole("tab", { name: "Fill" })).toHaveAttribute("aria-selected", "true");
     });
 
+    it("leaves key 1 for 100% zoom instead of leaving Fill for Crop", async () => {
+      const user = userEvent.setup();
+      const onZoom100 = vi.fn<() => void>();
+      const zoomListener = (event: KeyboardEvent) => {
+        if (!event.defaultPrevented && event.key === "1") {
+          event.preventDefault();
+          onZoom100();
+        }
+      };
+
+      renderPanel(makeEdit());
+      await user.keyboard("5");
+      expect(tools().getByRole("tab", { name: "Fill" })).toHaveAttribute("aria-selected", "true");
+
+      // Mirrors useStageZoom registering its zoom listener after Fill becomes active.
+      window.addEventListener("keydown", zoomListener);
+      try {
+        await user.keyboard("1");
+      } finally {
+        window.removeEventListener("keydown", zoomListener);
+      }
+
+      expect(tools().getByRole("tab", { name: "Fill" })).toHaveAttribute("aria-selected", "true");
+      expect(onZoom100).toHaveBeenCalledTimes(1);
+    });
+
     it("arms the active stage overlay when switching tools", async () => {
       const user = userEvent.setup();
       const edit = makeEdit();

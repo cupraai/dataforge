@@ -10,10 +10,10 @@
 
 :root {
   --md-text-font: "InterVariable";
-  --md-code-font: "Consolas";
+  --md-code-font: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
-/* Both schemes: tokens.css already switches every --df- value with the scheme. */
+/* Both schemes: tokens.css switches every --df- value with the active scheme. */
 [data-md-color-scheme] {
   --md-default-bg-color: var(--df-bg);
   --md-default-fg-color: var(--df-text);
@@ -30,7 +30,7 @@
   --md-accent-bg-color: var(--df-bg);
   --md-typeset-color: var(--df-text);
   --md-typeset-a-color: var(--df-accent);
-  --md-typeset-mark-color: var(--df-code-search-match);
+  --md-typeset-mark-color: var(--df-hit);
   --md-typeset-table-color: var(--df-border);
   --md-typeset-table-color--light: var(--df-surface-hover);
   --md-admonition-fg-color: var(--df-text);
@@ -40,50 +40,47 @@
   --md-footer-fg-color--lighter: var(--df-text-subtle);
   --md-footer-bg-color: var(--df-bg-elevated);
   --md-footer-bg-color--dark: var(--df-bg);
-  --md-shadow-z1: var(--df-elevation-1);
-  --md-shadow-z2: var(--df-elevation-2);
-  --md-shadow-z3: var(--df-elevation-3);
+  --md-shadow-z1: var(--df-elevation-3);
+  --md-shadow-z2: var(--df-elevation-3);
+  --md-shadow-z3: var(--df-elevation-4);
 
-  /* Code: the app's code editor surface and its Monokai Pro palette. */
+  /* Code: the app's media/editor surface and WCAG-checked semantic tokens. */
   --md-code-bg-color: var(--df-bg-media);
-  --md-code-fg-color: var(--df-code-text);
-  --md-code-hl-color: var(--df-code-selection);
-  --md-code-hl-color--light: var(--df-code-selection-match);
-  --md-code-hl-keyword-color: var(--df-code-pink);
-  --md-code-hl-operator-color: var(--df-code-pink);
-  --md-code-hl-string-color: var(--df-code-yellow);
-  --md-code-hl-number-color: var(--df-code-purple);
-  --md-code-hl-constant-color: var(--df-code-purple);
-  --md-code-hl-special-color: var(--df-code-orange);
-  --md-code-hl-variable-color: var(--df-code-orange);
-  --md-code-hl-function-color: var(--df-code-green);
-  --md-code-hl-name-color: var(--df-code-cyan);
-  --md-code-hl-punctuation-color: var(--df-code-muted);
-  --md-code-hl-comment-color: var(--df-code-muted);
-  --md-code-hl-generic-color: var(--df-code-muted);
+  --md-code-fg-color: var(--df-text);
+  --md-code-hl-color: var(--df-accent-sel);
+  --md-code-hl-color--light: var(--df-fill-2);
+  --md-code-hl-keyword-color: var(--df-accent-ink);
+  --md-code-hl-operator-color: var(--df-text-subtle);
+  --md-code-hl-string-color: var(--df-success);
+  --md-code-hl-number-color: var(--df-clip-title);
+  --md-code-hl-constant-color: var(--df-clip-title);
+  --md-code-hl-special-color: var(--df-warning);
+  --md-code-hl-variable-color: var(--df-warning);
+  --md-code-hl-function-color: var(--df-clip-audio);
+  --md-code-hl-name-color: var(--df-accent-ink);
+  --md-code-hl-punctuation-color: var(--df-text-subtle);
+  --md-code-hl-comment-color: var(--df-text-subtle);
+  --md-code-hl-generic-color: var(--df-text-muted);
 }
 
 body {
   font-feature-settings: "cv11" 1, "ss01" 1;
   letter-spacing: -0.011em;
-  background-image: var(--df-shell-wash);
-  background-repeat: no-repeat;
 }
 
 ::selection {
-  background: var(--df-accent-soft);
+  background: var(--df-accent-sel);
 }
 
-/* Header: the app's frosted sticky chrome instead of a colored bar. */
+/* Header: matches the app's elevated top bar. */
 .md-header {
   border-bottom: 1px solid var(--df-border);
-  background: var(--df-bg-sticky);
-  backdrop-filter: blur(12px);
+  background: var(--df-bg-elevated);
   box-shadow: none;
 }
 
 .md-header--shadow {
-  box-shadow: var(--df-elevation-2);
+  box-shadow: var(--df-elevation-3);
 }
 
 .md-header__topic:first-child {
@@ -150,9 +147,14 @@ body {
   font-weight: 500;
 }
 
+.md-path {
+  color: var(--df-text-subtle);
+  font-size: 0.68rem;
+}
+
 /* Typography. */
 .md-typeset {
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .md-typeset :is(h1, h2, h3, h4) {
@@ -162,20 +164,25 @@ body {
 }
 
 .md-typeset h1 {
-  margin-bottom: 1rem;
+  margin-bottom: 0.9rem;
   font-size: 2em;
 }
 
 .md-typeset h2 {
-  margin-top: 2em;
-  padding-top: 1em;
+  margin-top: 2.1em;
+  padding-top: 1.1em;
   border-top: 1px solid var(--df-border);
   font-size: 1.45em;
 }
 
+.md-typeset h3 {
+  margin-top: 1.6em;
+  font-size: 1.12em;
+}
+
 .md-typeset h1 + p > strong:only-child {
   color: var(--df-text-muted);
-  font-size: 1.15em;
+  font-size: 1.12em;
   font-weight: 500;
 }
 
@@ -197,9 +204,18 @@ body {
 
 /* Screenshots sit like app windows; badges (linked images) stay flat. */
 .md-typeset p > img:only-child {
-  border: 1px solid var(--df-border);
+  border: 1px solid var(--df-border-strong);
   border-radius: var(--df-radius-md);
   box-shadow: var(--df-elevation-3);
+}
+
+/* Subtle figure caption directly under a screenshot. */
+.md-typeset p:has(> img:only-child) + p > em:only-child {
+  display: block;
+  margin-top: -0.65rem;
+  color: var(--df-text-subtle);
+  font-size: 0.72rem;
+  font-style: normal;
 }
 
 /* Inline code and keycaps. */
@@ -224,10 +240,10 @@ body {
   display: inline-block;
   min-width: 1.5em;
   padding: 0.05em 0.4em;
-  border: 1px solid var(--df-kbd-border);
+  border: 1px solid var(--df-border-strong);
   border-radius: var(--df-radius-xs);
   background: var(--df-kbd-bg);
-  box-shadow: inset 0 -1px 0 var(--df-kbd-edge);
+  box-shadow: inset 0 -1px 0 var(--df-border);
   color: var(--df-text);
   font-family: var(--md-text-font-family);
   font-size: 0.8em;
@@ -239,7 +255,7 @@ body {
 
 /* Code blocks: the app's editor surface with a header naming the language. */
 .md-typeset .highlight {
-  margin: 1em 0;
+  margin: 1.1em 0;
   overflow: hidden;
   border: 1px solid var(--df-border);
   border-radius: var(--df-radius-md);
@@ -260,20 +276,23 @@ body {
 .md-typeset .highlight::before {
   display: block;
   padding: 0.45em 1.2em;
-  border-bottom: 1px solid var(--df-code-gutter-border);
+  border-bottom: 1px solid var(--df-border);
   background: var(--df-bg-elevated);
   color: var(--df-text-subtle);
   font-size: 0.6rem;
   font-weight: 600;
   letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .md-typeset .language-bash::before { content: "Bash"; }
 .md-typeset .language-powershell::before { content: "PowerShell"; }
 .md-typeset .language-bat::before { content: "Command Prompt"; }
-.md-typeset .language-dotenv::before { content: ".env"; letter-spacing: 0; }
+.md-typeset .language-dotenv::before { content: ".env"; letter-spacing: 0; text-transform: none; }
 .md-typeset .language-yaml::before { content: "YAML"; }
 .md-typeset .language-json::before { content: "JSON"; }
+.md-typeset .language-python::before { content: "Python"; }
+.md-typeset .language-typescript::before { content: "TypeScript"; }
 
 .md-typeset .highlight:not([class*="language-"])::before,
 .md-typeset .language-text::before {
@@ -297,7 +316,7 @@ body {
   border: 1px solid var(--df-border);
   border-radius: var(--df-radius-md);
   background: var(--df-bg-card);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   box-shadow: none;
 }
 
@@ -317,29 +336,48 @@ body {
   box-shadow: none;
 }
 
-/* Admonitions: the app's soft status panels. */
+/* Admonitions: distinct semantic callout cards for Note, Tip, Important, Warning, and Caution. */
 .md-typeset .admonition,
 .md-typeset details {
-  border: 1px solid var(--df-accent-border);
+  margin: 1.25em 0;
+  border: 1px solid var(--df-border-strong);
   border-radius: var(--df-radius-md);
-  background: var(--df-accent-soft);
+  background: var(--df-bg-card);
   box-shadow: none;
-  font-size: 0.75rem;
+  font-size: 0.76rem;
 }
 
 .md-typeset :is(.admonition, details) > :is(.admonition-title, summary) {
   border: 0;
   background: transparent;
+  color: var(--df-text);
   font-weight: 600;
 }
 
 .md-typeset :is(.admonition, details) > :is(.admonition-title, summary)::before {
+  background-color: var(--df-text-muted);
+}
+
+.md-typeset .admonition.info {
+  border-color: var(--df-accent-border);
+  background: var(--df-accent-soft);
+}
+
+.md-typeset .admonition.info > .admonition-title {
+  color: var(--df-accent-ink);
+}
+
+.md-typeset .admonition.info > .admonition-title::before {
   background-color: var(--df-accent);
 }
 
 .md-typeset .admonition.tip {
   border-color: var(--df-success-border);
   background: var(--df-success-soft);
+}
+
+.md-typeset .admonition.tip > .admonition-title {
+  color: var(--df-success);
 }
 
 .md-typeset .admonition.tip > .admonition-title::before {
@@ -351,6 +389,10 @@ body {
   background: var(--df-warning-soft);
 }
 
+.md-typeset .admonition.warning > .admonition-title {
+  color: var(--df-warning);
+}
+
 .md-typeset .admonition.warning > .admonition-title::before {
   background-color: var(--df-warning);
 }
@@ -358,6 +400,10 @@ body {
 .md-typeset .admonition.danger {
   border-color: var(--df-danger-border);
   background: var(--df-danger-soft);
+}
+
+.md-typeset .admonition.danger > .admonition-title {
+  color: var(--df-danger);
 }
 
 .md-typeset .admonition.danger > .admonition-title::before {
