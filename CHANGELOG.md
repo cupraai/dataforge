@@ -8,6 +8,10 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Changed
+
+- Reworked the **Move** and **Copy** dialog into a two-pane folder browser with **Favorites**, **Recent**, and **Locations** (home and drives) on the left, clickable breadcrumbs and subfolders on the right, an inline **New folder** bar, and a live destination summary beside **Move here** / **Copy here**—open the folder you want and confirm, without separate selection vs. navigation rows.
+
 ## 0.23.0 - 2026-12-29
 
 ### Added

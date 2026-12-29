@@ -250,6 +250,7 @@
 
 // Standard width for forms and secondary dialogs.
 .dialog__panel:is(
+  .transfer-dialog,
   .video-settings-dialog,
   .video-versions-dialog,
   .projects-dialog,
@@ -268,43 +269,154 @@
   width: min($dialog-width-picture, 100%);
 }
 
-// One level of folders: the way up on top, then the folder itself and those in it.
+.transfer-dialog {
+  &__destination {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__status {
+    @include truncate;
+
+    strong {
+      font-weight: var(--font-semibold);
+      color: var(--text);
+    }
+  }
+
+  &__target {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  &__target-icon {
+    flex: none;
+    @include icon-size(var(--icon-size-sm));
+    color: var(--accent-ink);
+  }
+
+  &__target-text {
+    @include truncate;
+
+    strong {
+      font-weight: var(--font-semibold);
+      color: var(--text);
+    }
+  }
+}
+
+// Two-pane folder browser: quick places on the left, browsed folder and its children on the right.
 .folder-picker {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: min(20rem, 45vh);
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  height: min(19.5rem, 48vh);
+  min-height: 14rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-media);
-  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--bg);
   font-size: var(--text-sm);
+
+  &__places {
+    @include app-scrollbar;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+    padding: 0.5rem 0.375rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-elevated);
+    border-right: 1px solid var(--border);
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  &__section-title {
+    @include section-label;
+    padding: 0.125rem 0.5rem 0.25rem;
+  }
+
+  &__place {
+    @include nav-item("&--active");
+    flex: none;
+    height: var(--control-height-xs);
+    gap: 0.4375rem;
+    padding: 0 0.5rem;
+
+    .folder-picker__icon {
+      @include icon-size-sm;
+    }
+
+    &--active {
+      font-weight: var(--font-medium);
+    }
+
+    &:disabled {
+      opacity: var(--disabled-opacity);
+      cursor: default;
+    }
+  }
+
+  &__drive-label {
+    color: var(--text-subtle);
+  }
+
+  &__browser {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.375rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
 
   &__trail {
     display: flex;
-    flex: none;
-    flex-wrap: wrap;
+    flex: 1;
     align-items: center;
-    padding: 0.4375rem 0.5625rem 0.125rem;
+    gap: 0.125rem;
+    min-width: 0;
+    overflow: hidden;
     color: var(--text-subtle);
     font-size: var(--text-xs);
   }
 
+  &__sep {
+    flex: none;
+    @include icon-size-xs;
+    color: var(--text-subtle);
+    opacity: 0.7;
+  }
+
   &__crumb {
     @include truncate;
-    max-width: 12rem;
-    padding: 0.125rem 0.25rem;
+    flex: 0 3 auto;
+    min-width: 2rem;
+    max-width: 7.5rem;
+    padding: 0.125rem 0.3125rem;
     border: 0;
     border-radius: var(--radius-xs);
     @include fade-bg(transparent);
     @include inherit-font;
     color: inherit;
     cursor: pointer;
-
-    & + &::before {
-      content: "\203a";
-      margin-right: 0.375rem;
-      color: var(--text-subtle);
-    }
 
     &:hover:not(:disabled) {
       color: var(--text);
@@ -314,26 +426,53 @@
     &:disabled {
       cursor: default;
     }
+
+    &--root,
+    &--ellipsis {
+      flex: none;
+      min-width: auto;
+    }
+
+    &--current {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: none;
+      color: var(--text);
+      font-weight: var(--font-semibold);
+      cursor: default;
+    }
   }
 
   &__list {
     @include app-scrollbar;
+    @include focus-ring-none;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
     min-height: 0;
-    padding: 0.125rem 0.375rem 0.375rem;
+    padding: 0.375rem;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  &__line {
-    display: flex;
-    align-items: center;
-    gap: 0.125rem;
-  }
-
   &__row {
-    @include nav-item("&--picked");
-    flex: 1;
-    min-width: 0;
+    @include nav-item;
+    flex: none;
+    color: var(--text);
+
+    .folder-picker__icon {
+      color: var(--text-muted);
+    }
+
+    &:hover:not(:disabled) .folder-picker__chevron {
+      color: var(--text-muted);
+      transform: translateX(1px);
+    }
+
+    &--source {
+      color: var(--text-muted);
+    }
 
     &:disabled {
       opacity: var(--disabled-opacity);
@@ -359,11 +498,86 @@
     @include tabular-nums;
   }
 
+  &__tag {
+    @include count-pill-muted(1.25rem);
+    flex: none;
+  }
+
+  &__chevron {
+    flex: none;
+    @include icon-size-sm;
+    color: var(--text-subtle);
+    opacity: 0.7;
+    transition:
+      color var(--transition),
+      transform var(--transition);
+  }
+
+  &__empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 1.5rem 1.25rem;
+    text-align: center;
+  }
+
+  &__empty-icon {
+    @include icon-size(var(--icon-size-lg));
+    color: var(--text-subtle);
+
+    &--error {
+      color: var(--danger);
+    }
+  }
+
+  &__empty-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--text-muted);
+  }
+
+  &__empty-hint {
+    margin: 0;
+    max-width: 20rem;
+    font-size: var(--text-xs);
+    --line: var(--leading-snug);
+    color: var(--text-subtle);
+  }
+
+  &__note {
+    margin: auto;
+    padding: 1rem;
+    font-size: var(--text-xs);
+    color: var(--text-subtle);
+  }
+
+  &__footer {
+    flex: none;
+    padding: 0.3125rem 0.375rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__new-trigger {
+    @include nav-item;
+    height: var(--control-height-xs);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+
+    .folder-picker__icon {
+      @include icon-size-sm;
+    }
+  }
+
   &__new {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
     gap: 0.375rem;
-    padding: 0.25rem 0.1875rem;
 
     .field__hint {
       grid-column: 1 / -1;
@@ -371,10 +585,36 @@
     }
   }
 
-  &__note {
-    margin: 0;
-    padding: 0.5rem 0.5625rem;
-    color: var(--text-muted);
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(22rem, 56vh);
+
+    &__places {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.375rem 0.5rem;
+      overflow-x: auto;
+      overflow-y: hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    &__section {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    &__section-title {
+      @include visually-hidden;
+    }
+
+    &__place {
+      flex: none;
+      width: auto;
+    }
   }
 }
 
