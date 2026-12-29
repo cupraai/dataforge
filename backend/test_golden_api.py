@@ -207,11 +207,6 @@ def _make_comfy_handler() -> Callable[[httpx.Request], httpx.Response]:
         path = request.url.path
         if path == "/system_stats":
             return httpx.Response(200, json={"system": {"os": "mock"}})
-        if path == "/internal/logs/raw":
-            return httpx.Response(
-                200,
-                json={"entries": [{"t": "2026-01-01T00:00:00Z", "m": "Golden ComfyUI ready\n"}]},
-            )
         if path.startswith("/object_info/"):
             class_type = path.removeprefix("/object_info/")
             if class_type not in classes:
@@ -1386,10 +1381,6 @@ class GoldenApiTests(unittest.TestCase):
                     "/api/automation/comfy-process/presets/{name}",
                     "/api/automation/comfy-process/presets/example_lanczos_2x",
                 ),
-                norm,
-            )
-            results["GET /api/automation/comfy-process/logs"] = self._json_entry(
-                get("/api/automation/comfy-process/logs", "/api/automation/comfy-process/logs"),
                 norm,
             )
 

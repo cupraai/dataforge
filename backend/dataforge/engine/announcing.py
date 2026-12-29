@@ -54,15 +54,24 @@ class JobAnnouncer:
         rules: OutcomeRulesMap,
         labels: Mapping[str, str] = _EMPTY_LABELS,
         notify: bool = True,
+        record_throttle: bool = True,
     ) -> None:
         status = str(snapshot.get("status") or "")
         published = self.published.get(job_id)
         previous_status = published[1] if published is not None else ""
 
-        self.published[job_id] = (monotonic(), status)
+        if record_throttle or published is None:
+            self.published[job_id] = (monotonic(), status)
         response = job_outcome.job_response(snapshot, rules=rules)
+        step_share = (
+            min(1.0, max(0.0, response.step / response.steps))
+            if response.status == "running" and response.step is not None and response.steps
+            else 0.0
+        )
         progress = (
-            min(1.0, max(0.0, response.processed / response.total)) if response.total > 0 else None
+            min(1.0, max(0.0, (response.processed + step_share) / response.total))
+            if response.total > 0
+            else None
         )
         self._events.publish(
             run_progress_payload(

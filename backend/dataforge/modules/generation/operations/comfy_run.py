@@ -35,7 +35,7 @@ from dataforge.engine.operation import (
     make_plan_file_entry,
 )
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
-from dataforge.engine.runner import ProgressCallback, ShouldCancel
+from dataforge.engine.runner import ProgressCallback, ShouldCancel, StepCallback
 from dataforge.engine.wire import OperationPlan
 from dataforge.modules.generation.candidates import staging_dir
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, MAX_COMFY_GENERATE_COUNT
@@ -137,6 +137,7 @@ def run_comfy_run_job(
     folder: Path,
     *,
     on_progress: ProgressCallback | None = None,
+    on_step: StepCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     preset: str = "",
     seed: int | None = None,
@@ -162,6 +163,7 @@ def run_comfy_run_job(
         return run_comfy_generate_job(
             folder,
             on_progress=on_progress,
+            on_step=on_step,
             should_cancel=should_cancel,
             preset=preset,
             seed=seed,
@@ -181,6 +183,7 @@ def run_comfy_run_job(
     return run_comfy_process_job(
         folder,
         on_progress=on_progress,
+        on_step=on_step,
         should_cancel=should_cancel,
         preset=preset,
         seed=seed,
@@ -484,6 +487,7 @@ def _run_comfy_run(
     raw = run_comfy_run_job(
         scope.folder,
         on_progress=ctx.on_progress,
+        on_step=ctx.on_step,
         should_cancel=ctx.should_cancel,
         preset=settings.preset,
         seed=settings.seed,

@@ -81,6 +81,51 @@ describe("estimateSeconds", () => {
     expect(estimateSeconds(history, { jobType: "watermark" }, 5, [], START)).toBeNull();
     expect(estimateSeconds(history, { jobType: "resize" }, 5, [unknown], START)).toBeNull();
   });
+
+  it("uses live ComfyUI step pace for a running job ahead even on its first item", () => {
+    const runningComfy = job({
+      id: "comfy-1",
+      job_type: "comfy_run",
+      workflow: "brand_new_preset",
+      generates: true,
+      status: "running",
+      processed: 0,
+      total: 2,
+      started_at: new Date(START - 20_000).toISOString(),
+      step: 5,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: new Date(START).toISOString(),
+    });
+
+    // 30s for this resize run (15 * 2s) + 30s left on item 1 + 40s for item 2 = 100s.
+    expect(estimateSeconds(history, { jobType: "resize" }, 15, [runningComfy], START)).toBe(100);
+  });
+
+  it("subtracts step progress from historical estimates on step 1 before pace is measured", () => {
+    const comfyHistory = [
+      ...history,
+      run(4, 400, 1, { job_type: "comfy_run", workflow: "upscale", generates: false }),
+    ];
+    const runningComfy = job({
+      id: "comfy-2",
+      job_type: "comfy_run",
+      workflow: "upscale",
+      generates: false,
+      status: "running",
+      processed: 0,
+      total: 2,
+      started_at: new Date(START - 10_000).toISOString(),
+      step: 5,
+      steps: 20,
+      seconds_per_step: null,
+    });
+
+    // 30s for resize + (2 - 0.25) * 100s = 205s.
+    expect(estimateSeconds(comfyHistory, { jobType: "resize" }, 15, [runningComfy], START)).toBe(
+      205,
+    );
+  });
 });
 
 describe("estimateLabel", () => {

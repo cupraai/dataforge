@@ -27,7 +27,13 @@ from dataforge.assets.probe.video_frames import (
 )
 from dataforge.assets.scan import get_media_type
 from dataforge.engine.operation import SlotAcquirer
-from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.runner import (
+    FileOutcome,
+    ProgressCallback,
+    ShouldCancel,
+    StepCallback,
+    run_media_job,
+)
 from dataforge.engine.scope import filter_media_list, list_folder_media
 from dataforge.modules.captions.files import read_caption
 from dataforge.modules.generation.candidates import (
@@ -45,6 +51,7 @@ from dataforge.modules.generation.candidates import (
     write_candidate_sidecar,
 )
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_PROCESS_EXTENSIONS
+from dataforge.modules.generation.generator import StepListener, step_listener
 from dataforge.modules.generation.references import (
     reference_files,
     upload_references,
@@ -62,6 +69,7 @@ from dataforge.platform.comfy.client import (
     upload_media,
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output
+from dataforge.platform.comfy.sampling_plan import sampling_plan
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
@@ -269,9 +277,9 @@ def _process_one(
     prompt_text: str | None,
     custom_values: dict[str, ComfyInputValue],
     reference_refs: Mapping[str, str],
-    client_id: str,
     should_cancel: ShouldCancel | None,
     acquire_slot: SlotAcquirer | None = None,
+    listen: StepListener | None = None,
     changes: Changes,
     run_id: str | None = None,
 ) -> Path:
@@ -289,18 +297,22 @@ def _process_one(
         reference_refs=reference_refs,
     )
 
+    # Fresh client id per file so a closing socket can never evict the next file's.
+    plan = sampling_plan(prompt, output_node=workflow.output_node)
+    client_id = uuid.uuid4().hex
     # Waiting on ComfyUI claims nothing; only staging the result claims the file.
     with acquire_slot("comfy") if acquire_slot is not None else nullcontext():
         if should_cancel and should_cancel():
             raise ComfyRunCancelled
-        prompt_id = submit_prompt(client, prompt, client_id=client_id)
-        ref = await_output(
-            client,
-            prompt_id,
-            output_node=workflow.output_node,
-            timeout=get_comfy_media_timeout(media_type),
-            should_cancel=should_cancel,
-        )
+        with listen(client_id, plan) if listen is not None else nullcontext():
+            prompt_id = submit_prompt(client, prompt, client_id=client_id)
+            ref = await_output(
+                client,
+                prompt_id,
+                output_node=workflow.output_node,
+                timeout=get_comfy_media_timeout(media_type),
+                should_cancel=should_cancel,
+            )
 
     suffix = Path(ref["filename"]).suffix.lower()
     if suffix not in COMFY_CANDIDATE_SUFFIXES:
@@ -367,6 +379,7 @@ def run_comfy_process_job(
     folder: Path,
     *,
     on_progress: ProgressCallback | None = None,
+    on_step: StepCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     preset: str = "",
     seed: int | None = None,
@@ -396,9 +409,9 @@ def run_comfy_process_job(
 
     stats: dict[str, int] = {"total": len(media_files)}
     job_tag = uuid.uuid4().hex[:8]
-    client_id = uuid.uuid4().hex
 
     client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS, settings=app_settings)
+    listen = step_listener(on_step, settings=app_settings)
     counter = {"index": 0}
     # Empty means run the graph as saved.
     typed_prompt = prompt_text.strip()
@@ -421,9 +434,9 @@ def run_comfy_process_job(
                 prompt_text=prompt,
                 custom_values=custom_values,
                 reference_refs=reference_refs,
-                client_id=client_id,
                 should_cancel=should_cancel,
                 acquire_slot=acquire_slot,
+                listen=listen,
                 changes=changes,
                 run_id=run_id,
             )

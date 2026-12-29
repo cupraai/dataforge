@@ -20,6 +20,8 @@ import {
   queuedFolderJobs,
   queueSpot,
   selectFolderJob,
+  stepRemainingSeconds,
+  stepShare,
   updateJobTimingTracker,
   upsertJob,
 } from "./jobs";
@@ -100,6 +102,37 @@ describe("progressPercent", () => {
   it("reflects partial progress for failed jobs", () => {
     const job = makeJob({ status: "failed", processed: 2, total: 8 });
     expect(progressPercent(job)).toBe(25);
+  });
+
+  it("includes live ComfyUI step share while a job is running", () => {
+    expect(
+      progressPercent(makeJob({ status: "running", processed: 0, total: 1, step: 10, steps: 20 })),
+    ).toBe(50);
+    expect(
+      progressPercent(makeJob({ status: "running", processed: 1, total: 4, step: 10, steps: 20 })),
+    ).toBe(38);
+    expect(
+      progressPercent(
+        makeJob({ status: "cancelled", processed: 1, total: 4, step: 10, steps: 20 }),
+      ),
+    ).toBe(25);
+  });
+});
+
+describe("step progress helpers", () => {
+  it("computes clamped share and smooth inter-step countdown without dropping past full steps", () => {
+    expect(stepShare({ step: null, steps: 20 })).toBeNull();
+    expect(stepShare({ step: 5, steps: 20 })).toBe(0.25);
+    expect(stepShare({ step: 25, steps: 20 })).toBe(1);
+
+    const updatedAt = "2026-01-01T12:00:10.000Z";
+    const base = { step: 5, steps: 20, seconds_per_step: 2, step_updated_at: updatedAt };
+    expect(stepRemainingSeconds(base, Date.parse(updatedAt))).toBe(30);
+    expect(stepRemainingSeconds(base, Date.parse("2026-01-01T12:00:11.000Z"))).toBe(29);
+    // Clamps to 1 step duration if the next step stalls so remaining never falsely hits zero.
+    expect(stepRemainingSeconds(base, Date.parse("2026-01-01T12:00:25.000Z"))).toBe(28);
+    expect(stepRemainingSeconds({ ...base, step: 20 }, Date.parse(updatedAt))).toBe(0);
+    expect(stepRemainingSeconds({ step: 1, steps: 20, seconds_per_step: null })).toBeNull();
   });
 });
 
@@ -284,6 +317,114 @@ describe("remaining time", () => {
     expect(
       jobRemainingTimeLabel(makeJob({ status: "completed", processed: 10, total: 10 })),
     ).toBeNull();
+  });
+
+  it("estimates single-item and first-item ComfyUI runs from live WebSocket step pace", () => {
+    const updatedAt = "2026-01-01T12:00:30.000Z";
+    const single = makeJob({
+      job_type: "comfy_run",
+      generates: true,
+      processed: 0,
+      total: 1,
+      started_at: "2026-01-01T12:00:00.000Z",
+      step: 2,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: updatedAt,
+    });
+    expect(jobRemainingSeconds(single, Date.parse(updatedAt))).toBe(36);
+    expect(jobRemainingTimeLabel(single, Date.parse("2026-01-01T12:00:31.000Z"))).toBe("~35s left");
+
+    // On step 1 before pace is measured, stays in Estimating instead of counting model load.
+    expect(
+      jobRemainingTimeLabel(
+        makeJob({ ...single, step: 1, seconds_per_step: null }),
+        Date.parse(updatedAt),
+      ),
+    ).toBe("Estimating...");
+
+    // Multi-item batch on item 1 projects the remaining 4 items at steps * seconds_per_step.
+    const batch = makeJob({ ...single, total: 5 });
+    expect(jobRemainingSeconds(batch, Date.parse(updatedAt))).toBe(36 + 4 * 40);
+  });
+
+  it("counts down smoothly during items 2..N without inflating upward between steps", () => {
+    const job = makeJob({
+      job_type: "comfy_run",
+      generates: true,
+      processed: 1,
+      total: 5,
+      stats: { success: 1 },
+      started_at: "2026-01-01T12:00:00.000Z",
+      step: 10,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: "2026-01-01T12:01:30.000Z",
+    });
+
+    // 90s elapsed across 1.5 effective items => 60s/item => 30s left on item 2 + 3 * 60s = 210s.
+    const atStep = jobRemainingSeconds(job, Date.parse("2026-01-01T12:01:30.000Z"));
+    const oneSecLater = jobRemainingSeconds(job, Date.parse("2026-01-01T12:01:31.000Z"));
+    expect(atStep).toBe(210);
+    expect(oneSecLater).toBe(209);
+  });
+
+  it("keeps live step pace as a floor when an earlier item failed quickly", () => {
+    const job = makeJob({
+      job_type: "comfy_run",
+      processed: 1,
+      total: 3,
+      stats: { comfy_error: 1 },
+      started_at: "2026-01-01T12:00:00.000Z",
+      step: 2,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: "2026-01-01T12:00:06.000Z",
+    });
+
+    // Current item has 36s left + 1 future item at 40s = 76s, not dragged down by the 2s failure.
+    expect(jobRemainingSeconds(job, Date.parse("2026-01-01T12:00:06.000Z"))).toBe(76);
+  });
+
+  it("uses pass-aware remaining and item durations for different-speed multi-pass workflows", () => {
+    // Pass 1 = 20 steps @ 0.5s (10s), Pass 2 = 10 steps @ 3.0s (30s) -> total 30 steps, 40s/item.
+    // On item 1 pass 2 step 2 (22/30), remaining is 24s and each future item is 40s (not 90s).
+    const item1 = makeJob({
+      job_type: "comfy_run",
+      processed: 0,
+      total: 3,
+      started_at: "2026-01-01T12:00:00.000Z",
+      step: 22,
+      steps: 30,
+      seconds_per_step: 3.0,
+      step_updated_at: "2026-01-01T12:00:16.000Z",
+      step_remaining_seconds: 24.0,
+      step_item_seconds: 40.0,
+    });
+    expect(jobRemainingSeconds(item1, Date.parse("2026-01-01T12:00:16.000Z"))).toBe(104);
+    // Smoothly ticks down 2s during the 3s step in flight.
+    expect(jobRemainingSeconds(item1, Date.parse("2026-01-01T12:00:18.000Z"))).toBe(102);
+
+    // Slow-then-fast on item 2: Pass 1 = 40 steps @ 2s (80s), Pass 2 = 40 steps @ 0.25s (10s),
+    // plus 4s overhead (94s/item). At item 2 pass 1 step 20 (step 20/80, 40s into item 2):
+    // timeShare = 40/90 -> wallSlowRate ~= 92.8s -> ~52s left on item 2 + 1 * 93s ~= 145s
+    // (rather than naive 60 * 2s + 80 * 2s = 280s).
+    const item2 = makeJob({
+      job_type: "comfy_run",
+      processed: 1,
+      total: 3,
+      stats: { success: 1 },
+      started_at: "2026-01-01T12:00:00.000Z",
+      step: 20,
+      steps: 80,
+      seconds_per_step: 2.0,
+      step_updated_at: "2026-01-01T12:02:14.000Z",
+      step_remaining_seconds: 50.0,
+      step_item_seconds: 90.0,
+    });
+    const remaining = jobRemainingSeconds(item2, Date.parse("2026-01-01T12:02:14.000Z"));
+    expect(remaining).toBeGreaterThanOrEqual(140);
+    expect(remaining).toBeLessThanOrEqual(150);
   });
 });
 

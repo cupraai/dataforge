@@ -68,6 +68,17 @@ class JobResponse(BaseModel):
     processed: int
     current_file: str | None = None
     current_name: str | None = None
+    #: Live step progress within the active item (e.g. ComfyUI sampling); null outside sampling.
+    step: int | None = None
+    steps: int | None = None
+    #: Measured seconds per step for the active pass; null until two steps have been observed.
+    seconds_per_step: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    #: UTC ISO timestamp of the latest step update, for smoothing countdowns between steps.
+    step_updated_at: str | None = None
+    #: Estimated remaining sampling seconds for the active item across active and upcoming passes.
+    step_remaining_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    #: Estimated total sampling seconds for one full item across all passes.
+    step_item_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     stats: dict[str, int] = Field(default_factory=dict)
     error: str | None = None
     #: ``status`` once stats are weighed: a completed job holding API errors reads as failed.

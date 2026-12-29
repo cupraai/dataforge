@@ -292,6 +292,7 @@
             "job_type": "check_caption_rules",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {},
             "started_at": "<timestamp>",
             "stats": {
@@ -304,6 +305,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": false,
@@ -326,6 +332,7 @@
             "job_type": "replace_captions",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {
               "backup": false,
               "case_sensitive": false,
@@ -348,6 +355,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": true,
@@ -370,6 +382,7 @@
             "job_type": "set_captions",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {
               "caption": "Golden fallback caption.",
               "caption_format": "text",
@@ -387,6 +400,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": true,
@@ -409,6 +427,7 @@
             "job_type": "backup_captions",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {},
             "started_at": "<timestamp>",
             "stats": {
@@ -420,6 +439,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": false,
@@ -449,6 +473,7 @@
         "job_type": "check_caption_rules",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {},
         "started_at": "<timestamp>",
         "stats": {
@@ -461,6 +486,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": false,
@@ -486,6 +516,7 @@
         "job_type": "set_captions",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption": "Golden fallback caption.",
           "caption_format": "text",
@@ -503,6 +534,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": true,
@@ -599,6 +635,7 @@
         "job_type": "set_captions",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption": "Golden fallback caption.",
           "caption_format": "text",
@@ -616,6 +653,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": true,
@@ -657,6 +699,7 @@
         "job_type": "auto_caption",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption_audio": false,
           "caption_format": "text",
@@ -683,6 +726,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": "off",
         "total": 1,
         "undoable": true,
@@ -708,6 +756,7 @@
         "job_type": "backup_captions",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {},
         "started_at": "<timestamp>",
         "stats": {
@@ -719,6 +768,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": false,
@@ -744,6 +798,7 @@
         "job_type": "check_caption_rules",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {},
         "started_at": "<timestamp>",
         "stats": {
@@ -756,6 +811,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": false,
@@ -781,6 +841,7 @@
         "job_type": "edit_captions",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "backup": false,
           "instruction": "Condense into one sentence.",
@@ -805,6 +866,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": "off",
         "total": 1,
         "undoable": true,
@@ -830,6 +896,7 @@
         "job_type": "replace_captions",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "backup": false,
           "case_sensitive": false,
@@ -852,6 +919,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": true,
@@ -877,6 +949,7 @@
         "job_type": "restore_captions",
         "processed": 5,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {},
         "started_at": "<timestamp>",
         "stats": {
@@ -888,6 +961,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 5,
         "undoable": true,
@@ -913,6 +991,7 @@
         "job_type": "set_captions",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption": "Golden fallback caption.",
           "caption_format": "text",
@@ -930,6 +1009,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": true,
@@ -955,6 +1039,7 @@
         "job_type": "verify_captions",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "instruction": "",
           "preserve_thinking": true,
@@ -975,6 +1060,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": "off",
         "total": 1,
         "undoable": false,
@@ -1036,6 +1126,7 @@
         "job_type": "find_duplicates",
         "processed": 7,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "threshold": "near"
         },
@@ -1050,6 +1141,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 7,
         "undoable": false,
@@ -1465,6 +1561,7 @@
         "job_type": "batch_rename",
         "processed": 2,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "start_number": 1,
           "stem": "item"
@@ -1477,6 +1574,11 @@
           "total": 2
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 2,
         "undoable": false,
@@ -1559,6 +1661,7 @@
         "job_type": "auto_adjust",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "replace_adjustments": false,
           "reset_adjustments": false
@@ -1578,6 +1681,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1603,6 +1711,7 @@
         "job_type": "check_quality",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "fps": 24,
           "max_seconds": 10.0,
@@ -1621,6 +1730,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1646,6 +1760,7 @@
         "job_type": "comfy_run",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption_from_prompt": false,
           "count": 1,
@@ -1666,6 +1781,11 @@
           "total": 1
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1691,6 +1811,7 @@
         "job_type": "comfy_run",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "caption_from_prompt": false,
           "count": 1,
@@ -1711,6 +1832,11 @@
           "total": 1
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1736,6 +1862,7 @@
         "job_type": "resize",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "frame_rate": null,
           "megapixels": 0.1,
@@ -1758,6 +1885,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1783,6 +1915,7 @@
         "job_type": "split_video",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "frame_rate": null,
           "interval_seconds": 0.75,
@@ -1804,6 +1937,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1829,6 +1967,7 @@
         "job_type": "strip_metadata",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {},
         "started_at": "<timestamp>",
         "stats": {
@@ -1843,6 +1982,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1868,6 +2012,7 @@
         "job_type": "trim_video",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "keep": "start",
           "max_seconds": 1.0,
@@ -1885,6 +2030,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -1910,6 +2060,7 @@
         "job_type": "watermark",
         "processed": 1,
         "revision": "<job-revision>",
+        "seconds_per_step": null,
         "settings": {
           "image_enabled": true,
           "image_opacity": 100,
@@ -1935,6 +2086,11 @@
           "write_error": 0
         },
         "status": "completed",
+        "step": null,
+        "step_item_seconds": null,
+        "step_remaining_seconds": null,
+        "step_updated_at": null,
+        "steps": null,
         "thinking": null,
         "total": 1,
         "undoable": false,
@@ -2294,6 +2450,7 @@
             "job_type": "set_captions",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {
               "caption": "Flow caption.",
               "caption_format": "text",
@@ -2311,6 +2468,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": true,
@@ -2339,6 +2501,7 @@
             "job_type": "check_caption_rules",
             "processed": 7,
             "revision": "<job-revision>",
+            "seconds_per_step": null,
             "settings": {},
             "started_at": "<timestamp>",
             "stats": {
@@ -2351,6 +2514,11 @@
               "write_error": 0
             },
             "status": "completed",
+            "step": null,
+            "step_item_seconds": null,
+            "step_remaining_seconds": null,
+            "step_updated_at": null,
+            "steps": null,
             "thinking": null,
             "total": 7,
             "undoable": false,

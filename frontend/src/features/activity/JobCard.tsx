@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ComfyProcessLog } from "@/entities/comfy/ui/ComfyProcessLog";
 import { jobResultsQueryOptions } from "@/features/activity/useJobFileResults";
 import { useJobTimeLabel } from "@/features/activity/useJobTimeLabel";
 import { openableCardProps } from "@/features/activity/cardClick";
@@ -23,6 +22,7 @@ import {
   jobIcon,
   jobTypeLabel,
   jobWarningMessage,
+  stepShare,
   workflowRunLabel,
   type QueueSpot,
 } from "@/entities/operation/jobs";
@@ -104,6 +104,13 @@ export function JobCard({
   const timeLabel = useJobTimeLabel(job);
   const state = jobState(job);
   const mix = jobMix(job);
+  const share = running ? stepShare(job) : null;
+  const hasSteps = share !== null && job.step != null && job.steps != null && job.steps > 0;
+  const stepLabel = hasSteps
+    ? job.step! >= job.steps!
+      ? "Finishing..."
+      : `Step ${formatCount(job.step!)} of ${formatCount(job.steps!)}`
+    : null;
   const failedCount = active ? 0 : failedCountFromStats(job.stats);
   const when = jobWhenLabel(job, nowMs);
   const elapsed = jobElapsedSeconds(job);
@@ -155,9 +162,13 @@ export function JobCard({
         <JobStrip
           mix={mix}
           live={running}
+          activeProgress={share}
+          valueText={stepLabel ?? undefined}
           label={running ? `Progress for ${folderLabel}` : `Files of ${label}`}
         />
       )}
+
+      {stepLabel && <p className="job-card__step">{stepLabel}</p>}
 
       <div className="job-card__meta">
         <div className="job-card__copy">
@@ -272,7 +283,6 @@ export function JobCard({
         </div>
       )}
 
-      <ComfyProcessLog job={job} />
       {!active && (
         <div id={filesId} hidden={!filesOpen}>
           {filesOpen && <JobFileResults job={job} onOpenItem={onOpenItem} />}

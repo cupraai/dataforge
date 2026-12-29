@@ -166,13 +166,6 @@ class ComfyPresetSummary(BaseModel):
     references: list[ComfyPresetReference] = Field(default_factory=list)
 
 
-class ComfyLogsResponse(BaseModel):
-    """ComfyUI's recent console output; a stopped or too-old ComfyUI is not an error here."""
-
-    lines: list[str] = Field(default_factory=list)
-    available: bool = False
-
-
 class ComfyPresetTextResponse(BaseModel):
     name: str
     #: Not named ``json``: that shadows pydantic's BaseModel.

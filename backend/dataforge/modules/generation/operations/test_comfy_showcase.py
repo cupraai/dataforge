@@ -691,6 +691,42 @@ class RunTests(unittest.TestCase):
                 ["first", "a lighthouse at dusk"],
             )
 
+    def test_websocket_step_progress_reaches_on_step(self) -> None:
+        from contextlib import contextmanager
+
+        from dataforge.engine.runner import StepSnapshot
+        from dataforge.platform.comfy.progress import StepProgress
+
+        seen: list[StepSnapshot] = []
+
+        @contextmanager
+        def fake_watch(_client_id: str, on_progress, **_kwargs):
+            on_progress(StepProgress(1, 16, None, "2026-01-01T00:00:01Z"))
+            on_progress(StepProgress(2, 16, 2.0, "2026-01-01T00:00:03Z", 28.0, 32.0))
+            yield
+
+        with (
+            ShowcaseWorkspace() as workspace,
+            patch("dataforge.modules.generation.generator.watch_step_progress", fake_watch),
+        ):
+            result = run_with(
+                showcase_handler(),
+                workspace.folder,
+                preset="showcase",
+                subject_loras=[SUBJECT],
+                items=[item("first")],
+                on_step=seen.append,
+            )
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertEqual(
+            seen,
+            [
+                StepSnapshot(1, 16, None, "2026-01-01T00:00:01Z", None, None),
+                StepSnapshot(2, 16, 2.0, "2026-01-01T00:00:03Z", 28.0, 32.0),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

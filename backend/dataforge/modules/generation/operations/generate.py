@@ -10,7 +10,7 @@ import httpx
 from dataforge.assets.changes import Changes
 from dataforge.assets.numbered_files import NumberedNames
 from dataforge.engine.operation import SlotAcquirer
-from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
+from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel, StepCallback
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
 from dataforge.modules.generation.generator import (
     LOADABLE_EXTENSIONS,
@@ -21,6 +21,7 @@ from dataforge.modules.generation.generator import (
     caption_text_for,
     name_prefix_for,
     refuse_staging_folder,
+    step_listener,
     validate_name_prefix,
 )
 from dataforge.modules.generation.prompts.extract import load_embedded_generation
@@ -174,6 +175,7 @@ def run_comfy_generate_job(
     folder: Path,
     *,
     on_progress: ProgressCallback | None = None,
+    on_step: StepCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     preset: str = "",
     seed: int | None = None,
@@ -215,6 +217,7 @@ def run_comfy_generate_job(
         acquire_slot=acquire_slot,
         changes=changes,
         run_id=run_id,
+        listen=step_listener(on_step, settings=app_settings),
     )
     custom_values = resolve_custom_inputs(workflow, inputs or {})
     caption_text = caption_text_for(workflow, prompt_text) if caption_from_prompt else None

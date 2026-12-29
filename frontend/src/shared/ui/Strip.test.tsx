@@ -89,4 +89,50 @@ describe("Strip", () => {
     fireEvent.pointerLeave(strip);
     expect(container.querySelector(".strip__tip")).toBeNull();
   });
+
+  it("paints partial fill inside a solid uncompleted tick", () => {
+    const fillRect = vi.fn<CanvasRenderingContext2D["fillRect"]>();
+    const context = {
+      setTransform: vi.fn<() => void>(),
+      clearRect: vi.fn<() => void>(),
+      beginPath: vi.fn<() => void>(),
+      rect: vi.fn<() => void>(),
+      fill: vi.fn<() => void>(),
+      save: vi.fn<() => void>(),
+      clip: vi.fn<() => void>(),
+      restore: vi.fn<() => void>(),
+      fillRect,
+      fillStyle: "",
+    } as unknown as CanvasRenderingContext2D;
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 6 }));
+
+    try {
+      render(
+        <Strip
+          items={[0, 1]}
+          tick={(index) =>
+            index === 0
+              ? { height: 1, tone: "run" }
+              : { height: 1, tone: "dim", fill: 0.5, fillTone: "run" }
+          }
+          height={6}
+          solid
+          showTooltip={false}
+          label="Job progress"
+        />,
+      );
+
+      expect(fillRect).toHaveBeenCalledTimes(1);
+      const [, , fillWidth, fillHeight] = fillRect.mock.calls[0];
+      expect(fillHeight).toBe(6);
+      // Half of one 98px-wide segment in a 200px bar (slot 100px minus 2px gap).
+      expect(fillWidth).toBeCloseTo(49, 0);
+    } finally {
+      getContext.mockRestore();
+      rectSpy.mockRestore();
+    }
+  });
 });

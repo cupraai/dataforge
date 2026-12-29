@@ -480,7 +480,7 @@ class ImageFillRequest(BaseModel):
         return self
 
 
-class ImageFillOperationResponse(BaseModel):
+class ImageFillOperationResponse(_FiniteModel):
     """One generation. Operations live in memory: after a restart the id answers 404."""
 
     id: str
@@ -490,6 +490,15 @@ class ImageFillOperationResponse(BaseModel):
     error: str | None = None
     #: Set once it succeeded; keep it by adding it to the draft's fills.
     fill: ImageFill | None = None
+    #: What ComfyUI's progress stands at; null until it samples.
+    step: int | None = None
+    steps: int | None = None
+    #: Measured seconds per step for the active pass; null until two steps have been observed.
+    seconds_per_step: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    #: UTC ISO timestamp of the latest step update, for smoothing countdowns between steps.
+    step_updated_at: str | None = None
+    #: Estimated remaining sampling seconds at ``step_updated_at`` across active and upcoming passes.
+    step_remaining_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
 class FillPresetState(BaseModel):

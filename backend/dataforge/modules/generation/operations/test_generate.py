@@ -699,6 +699,75 @@ class RunJobTests(unittest.TestCase):
         self.assertEqual(result["processed"], 0)
         self.assertEqual(submitted, [])
 
+    def test_websocket_step_progress_reaches_on_step(self) -> None:
+        from contextlib import contextmanager
+
+        from dataforge.engine.runner import StepSnapshot
+        from dataforge.platform.comfy.progress import StepProgress
+
+        seen: list[StepSnapshot] = []
+        plans: list[object] = []
+
+        @contextmanager
+        def fake_watch(_client_id: str, on_progress, **kwargs):
+            plans.append(kwargs.get("plan"))
+            on_progress(StepProgress(1, 20, None, "2026-01-01T00:00:01Z"))
+            on_progress(StepProgress(2, 20, 1.25, "2026-01-01T00:00:02.25Z", 22.5, 25.0))
+            yield
+
+        with (
+            Workspace() as workspace,
+            patch("dataforge.modules.generation.generator.watch_step_progress", fake_watch),
+        ):
+            result = run_with(
+                comfy_handler(),
+                workspace.folder,
+                count=1,
+                on_step=seen.append,
+            )
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertEqual(len(plans), 1)
+        self.assertIsNotNone(plans[0])
+        self.assertEqual(
+            seen,
+            [
+                StepSnapshot(1, 20, None, "2026-01-01T00:00:01Z", None, None),
+                StepSnapshot(2, 20, 1.25, "2026-01-01T00:00:02.25Z", 22.5, 25.0),
+            ],
+        )
+
+    def test_each_generation_uses_its_own_client_id_and_shares_step_session(self) -> None:
+        from contextlib import contextmanager
+
+        watched_ids: list[str] = []
+        sessions: list[object] = []
+        prompt_ids: list[str] = []
+        base = comfy_handler()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                prompt_ids.append(json.loads(request.content)["client_id"])
+            return base(request)
+
+        @contextmanager
+        def fake_watch(client_id: str, _on_progress, **kwargs):
+            watched_ids.append(client_id)
+            sessions.append(kwargs.get("session"))
+            yield
+
+        with (
+            Workspace() as workspace,
+            patch("dataforge.modules.generation.generator.watch_step_progress", fake_watch),
+        ):
+            result = run_with(handler, workspace.folder, count=2, on_step=lambda _snap: None)
+
+        self.assertEqual(result["stats"]["success"], 2)
+        self.assertEqual(watched_ids, prompt_ids)
+        self.assertEqual(len(set(watched_ids)), 2)
+        self.assertIsNotNone(sessions[0])
+        self.assertIs(sessions[0], sessions[1])
+
 
 def _embedded_graph() -> dict:
     graph = json.loads(json.dumps(GENERATE_WORKFLOW))

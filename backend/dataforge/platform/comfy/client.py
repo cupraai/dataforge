@@ -11,7 +11,6 @@ from urllib.parse import quote
 
 import httpx
 
-from dataforge.platform.comfy.logs import LOG_TAIL_LINES, assemble_log_lines
 from dataforge.platform.comfy.settings import get_comfy_base_url
 from dataforge.platform.settings import EffectiveSettings
 
@@ -27,9 +26,6 @@ MAX_COMFY_JSON_BYTES = 16 * 1024 * 1024
 
 # ComfyUI has no delete-input endpoint.
 COMFY_INPUT_SUBFOLDER = "dataforge"
-
-# Internal and unversioned.
-COMFY_LOGS_PATH = "/internal/logs/raw"
 
 _TERMINAL_STATUS_STRINGS = frozenset({"success", "error"})
 
@@ -387,33 +383,6 @@ def fetch_lora_names(client: httpx.Client) -> list[str] | None:
     """As ComfyUI names them, subfolder included; None when its LoRA loader is missing."""
     info = fetch_node_info(client, _LORA_LIST_CLASS)
     return None if info is None else combo_options(info, "lora_name")
-
-
-def fetch_raw_log_entries(client: httpx.Client) -> list[dict[str, Any]]:
-    """Oldest first; ComfyUI bounds the window."""
-    try:
-        response = client.get(COMFY_LOGS_PATH, timeout=COMFY_REQUEST_TIMEOUT_SECONDS)
-        response.raise_for_status()
-    except httpx.HTTPError as error:
-        raise ComfyUnavailableError(str(error)) from error
-    payload = _parse_json_response(response, "log")
-
-    entries = payload.get("entries") if isinstance(payload, dict) else None
-    if not isinstance(entries, list):
-        return []
-
-    return [entry for entry in entries if isinstance(entry, dict)]
-
-
-def read_log_lines(*, limit: int = LOG_TAIL_LINES, settings: EffectiveSettings) -> list[str] | None:
-    """None when unreadable; an empty list when nothing was written."""
-    try:
-        with open_comfy_client(COMFY_REQUEST_TIMEOUT_SECONDS, settings=settings) as client:
-            entries = fetch_raw_log_entries(client)
-    except ComfyError:
-        return None
-
-    return assemble_log_lines(entries, limit=limit)
 
 
 def probe_available(settings: EffectiveSettings) -> bool:

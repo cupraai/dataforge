@@ -1420,6 +1420,97 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "generates new files"):
                 manager.start_chain(root, [("strip_metadata", EmptyJobSettings(), "stop")], "Gen")
 
+    def test_on_step_publishes_live_progress_without_touching_sqlite_or_thinning_progress(
+        self,
+    ) -> None:
+        catalog = create_catalog()
+        manager = _new_manager(catalog=catalog)
+        step_seen = threading.Event()
+        release = threading.Event()
+        events: list[dict[str, object]] = []
+        save_calls: list[int] = []
+        real_publish = manager._events.publish
+        real_save = manager._store.save_job
+
+        def capture_publish(payload: dict[str, object]) -> None:
+            events.append(payload)
+            real_publish(payload)
+
+        def capture_save(snapshot: dict[str, object]) -> None:
+            save_calls.append(int(snapshot.get("processed") or 0))
+            real_save(snapshot)
+
+        def run_with_steps(
+            ctx: RunContext, _scope: Scope, _settings: EmptyJobSettings, _prepared: object
+        ) -> RunResult:
+            from dataforge.engine.runner import StepSnapshot
+
+            assert ctx.on_progress is not None
+            assert ctx.on_step is not None
+            ctx.on_progress(str(_scope.folder / "a.png"), "a.png", 0, 2, {"total": 2})
+            ctx.on_step(
+                StepSnapshot(
+                    step=5,
+                    steps=20,
+                    seconds_per_step=1.5,
+                    updated_at="2026-01-01T12:00:10Z",
+                    remaining_seconds=22.5,
+                    item_seconds=30.0,
+                )
+            )
+            step_seen.set()
+            release.wait(5)
+            # Item finishes immediately after a step event; on_progress must not be thinned.
+            ctx.on_progress(str(_scope.folder / "a.png"), "a.png", 1, 2, {"total": 2, "success": 1})
+            return RunResult(total=2, processed=2, stats={"total": 2, "success": 2}, results=[])
+
+        op = replace(catalog.get("strip_metadata"), prepare=None, run=run_with_steps)
+        with (
+            TempMediaFolder() as root,
+            patch.object(catalog, "get", return_value=op),
+            patch.object(catalog, "maybe_get", return_value=op),
+            patch.object(manager._events, "publish", capture_publish),
+            patch.object(manager._store, "save_job", capture_save),
+        ):
+            handle = manager.start("strip_metadata", Scope(folder=root), EmptyJobSettings())
+            self.assertTrue(step_seen.wait(5))
+
+            live = manager.get_job(handle.id)
+            assert live is not None
+            self.assertEqual((live.step, live.steps, live.seconds_per_step), (5, 20, 1.5))
+            self.assertEqual(live.step_updated_at, "2026-01-01T12:00:10Z")
+            self.assertEqual((live.step_remaining_seconds, live.step_item_seconds), (22.5, 30.0))
+            listed = [j for j in manager.list_jobs() if j.id == handle.id]
+            self.assertEqual(len(listed), 1)
+            self.assertEqual((listed[0].step, listed[0].steps), (5, 20))
+            saves_before_release = len(save_calls)
+
+            release.set()
+            self.assertEqual(self._wait_for_terminal(manager, handle.id), "completed")
+
+            finished = manager.get_job(handle.id)
+            assert finished is not None
+            self.assertIsNone(finished.step)
+            self.assertIsNone(finished.steps)
+            self.assertIsNone(finished.seconds_per_step)
+            self.assertIsNone(finished.step_updated_at)
+            self.assertIsNone(finished.step_remaining_seconds)
+            self.assertIsNone(finished.step_item_seconds)
+
+        step_frames = [
+            e
+            for e in events
+            if e.get("type") == "run_progress"
+            and isinstance(e.get("job"), dict)
+            and e["job"].get("step") == 5
+        ]
+        self.assertEqual(len(step_frames), 1)
+        # 0 completed + 5/20 of item 1 out of 2 total items = 0.125.
+        self.assertAlmostEqual(float(step_frames[0]["progress"]), 0.125)
+        self.assertEqual(step_frames[0]["job"]["seconds_per_step"], 1.5)
+        # Step frame itself did not write SQLite, while item-1 progress after it did.
+        self.assertIn(1, save_calls[saves_before_release:])
+
 
 if __name__ == "__main__":
     unittest.main()

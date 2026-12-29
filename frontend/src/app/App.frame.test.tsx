@@ -220,4 +220,26 @@ describe("App: frame, tab routes, status bar, and activity", () => {
     await user.click(within(activity).getByRole("tab", { name: /^Training/ }));
     expect(await within(activity).findByText("alpine_v2")).toBeInTheDocument();
   });
+
+  it("shows live ComfyUI step progress in the status bar for a single-item run", async () => {
+    const running = job({
+      id: "comfy-single",
+      job_type: "comfy_run",
+      generates: true,
+      status: "running",
+      total: 1,
+      processed: 0,
+      step: 8,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: "2026-01-01T12:00:00.000Z",
+    });
+    installMockBackend({ jobs: [running] });
+    renderApp();
+
+    const status = await screen.findByRole("contentinfo", { name: "Status" });
+    expect(await within(status).findByText("Step 8 / 20")).toBeInTheDocument();
+    const bar = status.querySelector(".status-bar__job-bar");
+    expect(bar).toHaveStyle("--status-progress: 40%");
+  });
 });

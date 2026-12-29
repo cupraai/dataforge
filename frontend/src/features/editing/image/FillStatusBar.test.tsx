@@ -81,4 +81,79 @@ describe("FillStatusBar", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("generate again");
   });
+
+  it("shows live step progress, a progress bar, and a ticking time estimate", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse("2026-01-01T12:00:10.000Z"));
+    const { bar, rerenderWith } = renderBar({
+      generating: true,
+      progress: "running",
+      canPaint: false,
+      step: 1,
+      steps: 30,
+      secondsPerStep: null,
+      stepUpdatedAt: "2026-01-01T12:00:10.000Z",
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Step 1 of 30");
+    const progress = screen.getByRole("progressbar", { name: "Generative fill progress" });
+    expect(progress).toHaveAttribute("aria-valuenow", "3");
+
+    // Before step pace is measured, falls back to the elapsed stopwatch.
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("0:02");
+
+    // Once step pace arrives, displays remaining time and counts down smoothly each second.
+    rerenderWith(
+      makeFillControls({
+        generating: true,
+        progress: "running",
+        canPaint: false,
+        step: 10,
+        steps: 30,
+        secondsPerStep: 1.5,
+        stepUpdatedAt: "2026-01-01T12:00:12.000Z",
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Step 10 of 30");
+    expect(progress).toHaveAttribute("aria-valuenow", "33");
+    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("~30s left");
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("~29s left");
+
+    // Multi-pass explicit remaining seconds overrides naive (steps - step) * secondsPerStep.
+    rerenderWith(
+      makeFillControls({
+        generating: true,
+        progress: "running",
+        canPaint: false,
+        step: 10,
+        steps: 30,
+        secondsPerStep: 0.5,
+        stepUpdatedAt: "2026-01-01T12:00:13.000Z",
+        stepRemainingSeconds: 35,
+      }),
+    );
+    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("~35s left");
+
+    // Final sampling step switches to Finishing... while decoding/downloading.
+    rerenderWith(
+      makeFillControls({
+        generating: true,
+        progress: "running",
+        canPaint: false,
+        step: 30,
+        steps: 30,
+        secondsPerStep: 1.5,
+        stepUpdatedAt: "2026-01-01T12:00:42.000Z",
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Finishing...");
+    expect(progress).toHaveAttribute("aria-valuenow", "100");
+  });
 });

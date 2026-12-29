@@ -2,7 +2,9 @@ import {
   formatDuration,
   isActiveJobStatus,
   jobElapsedSeconds,
+  jobRemainingSeconds,
   parseJobTimestamp,
+  stepShare,
 } from "@/entities/operation/jobs";
 import type { Job, JobType } from "@/shared/types";
 
@@ -46,7 +48,12 @@ export function secondsPerFile(jobs: readonly Job[], key: EstimateKey): number |
 
 /** What is left of a job ahead in the queue; null when nothing says how fast it goes. */
 function remainingSeconds(job: Job, jobs: readonly Job[], nowMs: number): number | null {
-  const left = Math.max(0, job.total - job.processed);
+  const share = job.status === "running" ? stepShare(job) : null;
+  if (share !== null) {
+    const live = jobRemainingSeconds(job, nowMs);
+    if (live !== null) return live;
+  }
+  const left = Math.max(0, job.total - job.processed - (share ?? 0));
   const startedMs = parseJobTimestamp(job.started_at);
   // A running job's own pace beats history once it has done a file.
   if (job.status === "running" && startedMs !== null && job.processed > 0) {

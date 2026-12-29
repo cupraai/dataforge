@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from dataforge.modules.generation.prompts.computed import (
+from dataforge.platform.comfy.computed import (
     math_expression,
     math_expression_output,
     resolution_selector,

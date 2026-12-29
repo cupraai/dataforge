@@ -830,29 +830,6 @@ class ComfyPresetMapEndpointTests(unittest.TestCase):
         self.assertEqual({node["status"] for node in passes}, {"ran"})
 
 
-class ComfyLogsEndpointTests(unittest.TestCase):
-    def test_serves_the_tail_of_comfy_output(self) -> None:
-        with patch(
-            "dataforge.app.api.comfy_presets.read_log_lines", return_value=["Phase 3", "done"]
-        ):
-            response = client.get("/api/automation/comfy-process/logs")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"lines": ["Phase 3", "done"], "available": True})
-
-    def test_unreadable_and_empty_logs_are_both_a_200_but_say_different_things(self) -> None:
-        """A stopped or older ComfyUI leaves the panel quiet."""
-        for lines, available in ((None, False), ([], True)):
-            with (
-                self.subTest(lines=lines),
-                patch("dataforge.app.api.comfy_presets.read_log_lines", return_value=lines),
-            ):
-                response = client.get("/api/automation/comfy-process/logs")
-
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json(), {"lines": [], "available": available})
-
-
 class JobSettingsPersistenceTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()

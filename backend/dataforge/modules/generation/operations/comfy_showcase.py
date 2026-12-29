@@ -30,7 +30,7 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
-from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
+from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel, StepCallback
 from dataforge.engine.wire import OperationPlan
 from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
 from dataforge.modules.generation.generator import (
@@ -40,6 +40,7 @@ from dataforge.modules.generation.generator import (
     Generator,
     caption_text_for,
     generation_result,
+    step_listener,
     validate_plan_prefix,
 )
 from dataforge.modules.generation.loras import describe_lora
@@ -122,6 +123,7 @@ class _ShowcaseRun:
         on_progress: ProgressCallback | None,
         should_cancel: ShouldCancel | None,
         *,
+        on_step: StepCallback | None = None,
         acquire_slot: SlotAcquirer | None = None,
         changes: Changes,
         run_id: str | None = None,
@@ -143,6 +145,7 @@ class _ShowcaseRun:
             acquire_slot=acquire_slot,
             changes=changes,
             run_id=run_id,
+            listen=step_listener(on_step, settings=app_settings),
         )
         self.stats: dict[str, int] = {"total": plan.total}
         self.results: list[dict[str, object]] = []
@@ -339,6 +342,7 @@ def run_comfy_showcase_job(
     folder: Path,
     *,
     on_progress: ProgressCallback | None = None,
+    on_step: StepCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
@@ -357,6 +361,7 @@ def run_comfy_showcase_job(
         plan,
         on_progress,
         should_cancel,
+        on_step=on_step,
         acquire_slot=acquire_slot,
         changes=changes,
         run_id=run_id,
@@ -451,6 +456,7 @@ def _run_comfy_showcase(
     raw = run_comfy_showcase_job(
         scope.folder,
         on_progress=ctx.on_progress,
+        on_step=ctx.on_step,
         should_cancel=ctx.should_cancel,
         acquire_slot=ctx.slot,
         changes=ctx.changes,

@@ -7,6 +7,21 @@ from pathlib import Path
 from dataforge.assets.claims import ClaimActivity, ClaimRegistry, MediaBusyError
 
 ProgressCallback = Callable[[str, str, int, int, dict[str, int]], None]
+
+
+@dataclass(frozen=True, slots=True)
+class StepSnapshot:
+    """Live step progress for the active item of a running job."""
+
+    step: int | None
+    steps: int | None
+    seconds_per_step: float | None
+    updated_at: str | None
+    remaining_seconds: float | None = None
+    item_seconds: float | None = None
+
+
+StepCallback = Callable[[StepSnapshot], None]
 ShouldCancel = Callable[[], bool]
 
 CANCELLED = "cancelled"

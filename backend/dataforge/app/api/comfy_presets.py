@@ -9,7 +9,6 @@ from dataforge.modules.generation.loras import list_comfy_loras
 from dataforge.modules.generation.operations.generate import load_generation
 from dataforge.modules.generation.prompts.extract import extract_graph_branch
 from dataforge.modules.generation.wire import (
-    ComfyLogsResponse,
     ComfyLorasResponse,
     ComfyOutputBranch,
     ComfyPresetInput,
@@ -22,7 +21,7 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseSetsResponse,
     ComfyWorkflowMapRequest,
 )
-from dataforge.platform.comfy.client import probe_available, read_log_lines
+from dataforge.platform.comfy.client import probe_available
 from dataforge.platform.comfy.settings import get_comfy_base_url
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
@@ -107,18 +106,6 @@ def list_comfy_process_presets(
         available=available,
         base_url=get_comfy_base_url(context.settings.effective()),
     )
-
-
-@router.get("/automation/comfy-process/logs", response_model=ComfyLogsResponse)
-def get_comfy_process_logs(
-    context: AppContext = Depends(get_context),
-) -> ComfyLogsResponse:
-    """Always a 200: a stopped or too-old ComfyUI is just unavailable."""
-    lines = read_log_lines(settings=context.settings.effective())
-    if lines is None:
-        return ComfyLogsResponse(available=False)
-
-    return ComfyLogsResponse(lines=lines, available=True)
 
 
 @router.get("/automation/comfy-process/presets/{name}", response_model=ComfyPresetTextResponse)

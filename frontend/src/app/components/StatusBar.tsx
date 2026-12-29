@@ -142,7 +142,9 @@ export function StatusBar({
           <strong>{jobTypeLabel(runningJob)}</strong>
           {runningJob.total > 0 && (
             <span className="status-bar__job-count">
-              {formatCount(runningJob.processed)} / {formatCount(runningJob.total)}
+              {runningJob.total === 1 && runningJob.step != null && runningJob.steps
+                ? `Step ${formatCount(runningJob.step)} / ${formatCount(runningJob.steps)}`
+                : `${formatCount(runningJob.processed)} / ${formatCount(runningJob.total)}`}
             </span>
           )}
           <span

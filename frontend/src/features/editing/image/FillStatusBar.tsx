@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDuration, stepRemainingSeconds, stepShare } from "@/entities/operation/jobs";
 import {
   FILL_NEEDS_PAINT,
   type FillProgress,
@@ -13,8 +14,9 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatClockDuration } from "@/shared/lib/format";
+import { formatClockDuration, formatCount } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
+import { ProgressBar } from "@/shared/ui/ProgressBar";
 
 interface FillStatus {
   icon: AppIcon;
@@ -31,6 +33,13 @@ const PROGRESS_LABELS: Partial<Record<FillProgress, string>> = {
 
 /** Progress, failure, stale warning, or ComfyUI blocker; idle steps live in the numbered guide. */
 function fillStatus(fill: ImageFillControls): FillStatus | null {
+  if (fill.progress === "running" && fill.step != null && fill.steps != null && fill.steps > 0) {
+    const message =
+      fill.step >= fill.steps
+        ? "Finishing..."
+        : `Step ${formatCount(fill.step)} of ${formatCount(fill.steps)}`;
+    return { icon: iconLoader2, tone: "busy", message };
+  }
   const progress = PROGRESS_LABELS[fill.progress];
   if (progress) return { icon: iconLoader2, tone: "busy", message: progress };
   if (fill.error) return { icon: iconCircleAlert, tone: "error", message: fill.error };
@@ -61,29 +70,48 @@ function fillStatus(fill: ImageFillControls): FillStatus | null {
   return null;
 }
 
-/** Whole seconds since `running` last turned on. */
-function useElapsedSeconds(running: boolean): number {
-  const [elapsed, setElapsed] = useState(0);
-  if (useChanged(running)) setElapsed(0);
+/** Whole seconds elapsed and wall-clock time since `running` last turned on. */
+function useBusyClock(running: boolean): { elapsed: number; nowMs: number } {
+  const [clock, setClock] = useState(() => ({ elapsed: 0, nowMs: Date.now() }));
+  if (useChanged(running)) setClock((current) => ({ ...current, elapsed: 0 }));
   useEffect(() => {
     if (!running) return;
     const started = Date.now();
-    const timer = window.setInterval(
-      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-      1000,
-    );
+    // oxlint-disable-next-line react-hooks/set-state-in-effect -- aligns nowMs when a run starts
+    setClock({ elapsed: 0, nowMs: started });
+    const timer = window.setInterval(() => {
+      const nowMs = Date.now();
+      setClock({ elapsed: Math.floor((nowMs - started) / 1000), nowMs });
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [running]);
-  return elapsed;
+  return clock;
 }
 
 /** Inline notice inside the Generative fill panel for active generation, errors, or blockers. */
 export function FillStatusBar({ fill }: { fill: ImageFillControls }) {
   const status = fillStatus(fill);
   const busy = status?.tone === "busy";
-  const elapsed = useElapsedSeconds(Boolean(busy));
+  const { elapsed, nowMs } = useBusyClock(Boolean(busy));
 
   if (!status) return null;
+
+  const stepState = {
+    step: fill.step,
+    steps: fill.steps,
+    seconds_per_step: fill.secondsPerStep,
+    step_updated_at: fill.stepUpdatedAt,
+    step_remaining_seconds: fill.stepRemainingSeconds,
+  };
+  const share = busy && fill.progress === "running" ? stepShare(stepState) : null;
+  const sampling = share !== null && fill.step! < fill.steps!;
+  const remaining = sampling ? stepRemainingSeconds(stepState, nowMs) : null;
+  const timeText =
+    remaining !== null
+      ? `~${formatDuration(Math.max(1, remaining))} left`
+      : busy && elapsed > 0
+        ? formatClockDuration(elapsed)
+        : null;
 
   return (
     <div
@@ -92,10 +120,17 @@ export function FillStatusBar({ fill }: { fill: ImageFillControls }) {
     >
       <Icon icon={status.icon} spin={busy} className="editor-fill-notice__icon" />
       <span className="editor-fill-notice__body">{status.message}</span>
-      {busy && elapsed > 0 && (
+      {timeText && (
         <span className="editor-fill-notice__elapsed" aria-hidden="true">
-          {formatClockDuration(elapsed)}
+          {timeText}
         </span>
+      )}
+      {share !== null && (
+        <ProgressBar
+          value={share * 100}
+          label="Generative fill progress"
+          className="editor-fill-notice__progress"
+        />
       )}
     </div>
   );

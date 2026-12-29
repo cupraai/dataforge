@@ -81,4 +81,25 @@ describe("useJobTimeLabel", () => {
 
     clearInterval.mockRestore();
   });
+
+  it("counts down smoothly between ComfyUI step ticks on item 1", () => {
+    const comfy = makeJob({
+      job_type: "comfy_run",
+      generates: true,
+      processed: 0,
+      total: 1,
+      stats: {},
+      step: 5,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: "2026-01-01T12:00:00.000Z",
+    });
+    const { result } = renderHook(() => useJobTimeLabel(comfy));
+    expect(result.current).toBe("~30s left");
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current).toBe("~29s left");
+  });
 });

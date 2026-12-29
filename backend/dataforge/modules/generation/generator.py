@@ -26,7 +26,7 @@ from dataforge.assets.constants import (
 from dataforge.assets.numbered_files import NameConflict, NumberedNames, temporary_file
 from dataforge.assets.probe.video_frames import validate_candidate_media
 from dataforge.engine.operation import RunResult, SlotAcquirer
-from dataforge.engine.runner import CANCELLED, ShouldCancel
+from dataforge.engine.runner import CANCELLED, ShouldCancel, StepCallback, StepSnapshot
 from dataforge.modules.captions.files import encode_caption_bytes
 from dataforge.modules.captions.wire import CaptionSidecarExtension
 from dataforge.modules.generation.constants import MAX_COMFY_GENERATE_PREFIX_LENGTH
@@ -39,8 +39,11 @@ from dataforge.platform.comfy.client import (
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled, await_outputs
 from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
+from dataforge.platform.comfy.progress import StepSession, watch_step_progress
+from dataforge.platform.comfy.sampling_plan import SamplingPlan, sampling_plan
 from dataforge.platform.comfy.settings import get_comfy_media_timeout
 from dataforge.platform.comfy.workflows import ComfyWorkflow, build_comfy_prompt
+from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import ComfyInputValue, ComfyMediaKind
 
 # Omit ``cancelled`` and a cancelled run looks complete.
@@ -209,6 +212,9 @@ def open_numbered_change(
     raise NameConflict(f'No free file name was found after "{names.stem(first)}".')
 
 
+type StepListener = Callable[[str, SamplingPlan | None], AbstractContextManager[None]]
+
+
 class Generator:
     """Submits runs of one workflow and publishes what each writes, numbered in order."""
 
@@ -223,7 +229,7 @@ class Generator:
         changes: Changes,
         run_id: str | None = None,
         on_running: Callable[[], None] | None = None,
-        listen: Callable[[str], AbstractContextManager[None]] | None = None,
+        listen: StepListener | None = None,
     ) -> None:
         """``on_running`` says that ComfyUI has started a run; ``listen`` is entered with the
         client id while one is submitted and waited for."""
@@ -237,7 +243,6 @@ class Generator:
         self.on_running = on_running
         self.listen = listen
         self.job_tag = uuid.uuid4().hex[:8]
-        self.client_id = uuid.uuid4().hex
         self.next_number = names.next(folder)
         #: Why a published file got no caption, by path.
         self.caption_failures: dict[Path, str] = {}
@@ -264,13 +269,17 @@ class Generator:
         self, client: httpx.Client, index: int, run: GenerationRun, written: list[Path]
     ) -> None:
         """Files land in ``written`` as published, so a later failure still reports them."""
+        workflow = run.workflow or self.workflow
         prompt = self.build_prompt(index, run)
+        plan = sampling_plan(prompt, output_node=workflow.output_node)
 
+        # Fresh client id per prompt so a closing socket can never evict the next prompt's.
+        client_id = uuid.uuid4().hex
         with self.acquire_slot("comfy") if self.acquire_slot is not None else nullcontext():
             if self.should_cancel and self.should_cancel():
                 raise ComfyRunCancelled
-            with self.listen(self.client_id) if self.listen is not None else nullcontext():
-                prompt_id = submit_prompt(client, prompt, client_id=self.client_id)
+            with self.listen(client_id, plan) if self.listen is not None else nullcontext():
+                prompt_id = submit_prompt(client, prompt, client_id=client_id)
                 refs = await_outputs(
                     client,
                     prompt_id,
@@ -383,3 +392,35 @@ def caption_text_for(workflow: ComfyWorkflow, prompt_text: str) -> str | None:
     """The entered text, else what the preset was saved with."""
     text = prompt_text or (workflow.saved_prompt_text or "")
     return text.strip() or None
+
+
+def step_listener(
+    on_step: StepCallback | None, *, settings: EffectiveSettings
+) -> StepListener | None:
+    """Build a ``Generator`` listen hook that forwards ComfyUI WebSocket steps to ``on_step``."""
+    if on_step is None:
+        return None
+
+    session = StepSession()
+
+    @contextmanager
+    def listen(client_id: str, plan: SamplingPlan | None) -> AbstractGenerator[None]:
+        with watch_step_progress(
+            client_id,
+            lambda update: on_step(
+                StepSnapshot(
+                    step=update.step,
+                    steps=update.steps,
+                    seconds_per_step=update.seconds_per_step,
+                    updated_at=update.updated_at,
+                    remaining_seconds=update.remaining_seconds,
+                    item_seconds=update.item_seconds,
+                )
+            ),
+            settings=settings,
+            plan=plan,
+            session=session,
+        ):
+            yield
+
+    return listen

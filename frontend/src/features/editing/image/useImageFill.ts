@@ -47,6 +47,15 @@ export const FILL_NEEDS_PAINT = "Paint over what you want to change.";
 
 const TERMINAL: ReadonlySet<FillOperationStatus> = new Set(["succeeded", "failed", "cancelled"]);
 
+const STATUS_RANK: Record<FillOperationStatus, number> = {
+  waiting: 0,
+  queued: 1,
+  running: 2,
+  succeeded: 3,
+  failed: 3,
+  cancelled: 3,
+};
+
 /** `starting` covers drawing the mask and the start request, before the server has an id. */
 export type FillProgress = "idle" | "starting" | FillOperationStatus;
 
@@ -54,6 +63,39 @@ interface Operation {
   id: string;
   path: string;
   status: FillOperationStatus;
+  step: number | null;
+  steps: number | null;
+  seconds_per_step: number | null;
+  step_updated_at: string | null;
+  step_remaining_seconds: number | null;
+}
+
+function operationFromResponse(response: ImageFillOperationResponse): Operation {
+  return {
+    id: response.id,
+    path: response.path,
+    status: response.status,
+    step: response.step ?? null,
+    steps: response.steps ?? null,
+    seconds_per_step: response.seconds_per_step ?? null,
+    step_updated_at: response.step_updated_at ?? null,
+    step_remaining_seconds: response.step_remaining_seconds ?? null,
+  };
+}
+
+function isStalePoll(current: Operation, next: ImageFillOperationResponse): boolean {
+  if (STATUS_RANK[next.status] < STATUS_RANK[current.status]) return true;
+  if (next.status !== "running" || current.status !== "running") return false;
+  if (current.step !== null && next.step == null) return true;
+  if (current.step_updated_at && next.step_updated_at) {
+    return next.step_updated_at < current.step_updated_at;
+  }
+  return (
+    current.step !== null &&
+    next.step != null &&
+    current.steps === (next.steps ?? null) &&
+    next.step < current.step
+  );
 }
 
 export interface UseImageFillOptions {
@@ -95,6 +137,11 @@ export interface ImageFillControls {
   presetsError: string | null;
 
   progress: FillProgress;
+  step: number | null;
+  steps: number | null;
+  secondsPerStep: number | null;
+  stepUpdatedAt: string | null;
+  stepRemainingSeconds: number | null;
   generating: boolean;
   error: string | null;
   canGenerate: boolean;
@@ -138,6 +185,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   const pathRef = useLatestRef(path);
   const candidateRef = useLatestRef(candidate);
   const startingRef = useRef(false);
+  const lastRevisionRef = useRef(-1);
   // Written when learned, so leaving a file can still reach the run and result.
   const ownedRef = useRef<{ operation: Operation | null; candidate: Operation | null }>({
     operation: null,
@@ -184,6 +232,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
     release();
     invalidate();
     startingRef.current = false;
+    lastRevisionRef.current = -1;
     clearState();
   }, [clearState, invalidate, release]);
 
@@ -192,6 +241,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   useEffect(() => {
     invalidate();
     startingRef.current = false;
+    lastRevisionRef.current = -1;
     release(path);
   }, [invalidate, path, release]);
   useEffect(
@@ -213,7 +263,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   const presets = presetsQuery.data?.presets ?? null;
 
   const applyFillState = useCallback(
-    (next: ImageFillOperationResponse) => {
+    (next: ImageFillOperationResponse, revision?: number) => {
       // Check the synchronously updated ref so duplicate/late SSE + poll frames cannot collide.
       const current = ownedRef.current.operation;
       if (
@@ -223,25 +273,32 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
       ) {
         return;
       }
+      if (revision !== undefined) {
+        if (revision <= lastRevisionRef.current) return;
+        lastRevisionRef.current = revision;
+      } else if (isStalePoll(current, next)) {
+        return;
+      }
+      const tracked = operationFromResponse(next);
       if (next.status === "succeeded" && next.fill) {
         // The new result replaces the undecided one; a kept fill is in the draft already.
         const previous = ownedRef.current.candidate;
         if (previous && previous.id !== next.fill.id) {
           void discardFillResult(previous.path, previous.id).catch(() => undefined);
         }
-        ownedRef.current.candidate = { id: next.fill.id, path: next.path, status: next.status };
+        ownedRef.current.candidate = { ...tracked, id: next.fill.id };
         setCandidate(next.fill);
         setShowBefore(false);
       }
       if (next.status === "failed") setError(next.error ?? "The generation failed.");
-      track({ id: next.id, path: next.path, status: next.status });
+      track(tracked);
     },
     [pathRef, track],
   );
 
   useOptionalServerEvent((event) => {
     if (event.type !== "run_progress" || event.kind !== "fill" || !event.fill) return;
-    applyFillState(event.fill);
+    applyFillState(event.fill, event.revision);
   });
 
   useEffect(() => {
@@ -262,7 +319,14 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
               ? FILL_INTERRUPTED_MESSAGE
               : formatApiError(failure),
           );
-          track({ ...current, status: "failed" });
+          track({
+            ...current,
+            status: "failed",
+            step: null,
+            steps: null,
+            seconds_per_step: null,
+            step_updated_at: null,
+          });
         }
       })();
     }, FILL_POLL_INTERVAL_MS);
@@ -333,7 +397,8 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
           void cancelFillOperation(started.id).catch(() => undefined);
           return;
         }
-        track({ id: started.id, path: started.path, status: started.status });
+        lastRevisionRef.current = -1;
+        track(operationFromResponse(started));
       } catch (failure) {
         if (generation.isCurrent(request)) setError(formatApiError(failure));
       } finally {
@@ -393,6 +458,10 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   let progress: FillProgress = "idle";
   if (starting) progress = "starting";
   else if (operation && operation.path === path) progress = operation.status;
+  const activeStepOperation =
+    !starting && operation && operation.path === path && !TERMINAL.has(operation.status)
+      ? operation
+      : null;
 
   return {
     strokes,
@@ -414,6 +483,11 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
     presets,
     presetsError: presetsQuery.error ? formatApiError(presetsQuery.error) : null,
     progress,
+    step: activeStepOperation?.step ?? null,
+    steps: activeStepOperation?.steps ?? null,
+    secondsPerStep: activeStepOperation?.seconds_per_step ?? null,
+    stepUpdatedAt: activeStepOperation?.step_updated_at ?? null,
+    stepRemainingSeconds: activeStepOperation?.step_remaining_seconds ?? null,
     generating,
     error,
     canGenerate,

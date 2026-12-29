@@ -6,6 +6,8 @@ import logging
 import secrets
 import shutil
 import tempfile
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,6 +66,8 @@ from dataforge.platform.comfy.client import (
     upload_media,
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output
+from dataforge.platform.comfy.progress import StepProgress, watch_step_progress
+from dataforge.platform.comfy.sampling_plan import sampling_plan
 from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
 from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from dataforge.platform.imaging.io import load_image_for_edit, refuse_animated_webp
@@ -106,6 +110,23 @@ _FILL_TO_JOB_STATUS: dict[FillOperationStatus, JobStatus] = {
 }
 
 
+_CLEARED_STEPS: dict[str, None] = {
+    "step": None,
+    "steps": None,
+    "seconds_per_step": None,
+    "step_updated_at": None,
+    "step_remaining_seconds": None,
+}
+
+
+def _fill_event_progress(state: ImageFillOperationResponse) -> float | None:
+    if state.status == "succeeded":
+        return 1.0
+    if state.status == "running" and state.step is not None and state.steps:
+        return min(1.0, max(0.0, state.step / state.steps))
+    return None
+
+
 def _publish_fill_event(
     ctx: RunContext, tab: str | None, state: ImageFillOperationResponse
 ) -> None:
@@ -122,7 +143,7 @@ def _publish_fill_event(
             status=_FILL_TO_JOB_STATUS[state.status],
             folder=str(media.parent),
             target=state.path,
-            progress=1.0 if state.status == "succeeded" else None,
+            progress=_fill_event_progress(state),
             error=state.error,
             fill=state.model_dump(),
         ),
@@ -137,9 +158,11 @@ def fill_response_from_run(run: Run) -> ImageFillOperationResponse:
         if details.status in _TERMINAL_FILL_STATUSES:
             return details
         if run.status == "cancelled":
-            return details.model_copy(update={"status": "cancelled"})
+            return details.model_copy(update={"status": "cancelled", **_CLEARED_STEPS})
         if run.status == "failed":
-            return details.model_copy(update={"status": "failed", "error": run.error})
+            return details.model_copy(
+                update={"status": "failed", "error": run.error, **_CLEARED_STEPS}
+            )
         return details
     status: FillOperationStatus
     if run.status == "queued":
@@ -189,6 +212,7 @@ def _generate(
     prepared: _PreparedFill,
     work: Path,
     update_status,
+    update_step: Callable[[StepProgress], None],
 ) -> FillAsset:
     should_cancel = ctx.should_cancel
     settings = get_fill_settings(ctx.settings)
@@ -214,19 +238,21 @@ def _generate(
         )
 
         # Hold the shared ComfyUI slot per prompt so fills slip between job files.
+        plan = sampling_plan(prompt, output_node=prepared.template.workflow.output_node)
         with ctx.slot("comfy"):
             if should_cancel():
                 raise ComfyRunCancelled
-            prompt_id = submit_prompt(client, prompt, client_id=ctx.run_id)
-            update_status("queued")
-            ref = await_output(
-                client,
-                prompt_id,
-                output_node=prepared.template.workflow.output_node,
-                timeout=get_comfy_image_timeout(),
-                should_cancel=should_cancel,
-                on_running=lambda: update_status("running"),
-            )
+            with watch_step_progress(ctx.run_id, update_step, settings=ctx.settings, plan=plan):
+                prompt_id = submit_prompt(client, prompt, client_id=ctx.run_id)
+                update_status("queued")
+                ref = await_output(
+                    client,
+                    prompt_id,
+                    output_node=prepared.template.workflow.output_node,
+                    timeout=get_comfy_image_timeout(),
+                    should_cancel=should_cancel,
+                    on_running=lambda: update_status("running"),
+                )
             output_path = work / "output.png"
             download_view_to(client, ref, output_path, should_cancel=should_cancel)
 
@@ -303,6 +329,7 @@ def _run_image_fill(
         status="waiting",
         preset=request.preset,
     )
+    state_lock = threading.Lock()
 
     def update_status(
         status: FillOperationStatus,
@@ -311,14 +338,44 @@ def _run_image_fill(
         fill: ImageFill | None = None,
     ) -> None:
         nonlocal current
-        current = current.model_copy(update={"status": status, "error": error, "fill": fill})
-        if isinstance(ctx, DirectRunContext):
-            ctx.update_details(current)
-        _publish_fill_event(ctx, ctx.tab, current)
+        with state_lock:
+            if current.status in _TERMINAL_FILL_STATUSES:
+                return
+            # A WebSocket step may reach "running" before submit_prompt or the 1s poll returns.
+            if status == "queued" and current.status != "waiting":
+                return
+            if status == "running" and current.status == "running":
+                return
+            cleared = _CLEARED_STEPS if status in _TERMINAL_FILL_STATUSES else {}
+            current = current.model_copy(
+                update={"status": status, "error": error, "fill": fill, **cleared}
+            )
+            if isinstance(ctx, DirectRunContext):
+                ctx.update_details(current)
+            _publish_fill_event(ctx, ctx.tab, current)
+
+    def update_step(update: StepProgress) -> None:
+        nonlocal current
+        with state_lock:
+            if current.status in _TERMINAL_FILL_STATUSES:
+                return
+            current = current.model_copy(
+                update={
+                    "status": "running",
+                    "step": update.step,
+                    "steps": update.steps,
+                    "seconds_per_step": update.seconds_per_step,
+                    "step_updated_at": update.updated_at,
+                    "step_remaining_seconds": update.remaining_seconds,
+                }
+            )
+            if isinstance(ctx, DirectRunContext):
+                ctx.update_details(current)
+            _publish_fill_event(ctx, ctx.tab, current)
 
     work = Path(tempfile.mkdtemp(prefix="dataforge-fill-"))
     try:
-        asset = _generate(ctx, prepared, work, update_status)
+        asset = _generate(ctx, prepared, work, update_status, update_step)
         save_result(prepared.media, asset)
     except ComfyRunCancelled, ComfyDownloadCancelled:
         update_status("cancelled")

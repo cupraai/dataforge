@@ -8,11 +8,6 @@ from pathlib import Path
 
 from dataforge.assets.probe.dimensions import MediaInfo, media_info
 from dataforge.modules.captions.ideogram import ideogram_prompt_summary
-from dataforge.modules.generation.prompts.computed import (
-    math_expression,
-    math_expression_output,
-    resolution_selector,
-)
 from dataforge.modules.generation.prompts.editor_graph import EditorNode, flatten_editor_graph
 from dataforge.modules.generation.prompts.embedded import embedded_generation, generation_workflow
 from dataforge.modules.generation.prompts.metadata import read_media_metadata_values
@@ -21,6 +16,11 @@ from dataforge.modules.generation.wire import (
     ComfyMatchProperty,
     ComfyPassStatus,
     ComfyPromptRole,
+)
+from dataforge.platform.comfy.computed import (
+    math_expression,
+    math_expression_output,
+    resolution_selector,
 )
 from dataforge.platform.comfy.switches import (
     BOOLEAN_SWITCHES,

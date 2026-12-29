@@ -521,4 +521,112 @@ describe("useImageFill", () => {
     expect(result.current.progress).toBe("cancelled");
     expect(result.current.generating).toBe(false);
   });
+
+  it("tracks live ComfyUI step progress from SSE and ignores stale poll rollbacks", async () => {
+    const stream = installFakeEventSource();
+    let resolvePoll!: (value: ImageFillOperationResponse) => void;
+    startMock.mockResolvedValue(operation({ id: "op-steps" }));
+    pollMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+
+    const { result } = renderFill();
+    await waitFor(() => expect(() => stream.source()).not.toThrow());
+    await act(async () => {
+      stream.open();
+    });
+
+    paint(result);
+    act(() => result.current.generate());
+    await waitFor(() => expect(result.current.progress).toBe("queued"));
+
+    // Kick off a fallback poll, then push newer step progress via SSE before the poll finishes.
+    await poll();
+    expect(pollMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: "op-steps",
+        operation: "image_fill",
+        revision: 5,
+        status: "running",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: 0.2,
+        fill: operation({
+          id: "op-steps",
+          status: "running",
+          step: 6,
+          steps: 30,
+          seconds_per_step: 1.5,
+          step_updated_at: "2026-01-01T12:00:10.000Z",
+          step_remaining_seconds: 42.0,
+        }),
+      });
+    });
+
+    expect(result.current.progress).toBe("running");
+    expect(result.current.step).toBe(6);
+    expect(result.current.steps).toBe(30);
+    expect(result.current.secondsPerStep).toBe(1.5);
+    expect(result.current.stepUpdatedAt).toBe("2026-01-01T12:00:10.000Z");
+    expect(result.current.stepRemainingSeconds).toBe(42.0);
+
+    // Stale in-flight poll resolves with an older step and must not roll back SSE state.
+    await act(async () => {
+      resolvePoll(
+        operation({
+          id: "op-steps",
+          status: "running",
+          step: 4,
+          steps: 30,
+          seconds_per_step: 1.6,
+          step_updated_at: "2026-01-01T12:00:07.000Z",
+        }),
+      );
+    });
+    expect(result.current.step).toBe(6);
+
+    // Out-of-order SSE revision is also ignored.
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: "op-steps",
+        operation: "image_fill",
+        revision: 4,
+        status: "running",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: 0.1,
+        fill: operation({ id: "op-steps", status: "running", step: 3, steps: 30 }),
+      });
+    });
+    expect(result.current.step).toBe(6);
+
+    // Completing the fill clears step state.
+    const fill = makeImageFill({ id: "op-steps" });
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: "op-steps",
+        operation: "image_fill",
+        revision: 6,
+        status: "completed",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: 1,
+        fill: succeeded(fill),
+      });
+    });
+    expect(result.current.step).toBeNull();
+    expect(result.current.steps).toBeNull();
+    expect(result.current.secondsPerStep).toBeNull();
+  });
 });

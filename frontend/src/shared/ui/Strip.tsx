@@ -15,6 +15,9 @@ export interface StripTick {
   /** Normalized height from 0 to 1. */
   height: number;
   tone: StripTone;
+  /** Optional partial left-to-right fill (0..1) inside a solid tick, painted in `fillTone`. */
+  fill?: number;
+  fillTone?: StripTone;
   /** Hover title (e.g. file name). */
   name?: string;
   /** Hover detail line (e.g. caption length or job outcome). */
@@ -150,33 +153,57 @@ export function Strip<T>({
       return colorCache[tone];
     };
 
+    const traceTick = (x: number, y: number, w: number, h: number, radius: number) => {
+      context.beginPath();
+      if (typeof context.roundRect === "function") {
+        context.roundRect(x, y, w, h, radius);
+      } else {
+        context.rect(x, y, w, h);
+      }
+    };
+
     for (let bin = 0; bin < bins; bin += 1) {
       const start = Math.floor((bin * count) / bins);
       const end = Math.max(start + 1, Math.floor(((bin + 1) * count) / bins));
       let heightSum = 0;
+      let fillSum = 0;
+      let fillTone: StripTone | null = null;
       let bestTone: StripTone = "dim";
       let bestRank = -1;
       for (let i = start; i < end; i += 1) {
         const entry = tick(items[i], i);
         heightSum += clamp(entry.height, 0, 1);
+        if (solid && entry.fill !== undefined && entry.fill > 0) {
+          fillSum += clamp(entry.fill, 0, 1);
+          fillTone = entry.fillTone ?? "run";
+        }
         if (TONE_PRIORITY[entry.tone] > bestRank) {
           bestRank = TONE_PRIORITY[entry.tone];
           bestTone = entry.tone;
         }
       }
-      const avgHeight = heightSum / (end - start);
+      const span = end - start;
+      const avgHeight = heightSum / span;
       const x = bin * slot + (slot - tickWidth) / 2;
       const barHeight = solid ? height : avgHeight > 0 ? Math.max(3, avgHeight * (height - 3)) : 2;
+      const y = base - barHeight;
       const radius = Math.min(1.5, tickWidth / 2);
 
       context.fillStyle = resolveColor(bestTone);
-      context.beginPath();
-      if (typeof context.roundRect === "function") {
-        context.roundRect(x, base - barHeight, tickWidth, barHeight, radius);
-      } else {
-        context.rect(x, base - barHeight, tickWidth, barHeight);
-      }
+      traceTick(x, y, tickWidth, barHeight, radius);
       context.fill();
+
+      if (solid && fillTone !== null && fillSum > 0 && bestTone === "dim") {
+        const fraction = clamp(fillSum / span, 0, 1);
+        const minVisible = Math.min(barHeight, tickWidth);
+        const fillWidth = Math.min(tickWidth, Math.max(minVisible, tickWidth * fraction));
+        context.save();
+        traceTick(x, y, tickWidth, barHeight, radius);
+        context.clip();
+        context.fillStyle = resolveColor(fillTone);
+        context.fillRect(x, y, fillWidth, barHeight);
+        context.restore();
+      }
     }
   }, [items, tick, width, height, solid, theme]);
 

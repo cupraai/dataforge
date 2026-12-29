@@ -48,7 +48,7 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.queue import FolderQueue, lets_queue_go_on, queue_stop_reason
 from dataforge.engine.resources import ResourcePool
-from dataforge.engine.runner import ProgressCallback
+from dataforge.engine.runner import ProgressCallback, StepCallback, StepSnapshot
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.store_access import JobStoreAccess
 from dataforge.engine.wire import JobHistoryStatus, JobType, OnFailedFiles
@@ -72,6 +72,25 @@ def _noop_undo(_record: dict[str, object]) -> None:
 
 def _noop_thinking(_thinking: str) -> None:
     return None
+
+
+def _clear_steps(job: Job) -> bool:
+    """Reset live step fields on ``job``; returns True when any field was populated."""
+    had_steps = (
+        job.step is not None
+        or job.steps is not None
+        or job.seconds_per_step is not None
+        or job.step_updated_at is not None
+        or job.step_remaining_seconds is not None
+        or job.step_item_seconds is not None
+    )
+    job.step = None
+    job.steps = None
+    job.seconds_per_step = None
+    job.step_updated_at = None
+    job.step_remaining_seconds = None
+    job.step_item_seconds = None
+    return had_steps
 
 
 class JobManager:
@@ -524,6 +543,7 @@ class JobManager:
                 job.warning = None
                 job.lets_next_start = False
                 job.finished_at = utc_now()
+                _clear_steps(job)
                 self._save_snapshot(job_id, job.to_dict(catalog=self._catalog()), force=True)
                 self._cancel_following_workflow_steps_unlocked(job)
             return copy_job(job)
@@ -660,6 +680,7 @@ class JobManager:
         run_id: str,
         cancel_event: threading.Event,
         on_progress: ProgressCallback | None,
+        on_step: StepCallback | None = None,
         tab: str | None = None,
         direct: bool = False,
         folder: Path | None = None,
@@ -671,6 +692,7 @@ class JobManager:
             settings=self._settings.effective(),
             should_cancel=cancel_event.is_set,
             on_progress=on_progress,
+            on_step=on_step,
             slot=lambda resource: self._resources.acquire(resource, cancel_event),
             undo_journal=_noop_undo if direct else partial(self._journal_undo_record, run_id),
             thinking_recorder=_noop_thinking if direct else partial(self._record_thinking, run_id),
@@ -881,6 +903,7 @@ class JobManager:
                 run_id=job_id,
                 cancel_event=cancel_event,
                 on_progress=self._progress_callback(job_id),
+                on_step=self._step_callback(job_id),
                 folder=run.folder,
             )
             try:
@@ -988,14 +1011,43 @@ class JobManager:
                 active = self._jobs.get(job_id)
                 if active is None:
                     return
+                had_steps = _clear_steps(active)
                 active.current_file = current_file
                 active.current_name = current_name
                 active.processed = processed
                 active.total = total
                 active.stats = dict(stats)
-                self._save_snapshot(job_id, active.to_dict(catalog=catalog))
+                self._save_snapshot(job_id, active.to_dict(catalog=catalog), force=had_steps)
 
         return on_progress
+
+    def _step_callback(self, job_id: str) -> StepCallback:
+        catalog = self._catalog()
+
+        def on_step(snapshot: StepSnapshot) -> None:
+            with self._lock:
+                if job_id in self._deleted_ids:
+                    return
+                active = self._jobs.get(job_id)
+                if active is None or active.status != "running":
+                    return
+                active.step = snapshot.step
+                active.steps = snapshot.steps
+                active.seconds_per_step = snapshot.seconds_per_step
+                active.step_updated_at = snapshot.updated_at
+                active.step_remaining_seconds = snapshot.remaining_seconds
+                active.step_item_seconds = snapshot.item_seconds
+                active.revision = self._revisions.next()
+                self._announcer.publish_snapshot(
+                    job_id,
+                    active.to_summary_dict(catalog=catalog),
+                    rules=catalog.outcome_rules(),
+                    labels=catalog.labels(),
+                    notify=False,
+                    record_throttle=False,
+                )
+
+        return on_step
 
     def _fail_job(self, job_id: str, error: str) -> None:
         catalog = self._catalog()
@@ -1008,6 +1060,7 @@ class JobManager:
             job.warning = None
             job.lets_next_start = False
             job.finished_at = utc_now()
+            _clear_steps(job)
             self._save_snapshot(job_id, job.to_dict(catalog=catalog))
 
     def _complete_job(
@@ -1031,6 +1084,7 @@ class JobManager:
             job.results = list(result.results)
             job.current_file = None
             job.current_name = None
+            _clear_steps(job)
             job.finished_at = utc_now()
 
             if cancelled:

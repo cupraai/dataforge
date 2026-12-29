@@ -12,15 +12,6 @@
     },
     "status": 200
   },
-  "GET /api/automation/comfy-process/logs": {
-    "body": {
-      "available": true,
-      "lines": [
-        "Golden ComfyUI ready"
-      ]
-    },
-    "status": 200
-  },
   "GET /api/automation/comfy-process/presets": {
     "body": {
       "available": true,

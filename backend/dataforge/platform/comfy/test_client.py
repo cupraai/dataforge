@@ -21,13 +21,11 @@ from dataforge.platform.comfy.client import (
     download_view_to,
     fetch_history,
     fetch_queue,
-    fetch_raw_log_entries,
     history_error_text,
     history_is_finished,
     history_outputs,
     interrupt,
     open_comfy_client,
-    read_log_lines,
     submit_prompt,
     upload_media,
 )
@@ -298,69 +296,6 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(
                 str(client.build_request("GET", "/prompt").url), "http://gpu-box:8188/prompt"
             )
-
-
-class LogWindowTests(unittest.TestCase):
-    def test_the_window_is_read_from_the_internal_path(self) -> None:
-        captured: dict = {}
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            captured["path"] = request.url.path
-            return httpx.Response(
-                200,
-                json={
-                    "entries": [{"t": "2026-09-14T18:56:48.651274", "m": "hello\n"}],
-                    "size": {"cols": 80, "rows": 24},
-                },
-            )
-
-        with mock_comfy_client(handler) as client:
-            entries = fetch_raw_log_entries(client)
-
-        self.assertEqual(captured["path"], "/internal/logs/raw")
-        self.assertEqual(entries, [{"t": "2026-09-14T18:56:48.651274", "m": "hello\n"}])
-
-    def test_an_older_build_without_the_endpoint_is_unavailable(self) -> None:
-        # 404 and a refused connection are the same answer.
-        with mock_comfy_client(lambda _r: httpx.Response(404)) as client:
-            with self.assertRaises(ComfyUnavailableError):
-                fetch_raw_log_entries(client)
-
-    def test_a_refused_connection_is_unavailable(self) -> None:
-        with refusing_client() as client:
-            with self.assertRaises(ComfyUnavailableError):
-                fetch_raw_log_entries(client)
-
-    def test_an_unreadable_body_is_not_an_availability_problem(self) -> None:
-        with mock_comfy_client(lambda _r: httpx.Response(200, content=b"not json")) as client:
-            with self.assertRaises(ComfyError) as caught:
-                fetch_raw_log_entries(client)
-
-        self.assertNotIsInstance(caught.exception, ComfyUnavailableError)
-
-    def test_a_payload_without_entries_reads_as_empty(self) -> None:
-        with mock_comfy_client(lambda _r: httpx.Response(200, json={"size": {}})) as client:
-            self.assertEqual(fetch_raw_log_entries(client), [])
-
-
-class ReadLogLinesTests(unittest.TestCase):
-    def test_an_unreachable_comfy_reads_as_none_rather_than_empty(self) -> None:
-        """None is "could not read", [] is "read, nothing there"."""
-        from dataforge.platform.settings import resolve_env_settings
-
-        with patch(
-            "dataforge.platform.comfy.client.fetch_raw_log_entries",
-            side_effect=ComfyUnavailableError("down"),
-        ):
-            self.assertIsNone(read_log_lines(settings=resolve_env_settings()))
-
-    def test_the_window_comes_back_assembled(self) -> None:
-        from dataforge.platform.settings import resolve_env_settings
-
-        entries = [{"m": "phase one"}, {"m": "\n"}]
-
-        with patch("dataforge.platform.comfy.client.fetch_raw_log_entries", return_value=entries):
-            self.assertEqual(read_log_lines(settings=resolve_env_settings()), ["phase one"])
 
 
 class ComboOptionsTests(unittest.TestCase):

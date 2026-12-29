@@ -73,7 +73,8 @@ from dataforge.platform.comfy.client import (
     upload_media,
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled
-from dataforge.platform.comfy.progress import step_progress
+from dataforge.platform.comfy.progress import StepSession, step_progress
+from dataforge.platform.comfy.sampling_plan import SamplingPlan
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
     ComfyWorkflowError,
@@ -201,6 +202,8 @@ class _StudioRun:
         self._tag = uuid.uuid4().hex[:8]
         #: ComfyUI's names for the files it has, which prompts share.
         self._uploaded: dict[tuple[Path, int, int], str] = {}
+        #: Per-preset step memory across prompts and takes in this Studio render.
+        self._step_sessions: dict[str, StepSession] = {}
 
     def _count(self, status: str) -> None:
         self.stats[status] = self.stats.get(status, 0) + 1
@@ -270,11 +273,19 @@ class _StudioRun:
             began = time.monotonic()
             announcer.started()
 
+        session = self._step_sessions.setdefault(submission.workflow.preset, StepSession())
+
         @contextmanager
-        def listen(client_id: str) -> Generator[None]:
+        def listen(client_id: str, plan: SamplingPlan | None) -> Generator[None]:
             nonlocal began
             began = time.monotonic()
-            with step_progress(client_id, announcer.stepped, settings=self.ctx.settings):
+            with step_progress(
+                client_id,
+                announcer.stepped,
+                settings=self.ctx.settings,
+                plan=plan,
+                session=session,
+            ):
                 yield
 
         generator = ComfyGenerator(

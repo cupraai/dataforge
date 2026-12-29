@@ -592,8 +592,10 @@
 
 .editor-fill-notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 0.5rem;
+  column-gap: 0.5rem;
+  row-gap: 0.4375rem;
   padding: 0.5625rem 0.6875rem;
   border-radius: var(--radius-sm);
   background: var(--surface-hover);
@@ -631,6 +633,10 @@
     flex: none;
     color: var(--text-subtle);
     @include tabular-nums;
+  }
+
+  &__progress {
+    flex: 0 0 100%;
   }
 }
 

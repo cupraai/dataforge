@@ -515,6 +515,37 @@ class RenderJobTests(unittest.TestCase):
             save_story(folder, items, path=path)
             self.assertEqual(list_projects(folder, db)[0].to_render_count, 1)
 
+    def test_studio_passes_sampling_plan_and_shared_session_to_step_progress(self) -> None:
+        from contextlib import contextmanager
+
+        from dataforge.platform.comfy.sampling_plan import SamplingPass
+
+        captured: list[tuple[object, object]] = []
+
+        @contextmanager
+        def fake_step_progress(_client_id: str, on_step, **kwargs):
+            captured.append((kwargs.get("plan"), kwargs.get("session")))
+            on_step(1, 8)
+            yield
+
+        with (
+            studio_folder() as (folder, _comfy),
+            patch("dataforge.modules.studio.render.step_progress", fake_step_progress),
+        ):
+            path = save_story(
+                folder,
+                [prompt("p1", "One.", inputs={"Steps": 8})],
+                output={"takes": 2},
+            )
+            render_now(path, "p1")
+
+        self.assertEqual(len(captured), 2)
+        plan, first_session = captured[0]
+        assert plan is not None
+        self.assertEqual(plan.passes, (SamplingPass("7", 8),))
+        self.assertIsNotNone(first_session)
+        self.assertIs(first_session, captured[1][1])
+
 
 if __name__ == "__main__":
     unittest.main()

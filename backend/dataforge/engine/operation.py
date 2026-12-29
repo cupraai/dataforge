@@ -16,7 +16,13 @@ from dataforge.assets.changes import Changes
 from dataforge.assets.claims import ClaimActivity, ClaimRegistry
 from dataforge.assets.media_cache import MediaCache
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, OutcomeRules, OutcomeRulesMap
-from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.runner import (
+    FileOutcome,
+    ProgressCallback,
+    ShouldCancel,
+    StepCallback,
+    run_media_job,
+)
 from dataforge.engine.wire import (
     JobStatus,
     OperationPlan,
@@ -175,6 +181,7 @@ class RunContext:
     trash: TrashService
     tab: str | None = None
     folder_view: FolderView | None = None
+    on_step: StepCallback | None = None
 
 
 @dataclass(frozen=True)

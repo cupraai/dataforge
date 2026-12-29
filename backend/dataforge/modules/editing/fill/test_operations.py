@@ -300,6 +300,74 @@ class SuccessTests(FillJobCase):
         # The crop the model saw already shows the first fill.
         self.assertEqual(fake.uploads[0].convert("RGB").getpixel((0, 0)), (0, 255, 0))
 
+    def test_websocket_steps_report_progress_and_clear_on_completion(self) -> None:
+        from contextlib import contextmanager
+
+        from dataforge.platform.comfy.progress import StepProgress
+
+        fake = FakeComfy(polls=2)
+        published: list[dict[str, object]] = []
+        observed: list[tuple[str, int | None, int | None, float | None, float | None]] = []
+        plans: list[object] = []
+
+        @contextmanager
+        def fake_watch(_client_id: str, on_progress, **kwargs):
+            plans.append(kwargs.get("plan"))
+            on_progress(StepProgress(1, 30, None, "2026-01-01T00:00:01Z"))
+            on_progress(StepProgress(6, 30, 1.5, "2026-01-01T00:00:08.5Z", 36.0, 45.0))
+            yield
+
+        original_handler = fake.handler
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/history/p-1" and fake.operation_id is not None:
+                op = get_fill_operation(fake.operation_id, engine=self.engine)
+                if op is not None:
+                    observed.append(
+                        (
+                            op.status,
+                            op.step,
+                            op.steps,
+                            op.seconds_per_step,
+                            op.step_remaining_seconds,
+                        )
+                    )
+            return original_handler(request)
+
+        with (
+            patch("dataforge.modules.editing.fill.operations.watch_step_progress", fake_watch),
+            patch.object(
+                self.ctx.events,
+                "publish_to_tabs",
+                lambda _tabs, payload: published.append(payload),
+            ),
+        ):
+            self.comfy_handler = handler
+            started = start_fill(self.media, self.request(), tab="tab-1", engine=self.engine)
+            fake.operation_id = started.id
+            finished = wait_until_finished(started.id)
+
+        self.assertEqual(finished.status, "succeeded", finished.error)
+        self.assertIsNone(finished.step)
+        self.assertIsNone(finished.steps)
+        self.assertIsNone(finished.seconds_per_step)
+        self.assertIsNone(finished.step_updated_at)
+        self.assertIsNone(finished.step_remaining_seconds)
+        self.assertEqual(len(plans), 1)
+        self.assertIsNotNone(plans[0])
+        # Neither queued nor a late on_running poll overwrote the WebSocket step snapshot.
+        self.assertIn(("running", 6, 30, 1.5, 36.0), observed)
+        step_events = [
+            e for e in published if isinstance(e.get("fill"), dict) and e["fill"].get("step") == 6
+        ]
+        self.assertEqual(len(step_events), 1)
+        self.assertAlmostEqual(float(step_events[0]["progress"]), 6 / 30)
+        self.assertEqual(step_events[0]["fill"]["seconds_per_step"], 1.5)
+        self.assertEqual(step_events[0]["fill"]["step_remaining_seconds"], 36.0)
+        self.assertEqual(published[-1]["status"], "completed")
+        self.assertIsNone(published[-1]["fill"]["step"])
+        self.assertIsNone(published[-1]["fill"]["step_remaining_seconds"])
+
 
 class RefusalTests(FillJobCase):
     def test_a_missing_parent_fill_is_refused_before_anything_is_queued(self) -> None:

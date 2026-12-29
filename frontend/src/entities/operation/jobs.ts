@@ -118,9 +118,47 @@ export function jobWarningMessage(job: Job): string | null {
   return job.warning ?? null;
 }
 
+export interface StepProgressState {
+  step?: number | null;
+  steps?: number | null;
+  seconds_per_step?: number | null;
+  step_updated_at?: string | null;
+  step_remaining_seconds?: number | null;
+  step_item_seconds?: number | null;
+}
+
+/** Fraction of the active item's sampling steps finished (0..1), or null outside sampling. */
+export function stepShare(state: StepProgressState): number | null {
+  if (state.step == null || !state.steps || state.steps <= 0) return null;
+  return Math.min(1, Math.max(0, state.step / state.steps));
+}
+
+/** Remaining sampling seconds for the active item, smoothed between steps; null without pace. */
+export function stepRemainingSeconds(state: StepProgressState, nowMs = Date.now()): number | null {
+  if (state.step == null || !state.steps || state.steps <= 0) return null;
+  const pace = state.seconds_per_step && state.seconds_per_step > 0 ? state.seconds_per_step : null;
+  const hasExplicitRemaining =
+    state.step_remaining_seconds != null && state.step_remaining_seconds >= 0;
+  if (pace === null && !hasExplicitRemaining) return null;
+
+  const remainingSteps = Math.max(0, state.steps - state.step);
+  if (remainingSteps <= 0) return 0;
+
+  const baseRemaining = hasExplicitRemaining
+    ? state.step_remaining_seconds!
+    : remainingSteps * pace!;
+  const updatedMs = parseJobTimestamp(state.step_updated_at);
+  const elapsedSinceStep = updatedMs !== null ? Math.max(0, (nowMs - updatedMs) / 1000) : 0;
+  // Smooth through the step in flight without dropping past the remaining full steps.
+  const stepCap = pace ?? baseRemaining / remainingSteps;
+  const stepProgress = Math.min(elapsedSinceStep, stepCap);
+  return Math.max(0, baseRemaining - stepProgress);
+}
+
 export function progressPercent(job: Job): number {
   if (!job.total) return 0;
-  return Math.min(100, Math.round((job.processed / job.total) * 100));
+  const share = job.status === "running" ? (stepShare(job) ?? 0) : 0;
+  return Math.min(100, Math.round(((job.processed + share) / job.total) * 100));
 }
 
 const FAST_ITEM_SECONDS = 0.25;
@@ -302,6 +340,95 @@ export function trainingRemainingTimeLabel(
   return `~${formatDuration(remainingSeconds)} left`;
 }
 
+function jobStepRemainingSeconds(
+  job: Job,
+  share: number,
+  nowMs: number,
+  tracker?: JobTimingTracker | null,
+): number | null {
+  const remainingItems = job.total - job.processed;
+  if (remainingItems <= 0) {
+    return 0;
+  }
+
+  const futureItems = remainingItems - 1;
+  const currentStepLeft = stepRemainingSeconds(job, nowMs);
+  const samplingPerItem =
+    job.step_item_seconds && job.step_item_seconds > 0
+      ? job.step_item_seconds
+      : job.steps && job.steps > 0 && job.seconds_per_step && job.seconds_per_step > 0
+        ? job.steps * job.seconds_per_step
+        : null;
+
+  const counts = jobTimingCounts(job);
+  const trackedSlow = tracker?.slowItems ?? 0;
+  const slowCompleted = Math.max(counts.slow, trackedSlow);
+
+  if (slowCompleted < 1) {
+    if (currentStepLeft === null || samplingPerItem === null) {
+      return null;
+    }
+    return Math.ceil(currentStepLeft + futureItems * samplingPerItem);
+  }
+
+  const startedMs = parseJobTimestamp(job.started_at) ?? parseJobTimestamp(job.created_at);
+  const updatedMs = parseJobTimestamp(job.step_updated_at);
+  const anchorMs = updatedMs !== null ? Math.max(startedMs ?? 0, updatedMs) : nowMs;
+  const elapsedAtStep = startedMs !== null ? Math.max(1, (anchorMs - startedMs) / 1000) : null;
+  const fastCompleted = counts.fast > 0 ? counts.fast : Math.max(0, job.processed - slowCompleted);
+  // Weight item progress by pass timing when passes run at different step speeds.
+  const timeShare =
+    job.step_remaining_seconds != null &&
+    job.step_remaining_seconds >= 0 &&
+    samplingPerItem !== null &&
+    samplingPerItem > 0
+      ? Math.min(1, Math.max(0, 1 - job.step_remaining_seconds / samplingPerItem))
+      : share;
+  const effectiveSlowDone = slowCompleted + timeShare;
+  const wallSlowRate =
+    elapsedAtStep !== null
+      ? Math.max(effectiveSlowDone, elapsedAtStep - fastCompleted * FAST_ITEM_SECONDS) /
+        effectiveSlowDone
+      : null;
+
+  const elapsedSinceStep = updatedMs !== null ? Math.max(0, (nowMs - updatedMs) / 1000) : 0;
+  const stepDuration =
+    job.seconds_per_step && job.seconds_per_step > 0
+      ? job.seconds_per_step
+      : wallSlowRate !== null && job.steps && job.steps > 0
+        ? wallSlowRate / job.steps
+        : 0;
+  const stepProgress = Math.min(elapsedSinceStep, stepDuration);
+  const wallCurrentLeft =
+    wallSlowRate !== null ? Math.max(0, wallSlowRate * (1 - timeShare) - stepProgress) : null;
+  const currentLeft =
+    currentStepLeft !== null && wallCurrentLeft !== null
+      ? Math.max(currentStepLeft, wallCurrentLeft)
+      : (currentStepLeft ?? wallCurrentLeft);
+
+  if (currentLeft === null) {
+    return null;
+  }
+  if (futureItems <= 0) {
+    return Math.ceil(currentLeft);
+  }
+
+  const futureSlowRate =
+    wallSlowRate !== null && samplingPerItem !== null
+      ? Math.max(wallSlowRate, samplingPerItem)
+      : (wallSlowRate ?? samplingPerItem);
+  if (futureSlowRate === null) {
+    return Math.ceil(currentLeft);
+  }
+
+  const slowRemainingFraction = estimateSlowRemainingFraction(job, counts, tracker);
+  const estimatedSlowFuture = futureItems * slowRemainingFraction;
+  const estimatedFastFuture = futureItems - estimatedSlowFuture;
+  return Math.ceil(
+    currentLeft + estimatedFastFuture * FAST_ITEM_SECONDS + estimatedSlowFuture * futureSlowRate,
+  );
+}
+
 export function jobRemainingSeconds(
   job: Job,
   nowMs = Date.now(),
@@ -311,7 +438,16 @@ export function jobRemainingSeconds(
     return null;
   }
 
-  if (!job.total || job.total <= 0 || job.processed <= 0) {
+  if (!job.total || job.total <= 0) {
+    return null;
+  }
+
+  const share = stepShare(job);
+  if (share !== null) {
+    return jobStepRemainingSeconds(job, share, nowMs, tracker);
+  }
+
+  if (job.processed <= 0) {
     return null;
   }
 

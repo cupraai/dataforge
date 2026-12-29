@@ -209,38 +209,6 @@ describe("JobCard", () => {
     expect(screen.getByText("upscale_2x")).toBeInTheDocument();
   });
 
-  it("fetches and shows ComfyUI output on demand without opening the folder", async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.fn<typeof fetch>((input) => {
-      if (String(input) === "/api/automation/comfy-process/logs") {
-        return Promise.resolve(
-          Response.json({ lines: ["Phase 3: VAE decoding", "Saved output.png"], available: true }),
-        );
-      }
-      return Promise.resolve(new Response("Not found", { status: 404 }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const onOpenFolder = vi.fn<(folderPath: string) => void>();
-    const comfy: Job = { ...runningJob, job_type: "comfy_run", workflow: "upscale_2x" };
-
-    renderWithQueryClient(<JobCard job={comfy} onOpenFolder={onOpenFolder} />);
-
-    const toggle = await screen.findByRole("button", { name: "ComfyUI output" });
-    await user.click(toggle);
-
-    const region = screen.getByRole("region", { name: "ComfyUI output" });
-    expect(region).toHaveTextContent("Phase 3: VAE decoding");
-    expect(region).toHaveTextContent("Saved output.png");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/automation/comfy-process/logs",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
-    expect(onOpenFolder).not.toHaveBeenCalled();
-
-    await user.click(region);
-    expect(onOpenFolder).not.toHaveBeenCalled();
-  });
-
   it("names the file it is working on", () => {
     renderWithQueryClient(<JobCard job={{ ...runningJob, current_name: "lake.png" }} />);
 
@@ -263,5 +231,60 @@ describe("JobCard", () => {
     await user.click(screen.getByRole("button", { name: "Review 3 issues" }));
 
     expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("incorporates live step progress into the single JobStrip bar for single-item runs", () => {
+    const nowIso = new Date().toISOString();
+    const singleComfy: Job = {
+      ...runningJob,
+      job_type: "comfy_run",
+      generates: true,
+      workflow: "txt2img",
+      total: 1,
+      processed: 0,
+      step: 8,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: nowIso,
+    };
+
+    const { container } = renderWithQueryClient(<JobCard job={singleComfy} />);
+
+    const progress = screen.getByRole("progressbar", { name: "Progress for Photos" });
+    expect(progress).toHaveAttribute("aria-valuenow", "0.4");
+    expect(progress).toHaveAttribute("aria-valuemax", "1");
+    expect(progress).toHaveAttribute("aria-valuetext", "Step 8 of 20");
+    expect(container.querySelectorAll(".progress")).toHaveLength(0);
+    expect(screen.getByText("Step 8 of 20")).toBeInTheDocument();
+    expect(screen.getByText("~24s left")).toBeInTheDocument();
+  });
+
+  it("incorporates live step progress into the active segment of JobStrip for batch runs", () => {
+    const batchComfy: Job = {
+      ...runningJob,
+      job_type: "comfy_run",
+      workflow: "upscale_2x",
+      total: 5,
+      processed: 1,
+      stats: { success: 1 },
+      step: 10,
+      steps: 20,
+      seconds_per_step: 2,
+      step_updated_at: new Date().toISOString(),
+    };
+
+    const { container, rerender } = renderWithQueryClient(<JobCard job={batchComfy} />);
+
+    const progress = screen.getByRole("progressbar", { name: "Progress for Photos" });
+    expect(progress).toHaveAttribute("aria-valuenow", "1.5");
+    expect(progress).toHaveAttribute("aria-valuemax", "5");
+    expect(progress).toHaveAttribute("aria-valuetext", "Step 10 of 20");
+    // Only one progress bar: step progress lives inside JobStrip's active segment.
+    expect(container.querySelectorAll(".progress")).toHaveLength(0);
+    expect(screen.getByText("Step 10 of 20")).toBeInTheDocument();
+
+    rerender(<JobCard job={{ ...batchComfy, step: 20, steps: 20 }} />);
+    expect(screen.getByText("Finishing...")).toBeInTheDocument();
+    expect(progress).toHaveAttribute("aria-valuenow", "2");
   });
 });

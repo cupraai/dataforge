@@ -96,6 +96,13 @@ class Job:
     processed: int = 0
     current_file: str | None = None
     current_name: str | None = None
+    #: Live step progress of the active item; in memory only, never stored in SQLite.
+    step: int | None = None
+    steps: int | None = None
+    seconds_per_step: float | None = None
+    step_updated_at: str | None = None
+    step_remaining_seconds: float | None = None
+    step_item_seconds: float | None = None
     stats: dict[str, int] = field(default_factory=dict)
     results: list[dict[str, object]] = field(default_factory=list)
     error: str | None = None
@@ -204,6 +211,12 @@ class Job:
             "processed": self.processed,
             "current_file": self.current_file,
             "current_name": self.current_name,
+            "step": self.step,
+            "steps": self.steps,
+            "seconds_per_step": self.seconds_per_step,
+            "step_updated_at": self.step_updated_at,
+            "step_remaining_seconds": self.step_remaining_seconds,
+            "step_item_seconds": self.step_item_seconds,
             "stats": self.stats,
             "error": self.derived_error(catalog),
             "warning": self.derived_warning(catalog),
