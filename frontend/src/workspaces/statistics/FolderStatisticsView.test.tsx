@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as settingsApi from "@/entities/service/settings";
 import { appSettings, HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -14,14 +15,17 @@ function captioned(name: string, description: string): GalleryItem {
   });
 }
 
-function renderStatistics(items: GalleryItem[]) {
+function renderStatistics(
+  items: GalleryItem[],
+  overrides: { onSearchWord?: (word: string) => void } = {},
+) {
   renderWithProviders(
     <FolderStatisticsView
       items={items}
       onOpenItem={vi.fn<(path: string) => void>()}
       onShowUncaptioned={vi.fn<() => void>()}
       onOpenReview={vi.fn<() => void>()}
-      onSearchWord={vi.fn<(word: string) => void>()}
+      onSearchWord={overrides.onSearchWord ?? vi.fn<(word: string) => void>()}
       onFilterRange={vi.fn<() => void>()}
       onFilterSize={vi.fn<() => void>()}
       onFilterAspect={vi.fn<(label: string) => void>()}
@@ -67,5 +71,38 @@ describe("FolderStatisticsView", () => {
 
     expect(await screen.findByText(/15 to 15 characters, median 15/)).toBeInTheDocument();
     await vi.waitFor(async () => expect(await count("Short drafts")).toBe("1"));
+  });
+
+  it("shows only prose words from Ideogram JSON in Words used most and searches on click", async () => {
+    const user = userEvent.setup();
+    const onSearchWord = vi.fn<(word: string) => void>();
+    const sunset = JSON.stringify({
+      high_level_description: "A hazy mountain range over a calm lake.",
+      style_description: {
+        aesthetics: "serene, minimal",
+        color_palette: ["#3D3A44", "#55453D"],
+      },
+      compositional_deconstruction: {
+        background: "Orange twilight horizon.",
+        elements: [{ type: "obj", bbox: [345, 490, 420, 1000], desc: "Bright setting sun." }],
+      },
+    });
+    renderStatistics([captioned("sunset.jpg", sunset)], { onSearchWord });
+
+    const section = (await screen.findByRole("heading", { name: "Words used most" })).closest(
+      "section",
+    )!;
+    const renderedWords = Array.from(section.querySelectorAll(".folder-stats__word-label")).map(
+      (node) => node.textContent,
+    );
+    expect(renderedWords).toContain("mountain");
+    expect(renderedWords).toContain("serene");
+    expect(renderedWords).toContain("twilight");
+    for (const noise of ["1000", "345", "3d3a44", "55453d", "bbox", "obj", "high", "color"]) {
+      expect(renderedWords).not.toContain(noise);
+    }
+
+    await user.click(within(section).getByText("mountain").closest("button")!);
+    expect(onSearchWord).toHaveBeenCalledExactlyOnceWith("mountain");
   });
 });

@@ -19,6 +19,8 @@ export interface TabItem {
   detail?: string;
   /** A dot after the label, also read out: "unsaved" edits, or edits already "changed". */
   mark?: "unsaved" | "changed";
+  /** Disables this individual tab without disabling the whole list. */
+  disabled?: boolean;
 }
 
 interface TabListProps<T extends string> {
@@ -57,14 +59,23 @@ export function TabList<T extends string>({
     >
       <span className="tab-list__bar" aria-hidden="true" />
       {tabs.ids.map((id) => {
-        const { label: name, icon, count, total, countTone, detail, mark } = item(id);
+        const {
+          label: name,
+          icon,
+          count,
+          total,
+          countTone,
+          detail,
+          mark,
+          disabled: itemDisabled,
+        } = item(id);
         return (
           <button
             key={id}
             {...tabs.tabProps(id)}
             className="tab-list__tab"
             aria-label={mark ? `${name}, ${mark}` : undefined}
-            disabled={disabled}
+            disabled={disabled || itemDisabled}
           >
             {icon && <Icon icon={icon} className="tab-list__icon" />}
             {name}

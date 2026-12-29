@@ -5,13 +5,14 @@ from __future__ import annotations
 import os
 import threading
 from collections import OrderedDict, deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypedDict
 
+from dataforge.assets.candidate_pairing import candidate_sidecar_name
 from dataforge.assets.companions import (
     Companion,
     CompanionRegistry,
@@ -182,6 +183,7 @@ class FolderSnapshot:
     items: list[dict[str, Any]]
     entries: dict[str, _ItemEntry]
     counts: FolderCounts
+    orphaned_candidate_count: int
     flags: FolderFlags
     shell: tuple[_ShellEntry, ...]
     staging: _ChildStamp
@@ -300,6 +302,16 @@ def _compile_resolver(
     rule = companion.name
     if companion.pair is not None:
         if companion.folder == STAGING_DIR_NAME:
+            if companion.id == "comfy_candidate_record":
+                return lambda scan, media, _stem, c=companion: (
+                    companions.resolve_from_scan(c, media, scan)
+                    if scan.candidates
+                    else (
+                        scan.files.get(candidate_sidecar_name(media.name))
+                        if scan.folder.name == STAGING_DIR_NAME
+                        else None
+                    )
+                )
             return lambda scan, media, _stem, c=companion: (
                 None if not scan.candidates else companions.resolve_from_scan(c, media, scan)
             )
@@ -575,6 +587,24 @@ def _counts_from_entries(entries: list[_ItemEntry]) -> FolderCounts:
         "issue_count": issue_count,
         "duplicate_count": duplicate_count,
     }
+
+
+def _orphaned_candidate_count(scan: FolderScan, entries: Iterable[_ItemEntry]) -> int:
+    """Count staged media files with no matching source file in the folder."""
+    if not scan.candidates:
+        return 0
+    paired = {
+        name
+        for entry in entries
+        if not entry.is_model
+        and entry.item["candidate"]["has_candidate"]
+        and (name := entry.item["candidate"]["name"])
+    }
+    return sum(
+        1
+        for name in scan.candidates
+        if name not in paired and _media_type_for_name(name) is not None
+    )
 
 
 def _merge_deltas(deltas: list[FolderDelta], latest_revision: int) -> FolderDelta:
@@ -892,6 +922,7 @@ class SnapshotService:
                     items=prev.items,
                     entries=prev.entries,
                     counts=prev.counts,
+                    orphaned_candidate_count=prev.orphaned_candidate_count,
                     flags=flags,
                     shell=shell,
                     staging=staging,
@@ -917,6 +948,8 @@ class SnapshotService:
                 removed = [] if prev is None else sorted(prev.entries.keys() - entries_map.keys())
                 items = [entry.item for entry in entries_list]
                 counts = _counts_from_entries(entries_list)
+
+            orphaned_candidate_count = _orphaned_candidate_count(current_scan, entries_map.values())
 
             revision = self._revisions.next()
             with self._lock:
@@ -946,6 +979,7 @@ class SnapshotService:
                     items=items,
                     entries=entries_map,
                     counts=counts,
+                    orphaned_candidate_count=orphaned_candidate_count,
                     flags=flags,
                     shell=shell,
                     staging=staging,

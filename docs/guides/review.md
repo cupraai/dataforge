@@ -46,7 +46,7 @@ To clear all findings across a folder without reviewing them one by one, run **D
 Populated by **Find duplicates**, which groups visually similar images and videos using perceptual hashing (**Exact**, **Near**, or **Loose** sensitivity) into `.duplicate.json` sidecars.
 
 - Each group displays every member side by side with its dimensions, file size, and caption, pre-selecting a suggested keeper (typically the largest file).
-- Click a card or press `1`–`9` to choose the keeper, then press `Ctrl+Enter` to keep it and delete the remaining copies—or click **Dismiss** to keep all copies and clear the group.
+- Click a card or press `1`–`9` to choose the keeper, then press `Ctrl+Enter` to keep it and delete the remaining copies—or click **Keep all** to clear the group without deleting any copies.
 - Run **Delete all `.duplicate.json` files** in **Quick actions** (`Ctrl+P`) to clear findings without deleting any media.
 
 > [!WARNING]
@@ -58,7 +58,7 @@ Populated by **Check quality**, which flags images and videos that are poorly su
 
 For each flagged item, choose one of three actions:
 
-- **Keep** (`Ctrl+Enter`): clears the quality finding immediately (also available on the finding card in the gallery inspector).
+- **Keep file** (`Ctrl+Enter`): clears the quality finding immediately (also available as **Keep** on the finding card in the gallery inspector).
 - **Fix in the editor** (`E`): opens the quick editor directly from Review; closing the editor returns to Review, and applying an edit automatically re-checks the file on the spot.
 - **Delete** (`Delete` / `Backspace`): deletes the file after confirmation.
 

@@ -89,18 +89,69 @@
 
 // Unified horizontal shelf combining subfolders, video projects, and models.
 .gallery-shelf {
-  display: flex;
-  gap: 0.25rem;
+  position: relative;
+  min-width: 0;
   margin: 0 -0.5rem 0.625rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 
   &--empty {
     margin: 0;
+  }
+
+  &__scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &--fade-left {
+      mask-image: linear-gradient(to right, transparent 0, var(--text) 2.75rem);
+    }
+
+    &--fade-right {
+      mask-image: linear-gradient(to right, var(--text) calc(100% - 2.75rem), transparent 100%);
+    }
+
+    &--fade-both {
+      mask-image: linear-gradient(
+        to right,
+        transparent 0,
+        var(--text) 2.75rem,
+        var(--text) calc(100% - 2.75rem),
+        transparent 100%
+      );
+    }
+  }
+
+  &__track {
+    display: flex;
+    gap: 0.25rem;
+    width: max-content;
+  }
+
+  &__nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    transform: translateY(-50%);
+    @include fade-bg(var(--bg-pop));
+    color: var(--text);
+    box-shadow: var(--elevation-3);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(color-mix(in srgb, var(--text) 12%, var(--bg-pop)));
+    }
+
+    &--prev {
+      left: 0.25rem;
+    }
+
+    &--next {
+      right: 0.25rem;
+    }
   }
 
   // Semantic section landmarks stay transparent to the flex row.

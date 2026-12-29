@@ -26,6 +26,7 @@ const STATUS_SPECS_POLL_MS = 5_000;
 
 interface StatusBarProps {
   starredView?: boolean;
+  folderNotFound?: boolean;
   totalFiles: number;
   visibleFiles: number;
   captionedCount: number;
@@ -40,6 +41,7 @@ function plural(count: number, singular: string): string {
 
 export function StatusBar({
   starredView = false,
+  folderNotFound = false,
   totalFiles,
   visibleFiles,
   captionedCount,
@@ -96,7 +98,9 @@ export function StatusBar({
   return (
     <footer className="status-bar" aria-label="Status">
       <div className="status-bar__left">
-        {folderOfFoldersOnly ? (
+        {folderNotFound ? (
+          <span>Folder unavailable</span>
+        ) : folderOfFoldersOnly ? (
           <span>{plural(subfolderCount, "folder")}</span>
         ) : (
           <>

@@ -85,6 +85,7 @@ def _prepare_folder_listing(
         note=read_folder_note(scan.note.path) if scan.note is not None else "",
         item_count=len(snapshot.items),
         subfolder_count=len(subfolders),
+        orphaned_candidate_count=snapshot.orphaned_candidate_count,
         revision=snapshot.revision,
     )
     return shell, snapshot.items, started, scanned
@@ -138,11 +139,19 @@ def build_folder_changes(
         raise _unreadable_folder()
 
     if since is None or since <= 0:
-        return FolderChangesResponse(full=True, revision=snapshot.revision)
+        return FolderChangesResponse(
+            full=True,
+            revision=snapshot.revision,
+            orphaned_candidate_count=snapshot.orphaned_candidate_count,
+        )
 
     delta = snapshots.changes_since(folder, since)
     if delta is None:
-        return FolderChangesResponse(full=True, revision=snapshot.revision)
+        return FolderChangesResponse(
+            full=True,
+            revision=snapshot.revision,
+            orphaned_candidate_count=snapshot.orphaned_candidate_count,
+        )
 
     return FolderChangesResponse(
         full=False,
@@ -150,6 +159,7 @@ def build_folder_changes(
         changed=[*delta.added, *delta.updated],
         removed=[str(folder / name) for name in delta.removed],
         stale_subfolders=list(delta.stale_subfolders),
+        orphaned_candidate_count=snapshot.orphaned_candidate_count,
     )
 
 

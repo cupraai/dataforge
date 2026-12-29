@@ -3,6 +3,7 @@ import {
   buildCandidateReviewQueue,
   candidateStageAspect,
   differenceLabel,
+  formatResolutionGain,
   isVideoEntry,
 } from "./candidateReview";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -119,5 +120,50 @@ describe("isVideoEntry", () => {
 
   it("leaves two stills as images", () => {
     expect(isVideoEntry(pair("a.jpg", "a.png"))).toBe(false);
+  });
+});
+
+describe("formatResolutionGain", () => {
+  function sizedPair(
+    source: { width: number; height: number } | null,
+    candidate: { width: number; height: number },
+  ) {
+    const sourceItem = source
+      ? [
+          mediaItem("photo.jpg", HOME_PATH, {
+            file: source,
+            candidate: { has_candidate: true, name: "photo.png" },
+          }),
+        ]
+      : [];
+    const [item] = buildCandidateReviewQueue(HOME_PATH, sourceItem, [
+      mediaItem("photo.png", STAGING_PATH, { file: candidate }),
+    ]);
+    return item;
+  }
+
+  it("shows linear scale alongside pixel-area gain when aspect ratio matches", () => {
+    expect(
+      formatResolutionGain(sizedPair({ width: 1024, height: 576 }, { width: 2048, height: 1152 })),
+    ).toBe("2.0× (4.0× pixels)");
+    expect(
+      formatResolutionGain(sizedPair({ width: 2048, height: 1152 }, { width: 1024, height: 576 })),
+    ).toBe("0.5× (0.25× pixels)");
+  });
+
+  it("labels pixel-area gain explicitly when aspect ratio changes", () => {
+    expect(
+      formatResolutionGain(sizedPair({ width: 1000, height: 1000 }, { width: 2000, height: 1000 })),
+    ).toBe("2.0× pixels");
+  });
+
+  it("omits unchanged, near-identical, or orphaned sizes", () => {
+    expect(
+      formatResolutionGain(sizedPair({ width: 1024, height: 576 }, { width: 1024, height: 576 })),
+    ).toBeNull();
+    expect(
+      formatResolutionGain(sizedPair({ width: 1000, height: 1000 }, { width: 1020, height: 1020 })),
+    ).toBeNull();
+    expect(formatResolutionGain(sizedPair(null, { width: 2048, height: 1152 }))).toBeNull();
   });
 });

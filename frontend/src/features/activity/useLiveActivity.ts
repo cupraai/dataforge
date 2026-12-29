@@ -9,7 +9,12 @@ import {
 } from "@/features/activity/liveActivity";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
-import type { ExternalJob, Job, VideoProjectExportState } from "@/shared/types";
+import type {
+  ExternalJob,
+  ExternalTrainerState,
+  Job,
+  VideoProjectExportState,
+} from "@/shared/types";
 
 export interface LiveActivitySnapshot {
   /** Unified active-first live list covering jobs, running exports, and external training. */
@@ -17,6 +22,7 @@ export interface LiveActivitySnapshot {
   jobs: Job[];
   jobsLoaded: boolean;
   externalJobs: ExternalJob[];
+  externalTrainers: ExternalTrainerState[];
   /** Video exports still rendering; they stay outside job history. */
   videoExports: VideoProjectExportState[];
   activeCount: number;
@@ -65,6 +71,7 @@ export function useLiveActivity({
     jobs,
     jobsLoaded,
     externalJobs: external.jobs,
+    externalTrainers: external.trainers,
     videoExports,
     activeCount,
     seenAtMs: unseen.seenAtMs,

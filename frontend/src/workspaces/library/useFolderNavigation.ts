@@ -55,6 +55,7 @@ function applyOptimisticFolder(folder: FolderResponse, folderPath: string): Fold
     has_sysprompt: false,
     sysprompt_applies: false,
     has_caption_rules: false,
+    orphaned_candidate_count: 0,
   };
 }
 
@@ -79,6 +80,7 @@ function createFailedFolderShell(
     note: "",
     item_count: 0,
     subfolder_count: 0,
+    orphaned_candidate_count: 0,
     revision: 0,
   };
 }

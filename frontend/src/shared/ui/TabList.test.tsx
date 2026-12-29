@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { TabList, type TabItem } from "./TabList";
 
@@ -67,5 +67,30 @@ describe("TabList", () => {
     expect(screen.getByRole("tab", { name: /Files/ })).toHaveTextContent("129");
     const attnCount = container.querySelector(".tab-list__count--attn");
     expect(attnCount).toHaveTextContent("14");
+  });
+
+  it("steps cleanly on ArrowLeft and ArrowRight when the active tab is disabled", () => {
+    const tabs3 = ["general", "extra", "advanced"] as const;
+    const onSelect = vi.fn<(id: (typeof tabs3)[number]) => void>();
+    function DisabledActiveHarness() {
+      const tabs = useTabList(tabs3, "advanced", onSelect, "horizontal", (id) => id === "advanced");
+      return (
+        <TabList
+          tabs={tabs}
+          item={(id) => ({
+            label: id === "extra" ? "Extra" : ITEMS[id].label,
+            disabled: id === "advanced",
+          })}
+          label="Settings pages"
+        />
+      );
+    }
+
+    render(<DisabledActiveHarness />);
+    const list = screen.getByRole("tablist", { name: "Settings pages" });
+    fireEvent.keyDown(list, { key: "ArrowLeft" });
+    expect(onSelect).toHaveBeenLastCalledWith("extra");
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(onSelect).toHaveBeenLastCalledWith("general");
   });
 });

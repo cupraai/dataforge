@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   differenceLabel,
+  formatResolutionGain,
   isOrphanedCandidate,
   isVideoEntry,
-  resolutionGain,
   type CandidateReviewEntry,
 } from "@/entities/asset/model/candidateReview";
 import { captionPictureOf } from "@/features/captions/captionPicture";
@@ -481,7 +481,8 @@ export function CandidateReviewPanel({
   const video = isVideoEntry(entry);
   const canToggleCompare = !orphaned && !video;
   const edited = source?.edit.has_backup === true;
-  const gain = resolutionGain(entry);
+  const preset = details?.preset ?? source?.candidate.preset ?? candidate.candidate.preset ?? null;
+  const resolutionText = formatResolutionGain(entry);
   const difference = details?.difference_percent ?? null;
   const titleItem = source ?? candidate;
 
@@ -562,18 +563,18 @@ export function CandidateReviewPanel({
         </tbody>
       </table>
 
-      {(details?.preset || gain !== null || difference !== null) && (
+      {(preset || resolutionText !== null || difference !== null) && (
         <dl className="review-facts">
-          {details?.preset && (
+          {preset && (
             <div className="review-facts__row">
               <dt>Preset</dt>
-              <dd>{details.preset}</dd>
+              <dd>{preset}</dd>
             </div>
           )}
-          {gain !== null && Math.abs(gain - 1) > 0.05 && (
+          {resolutionText !== null && (
             <div className="review-facts__row">
               <dt>Resolution</dt>
-              <dd>{gain.toFixed(1)}×</dd>
+              <dd>{resolutionText}</dd>
             </div>
           )}
           {difference !== null && (
@@ -587,14 +588,16 @@ export function CandidateReviewPanel({
         </dl>
       )}
 
-      <Checkbox
-        variant="switch"
-        label="Keep original metadata"
-        hint="EXIF, XMP and the embedded workflow."
-        checked={keepMetadata}
-        disabled={busy}
-        onChange={onKeepMetadataChange}
-      />
+      {!orphaned && (
+        <Checkbox
+          variant="switch"
+          label="Keep original metadata"
+          hint="EXIF, XMP and the embedded workflow."
+          checked={keepMetadata}
+          disabled={busy}
+          onChange={onKeepMetadataChange}
+        />
+      )}
 
       {orphaned && (
         <ReviewNotice tone="warning" title="Original file missing">

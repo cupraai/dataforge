@@ -163,6 +163,10 @@
     --line: 1.125rem;
     @include tabular-nums;
     @include truncate;
+
+    &--warn {
+      color: var(--warning);
+    }
   }
 
   &__est-sub {
@@ -1104,29 +1108,22 @@
 
     &--picking &__body {
       grid-template-columns: 11.25rem minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
-      overflow: auto;
+      // Keep the preview pane visible above the footer while both panes scroll independently.
+      grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
     }
 
     &--picking .job-list {
-      position: sticky;
-      top: 0;
       grid-row: 1 / 3;
-      align-self: start;
-      max-height: min(35rem, calc(100dvh - 11rem));
     }
 
-    &--picking .job-list__scroll {
-      // `align-self: start` gives `.job-list` content height, so flex-basis: 0 would collapse it.
-      flex: 1 1 auto;
-    }
-
-    &--picking &__main,
-    &--picking .job-outcome {
-      overflow: visible;
+    &--picking &__main {
+      gap: 0.875rem;
+      padding: 1rem 1.25rem 1.125rem;
     }
 
     &--picking .job-outcome {
+      gap: 0.625rem;
+      padding: 0.875rem 1.25rem 1.125rem;
       border-top: 1px solid var(--border);
       border-left: 0;
     }
@@ -1149,11 +1146,10 @@
     &--picking &__body {
       display: block;
       overflow: auto;
+      @include app-scrollbar;
     }
 
     &--picking .job-list {
-      position: static;
-      max-height: none;
       border-right: 0;
       border-bottom: 1px solid var(--border);
     }
@@ -1192,7 +1188,8 @@
       }
     }
 
-    &__main {
+    &__main,
+    &--picking &__main {
       padding: 0.875rem 1rem;
       overflow: visible;
     }

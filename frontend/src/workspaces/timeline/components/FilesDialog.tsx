@@ -64,6 +64,16 @@ export function FilesDialog({
       </Select>
     );
   };
+  const hasMissing = statuses.some((status) => status.state === "missing");
+  const hasChanged = statuses.some((status) => status.state === "changed");
+  const footnote =
+    hasMissing && hasChanged
+      ? "Export waits until each file is settled."
+      : hasMissing
+        ? "Export waits until each file is found."
+        : hasChanged
+          ? "Export waits until each change is accepted or replaced."
+          : null;
   return (
     <Dialog
       title="Files"
@@ -71,9 +81,7 @@ export function FilesDialog({
       onClose={onClose}
       footer={
         <>
-          {statuses.length > 0 && (
-            <span className="dialog__footnote">Export waits until each file is found.</span>
-          )}
+          {footnote && <span className="dialog__footnote">{footnote}</span>}
           <Button variant={statuses.length > 0 ? "secondary" : "primary"} onClick={onClose}>
             Close
           </Button>

@@ -180,6 +180,27 @@ export function ColorGraph({
 
   return (
     <figure className={classNames("color-graph", className)}>
+      <figcaption className="color-graph__caption">
+        {reading ? (
+          isHistogram ? (
+            `Level ${reading.level}`
+          ) : (
+            <>
+              <span>{reading.level} becomes</span>
+              {visible.map(({ channel, index }) => (
+                <span key={channel.key}>
+                  <strong>{channel.key === "l" ? "Light" : channel.short}</strong>{" "}
+                  {Math.round(reading.values[index] * 255)}
+                </span>
+              ))}
+            </>
+          )
+        ) : isHistogram ? (
+          "Levels in the picture"
+        ) : (
+          "Before to after"
+        )}
+      </figcaption>
       <div
         ref={plotRef}
         className="color-graph__plot"
@@ -236,27 +257,6 @@ export function ColorGraph({
               aria-hidden="true"
             />
           ))}
-        <figcaption className="color-graph__caption">
-          {reading ? (
-            isHistogram ? (
-              `Level ${reading.level}`
-            ) : (
-              <>
-                <span>{reading.level} becomes</span>
-                {visible.map(({ channel, index }) => (
-                  <span key={channel.key}>
-                    <strong>{channel.key === "l" ? "Light" : channel.short}</strong>{" "}
-                    {Math.round(reading.values[index] * 255)}
-                  </span>
-                ))}
-              </>
-            )
-          ) : isHistogram ? (
-            "Levels in the picture"
-          ) : (
-            "Before to after"
-          )}
-        </figcaption>
       </div>
       <div className="color-graph__bar">
         {CHANNELS.map((channel) => {

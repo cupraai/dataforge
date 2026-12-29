@@ -1,10 +1,54 @@
-import type { ExternalJob, ExternalJobStatus, ExternalTrainer } from "@/shared/types";
+import type {
+  ExternalJob,
+  ExternalJobStatus,
+  ExternalTrainer,
+  ExternalTrainerState,
+} from "@/shared/types";
 import { trainingRemainingTimeLabel } from "./jobs";
 
 export const EXTERNAL_TRAINER_LABELS: Record<ExternalTrainer, string> = {
   ai_toolkit: "AI-Toolkit",
   fizgig: "Fizgig",
 };
+
+export type ExternalTrainerConnectivity =
+  | "unknown"
+  | "all-reachable"
+  | "partial"
+  | "all-unreachable";
+
+export interface ExternalTrainerSummary {
+  connectivity: ExternalTrainerConnectivity;
+  reachable: ExternalTrainer[];
+  unreachable: ExternalTrainer[];
+}
+
+export function summarizeExternalTrainers(
+  trainers: readonly ExternalTrainerState[],
+): ExternalTrainerSummary {
+  const reachable: ExternalTrainer[] = [];
+  const unreachable: ExternalTrainer[] = [];
+  for (const trainer of trainers) {
+    if (trainer.available) reachable.push(trainer.provider);
+    else unreachable.push(trainer.provider);
+  }
+  const connectivity: ExternalTrainerConnectivity =
+    trainers.length === 0
+      ? "unknown"
+      : unreachable.length === 0
+        ? "all-reachable"
+        : reachable.length === 0
+          ? "all-unreachable"
+          : "partial";
+  return { connectivity, reachable, unreachable };
+}
+
+export function formatExternalTrainerNames(providers: readonly ExternalTrainer[]): string {
+  const names = providers.map((provider) => EXTERNAL_TRAINER_LABELS[provider]);
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
 
 const STATUS_LABELS: Record<ExternalJobStatus, string> = {
   queued: "Queued",

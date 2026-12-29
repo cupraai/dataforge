@@ -40,6 +40,7 @@ describe("useFolderInstructions", () => {
       changed: [],
       removed: [],
       stale_subfolders: [],
+      orphaned_candidate_count: 0,
     });
     vi.spyOn(preferences, "loadFolderContents").mockResolvedValue({
       ...homeFolder,

@@ -262,6 +262,33 @@ describe("ExportDialog", () => {
     await user.click(screen.getByRole("button", { name: "Find" }));
     expect(onFiles).toHaveBeenCalled();
   });
+
+  it("disables and unchecks caption takeover when the initial source has no caption", async () => {
+    const { user, onExport, start } = open({
+      project: { ...project, export: { ...project.export, copy_caption: true } },
+      initialHasCaption: false,
+    });
+    const checkbox = screen.getByRole("checkbox", { name: "Take over the caption of trip.mp4" });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText("trip.mp4 has no caption to copy.")).toBeInTheDocument();
+
+    await user.click(start());
+    expect(onExport).toHaveBeenCalledWith(expect.objectContaining({ copy_caption: false }), null);
+  });
+
+  it("keeps caption takeover enabled when the initial source has a caption or is unknown", async () => {
+    const known = open({ initialHasCaption: true });
+    const checkbox = screen.getByRole("checkbox", { name: "Take over the caption of trip.mp4" });
+    expect(checkbox).toBeEnabled();
+    expect(screen.getByText("The video the project was started from")).toBeInTheDocument();
+    await known.user.click(checkbox);
+    await known.user.click(known.start());
+    expect(known.onExport).toHaveBeenCalledWith(
+      expect.objectContaining({ copy_caption: true }),
+      null,
+    );
+  });
 });
 
 describe("FilesDialog", () => {
@@ -326,6 +353,34 @@ describe("FilesDialog", () => {
   it("says so once every file is in place", () => {
     open();
     expect(screen.getByText("Every file is in place")).toBeInTheDocument();
+  });
+
+  it("shows the missing-file export footnote only when a file is missing", () => {
+    open({
+      statuses: [{ source_id: "gone", state: "missing", path: "/media/gone.mp4" }],
+    });
+    expect(screen.getByText("Export waits until each file is found.")).toBeInTheDocument();
+  });
+
+  it("uses a changed-file footnote when files are only changed, not missing", () => {
+    open({
+      statuses: [{ source_id: "edited", state: "changed", path: "/media/edited.png" }],
+    });
+    expect(screen.queryByText("Export waits until each file is found.")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Export waits until each change is accepted or replaced."),
+    ).toBeInTheDocument();
+  });
+
+  it("uses a combined export footnote when files are both missing and changed", () => {
+    open({
+      statuses: [
+        { source_id: "gone", state: "missing", path: "/media/gone.mp4" },
+        { source_id: "edited", state: "changed", path: "/media/edited.png" },
+      ],
+    });
+    expect(screen.queryByText("Export waits until each file is found.")).not.toBeInTheDocument();
+    expect(screen.getByText("Export waits until each file is settled.")).toBeInTheDocument();
   });
 });
 

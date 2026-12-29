@@ -11,9 +11,15 @@ import {
 } from "@/features/operations/forms/batchRenamePreview";
 import { hasControlChars } from "@/features/operations/forms/captionHelpers";
 import { JobBeforeAfterTable } from "@/features/operations/sheet/JobSheetPrimitives";
-import type { BatchRenameJobSettings } from "@/shared/types";
+import type { BatchRenameJobSettings, GalleryItem } from "@/shared/types";
 import { Field, TextInput } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";
+
+function exampleSourceName(item: GalleryItem | undefined): string {
+  const name = item?.file.name ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && dot < name.length - 1 ? name : "photo.png";
+}
 
 export function BatchRenameForm({
   value,
@@ -21,14 +27,20 @@ export function BatchRenameForm({
   disabled,
   context,
 }: OperationFormProps<"batch_rename">) {
-  const sampleCount = Math.max(context.scopeItemCount, 1);
-  const first = formatRenameTarget(value.stem, value.start_number, 0, sampleCount, "photo.png");
+  const ordered = useMemo(
+    () => renamePreviewOrder(context.scopedItems ?? context.folderItems),
+    [context.folderItems, context.scopedItems],
+  );
+  const sampleCount = Math.max(ordered.length || context.scopeItemCount, 1);
+  const firstSource = exampleSourceName(ordered[0]);
+  const lastSource = exampleSourceName(ordered[ordered.length - 1]);
+  const first = formatRenameTarget(value.stem, value.start_number, 0, sampleCount, firstSource);
   const last = formatRenameTarget(
     value.stem,
     value.start_number,
     sampleCount - 1,
     sampleCount,
-    "photo.png",
+    lastSource,
   );
   return (
     <div className="job-form__group">

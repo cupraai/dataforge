@@ -4,8 +4,16 @@ export function applyFolderDelta(
   folder: FolderResponse,
   delta: FolderChangesResponse,
 ): FolderResponse {
+  const orphanCount = delta.orphaned_candidate_count ?? folder.orphaned_candidate_count;
+  const orphanChanged = orphanCount !== folder.orphaned_candidate_count;
+
   if (delta.changed.length === 0 && delta.removed.length === 0) {
-    return folder.revision === delta.revision ? folder : { ...folder, revision: delta.revision };
+    if (folder.revision === delta.revision && !orphanChanged) return folder;
+    return {
+      ...folder,
+      orphaned_candidate_count: orphanCount,
+      revision: delta.revision,
+    };
   }
 
   const changedByPath = new Map(delta.changed.map((item) => [item.file.path, item]));
@@ -31,6 +39,7 @@ export function applyFolderDelta(
     ...folder,
     items,
     item_count: items.length,
+    orphaned_candidate_count: orphanCount,
     revision: delta.revision,
   };
 }

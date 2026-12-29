@@ -300,7 +300,7 @@ export function AppContent() {
     [review.resolveDuplicate, review.resolveIssue, review.reviewCandidate, review.reviewQuality],
   );
 
-  const activeTab = starredView ? "files" : lib.tab;
+  const activeTab = starredView || folderNotFound ? "files" : lib.tab;
   const router = useRouter();
 
   return (
@@ -361,6 +361,8 @@ export function AppContent() {
               overlay={sidebar.overlay}
               onHide={sidebar.hide}
               folder={folder}
+              folderNotFound={folderNotFound}
+              loading={loading}
               currentSubfolders={lib.subfolders}
               onNavigate={navigateTo}
               onCreateFolder={folderDialogs.createFolder.openDialog}
@@ -442,6 +444,7 @@ export function AppContent() {
                       folderPath={folder.path}
                       loading={loading}
                       items={items}
+                      orphanedCandidateCount={folder.orphaned_candidate_count}
                       queue={lib.reviewQueue}
                       focusPath={review.focusPath}
                       onConsumeFocusPath={review.consumeFocusPath}
@@ -482,6 +485,7 @@ export function AppContent() {
               {(folder || starredView) && (
                 <StatusBarHost
                   starredView={starredView}
+                  folderNotFound={folderNotFound}
                   subfolderCount={folder?.subfolder_count}
                   onOpenActivity={openActivity}
                   onOpenSettingsPage={openSettingsDialog}

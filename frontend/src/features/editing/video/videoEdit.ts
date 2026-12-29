@@ -25,6 +25,7 @@ import {
 } from "@/shared/geometry/editSpec";
 import { fittedSize } from "@/entities/edit/sizeFit";
 import { wholePercent } from "@/entities/edit/sliderUnits";
+import { formatDurationPrecise } from "@/shared/lib/format";
 import type { ValueUnit } from "@/shared/lib/numberText";
 import type {
   AutoAdjust,
@@ -211,6 +212,25 @@ export function trimForLength(
 export function hasTrimLength(seconds: number, draft: TrimDraft, frameDuration: number): boolean {
   const span = draft.trimEnd - draft.trimStart;
   return Math.abs(span - seconds * draft.speed) < frameDuration / 2;
+}
+
+/** Explains disabled length presets once at least one preset exceeds the clip's length. */
+export function trimLengthHint(
+  draft: TrimDraft,
+  duration: number,
+  frameDuration: number,
+): string | undefined {
+  if (!Number.isFinite(duration) || duration <= 0) return undefined;
+  const allFit = TRIM_LENGTH_PRESETS.every((seconds) =>
+    Boolean(trimForLength(seconds, draft, duration, frameDuration)),
+  );
+  if (allFit) return undefined;
+  if (Math.abs(draft.speed - 1) > IDENTITY_EPSILON) {
+    const available = formatDurationPrecise(duration / draft.speed);
+    return available ? `At ${draft.speed}× speed, this clip is ${available} long.` : undefined;
+  }
+  const length = formatDurationPrecise(duration);
+  return length ? `This clip is ${length} long.` : undefined;
 }
 
 export function croppedSize(source: Size, crop: CropRect): Size {

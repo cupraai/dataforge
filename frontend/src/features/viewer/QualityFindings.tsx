@@ -62,9 +62,10 @@ export function QualityFindings({
             )}
           >
             <Icon icon={iconOctagonAlert} className="findings-card__entry-icon" />
-            <span>
-              <b>{qualityCheckLabel(finding)}</b> {finding.message}
-            </span>
+            <div className="findings-card__entry-body">
+              <strong className="findings-card__entry-title">{qualityCheckLabel(finding)}</strong>
+              <p className="findings-card__entry-message">{finding.message}</p>
+            </div>
           </li>
         ))}
       </ul>

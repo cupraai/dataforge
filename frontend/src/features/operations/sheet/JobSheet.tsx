@@ -795,6 +795,7 @@ export function JobSheet({
   }, [discard, onClose]);
 
   const footerError = submitError ?? validationError;
+  const serviceWarning = activeServiceState === "warning";
   const serviceLabel = needsVision
     ? visionInfo?.reachable && visionInfo.loaded && visionInfo.servedModel
       ? formatModelName(visionInfo.servedModel)
@@ -934,14 +935,23 @@ export function JobSheet({
               </span>
             ) : plan.actionCount > 0 ? (
               <>
-                <b className="job-sheet__est-main">
+                <b
+                  className={classNames(
+                    "job-sheet__est-main",
+                    serviceWarning && "job-sheet__est-main--warn",
+                  )}
+                >
                   {queuedAfter
-                    ? `Queues ${queuedAfter}`
-                    : estimatedSeconds !== null
-                      ? `About ${formatDuration(estimatedSeconds)}`
-                      : plan.makes > 0
-                        ? `Creates ${pluralFiles(plan.makes)}`
-                        : `Ready for ${pluralFiles(plan.actionCount)}`}
+                    ? serviceWarning
+                      ? `Queues ${queuedAfter} · check server status above`
+                      : `Queues ${queuedAfter}`
+                    : serviceWarning
+                      ? `${pluralFiles(plan.makes > 0 ? plan.makes : plan.actionCount)} · check server status above`
+                      : estimatedSeconds !== null
+                        ? `About ${formatDuration(estimatedSeconds)}`
+                        : plan.makes > 0
+                          ? `Creates ${pluralFiles(plan.makes)}`
+                          : `Ready for ${pluralFiles(plan.actionCount)}`}
                 </b>
                 <span className="job-sheet__est-sub">{activeUndoNote}</span>
               </>

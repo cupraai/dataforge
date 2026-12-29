@@ -24,6 +24,7 @@ import {
   iconLayoutGrid,
   iconList,
   iconPlus,
+  iconX,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatClockDuration } from "@/shared/lib/format";
@@ -62,6 +63,8 @@ interface MediaBrowserProps {
   onOpen: (item: GalleryItem) => void;
   /** Places files at the playhead, one after another. */
   onAdd: (paths: readonly string[], insert: boolean) => void;
+  /** Set on narrow viewports where Media floats as an overlay drawer. */
+  onClose?: () => void;
 }
 
 /** The folder's files: a click shows one, a drag places it, and several go in as picked. */
@@ -74,6 +77,7 @@ export function MediaBrowser({
   onPicks,
   onOpen,
   onAdd,
+  onClose,
 }: MediaBrowserProps) {
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [search, setSearch] = useState("");
@@ -156,6 +160,16 @@ export function MediaBrowser({
           variant="ghost"
           onClick={() => onView(view === "grid" ? "list" : "grid")}
         />
+        {onClose && (
+          <IconButton
+            icon={iconX}
+            label="Close Media"
+            tooltip={false}
+            size="sm"
+            variant="ghost"
+            onClick={onClose}
+          />
+        )}
       </div>
       <div className="video-editor__media-kinds">
         <SegmentedControl

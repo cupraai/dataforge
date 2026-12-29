@@ -149,6 +149,14 @@ $phone: 640px;
         "status" $statusbar-height / minmax(0, 1fr);
     }
 
+    &__veil {
+      background: var(--dialog-backdrop);
+      cursor: pointer;
+      @include motion-safe {
+        animation: dialog-backdrop-enter var(--duration-move) var(--ease);
+      }
+    }
+
     // The panels come over the picture, one at a time.
     &__media-pane,
     &__inspector {
@@ -156,7 +164,7 @@ $phone: 640px;
       top: $topbar-height;
       bottom: $statusbar-height;
       z-index: 25;
-      box-shadow: var(--elevation-3);
+      box-shadow: var(--elevation-4);
     }
 
     &__media-pane {

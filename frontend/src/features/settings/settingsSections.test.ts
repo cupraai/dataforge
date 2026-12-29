@@ -21,4 +21,13 @@ describe("findSettings", () => {
     expect(found("sampling top")).toEqual(["Top-p (Sampling)"]);
     expect(found("nothing like this")).toEqual([]);
   });
+
+  it("finds settings by documented search aliases", () => {
+    expect(found("draft caption")).toEqual(["Draft threshold (Server)"]);
+    expect(found("draft caption threshold")).toEqual(["Draft threshold (Server)"]);
+    expect(findSettings("draft caption")[0]).toMatchObject({
+      section: "vision",
+      page: "server",
+    });
+  });
 });

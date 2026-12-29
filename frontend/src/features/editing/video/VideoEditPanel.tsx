@@ -16,6 +16,7 @@ import {
   scaleForTargetWidth,
   secondsForFrameCount,
   trimForLength,
+  trimLengthHint,
   volumePercent,
 } from "@/features/editing/video/videoEdit";
 import { VIDEO_FRAME_RATES } from "@/shared/constants";
@@ -424,7 +425,12 @@ export function VideoEditPanel({
             </Button>
           </div>
 
-          <EditorField label="Keep this many seconds">
+          <EditorField
+            label="Keep this many seconds"
+            hint={
+              edit.ready ? trimLengthHint(edit.draft, edit.duration, edit.frameDuration) : undefined
+            }
+          >
             <div className="editor-opts" role="group" aria-label="Length">
               {TRIM_LENGTH_PRESETS.map((seconds) => {
                 const fits = Boolean(

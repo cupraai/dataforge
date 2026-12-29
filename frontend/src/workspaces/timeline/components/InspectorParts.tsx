@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
 import type { Clip } from "@/workspaces/timeline/lib/timeline";
-import { iconRotateCcw, type AppIcon } from "@/shared/icons";
+import { iconRotateCcw, iconX, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { ValueUnit } from "@/shared/lib/numberText";
 import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
@@ -19,12 +19,15 @@ export function InspectorHead({
   title,
   meta,
   actions,
+  onClose,
 }: {
   icon: AppIcon;
   title: string;
   meta: string;
   /** ``HeadAction`` buttons for what applies to all of it. */
   actions?: ReactNode;
+  /** Set on narrow viewports where Inspector floats as an overlay drawer. */
+  onClose?: () => void;
 }) {
   return (
     <header className="video-editor__head">
@@ -40,6 +43,9 @@ export function InspectorHead({
         </Tooltip>
       </div>
       {actions}
+      {onClose && (
+        <HeadAction icon={iconX} label="Close Inspector" tooltip={false} onClick={onClose} />
+      )}
     </header>
   );
 }
@@ -47,6 +53,7 @@ export function InspectorHead({
 export function HeadAction({
   icon,
   label,
+  tooltip,
   shortcut,
   danger = false,
   disabled = false,
@@ -54,6 +61,7 @@ export function HeadAction({
 }: {
   icon: AppIcon;
   label: string;
+  tooltip?: false;
   shortcut?: ShortcutDefinition;
   danger?: boolean;
   disabled?: boolean;
@@ -63,6 +71,7 @@ export function HeadAction({
     <IconButton
       icon={icon}
       label={label}
+      tooltip={tooltip}
       shortcut={shortcut}
       size="sm"
       variant="ghost"

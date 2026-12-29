@@ -16,7 +16,12 @@ import { useJobsActions } from "@/entities/operation/jobsActions";
 import { useLiveActivity } from "@/features/activity/useLiveActivity";
 import { useJobHistory } from "@/features/activity/useJobHistory";
 import { useUndoJob } from "@/features/activity/useJobUndoNotifications";
-import { externalJobKey } from "@/entities/operation/externalJobs";
+import {
+  EXTERNAL_TRAINER_LABELS,
+  externalJobKey,
+  formatExternalTrainerNames,
+  summarizeExternalTrainers,
+} from "@/entities/operation/externalJobs";
 import {
   isDefaultJobFilters,
   jobHistoryStatusOf,
@@ -44,7 +49,7 @@ import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBud
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { useTicker } from "@/shared/hooks/useTicker";
-import { iconBookImage, iconFilterX, iconPlay, iconX } from "@/shared/icons";
+import { iconBookImage, iconFilterX, iconPlay, iconUnplug, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import { NotificationsPanel } from "@/shared/notifications/NotificationsPanel";
@@ -125,7 +130,8 @@ export function ActivityPanel({
   overlay = false,
   dialogDepth = 0,
 }: ActivityPanelProps) {
-  const { jobs, externalJobs, videoExports, cancelVideoExport, seenAtMs } = useLiveActivity();
+  const { jobs, externalJobs, externalTrainers, videoExports, cancelVideoExport, seenAtMs } =
+    useLiveActivity();
   const { cancelJob, stopExternalJob, deleteJob, resumeWorkflow } = useJobsActions();
   const drawerOpen = useActivityOpen();
   const activityTab = useActivityTab();
@@ -265,9 +271,105 @@ export function ActivityPanel({
   const changeFilters = (next: JobFilters) => updateUiSettings({ jobsDrawerFilters: next });
   const updateFilter = (patch: Partial<JobFilters>) => changeFilters({ ...filters, ...patch });
   const folderFilterOn = Boolean(currentFolder) && filters.folder === "current";
+  const trainerSummary = summarizeExternalTrainers(externalTrainers);
+  const unreachableTrainerNames = formatExternalTrainerNames(trainerSummary.unreachable);
 
   const closeIfOverlay = () => {
     if (overlay) closeDrawer();
+  };
+
+  const configureTrainersButton = onOpenSettingsPage ? (
+    <Button
+      size="sm"
+      onClick={() => {
+        closeIfOverlay();
+        onOpenSettingsPage({ section: "integrations", page: "trainers" });
+      }}
+    >
+      Configure integrations
+    </Button>
+  ) : undefined;
+
+  const renderUnreachableTrainersNote = (withAction: boolean) =>
+    trainerSummary.unreachable.length > 0 ? (
+      <div className="activity-panel__trainer-note" role="status">
+        <span
+          className="activity-panel__trainer-dot activity-panel__trainer-dot--offline"
+          aria-hidden="true"
+        />
+        <span className="activity-panel__trainer-note-text">
+          Could not reach {unreachableTrainerNames}.
+        </span>
+        {withAction && configureTrainersButton}
+      </div>
+    ) : null;
+
+  const renderTrainingBody = () => {
+    if (externalJobs.length > 0) {
+      return (
+        <>
+          <div className="activity-jobs__list">
+            {externalJobs.map((job) => (
+              <ExternalJobCard
+                key={externalJobKey(job)}
+                job={job}
+                onOpenFolder={openFolder}
+                stopping={stoppingExternalJobKey === externalJobKey(job)}
+                onStop={(stopped) => setStopExternalTarget(stopped)}
+                onLightboxOpenChange={setLightboxOpen}
+              />
+            ))}
+          </div>
+          {renderUnreachableTrainersNote(true)}
+        </>
+      );
+    }
+
+    if (activityTab !== "training") return null;
+
+    if (trainerSummary.connectivity === "all-unreachable") {
+      const single = trainerSummary.unreachable.length === 1;
+      return (
+        <EmptyState
+          size="sm"
+          variant="muted"
+          role="status"
+          className="activity-panel__trainers-offline"
+          icon={iconUnplug}
+          title={
+            single ? `Could not reach ${unreachableTrainerNames}.` : "Could not reach any trainers."
+          }
+          description={
+            single
+              ? `Start ${unreachableTrainerNames} or check its URL in Settings.`
+              : "Start a trainer or check its URL in Settings."
+          }
+          action={configureTrainersButton}
+        >
+          <ul className="activity-panel__trainer-list" aria-label="Trainer status">
+            {externalTrainers.map((trainer) => (
+              <li key={trainer.provider} className="activity-panel__trainer-pill">
+                <span
+                  className="activity-panel__trainer-dot activity-panel__trainer-dot--offline"
+                  aria-hidden="true"
+                />
+                <span>{EXTERNAL_TRAINER_LABELS[trainer.provider]}</span>
+                <span className="activity-panel__trainer-state">Offline</span>
+              </li>
+            ))}
+          </ul>
+        </EmptyState>
+      );
+    }
+
+    return (
+      <>
+        <IdleAnvilBuddy training action={configureTrainersButton}>
+          No training is running.
+        </IdleAnvilBuddy>
+        {renderUnreachableTrainersNote(false)}
+      </>
+    );
   };
 
   const openFolder = (folderPath: string) => {
@@ -519,43 +621,7 @@ export function ActivityPanel({
         </div>
 
         <div {...tabs.panelProps("training")} className="activity-panel__body">
-          <div className="activity-panel__scroll">
-            {externalJobs.length === 0 ? (
-              activityTab === "training" && (
-                <IdleAnvilBuddy
-                  training
-                  action={
-                    onOpenSettingsPage ? (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          closeIfOverlay();
-                          onOpenSettingsPage({ section: "integrations", page: "trainers" });
-                        }}
-                      >
-                        Configure integrations
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  No training is running.
-                </IdleAnvilBuddy>
-              )
-            ) : (
-              <div className="activity-jobs__list">
-                {externalJobs.map((job) => (
-                  <ExternalJobCard
-                    key={externalJobKey(job)}
-                    job={job}
-                    onOpenFolder={openFolder}
-                    stopping={stoppingExternalJobKey === externalJobKey(job)}
-                    onStop={(stopped) => setStopExternalTarget(stopped)}
-                    onLightboxOpenChange={setLightboxOpen}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <div className="activity-panel__scroll">{renderTrainingBody()}</div>
         </div>
 
         <div {...tabs.panelProps("notifications")} className="activity-panel__body">

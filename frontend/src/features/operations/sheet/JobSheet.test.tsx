@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
+import jobSheetCss from "@/styles/components/_job-sheet.scss?inline";
 import * as automationQueries from "@/entities/service/automationQueries";
 import { AutoCaptionSample } from "@/features/operations/forms/AutoCaptionForm";
 import type { OperationFormContext } from "@/features/operations/defineOperation";
@@ -177,7 +178,104 @@ describe("JobSheet", () => {
       selectedItems: [],
     });
 
-    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.png to mountain_003.png");
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.png to mountain_003.mp4");
+  });
+
+  it("derives Rename example extensions from scoped media and falls back to .png", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const firstJpg = mediaItem("alpha.jpg", FOLDER, {
+      file: { modified_at: "2026-01-01T10:00:00Z" },
+    });
+    const secondJpg = mediaItem("beta.JPG", FOLDER, {
+      file: { modified_at: "2026-01-02T10:00:00Z" },
+    });
+
+    const jpgView = renderSheet({
+      initialJob: "batch_rename",
+      folderItems: [firstJpg, secondJpg],
+      viewItems: [firstJpg, secondJpg],
+      selectedItems: [],
+    });
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.jpg to mountain_002.jpg");
+    await user.type(screen.getByLabelText("Name stem"), "sample");
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("sample_001.jpg to sample_002.jpg");
+    jpgView.unmount();
+
+    const noExt = mediaItem("untitled", FOLDER);
+    const fallbackView = renderSheet({
+      initialJob: "batch_rename",
+      folderItems: [noExt],
+      viewItems: [noExt],
+      selectedItems: [],
+    });
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.png");
+    fallbackView.unmount();
+
+    renderSheet({
+      initialJob: "batch_rename",
+      folderItems: [],
+      viewItems: [],
+      selectedItems: [],
+    });
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.png");
+  });
+
+  it("warns in the footer without disabling Run when the vision server answers with an HTTP error", async () => {
+    installMockBackend({
+      visionLoaded: false,
+      visionServedModel: null,
+      visionDetail: "The server answered HTTP 503",
+    });
+    const warningView = renderSheet({
+      initialJob: "auto_caption",
+      folderItems: [SUNSET, BEACH, WAVES],
+      viewItems: [SUNSET, BEACH, WAVES],
+      selectedItems: [],
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "Auto-caption" });
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "The server answered HTTP 503",
+    );
+    expect(await within(dialog).findByRole("button", { name: "Run on 3 files" })).toBeEnabled();
+    const footer = dialog.querySelector(".job-sheet__est");
+    expect(footer).not.toHaveTextContent("Ready for 3 files");
+    expect(footer).toHaveTextContent("3 files · check server status above");
+    expect(footer).toHaveTextContent("Can be undone from Activity");
+    expect(dialog.querySelector(".job-sheet__est-main")).toHaveClass("job-sheet__est-main--warn");
+    warningView.unmount();
+
+    // Healthy vision status keeps the standard ready footer without warning styling.
+    installMockBackend();
+    renderSheet({
+      initialJob: "auto_caption",
+      folderItems: [SUNSET, BEACH, WAVES],
+      viewItems: [SUNSET, BEACH, WAVES],
+      selectedItems: [],
+    });
+    const readyDialog = screen.getByRole("dialog", { name: "Auto-caption" });
+    expect(await within(readyDialog).findByRole("status")).toHaveTextContent("qwen38 is ready");
+    expect(readyDialog.querySelector(".job-sheet__est")).toHaveTextContent("Ready for 3 files");
+    expect(readyDialog.querySelector(".job-sheet__est-main")).not.toHaveClass(
+      "job-sheet__est-main--warn",
+    );
+  });
+
+  it("splits narrow picker layout into bounded scrollable main and outcome panes", () => {
+    const tabletBlock = jobSheetCss.match(
+      /@media\s*\(max-width:\s*979px\)\s*\{([\s\S]*?)@media\s*\(max-width:\s*719px\)/,
+    )?.[1];
+    expect(tabletBlock).toBeDefined();
+    expect(tabletBlock).toMatch(
+      /\.job-sheet--picking\s+\.job-sheet__body\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)/,
+    );
+    expect(tabletBlock).not.toMatch(
+      /\.job-sheet--picking\s+\.job-outcome[^{]*\{[^}]*overflow:\s*visible/,
+    );
+    expect(tabletBlock).not.toMatch(
+      /\.job-sheet--picking\s+\.job-sheet__body[^{]*\{[^}]*overflow:\s*auto/,
+    );
   });
 
   it("quotes the description of a JSON draft, not its JSON", () => {

@@ -55,4 +55,23 @@ describe("ColorGraph", () => {
     fireEvent.pointerLeave(plot);
     expect(screen.getByText("Before to after")).toBeInTheDocument();
   });
+
+  it("places the caption directly above the plot instead of overlaying the histogram", () => {
+    const { container } = render(<ColorGraph pixels={SAMPLE_PIXELS} />);
+
+    const figure = container.querySelector("figure.color-graph");
+    const caption = container.querySelector("figcaption.color-graph__caption");
+    const plot = container.querySelector(".color-graph__plot");
+
+    expect(figure).not.toBeNull();
+    expect(caption).not.toBeNull();
+    expect(plot).not.toBeNull();
+    expect(caption?.parentElement).toBe(figure);
+    expect(plot?.contains(caption)).toBe(false);
+    expect(
+      Boolean(
+        caption && plot && caption.compareDocumentPosition(plot) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
 });

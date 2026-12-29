@@ -119,4 +119,30 @@ describe("StatusBar", () => {
       initialComfyCalls,
     );
   });
+
+  it("shows Folder unavailable instead of 0 files and Empty folder when the folder is missing", () => {
+    installMockBackend();
+    installFakeEventSource();
+
+    render(
+      <ServerEventsProvider>
+        <NotificationsProvider>
+          <StatusBar
+            folderNotFound
+            totalFiles={0}
+            visibleFiles={0}
+            captionedCount={0}
+            onOpenActivity={vi.fn<() => void>()}
+            onOpenSettingsPage={vi.fn<() => void>()}
+          />
+        </NotificationsProvider>
+      </ServerEventsProvider>,
+      { wrapper: queryWrapper().wrapper },
+    );
+
+    const status = screen.getByRole("contentinfo", { name: "Status" });
+    expect(status).toHaveTextContent("Folder unavailable");
+    expect(status).not.toHaveTextContent("0 files");
+    expect(status).not.toHaveTextContent("Empty folder");
+  });
 });

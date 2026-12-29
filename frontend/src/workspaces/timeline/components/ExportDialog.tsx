@@ -51,6 +51,8 @@ interface ExportDialogProps {
   error: string | null;
   /** Files on the timeline that are missing or changed; the export waits for them. */
   unsettled: number;
+  /** Whether the initial source is known to have a caption; omitted means unknown. */
+  initialHasCaption?: boolean;
   onFiles: () => void;
   /** ``span`` is null for the whole timeline. */
   onExport: (settings: VideoProjectExportSettings, span: VideoProjectExportSpan | null) => void;
@@ -107,6 +109,7 @@ export function ExportDialog({
   busy,
   error,
   unsettled,
+  initialHasCaption,
   onFiles,
   onExport,
   onCancel,
@@ -131,13 +134,14 @@ export function ExportDialog({
   const [copyCaption, setCopyCaption] = useState(saved.copy_caption);
   const [audioLevel, setAudioLevel] = useState<AudioLevel>(saved.audio_level);
 
+  const canCopyCaption = initialHasCaption !== false;
   const span = spans[extent];
   const settings: VideoProjectExportSettings = {
     filename: typed?.trim() ?? "",
     size,
     orientation,
     quality,
-    copy_caption: copyCaption,
+    copy_caption: canCopyCaption && copyCaption,
     audio_level: audioLevel,
   };
   const frame = exportSize(project, settings);
@@ -303,9 +307,13 @@ export function ExportDialog({
           {initial && (
             <Checkbox
               label={`Take over the caption of ${initial.name}`}
-              hint="The video the project was started from"
-              checked={copyCaption && !span}
-              disabled={busy || span !== null}
+              hint={
+                canCopyCaption
+                  ? "The video the project was started from"
+                  : `${initial.name} has no caption to copy.`
+              }
+              checked={copyCaption && canCopyCaption && !span}
+              disabled={busy || span !== null || !canCopyCaption}
               onChange={setCopyCaption}
             />
           )}

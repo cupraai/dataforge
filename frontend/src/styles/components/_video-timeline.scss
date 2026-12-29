@@ -130,7 +130,28 @@ $crossfade-lines:
     }
   }
 
-  @container video-timeline-tools (max-width: 800px) {
+  // Tighten spacing below 920px so every control fits at 900px without clipping the fit button.
+  @container video-timeline-tools (max-width: 920px) {
+    &__toolbar {
+      gap: 0.125rem;
+      padding: 0 0.375rem;
+    }
+
+    &__divider {
+      margin: 0 0.1875rem;
+    }
+
+    &__edges {
+      gap: 0.375rem;
+      margin-left: 0.375rem;
+    }
+
+    &__zoom {
+      width: 8rem;
+    }
+  }
+
+  @container video-timeline-tools (max-width: 870px) {
     &__edges-label,
     &__zoom .slider {
       display: none;

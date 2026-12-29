@@ -870,6 +870,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         items: [],
         item_count: 0,
         subfolder_count: 0,
+        orphaned_candidate_count: 0,
         revision: nextMockRevision(),
       };
 
@@ -1000,6 +1001,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         changed: [],
         removed: [],
         stale_subfolders: [],
+        orphaned_candidate_count: data.orphaned_candidate_count,
       });
     }
 
@@ -2849,6 +2851,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       changed: [structuredClone(item)],
       removed: [removedPath],
       stale_subfolders: [],
+      orphaned_candidate_count: data.orphaned_candidate_count,
     };
     (folderDeltas[pathKey] ??= []).push({ since, report });
   };

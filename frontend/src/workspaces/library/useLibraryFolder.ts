@@ -77,6 +77,7 @@ export function useLibraryFolder({ requestTransition }: UseLibraryFolderOptions)
       nextTab: FolderTab,
       options?: { queue?: ReviewQueueId; doc?: InstructionKind; replace?: boolean },
     ) => {
+      if (folderNotFound && nextTab !== "files") return Promise.resolve();
       // Instructions keeps drafts for both documents alive across sub-tab switches.
       if (!starredView && tab === "instructions" && nextTab === "instructions") {
         selectTabBase(nextTab, options);
@@ -84,7 +85,7 @@ export function useLibraryFolder({ requestTransition }: UseLibraryFolderOptions)
       }
       return requestTransition(() => selectTabBase(nextTab, options));
     },
-    [requestTransition, selectTabBase, starredView, tab],
+    [folderNotFound, requestTransition, selectTabBase, starredView, tab],
   );
   /** Turns the open editor's entry into this folder's, for the editor to reopen over it. */
   const showFolderUnderEditor = useCallback(

@@ -35,11 +35,19 @@ function unchanged(folder: FolderResponse): FolderChangesResponse {
     changed: [],
     removed: [],
     stale_subfolders: [],
+    orphaned_candidate_count: 0,
   };
 }
 
 function changedWholly(revision: number): FolderChangesResponse {
-  return { full: true, revision, changed: [], removed: [], stale_subfolders: [] };
+  return {
+    full: true,
+    revision,
+    changed: [],
+    removed: [],
+    stale_subfolders: [],
+    orphaned_candidate_count: 0,
+  };
 }
 
 /** Full listings held until the test answers them, keyed by the path asked for. */
@@ -213,6 +221,7 @@ describe("useFolderNavigation", () => {
       changed: [renamed],
       removed: [first.file.path],
       stale_subfolders: [],
+      orphaned_candidate_count: 0,
     });
     const listings = vi.mocked(folderPreferences.loadFolderContents).mock.calls.length;
 

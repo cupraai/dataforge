@@ -21,7 +21,14 @@ const PATH = homeFolder.path;
 const held: FolderResponse = { ...homeFolder, revision: 10 };
 
 function delta(revision: number): FolderChangesResponse {
-  return { full: false, revision, changed: [], removed: [], stale_subfolders: [] };
+  return {
+    full: false,
+    revision,
+    changed: [],
+    removed: [],
+    stale_subfolders: [],
+    orphaned_candidate_count: 0,
+  };
 }
 
 function renderDetection({ seed = true }: { seed?: boolean } = {}) {
@@ -160,6 +167,7 @@ describe("useFolderChangeDetection", () => {
         changed: [],
         removed: [],
         stale_subfolders: [],
+        orphaned_candidate_count: 0,
       });
       vi.spyOn(preferences, "loadFolderContents").mockResolvedValue({
         ...homeFolder,
@@ -365,6 +373,7 @@ describe("useFolderChangeDetection", () => {
       changed: [],
       removed: [],
       stale_subfolders: [],
+      orphaned_candidate_count: 0,
     });
     vi.spyOn(preferences, "loadFolderContents").mockImplementationOnce(
       () =>

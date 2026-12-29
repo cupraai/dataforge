@@ -197,6 +197,44 @@ describe("VideoEditPanel", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "5 s" }));
       expect(edit.setTrimLength).toHaveBeenCalledWith(5);
+      expect(screen.getByText("This clip is 8.00 s long.")).toBeInTheDocument();
+    });
+
+    it("explains disabled length presets on short or sped-up clips and hides the hint when all fit", () => {
+      const shortView = render(
+        <VideoEditPanel
+          edit={makeEdit({
+            duration: 1.63,
+            outputSeconds: 1.63,
+            draft: emptyDraft(1.63),
+          })}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "3 s" })).toBeDisabled();
+      expect(screen.getByText("This clip is 1.63 s long.")).toBeInTheDocument();
+      shortView.unmount();
+
+      const spedUpView = render(
+        <VideoEditPanel
+          edit={makeEdit({
+            duration: 6,
+            outputSeconds: 3,
+            draft: { ...emptyDraft(6), speed: 2 },
+          })}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "3 s" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "4 s" })).toBeDisabled();
+      expect(screen.getByText("At 2× speed, this clip is 3.00 s long.")).toBeInTheDocument();
+      spedUpView.unmount();
+
+      renderPanel(makeEdit({ duration: 12 }));
+      expect(screen.getByRole("button", { name: "9 s" })).toBeEnabled();
+      expect(screen.queryByText(/This clip is .* long\./)).not.toBeInTheDocument();
     });
 
     it("sets speed from its value or slider, and sets Frame rate", async () => {

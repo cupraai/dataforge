@@ -45,6 +45,7 @@ function makeFolder(subfolders: Subfolder[], revision = 1): FolderResponse {
     note: "",
     item_count: 0,
     subfolder_count: subfolders.length,
+    orphaned_candidate_count: 0,
     revision,
   };
 }
@@ -306,6 +307,7 @@ describe("useSubfolderStats", () => {
       changed: [],
       removed: [],
       stale_subfolders: [],
+      orphaned_candidate_count: 0,
     });
     vi.spyOn(preferences, "loadFolderContents").mockResolvedValue(makeFolder([makeSubfolder()], 2));
     await act(async () => {

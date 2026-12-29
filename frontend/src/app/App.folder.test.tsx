@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
-import { EMPTY_PATH, HOME_PATH, VACATION_PATH } from "@/test/fixtures";
+import { EMPTY_PATH, HOME_PATH, VACATION_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { readRecentFolderPaths, touchRecentFolder } from "@/entities/folder/folderPreferences";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -281,5 +281,96 @@ describe("App: folder navigation", () => {
 
     await user.click(within(nav).getByRole("button", { name: "Photos" }));
     expect(await screen.findByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+  });
+
+  it("gates shell controls, hides toolbar, and keeps missing folder out of Sidebar Recent", async () => {
+    const user = userEvent.setup();
+    const missingPath = `${HOME_PATH}\\NoSuchFolder`;
+    window.history.replaceState(null, "", `/?path=${encodeURIComponent(missingPath)}`);
+    installMockBackend();
+    renderApp();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Folder not found");
+    });
+
+    // Sidebar Recent must not inject the missing folder or claim 0 files for it.
+    const recent = screen.getByRole("region", { name: "Recent folders" });
+    expect(within(recent).queryByRole("button", { name: "NoSuchFolder" })).not.toBeInTheDocument();
+
+    // StatusBar must show unavailable status instead of "0 files" / "Empty folder".
+    const status = screen.getByRole("contentinfo", { name: "Status" });
+    expect(status).toHaveTextContent("Folder unavailable");
+    expect(status).not.toHaveTextContent("Empty folder");
+    expect(status).not.toHaveTextContent("0 files");
+
+    // TopBar disables folder-scoped workspace tabs and both Run job / Workflows buttons.
+    expect(screen.getByRole("tab", { name: /^Files/ })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: /^Review/ })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: /^Statistics/ })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: /^Instructions/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Run job/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Workflows" })).toBeDisabled();
+
+    // Gallery toolbar must not render active filter/search controls for a missing folder.
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+    // Ancestor breadcrumb still recovers cleanly to an existing parent folder.
+    const nav = screen.getByRole("navigation", { name: "Folder path" });
+    await user.click(within(nav).getByRole("button", { name: "Photos" }));
+    expect(await screen.findByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+  });
+
+  it("does not claim 0 files for a previously recent folder that went missing", async () => {
+    const missingPath = `${HOME_PATH}\\Vanished`;
+    touchRecentFolder(missingPath);
+    window.history.replaceState(null, "", `/?path=${encodeURIComponent(missingPath)}`);
+    installMockBackend();
+    renderApp();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Folder not found");
+    });
+
+    const recent = screen.getByRole("region", { name: "Recent folders" });
+    const vanishedBtn = within(recent).getByRole("button", { name: "Vanished" });
+    expect(vanishedBtn.querySelector(".workspace-sidebar__count")).toBeNull();
+  });
+
+  it("includes orphaned staged candidates in TopBar Review badge and Candidates count immediately", async () => {
+    const user = userEvent.setup();
+    const items = [
+      mediaItem("issue.png", HOME_PATH, {
+        review: { has_issue_file: true, issue_fixes: ["Fix wording."] },
+      }),
+      mediaItem("paired.png", HOME_PATH, {
+        candidate: { has_candidate: true, name: "paired.png" },
+      }),
+    ];
+    const folderWithOrphan = {
+      ...homeFolder,
+      items,
+      item_count: items.length,
+      orphaned_candidate_count: 1,
+    };
+    installMockBackend({
+      folderByPath: {
+        undefined: folderWithOrphan,
+        [HOME_PATH]: folderWithOrphan,
+      },
+    });
+    renderApp();
+
+    // Review tab badge immediately shows 3 (1 issue + 1 paired candidate + 1 orphan).
+    const reviewTab = await screen.findByRole("tab", { name: /^Review/ });
+    await waitFor(() => {
+      expect(reviewTab).toHaveTextContent("Review 3");
+    });
+
+    // Opening Review lands on Issues first, yet Candidates count already shows 2 before clicking it.
+    await user.click(reviewTab);
+    const queues = await screen.findByRole("region", { name: "Review queues" });
+    const candidatesTab = within(queues).getByRole("tab", { name: /^Candidates/ });
+    expect(candidatesTab).toHaveTextContent("2");
   });
 });

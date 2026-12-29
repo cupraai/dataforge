@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useFolderPrefetch } from "@/entities/folder/useFolderPrefetch";
 import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
 import { folderCardLabel } from "@/entities/folder/folderCards";
@@ -13,6 +13,8 @@ import { useStudioProjectList } from "@/entities/project/useStudioProjectList";
 import { useVideoProjectList } from "@/entities/project/useVideoProjectList";
 import {
   iconBookImage,
+  iconChevronLeft,
+  iconChevronRight,
   iconClapperboard,
   iconFolder,
   iconModel,
@@ -22,8 +24,12 @@ import { classNames } from "@/shared/lib/classNames";
 import { formatClockDuration, formatCount, formatFileSize } from "@/shared/lib/format";
 import type { FolderCoverItem, GalleryItem, Subfolder } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
 
 const SHELF_COVER_THUMB_WIDTH = 96;
+/** Subpixel tolerance so DPR rounding never flickers the edge fades or buttons. */
+const SCROLL_EPSILON_PX = 1;
+const MIN_SCROLL_STEP_PX = 160;
 
 function ShelfCoverCell({ entry }: { entry: FolderCoverItem }) {
   const [failed, setFailed] = useState(false);
@@ -237,62 +243,159 @@ export function GalleryShelf({
 
   const hasSubfolders = subfolders.length > 0;
   const hasModels = models.length > 0;
-  if (!hasSubfolders && !stories.length && !videoProjects.length && !hasModels) return null;
+  const hasItems = hasSubfolders || stories.length > 0 || videoProjects.length > 0 || hasModels;
 
   const visibleCount =
     subfolders.length + shownStories.length + shownVideoProjects.length + filteredModels.length;
 
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+
+  const updateOverflow = useCallback(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+    const left = maxScroll > SCROLL_EPSILON_PX && scroller.scrollLeft > SCROLL_EPSILON_PX;
+    const right =
+      maxScroll > SCROLL_EPSILON_PX && scroller.scrollLeft < maxScroll - SCROLL_EPSILON_PX;
+    setOverflow((current) =>
+      current.left === left && current.right === right ? current : { left, right },
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!hasItems) return;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    updateOverflow();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(scroller);
+    if (trackRef.current) observer.observe(trackRef.current);
+    return () => observer.disconnect();
+  }, [hasItems, updateOverflow]);
+
+  useLayoutEffect(() => {
+    if (!hasItems) return;
+    updateOverflow();
+  }, [
+    hasItems,
+    updateOverflow,
+    visibleCount,
+    subfolders,
+    shownStories.length,
+    shownVideoProjects.length,
+    filteredModels,
+  ]);
+
+  if (!hasItems) return null;
+
+  const scrollByDirection = (direction: -1 | 1) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const step = Math.max(MIN_SCROLL_STEP_PX, Math.round(scroller.clientWidth * 0.75));
+    const delta = direction * step;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (typeof scroller.scrollBy === "function") {
+      scroller.scrollBy({ left: delta, behavior: reducedMotion ? "auto" : "smooth" });
+    } else {
+      scroller.scrollLeft += delta;
+    }
+  };
+
+  const fadeClass =
+    overflow.left && overflow.right
+      ? "gallery-shelf__scroller--fade-both"
+      : overflow.left
+        ? "gallery-shelf__scroller--fade-left"
+        : overflow.right
+          ? "gallery-shelf__scroller--fade-right"
+          : undefined;
+
   return (
     <div className={classNames("gallery-shelf", visibleCount === 0 && "gallery-shelf--empty")}>
-      {hasSubfolders && (
-        <section className="gallery-shelf__group" aria-label="Subfolders">
-          {subfolders.map((subfolder) => (
-            <ShelfFolderItem key={subfolder.path} folder={subfolder} onOpen={onOpenFolder} />
-          ))}
-        </section>
+      {overflow.left && (
+        <IconButton
+          icon={iconChevronLeft}
+          label="Scroll shelf left"
+          tooltip={false}
+          size="md"
+          shape="round"
+          className="gallery-shelf__nav gallery-shelf__nav--prev"
+          onClick={() => scrollByDirection(-1)}
+        />
       )}
 
-      {stories.length > 0 && onOpenStudioProject && (
-        <section className="gallery-shelf__group" aria-label="Studio projects">
-          {shownStories.map((project) => (
-            <ShelfProjectItem
-              key={project.path}
-              project={project}
-              icon={iconBookImage}
-              what={`the story ${project.name} in Studio`}
-              detail={studioProjectDetail(project)}
-              onOpen={onOpenStudioProject}
-            />
-          ))}
-        </section>
-      )}
+      <div
+        ref={scrollerRef}
+        className={classNames("gallery-shelf__scroller", fadeClass)}
+        onScroll={updateOverflow}
+      >
+        <div ref={trackRef} className="gallery-shelf__track">
+          {hasSubfolders && (
+            <section className="gallery-shelf__group" aria-label="Subfolders">
+              {subfolders.map((subfolder) => (
+                <ShelfFolderItem key={subfolder.path} folder={subfolder} onOpen={onOpenFolder} />
+              ))}
+            </section>
+          )}
 
-      {videoProjects.length > 0 && onOpenVideoProject && (
-        <section className="gallery-shelf__group" aria-label="Video projects">
-          {shownVideoProjects.map((project) => (
-            <ShelfProjectItem
-              key={project.path}
-              project={project}
-              icon={iconClapperboard}
-              what={`the video project ${project.name} in the video editor`}
-              detail={`${formatClockDuration(project.duration)} · ${project.clip_count} ${project.clip_count === 1 ? "clip" : "clips"}`}
-              onOpen={onOpenVideoProject}
-            />
-          ))}
-        </section>
-      )}
+          {stories.length > 0 && onOpenStudioProject && (
+            <section className="gallery-shelf__group" aria-label="Studio projects">
+              {shownStories.map((project) => (
+                <ShelfProjectItem
+                  key={project.path}
+                  project={project}
+                  icon={iconBookImage}
+                  what={`the story ${project.name} in Studio`}
+                  detail={studioProjectDetail(project)}
+                  onOpen={onOpenStudioProject}
+                />
+              ))}
+            </section>
+          )}
 
-      {hasModels && (
-        <section className="gallery-shelf__group" aria-label="Models">
-          {filteredModels.map((model) => (
-            <ShelfModelItem
-              key={model.file.path}
-              model={model}
-              inspected={inspectedPath === model.file.path}
-              onOpen={onOpenModel}
-            />
-          ))}
-        </section>
+          {videoProjects.length > 0 && onOpenVideoProject && (
+            <section className="gallery-shelf__group" aria-label="Video projects">
+              {shownVideoProjects.map((project) => (
+                <ShelfProjectItem
+                  key={project.path}
+                  project={project}
+                  icon={iconClapperboard}
+                  what={`the video project ${project.name} in the video editor`}
+                  detail={`${formatClockDuration(project.duration)} · ${project.clip_count} ${project.clip_count === 1 ? "clip" : "clips"}`}
+                  onOpen={onOpenVideoProject}
+                />
+              ))}
+            </section>
+          )}
+
+          {hasModels && (
+            <section className="gallery-shelf__group" aria-label="Models">
+              {filteredModels.map((model) => (
+                <ShelfModelItem
+                  key={model.file.path}
+                  model={model}
+                  inspected={inspectedPath === model.file.path}
+                  onOpen={onOpenModel}
+                />
+              ))}
+            </section>
+          )}
+        </div>
+      </div>
+
+      {overflow.right && (
+        <IconButton
+          icon={iconChevronRight}
+          label="Scroll shelf right"
+          tooltip={false}
+          size="md"
+          shape="round"
+          className="gallery-shelf__nav gallery-shelf__nav--next"
+          onClick={() => scrollByDirection(1)}
+        />
       )}
     </div>
   );

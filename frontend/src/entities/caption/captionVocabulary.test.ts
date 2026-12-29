@@ -72,4 +72,36 @@ describe("buildCaptionVocabulary", () => {
   it("returns nothing for a folder without captions", () => {
     expect(buildCaptionVocabulary([])).toEqual([]);
   });
+
+  it("extracts prose words and comma tags from Ideogram JSON without keys, boxes, or hex", () => {
+    const makeIdeogram = (desc: string, elementDesc: string) =>
+      JSON.stringify({
+        high_level_description: desc,
+        style_description: {
+          aesthetics: "serene, minimal, warm",
+          medium: "photograph",
+          color_palette: ["#3D3A44", "#55453D"],
+        },
+        compositional_deconstruction: {
+          background: "Quiet twilight horizon.",
+          elements: [{ type: "obj", bbox: [345, 490, 420, 1000], desc: elementDesc }],
+        },
+      });
+
+    const entries = buildCaptionVocabulary([
+      captioned("a.png", makeIdeogram("Calm mountain lake.", "Bright setting sun.")),
+      captioned("b.png", makeIdeogram("Quiet mountain valley.", "Golden sunrise glow.")),
+    ]);
+    const allLabels = labels(entries);
+    const tagLabels = entries.filter((entry) => entry.kind === "tag").map((entry) => entry.label);
+
+    expect(allLabels).toContain("mountain");
+    expect(tagLabels).toContain("serene");
+    expect(tagLabels).toContain("minimal");
+    expect(tagLabels).toContain("warm");
+    for (const noise of ["bbox", "obj", "1000", "345", "3d3a44", "55453d", "high", "color"]) {
+      expect(allLabels).not.toContain(noise);
+    }
+    expect(tagLabels.some((tag) => tag.includes('"') || tag.includes("bbox"))).toBe(false);
+  });
 });

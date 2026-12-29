@@ -4,6 +4,7 @@
       "body": {
         "changed": [],
         "full": true,
+        "orphaned_candidate_count": 0,
         "removed": [],
         "revision": "<folder-revision>",
         "stale_subfolders": []
@@ -153,6 +154,7 @@
           }
         ],
         "full": false,
+        "orphaned_candidate_count": 0,
         "removed": [],
         "revision": "<folder-revision>",
         "stale_subfolders": []

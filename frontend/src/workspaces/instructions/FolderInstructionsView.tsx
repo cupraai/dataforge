@@ -24,6 +24,10 @@ import {
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { INSTRUCTION_STATUS_LABELS } from "@/entities/caption/instructionFileState";
+import {
+  validateCaptionRulesDraft,
+  validateSyspromptDraft,
+} from "@/entities/caption/instructionValidation";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem, InstructionFileResponse, OperationId } from "@/shared/types";
@@ -274,7 +278,13 @@ export function FolderInstructionsView({
     const details = DOCUMENTS[kind];
     const locked = file.locked_by_job_id !== null;
     const localDraft = drafts[kind] !== null && !reverting;
-    const sourceError = !localDraft && source.message !== null;
+    const hasEditedDraft = localDraft && editedKinds.includes(kind);
+    const sourceError = !hasEditedDraft && source.message !== null;
+    const draftError = hasEditedDraft
+      ? kind === "sysprompt"
+        ? validateSyspromptDraft(visibleText)
+        : validateCaptionRulesDraft(visibleText)
+      : null;
     const empty = preview && source.status === "missing";
     const editorProps = {
       ref: (instance: ReactCodeMirrorRef | null) => {
@@ -285,7 +295,10 @@ export function FolderInstructionsView({
       value: visibleText,
       placeholder: details.placeholder,
       "aria-label": details.label,
-      "aria-invalid": errors[kind] !== null || (!localDraft && source.status === "invalid"),
+      "aria-invalid":
+        errors[kind] !== null ||
+        draftError !== null ||
+        (!hasEditedDraft && source.status === "invalid"),
       editable: !saving && !locked && !preview,
       onChange: (value: string) => setDraft(kind, value),
     };
@@ -378,7 +391,7 @@ export function FolderInstructionsView({
                           : `No ${details.filename} found`}
                   </strong>
                 </Tooltip>
-                {source.status !== "ready" && source.status !== "missing" && !localDraft && (
+                {source.status !== "ready" && source.status !== "missing" && !hasEditedDraft && (
                   <Badge tone="danger">{INSTRUCTION_STATUS_LABELS[source.status]}</Badge>
                 )}
               </div>
@@ -444,11 +457,22 @@ export function FolderInstructionsView({
   const currentSource = currentView.source;
   const hasOwnLocal = Boolean(currentFile?.has_file && !currentView.reverting);
   const parentName = currentFile?.parent_folder ? folderLeafName(currentFile.parent_folder) : null;
-  const currentError =
-    errors[doc] ??
-    (currentSource && currentSource.status !== "ready" && currentSource.status !== "missing"
+  const currentLocalDraft = drafts[doc] !== null && !currentView.reverting;
+  const currentEditedDraft = currentLocalDraft && currentEdited;
+  const currentDraftError = currentEditedDraft
+    ? doc === "sysprompt"
+      ? validateSyspromptDraft(currentView.text)
+      : validateCaptionRulesDraft(currentView.text)
+    : null;
+  const currentSourceError =
+    !currentEditedDraft &&
+    currentSource &&
+    currentSource.status !== "ready" &&
+    currentSource.status !== "missing"
       ? currentSource.message
-      : null);
+      : null;
+  const currentError = errors[doc] ?? currentDraftError ?? currentSourceError;
+  const isEmptyLocalDraft = currentLocalDraft && currentView.text.trim() === "";
 
   return (
     <div className="folder-instructions" role="region" aria-label="Folder instructions">
@@ -511,10 +535,33 @@ export function FolderInstructionsView({
         ))}
 
         <div className="folder-instructions__foot">
-          {currentError ? (
+          {state.status === "loading" ? (
+            <span className="folder-instructions__foot-muted">
+              Loading {currentDetails.filename}...
+            </span>
+          ) : state.status === "error" ? (
+            <span className="folder-instructions__foot-warn">
+              <Icon icon={iconTriangleAlert} />
+              Could not load {currentDetails.filename}
+            </span>
+          ) : currentError ? (
             <span className="folder-instructions__foot-warn" role="alert">
               <Icon icon={iconTriangleAlert} />
               {currentError}
+            </span>
+          ) : currentView.reverting ? (
+            <span className="folder-instructions__foot-muted">
+              Saving uses inherited {currentDetails.filename}
+            </span>
+          ) : isEmptyLocalDraft ? (
+            <span className="folder-instructions__foot-muted">
+              {currentFile?.has_file
+                ? `Saving removes local ${currentDetails.filename}`
+                : `No ${currentDetails.filename} file yet`}
+            </span>
+          ) : currentLocalDraft && currentEdited && doc === "caption_rules" ? (
+            <span className="folder-instructions__foot-muted">
+              Unsaved changes · validated on save
             </span>
           ) : currentSource?.status === "missing" && drafts[doc] === null ? (
             <span className="folder-instructions__foot-muted">

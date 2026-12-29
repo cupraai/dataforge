@@ -77,7 +77,7 @@ describe("ported native caption and rename forms", () => {
     expect(runBtn).toBeDisabled();
 
     await user.type(within(dialog).getByLabelText("Name stem"), "alpine");
-    expect(within(dialog).getAllByText("alpine_001.png").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("alpine_001.jpg")).toHaveLength(2);
     await waitFor(() => expect(runBtn).toBeEnabled());
 
     await user.click(runBtn);

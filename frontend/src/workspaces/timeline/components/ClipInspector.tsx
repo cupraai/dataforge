@@ -96,14 +96,20 @@ interface ClipInspectorProps {
   /** Sound clips whose noise-reduced proxy is still rendering. */
   preparingSound: ReadonlySet<string>;
   textRef: Ref<HTMLTextAreaElement>;
+  /** Set on narrow viewports where Inspector floats as an overlay drawer. */
+  onClose?: () => void;
   actions: InspectorActions;
 }
 
 /** What is chosen on the timeline, at full height, or the project's mix and markers. */
 export function ClipInspector(props: ClipInspectorProps) {
-  const { project, selection, transitionId, actions } = props;
+  const { project, selection, transitionId, onClose, actions } = props;
   const dissolve = project.transitions.find((item) => item.id === transitionId);
-  if (dissolve) return <DissolveView project={project} dissolve={dissolve} actions={actions} />;
+  if (dissolve) {
+    return (
+      <DissolveView project={project} dissolve={dissolve} onClose={onClose} actions={actions} />
+    );
+  }
   if (selection.length > 1) {
     const linked = selection.some((clip) => clip.link_id);
     return (
@@ -115,6 +121,7 @@ export function ClipInspector(props: ClipInspectorProps) {
         preparingSound={props.preparingSound}
         onBatchEdit={actions.editEach}
         onBatchLength={actions.setEachLength}
+        onClose={onClose}
         actions={
           <>
             {linked ? (
@@ -198,6 +205,7 @@ function ClipView({
   autoPending,
   preparingSound,
   textRef,
+  onClose,
   actions,
 }: ClipInspectorProps & { clip: Clip }) {
   // Animated values are shown, and keyed, at the playhead.
@@ -215,6 +223,7 @@ function ClipView({
           clipEnd(clip),
           frameRate,
         )}, ${trackById(project, clip.track_id)?.name ?? ""}`}
+        onClose={onClose}
         actions={
           <>
             <PasteSettings onPaste={actions.pasteSettings} />
@@ -308,10 +317,12 @@ function PictureTab({
 function DissolveView({
   project,
   dissolve,
+  onClose,
   actions,
 }: {
   project: Project;
   dissolve: VideoProjectTransition;
+  onClose?: () => void;
   actions: InspectorActions;
 }) {
   const nameOf = (id: string) => {
@@ -324,6 +335,7 @@ function DissolveView({
         icon={iconBlend}
         title="Cross-dissolve"
         meta={`${nameOf(dissolve.from_clip_id)} into ${nameOf(dissolve.to_clip_id)}`}
+        onClose={onClose}
         actions={
           <HeadAction
             icon={iconTrash2}
@@ -357,6 +369,7 @@ function ProjectView({
   projectTab,
   onProjectTab,
   onSeek,
+  onClose,
   actions,
 }: ClipInspectorProps) {
   const { clips, frame_rate: frameRate, height, markers, width } = project;
@@ -369,6 +382,7 @@ function ProjectView({
           `${width} × ${height}, ${Number(frameRate.toFixed(3))} fps, ` +
           `${clips.length} ${clips.length === 1 ? "clip" : "clips"}`
         }
+        onClose={onClose}
         actions={
           <HeadAction icon={iconSettings} label="Project settings" onClick={actions.openSettings} />
         }

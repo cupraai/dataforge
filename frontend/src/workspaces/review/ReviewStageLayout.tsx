@@ -122,6 +122,10 @@ export function ReviewStageLayout({
     [activeQueue, clampedIndex, doneCount],
   );
 
+  const activeCandidateOrphaned = activeCandidateEntry
+    ? isOrphanedCandidate(activeCandidateEntry)
+    : false;
+
   const primaryConfig = (() => {
     if (activeQueue === "issues") {
       return {
@@ -154,7 +158,7 @@ export function ReviewStageLayout({
       label: "Accept result",
       busy: pending === "accept-candidate",
       busyLabel: "Accepting...",
-      disabled: busy || (activeCandidateEntry ? isOrphanedCandidate(activeCandidateEntry) : true),
+      disabled: busy || !activeCandidateEntry || activeCandidateOrphaned,
       onClick: onRequestAcceptCandidate,
     };
   })();
@@ -315,7 +319,11 @@ export function ReviewStageLayout({
         primaryDisabled={primaryConfig.disabled}
         onPrimary={primaryConfig.onClick}
         secondaryActions={secondaryActions}
-        note={activeQueue === "candidates" ? "Replaces the source for good." : undefined}
+        note={
+          activeQueue === "candidates" && !activeCandidateOrphaned
+            ? "Replaces the source for good."
+            : undefined
+        }
       />
     </>
   );

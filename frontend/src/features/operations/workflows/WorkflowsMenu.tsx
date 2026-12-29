@@ -9,6 +9,7 @@ import { MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 
 interface WorkflowsMenuContentProps {
   actions: WorkflowActions;
+  hasFolder?: boolean;
   close: () => void;
 }
 
@@ -20,11 +21,15 @@ const MENU_START_AVAILABILITY = {
 };
 
 /** The menu beside Run job: runs a saved workflow on the current scope, or edits them. */
-export function WorkflowsMenuContent({ actions, close }: WorkflowsMenuContentProps) {
+export function WorkflowsMenuContent({
+  actions,
+  hasFolder = true,
+  close,
+}: WorkflowsMenuContentProps) {
   const { workflows, startingWorkflow } = actions;
   const workflowContext = {
     startContext: {
-      hasFolder: true,
+      hasFolder,
       starting: startingWorkflow !== null,
       itemCount: 1,
       availability: MENU_START_AVAILABILITY,

@@ -278,6 +278,12 @@ describe("SettingsDialog", () => {
     expect(await screen.findByRole("textbox", { name: "Cache limit" })).toBeVisible();
 
     await user.clear(search);
+    await user.type(search, "draft caption");
+    expect(screen.queryByText("No setting matches.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Draft threshold/ }));
+    expect(await screen.findByRole("textbox", { name: "Draft threshold" })).toBeVisible();
+
+    await user.clear(search);
     await user.type(search, "nothing like this");
     expect(screen.getByText("No setting matches.")).toBeInTheDocument();
   });

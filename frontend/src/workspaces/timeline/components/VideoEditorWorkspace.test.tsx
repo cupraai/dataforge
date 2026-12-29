@@ -2,6 +2,7 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-l
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import videoEditorCss from "@/styles/components/_video-editor.scss?inline";
 import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import * as api from "@/entities/project/api/videoProjects";
 import type {
@@ -862,5 +863,213 @@ describe("VideoEditorWorkspace", () => {
 
     await waitFor(() => expect(onOpenInGallery).toHaveBeenCalledWith("C:\\media\\clip edit.mp4"));
     expect(saveMock).toHaveBeenCalled();
+  });
+
+  describe("narrow overlay drawers (<= 1099px)", () => {
+    function stubNarrowViewport(width = 900) {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    }
+
+    it("omits drawer close buttons and veil on wide desktop layout", async () => {
+      renderEditor();
+      await opened();
+
+      expect(screen.getByRole("complementary", { name: "Media" })).toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Close Media" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Close Inspector" })).toBeNull();
+      expect(document.querySelector(".video-editor__veil")).toBeNull();
+    });
+
+    it("dims the backdrop and closes Media via its in-panel X button, veil, and Escape", async () => {
+      stubNarrowViewport();
+      const user = userEvent.setup();
+      renderEditor();
+      await opened();
+
+      expect(screen.queryByRole("complementary", { name: "Media" })).toBeNull();
+      expect(document.querySelector(".video-editor__veil")).toBeNull();
+
+      // Open Media drawer -> dimmed veil + in-panel Close Media X button appear.
+      await user.click(screen.getByRole("button", { name: "Show Media" }));
+      const media = screen.getByRole("complementary", { name: "Media" });
+      expect(document.querySelector(".video-editor__veil")).not.toBeNull();
+      expect(videoEditorCss).toMatch(
+        /\.video-editor__veil\s*\{[^}]*background:\s*var\(--dialog-backdrop\)/,
+      );
+
+      await user.click(within(media).getByRole("button", { name: "Close Media" }));
+      expect(screen.queryByRole("complementary", { name: "Media" })).toBeNull();
+      expect(document.querySelector(".video-editor__veil")).toBeNull();
+
+      // Reopen and dismiss via dimmed backdrop click.
+      await user.click(screen.getByRole("button", { name: "Show Media" }));
+      await user.click(document.querySelector<HTMLButtonElement>(".video-editor__veil")!);
+      expect(screen.queryByRole("complementary", { name: "Media" })).toBeNull();
+
+      // Reopen and dismiss via Escape.
+      await user.click(screen.getByRole("button", { name: "Show Media" }));
+      expect(screen.getByRole("complementary", { name: "Media" })).toBeInTheDocument();
+      pressKey("Escape");
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Media" })).toBeNull(),
+      );
+    });
+
+    it("dims the backdrop and closes Inspector via X button, veil, and Escape in Project and Clip views", async () => {
+      stubNarrowViewport();
+      const user = userEvent.setup();
+      renderEditor();
+      await opened();
+
+      // Project view (no clip selected): open Inspector and close with X button.
+      await user.click(screen.getByRole("button", { name: "Show the inspector" }));
+      const projectInspector = screen.getByRole("complementary", { name: "Inspector" });
+      expect(document.querySelector(".video-editor__veil")).not.toBeNull();
+      await user.click(within(projectInspector).getByRole("button", { name: "Close Inspector" }));
+      expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+
+      // Clip view (clip selected): open Inspector and close via veil, then via Escape.
+      chooseClip(clips()[0]);
+      await user.click(screen.getByRole("button", { name: "Show the inspector" }));
+      const clipInspector = screen.getByRole("complementary", { name: "Inspector" });
+      expect(within(clipInspector).getByRole("button", { name: "Close Inspector" })).toBeVisible();
+      await user.click(document.querySelector<HTMLButtonElement>(".video-editor__veil")!);
+      expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Show the inspector" }));
+      expect(screen.getByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+      pressKey("Escape");
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull(),
+      );
+    });
+  });
+
+  it("shows a source hint in the status bar when Source is active with no file picked", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await opened();
+
+    chooseClip(clips()[0]);
+    expect(within(statusBar()).getByText(/Alt\+drag/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Source" }));
+    expect(screen.getByText("No file picked")).toBeInTheDocument();
+    expect(
+      within(statusBar()).getByText(
+        "Click a file in Media to preview it here. Esc returns to the timeline.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(statusBar()).queryByText(/Alt\+drag/)).toBeNull();
+  });
+
+  it("omits the Alt+drag slip hint when a title or still-image clip is selected", async () => {
+    const user = userEvent.setup();
+    const document = startingDocument();
+    document.sources.push({ source_id: "still", state: "ok", path: "C:\\media\\still.png" });
+    document.project.sources.push(makeSource("still", "still.png", "image"));
+    document.project.clips.push(
+      makeClip("photo", "v1", 4, 3, { kind: "image", source_id: "still" }),
+    );
+    startMock.mockResolvedValue(document);
+    renderEditor();
+    await opened();
+
+    // Video and audio clips support slipping with Alt+drag.
+    chooseClip(clips()[0]);
+    expect(
+      within(statusBar()).getByText(
+        "Drag to move, Alt+drag to show another part of the file. Right-click for more.",
+      ),
+    ).toBeInTheDocument();
+    chooseClip(clips()[1]);
+    expect(
+      within(statusBar()).getByText(
+        "Drag to move, Alt+drag to show another part of the file. Right-click for more.",
+      ),
+    ).toBeInTheDocument();
+
+    // Still-image clips do not support slipping.
+    chooseClip(clipsNamed("still.png, 00:04:00 to 00:07:00")[0]);
+    expect(
+      within(statusBar()).getByText("Drag to move. Right-click for more."),
+    ).toBeInTheDocument();
+    expect(within(statusBar()).queryByText(/Alt\+drag/)).toBeNull();
+
+    // Title clips do not support slipping.
+    await user.click(screen.getByRole("button", { name: "Title" }));
+    expect(
+      within(statusBar()).getByText("Drag to move. Right-click for more."),
+    ).toBeInTheDocument();
+    expect(within(statusBar()).queryByText(/Alt\+drag/)).toBeNull();
+  });
+
+  it("disables caption takeover in Export when the initial source has no caption", async () => {
+    const user = userEvent.setup();
+    const uncaptioned = makeItem("clip.mp4", {
+      file: { path: "C:\\media\\clip.mp4", media_type: "video" },
+      caption: {
+        description: null,
+        has_description: false,
+        has_caption_file: false,
+        status: "none",
+      },
+    });
+    renderEditor({ items: [uncaptioned] });
+    await user.click(await screen.findByRole("button", { name: "Export" }));
+    const dialog = await screen.findByRole("dialog", { name: "Export" });
+    const checkbox = within(dialog).getByRole("checkbox", {
+      name: "Take over the caption of clip.mp4",
+    });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).not.toBeChecked();
+    expect(within(dialog).getByText("clip.mp4 has no caption to copy.")).toBeInTheDocument();
+  });
+
+  it("disables caption takeover in Export when the initial source caption file is empty", async () => {
+    const user = userEvent.setup();
+    const emptyCaption = makeItem("clip.mp4", {
+      file: { path: "C:\\media\\clip.mp4", media_type: "video" },
+      caption: {
+        description: "   ",
+        has_description: false,
+        has_caption_file: true,
+        status: "empty",
+      },
+    });
+    renderEditor({ items: [emptyCaption] });
+    await user.click(await screen.findByRole("button", { name: "Export" }));
+    const dialog = await screen.findByRole("dialog", { name: "Export" });
+    const checkbox = within(dialog).getByRole("checkbox", {
+      name: "Take over the caption of clip.mp4",
+    });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).not.toBeChecked();
+  });
+
+  it("keeps caption takeover enabled in Export when the initial source has a caption", async () => {
+    const user = userEvent.setup();
+    const captioned = makeItem("clip.mp4", {
+      file: { path: "C:\\media\\clip.mp4", media_type: "video" },
+      caption: {
+        description: "Coastal highway at sunrise",
+        has_description: true,
+        has_caption_file: true,
+        status: "text",
+      },
+    });
+    renderEditor({ items: [captioned] });
+    await user.click(await screen.findByRole("button", { name: "Export" }));
+    const dialog = await screen.findByRole("dialog", { name: "Export" });
+    const checkbox = within(dialog).getByRole("checkbox", {
+      name: "Take over the caption of clip.mp4",
+    });
+    expect(checkbox).toBeEnabled();
   });
 });

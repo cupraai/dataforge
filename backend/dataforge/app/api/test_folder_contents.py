@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client, context
-from dataforge.assets.constants import LAST_FOLDER_KEY
+from dataforge.assets.constants import LAST_FOLDER_KEY, STAGING_DIR_NAME
 from dataforge.library.wire import SubfolderStatsResponse
 from dataforge.modules.captions.operations.backup_captions import (
     run_backup_captions_job as _run_backup_captions_job,
@@ -344,6 +344,41 @@ class FolderContentsEndpointTests(unittest.TestCase):
             self.assertEqual(
                 [item["file"]["name"] for item in response.json()["items"]], ["ancient.png"]
             )
+
+    def test_reports_orphaned_staged_candidate_count(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "paired.jpg")
+            staging = root / STAGING_DIR_NAME
+            staging.mkdir()
+            write_media(staging, "paired.png")
+            write_media(staging, "orphan.jpg")
+            (staging / "orphan.jpg.comfy.json").write_text(
+                '{"preset": "Upscale", "source_name": "orphan.jpg"}', encoding="utf-8"
+            )
+            (staging / "notes.txt").write_text("ignored non-media", encoding="utf-8")
+
+            payload = _listing(root)
+
+        self.assertEqual(payload["orphaned_candidate_count"], 1)
+
+    def test_staging_listing_populates_preset_from_sibling_comfy_sidecar(self) -> None:
+        with TempMediaFolder() as root:
+            staging = root / STAGING_DIR_NAME
+            staging.mkdir()
+            write_media(staging, "orphan.jpg")
+            (staging / "orphan.jpg.comfy.json").write_text(
+                '{"preset": "example_lanczos_2x", "source_name": "orphan.jpg"}',
+                encoding="utf-8",
+            )
+            write_media(staging, "bare.jpg")
+
+            payload = _listing(staging)
+
+        by_name = {item["file"]["name"]: item for item in payload["items"]}
+        self.assertFalse(by_name["orphan.jpg"]["candidate"]["has_candidate"])
+        self.assertIsNone(by_name["orphan.jpg"]["candidate"]["name"])
+        self.assertEqual(by_name["orphan.jpg"]["candidate"]["preset"], "example_lanczos_2x")
+        self.assertIsNone(by_name["bare.jpg"]["candidate"]["preset"])
 
 
 if __name__ == "__main__":

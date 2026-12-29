@@ -278,23 +278,55 @@ export interface SettingHit extends SettingsPageTarget {
   icon: AppIcon;
 }
 
-const HITS: readonly SettingHit[] = SETTINGS_SECTIONS.flatMap((section) =>
-  section.pages.flatMap((page) => {
-    const target = { section: section.id, page: page.id, icon: section.icon };
-    return [
-      { ...target, label: page.label, where: section.label },
-      ...pageTerms(page)
-        .filter((term) => term !== page.label)
-        .map((term) => ({ ...target, label: term, where: page.label })),
-    ];
-  }),
+interface SettingSearchEntry {
+  hit: SettingHit;
+  searchText: string;
+}
+
+function pageHitEntries(section: Section, page: Page): SettingSearchEntry[] {
+  const target = { section: section.id, page: page.id, icon: section.icon };
+  const entries: SettingSearchEntry[] = [
+    {
+      hit: { ...target, label: page.label, where: section.label },
+      searchText: `${page.label} ${section.label}`.toLowerCase(),
+    },
+  ];
+  const byLabel = new Map<string, string[]>();
+  const add = (label: string, keywords?: string) => {
+    if (label === page.label) return;
+    const list = byLabel.get(label);
+    if (list) {
+      if (keywords) list.push(keywords);
+    } else {
+      byLabel.set(label, keywords ? [keywords] : []);
+    }
+  };
+  for (const group of page.groups) {
+    add(group.title);
+    for (const key of group.rows.flat()) {
+      const field = SETTING_FIELDS[key];
+      add(field.label, field.keywords);
+    }
+  }
+  for (const term of page.terms ?? []) add(term);
+
+  for (const [label, keywords] of byLabel) {
+    entries.push({
+      hit: { ...target, label, where: page.label },
+      searchText: [label, page.label, ...keywords].join(" ").toLowerCase(),
+    });
+  }
+  return entries;
+}
+
+const HITS: readonly SettingSearchEntry[] = SETTINGS_SECTIONS.flatMap((section) =>
+  section.pages.flatMap((page) => pageHitEntries(section, page)),
 );
 
-/** The settings and pages whose name or place contains every word of `query`. */
+/** The settings and pages whose name, aliases, or place contains every word of `query`. */
 export function findSettings(query: string): readonly SettingHit[] {
   const words = query.trim().toLowerCase().split(/\s+/);
-  return HITS.filter((hit) => {
-    const text = `${hit.label} ${hit.where}`.toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+  return HITS.filter((entry) => words.every((word) => entry.searchText.includes(word))).map(
+    (entry) => entry.hit,
+  );
 }

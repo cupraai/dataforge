@@ -22,6 +22,7 @@ function folder(items: GalleryItem[]): FolderResponse {
     note: "",
     item_count: items.length,
     subfolder_count: 0,
+    orphaned_candidate_count: 0,
     revision: 1,
   };
 }
@@ -33,6 +34,7 @@ function delta(overrides: Partial<FolderChangesResponse> = {}): FolderChangesRes
     changed: [],
     removed: [],
     stale_subfolders: [],
+    orphaned_candidate_count: 0,
     ...overrides,
   };
 }
@@ -125,6 +127,21 @@ describe("applyFolderDelta", () => {
     );
 
     expect(next.subfolders).toBe(current.subfolders);
+    expect(next.revision).toBe(2);
+  });
+
+  it("updates orphaned_candidate_count on staging-only deltas without item changes", () => {
+    const current = { ...folder([item("a.png")]), orphaned_candidate_count: 1 };
+
+    const next = applyFolderDelta(
+      current,
+      delta({
+        stale_subfolders: ["C:\\datasets\\sample\\staging"],
+        orphaned_candidate_count: 0,
+      }),
+    );
+
+    expect(next.orphaned_candidate_count).toBe(0);
     expect(next.revision).toBe(2);
   });
 });

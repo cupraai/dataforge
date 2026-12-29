@@ -1,4 +1,5 @@
 import { mediaCaptions, tokenizeCaptionWords } from "@/entities/caption/captionTokens";
+import { ideogramProseTexts } from "@/entities/caption/ideogramCaption";
 import type { GalleryItem } from "@/shared/types";
 
 export interface VocabularyEntry {
@@ -12,20 +13,22 @@ const MAX_TAG_WORDS = 6;
 const MIN_TAG_CAPTIONS = 2;
 const VOCABULARY_LIMIT = 400;
 
-function collectTags(caption: string, into: Map<string, number>) {
-  if (!caption.includes(",")) return;
-
+function collectTags(segments: readonly string[], into: Map<string, number>) {
   const seen = new Set<string>();
 
-  for (const part of caption.split(",")) {
-    const tag = part.trim().toLowerCase();
-    if (!tag || seen.has(tag)) continue;
+  for (const segment of segments) {
+    if (!segment.includes(",")) continue;
 
-    const words = tag.split(/\s+/);
-    if (words.length > MAX_TAG_WORDS) continue;
+    for (const part of segment.split(",")) {
+      const tag = part.trim().toLowerCase();
+      if (!tag || seen.has(tag)) continue;
 
-    seen.add(tag);
-    into.set(tag, (into.get(tag) ?? 0) + 1);
+      const words = tag.split(/\s+/);
+      if (words.length > MAX_TAG_WORDS) continue;
+
+      seen.add(tag);
+      into.set(tag, (into.get(tag) ?? 0) + 1);
+    }
   }
 }
 
@@ -38,7 +41,7 @@ export function buildCaptionVocabulary(items: GalleryItem[]): VocabularyEntry[] 
     for (const word of tokenizeCaptionWords(caption)) {
       wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1);
     }
-    collectTags(caption, tagCounts);
+    collectTags(ideogramProseTexts(caption) ?? [caption], tagCounts);
   }
 
   const entries: VocabularyEntry[] = [];

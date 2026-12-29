@@ -222,6 +222,30 @@ class FolderChangesTests(unittest.TestCase):
             self.assertNotEqual(changes["revision"], listed["revision"])
             self.assertEqual(changes["changed"], [])
             self.assertEqual(changes["stale_subfolders"], [str(root / STAGING_DIR_NAME)])
+            self.assertEqual(changes["orphaned_candidate_count"], 1)
+
+    def test_orphan_candidate_lifecycle_updates_count_in_changes(self) -> None:
+        with TempMediaFolder() as root:
+            source = write_media(root, "paired.jpg")
+            staging = root / STAGING_DIR_NAME
+            staging.mkdir()
+            staged = write_media(staging, "paired.jpg")
+            listed = self._listing(root)
+            self.assertEqual(listed["orphaned_candidate_count"], 0)
+
+            # Deleting the source leaves the staged file orphaned.
+            source.unlink()
+            orphaned = self._changes(root, listed["revision"])
+            self.assertFalse(orphaned["full"])
+            self.assertEqual(orphaned["orphaned_candidate_count"], 1)
+
+            # Removing the orphaned staged candidate clears the count incrementally.
+            staged.unlink()
+            cleared = self._changes(root, orphaned["revision"])
+            self.assertFalse(cleared["full"])
+            self.assertEqual(cleared["changed"], [])
+            self.assertEqual(cleared["removed"], [])
+            self.assertEqual(cleared["orphaned_candidate_count"], 0)
 
     def test_a_new_watermarked_copy_returns_only_its_source(self) -> None:
         """The copy lives in a child directory, so its counts are named stale too."""

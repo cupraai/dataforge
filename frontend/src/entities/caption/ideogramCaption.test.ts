@@ -4,6 +4,7 @@ import {
   editsAsIdeogram,
   ideogramBoxes,
   ideogramIssues,
+  ideogramProseTexts,
   updateIdeogramBox,
 } from "./ideogramCaption";
 
@@ -280,5 +281,59 @@ describe("updateIdeogramBox", () => {
       updateIdeogramBox("plain text", 0, { top: 0, left: 0, bottom: 10, right: 10 }),
     ).toBeNull();
     expect(updateIdeogramBox("{broken", 0, { top: 0, left: 0, bottom: 10, right: 10 })).toBeNull();
+  });
+});
+
+describe("ideogramProseTexts", () => {
+  it("extracts prose values from Ideogram captions while skipping keys, boxes, palettes, and enums", () => {
+    const caption = JSON.stringify({
+      high_level_description: "A mountain lake.",
+      style_description: {
+        aesthetics: "serene, minimal",
+        medium: "3d_render",
+        color_palette: ["#E9A866", "#3D3A44"],
+      },
+      compositional_deconstruction: {
+        background: "Pale orange sky.",
+        elements: [
+          {
+            type: "text",
+            bbox: [100, 200, 300, 800],
+            text: "OPEN",
+            desc: "Glowing sign.",
+            color_palette: ["#FF0000"],
+          },
+        ],
+      },
+    });
+
+    expect(ideogramProseTexts(caption)).toEqual([
+      "A mountain lake.",
+      "serene, minimal",
+      "Pale orange sky.",
+      "OPEN",
+      "Glowing sign.",
+    ]);
+  });
+
+  it("extracts prose values from Ideogram edit instructions while skipping entry types", () => {
+    expect(ideogramProseTexts(instruction())).toEqual([
+      "Give the cat from image 1 a red scarf.",
+      "Add a red knitted scarf around the cat's neck.",
+      "The cat from image 1.",
+      "The sofa behind the cat in image 1.",
+      "The look of image 1.",
+    ]);
+  });
+
+  it("returns null for plain text, non-Ideogram JSON, and malformed JSON", () => {
+    for (const text of [
+      "Plain prose.",
+      '{"caption": "A dog."}',
+      "[1, 2]",
+      '{"high_level_description":',
+    ]) {
+      expect(ideogramProseTexts(text)).toBeNull();
+    }
   });
 });

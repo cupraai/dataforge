@@ -106,14 +106,25 @@ export function useReviewQueues({
   });
 
   // The listing is what tells of a job, an undo or another window changing these queues.
-  const listedRef = useRef({ folderPath, allItems });
+  const listedRef = useRef({ folderPath, allItems, candidateCount: counts.candidates });
   useEffect(() => {
     const listed = listedRef.current;
-    listedRef.current = { folderPath, allItems };
-    if (listed.folderPath !== folderPath || listed.allItems === allItems) return;
-    void queryClient.invalidateQueries({ queryKey: duplicatesQueryKey });
-    void queryClient.invalidateQueries({ queryKey: candidatesQueryKey });
-  }, [allItems, candidatesQueryKey, duplicatesQueryKey, folderPath, queryClient]);
+    listedRef.current = { folderPath, allItems, candidateCount: counts.candidates };
+    if (listed.folderPath !== folderPath) return;
+    if (listed.allItems !== allItems) {
+      void queryClient.invalidateQueries({ queryKey: duplicatesQueryKey });
+      void queryClient.invalidateQueries({ queryKey: candidatesQueryKey });
+    } else if (listed.candidateCount !== counts.candidates) {
+      void queryClient.invalidateQueries({ queryKey: candidatesQueryKey });
+    }
+  }, [
+    allItems,
+    candidatesQueryKey,
+    counts.candidates,
+    duplicatesQueryKey,
+    folderPath,
+    queryClient,
+  ]);
 
   const issueItems = useMemo(() => items.filter(isResolvableIssueItem), [items]);
   const qualityItems = useMemo(

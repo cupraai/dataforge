@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
-import type { CandidateReviewEntry } from "@/entities/asset/model/candidateReview";
+import {
+  isOrphanedCandidate,
+  type CandidateReviewEntry,
+} from "@/entities/asset/model/candidateReview";
 import { isAudio } from "@/entities/asset/model/itemKind";
 import { hasQualityFindings, qualitySummary } from "@/entities/asset/model/quality";
 import { galleryItemThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
@@ -152,12 +155,16 @@ export function ReviewQueueSidebar({
           {activeQueue === "candidates" &&
             candidateEntries.map((entry, idx) => {
               const thumbItem = entry.source ?? entry.candidate;
+              const preset = entry.source?.candidate.preset ?? entry.candidate.candidate.preset;
+              const subtitle =
+                preset ??
+                (isOrphanedCandidate(entry) ? "Original file missing" : "Pending candidate");
               return (
                 <QueueListButton
                   key={entry.path}
                   item={thumbItem}
                   title={entry.name}
-                  subtitle={entry.source?.candidate.preset ?? "Pending candidate"}
+                  subtitle={subtitle}
                   active={idx === clampedIndex}
                   disabled={busy}
                   onClick={() => onGoTo(idx)}

@@ -190,6 +190,97 @@ describe("computeDatasetStats", () => {
     expect(stats.topWords[0]).toEqual({ word: "water", count: 2 });
   });
 
+  it("counts only prose words from Ideogram JSON captions, excluding boxes, colors, and keys", () => {
+    const sunsetJson = JSON.stringify({
+      high_level_description: "A calm lake beneath a hazy mountain range at golden hour.",
+      style_description: {
+        aesthetics: "serene, minimal, warm",
+        lighting: "soft orange glow across the sky",
+        medium: "photograph",
+        color_palette: ["#E9A866", "#3D3A44", "#55453D"],
+      },
+      compositional_deconstruction: {
+        background: "Pale peach horizon above calm ripples.",
+        elements: [
+          {
+            type: "obj",
+            bbox: [345, 490, 420, 570],
+            desc: "Bright setting sun over the mountain ridge.",
+          },
+          {
+            type: "obj",
+            bbox: [375, 0, 505, 1000],
+            desc: "Layered mountain silhouette.",
+          },
+        ],
+      },
+    });
+    const stats = computeDatasetStats([
+      captioned("sunset.jpg", sunsetJson),
+      captioned("lake.jpg", "Calm mountain lake at golden hour"),
+    ]);
+
+    const words = stats.topWords.map((entry) => entry.word);
+    expect(stats.topWords.find((entry) => entry.word === "mountain")).toEqual({
+      word: "mountain",
+      count: 2,
+    });
+    expect(stats.topWords.find((entry) => entry.word === "lake")).toEqual({
+      word: "lake",
+      count: 2,
+    });
+    expect(words).toContain("serene");
+    expect(words).toContain("silhouette");
+    for (const noise of [
+      "345",
+      "490",
+      "420",
+      "570",
+      "375",
+      "505",
+      "1000",
+      "e9a866",
+      "3d3a44",
+      "55453d",
+      "bbox",
+      "obj",
+      "type",
+      "desc",
+      "color",
+      "palette",
+      "compositional",
+      "deconstruction",
+      "high",
+      "level",
+      "description",
+      "style",
+      "medium",
+      "elements",
+      "photograph",
+    ]) {
+      expect(words).not.toContain(noise);
+    }
+    expect(stats.captionLength).toEqual({
+      min: "Calm mountain lake at golden hour".length,
+      median: Math.round(
+        ("Calm mountain lake at golden hour".length +
+          "A calm lake beneath a hazy mountain range at golden hour.".length) /
+          2,
+      ),
+      max: "A calm lake beneath a hazy mountain range at golden hour.".length,
+    });
+  });
+
+  it("handles malformed and non-Ideogram JSON captions without throwing", () => {
+    const stats = computeDatasetStats([
+      captioned("broken.jpg", '{"high_level_description": "unterminated'),
+      captioned("custom.jpg", '{"subject": "lantern"}'),
+    ]);
+
+    expect(stats.captioned).toBe(2);
+    expect(stats.topWords.map((entry) => entry.word)).toContain("lantern");
+  });
+
   it("ranks file endings by how often they appear", () => {
     const stats = computeDatasetStats([
       mediaItem("one.png", HOME_PATH),

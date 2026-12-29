@@ -105,6 +105,36 @@ function parseObject(text: string): JsonObject | null {
 }
 
 const ROOT_KEYS = [...CAPTION_KEYS, INSTRUCTION_KEY];
+const NON_PROSE_KEYS = new Set(["type", "bbox", "color_palette", "medium"]);
+
+function collectProseStrings(value: unknown, into: string[]) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed && !HEX_COLOR.test(trimmed)) into.push(trimmed);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectProseStrings(item, into);
+    return;
+  }
+  if (!isObject(value)) return;
+  for (const [key, entry] of Object.entries(value)) {
+    if (NON_PROSE_KEYS.has(key)) continue;
+    collectProseStrings(entry, into);
+  }
+}
+
+/**
+ * Human-readable prose values of an Ideogram caption or edit instruction, leaving out schema
+ * keys, coordinates, palettes, and enum fields. `null` when `text` is not Ideogram JSON.
+ */
+export function ideogramProseTexts(text: string): string[] | null {
+  const data = parseObject(text);
+  if (data === null || !ROOT_KEYS.some((key) => key in data)) return null;
+  const segments: string[] = [];
+  collectProseStrings(data, segments);
+  return segments;
+}
 
 /**
  * Whether the editor offers Ideogram's keys and swatches: JSON that names one of Ideogram's

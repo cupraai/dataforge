@@ -82,6 +82,70 @@
     height: 2.25rem;
   }
 
+  &__trainers-offline {
+    margin-inline: -1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__trainer-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.375rem;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__trainer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.5625rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    font-size: var(--text-xs);
+    --line: var(--leading-snug);
+  }
+
+  &__trainer-state {
+    color: var(--text-subtle);
+  }
+
+  &__trainer-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--text-subtle);
+
+    &--offline {
+      background: var(--attn);
+    }
+  }
+
+  &__trainer-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding: 0.5625rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--warning-border);
+    background: var(--warning-soft);
+    color: var(--text);
+    font-size: var(--text-xs);
+    --line: var(--leading-snug);
+  }
+
+  &__trainer-note-text {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
   &__loading {
     margin: 0.75rem 0;
     font-size: var(--text-xs);

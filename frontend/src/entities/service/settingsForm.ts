@@ -17,6 +17,8 @@ export interface SettingField {
   unit?: string;
   /** The label with its group, for messages shown away from the group heading. */
   fullLabel?: string;
+  /** Extra search aliases that match this setting without changing its label. */
+  keywords?: string;
   /** How far the arrow keys move a number. */
   step?: number;
   slider?: SettingSlider;
@@ -79,6 +81,7 @@ export const SETTING_FIELDS: Record<AppSettingKey, SettingField> = {
     label: "Draft threshold",
     kind: "integer",
     unit: "characters",
+    keywords: "draft caption threshold",
     step: 8,
   },
   thinking_temperature: THINKING.temperature,

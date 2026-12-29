@@ -887,6 +887,26 @@
   }
 }
 
+// Dimmed scrim behind the narrow overlay inspector (<= 979px); absent on desktop docked layout.
+.gallery-item-dialog__inline-backdrop {
+  display: none;
+
+  @media (max-width: 979px) {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 21;
+    padding: 0;
+    border: 0;
+    background: var(--dialog-backdrop);
+    cursor: pointer;
+    @include focus-ring-none;
+    @include motion-safe {
+      animation: dialog-backdrop-enter var(--duration-move) var(--ease);
+    }
+  }
+}
+
 // Docked inspector beside the gallery inside `.app__view`.
 .gallery-item-dialog--inline {
   container: insp / inline-size;
@@ -914,6 +934,25 @@
     box-shadow: none;
   }
 
+  // Keep preview, caption footer (including wrapped save errors), and Next above the fold while
+  // long captions and Ideogram JSON scroll inside CodeMirror.
+  .inspector__img,
+  .inspector__video {
+    max-height: min(14rem, 24vh);
+  }
+
+  .inspector__title {
+    margin: 0.625rem 0 0.75rem;
+  }
+
+  .code-editor.gallery-item-dialog__caption-cm {
+    max-height: clamp(8rem, calc(100vh - 37rem), 24rem);
+  }
+
+  .inspector__body:has(.inspector__findings) .code-editor.gallery-item-dialog__caption-cm {
+    max-height: clamp(7.5rem, calc(100vh - 45rem), 16rem);
+  }
+
   @media (max-width: 1199px) {
     width: 22.5rem;
   }
@@ -921,8 +960,8 @@
   @media (max-width: 979px) {
     position: absolute;
     inset: 0 0 0 auto;
-    z-index: 20;
-    box-shadow: var(--elevation-3);
+    z-index: 22;
+    box-shadow: var(--elevation-4);
   }
 
   @media (max-width: 719px) {

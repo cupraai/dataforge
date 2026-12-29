@@ -356,6 +356,7 @@ function RunJobSplitButton({ panel }: { panel: AutomationActions }) {
             className="top-bar__split-more-btn"
             aria-label="Workflows"
             aria-busy={startingWorkflow ? true : undefined}
+            disabled={!panel.startContext.hasFolder}
             {...workflowsMenu.triggerProps}
           >
             <Icon
@@ -371,7 +372,11 @@ function RunJobSplitButton({ panel }: { panel: AutomationActions }) {
           placement="bottom-end"
           className="workspace-workflows"
         >
-          <WorkflowsMenuContent actions={panel.workflows} close={workflowsMenu.close} />
+          <WorkflowsMenuContent
+            actions={panel.workflows}
+            hasFolder={panel.startContext.hasFolder}
+            close={workflowsMenu.close}
+          />
         </Menu>
       </div>
     </div>
@@ -402,7 +407,11 @@ export function TopBar({
   const [editingNote, setEditingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const compactQuick = useMediaQuery("(max-width: 1360px)");
-  const tabs = useTabList(FOLDER_TABS, activeTab, onSelectTab);
+  const isTabDisabled = useCallback(
+    (id: FolderTab) => folderNotFound && id !== "files",
+    [folderNotFound],
+  );
+  const tabs = useTabList(FOLDER_TABS, activeTab, onSelectTab, "horizontal", isTabDisabled);
 
   const onDrive = folder ? driveRootOf(folder.path) !== null || folder.path.startsWith("/") : false;
   // The drive's icon stands for its root; the other parents above the last two fold away.
@@ -473,8 +482,15 @@ export function TopBar({
           className="top-bar__tabs"
           item={(id) => ({
             label: TAB_LABELS[id],
-            count: id === "files" ? fileCount : id === "review" ? reviewCount : undefined,
-            total: id === "review" ? reviewTotal : undefined,
+            disabled: isTabDisabled(id),
+            count: folderNotFound
+              ? undefined
+              : id === "files"
+                ? fileCount
+                : id === "review"
+                  ? reviewCount
+                  : undefined,
+            total: folderNotFound ? undefined : id === "review" ? reviewTotal : undefined,
             countTone: id === "review" ? "attn" : undefined,
           })}
         />

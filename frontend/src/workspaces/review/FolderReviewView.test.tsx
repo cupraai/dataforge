@@ -561,6 +561,7 @@ describe("FolderReviewView", () => {
         items: [candA, candB],
         item_count: 2,
         subfolder_count: 0,
+        orphaned_candidate_count: 0,
         revision: 1,
         has_sysprompt: false,
         sysprompt_applies: false,
@@ -619,6 +620,7 @@ describe("FolderReviewView", () => {
       expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
       expect(screen.getByText("Replaces the source for good.")).toBeInTheDocument();
       expect(await screen.findByText("Upscale Qwen 2.1")).toBeInTheDocument();
+      expect(screen.getByText("2.0× (4.0× pixels)")).toBeInTheDocument();
       const keepMetaSwitch = screen.getByRole("switch", { name: /Keep original metadata/ });
       expect(keepMetaSwitch).toBeChecked();
 
@@ -809,6 +811,7 @@ describe("FolderReviewView", () => {
         items: [candVideo, candImage],
         item_count: 2,
         subfolder_count: 0,
+        orphaned_candidate_count: 0,
         revision: 1,
         has_sysprompt: false,
         sysprompt_applies: false,
@@ -849,6 +852,66 @@ describe("FolderReviewView", () => {
       await user.keyboard("{ArrowRight}");
       expect(await screen.findByRole("heading", { name: "still_002.png" })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: "Flip" })).toBeChecked();
+    });
+
+    it("hides accept-only controls and shows preset or orphan fallback for orphaned candidates", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const staging = `${HOME_PATH}\\staging`;
+      const orphanWithPreset = mediaItem("orphan.jpg", staging, {
+        file: { width: 1280, height: 720, size: 800_000 },
+        candidate: { preset: "example_lanczos_2x" },
+      });
+      const orphanWithoutPreset = mediaItem("bare.jpg", staging, {
+        file: { width: 640, height: 480, size: 200_000 },
+      });
+
+      vi.spyOn(folderApi, "fetchFolder").mockResolvedValue({
+        path: staging,
+        parent: HOME_PATH,
+        home: HOME_PATH,
+        breadcrumbs: [],
+        subfolders: [],
+        items: [orphanWithPreset, orphanWithoutPreset],
+        item_count: 2,
+        subfolder_count: 0,
+        orphaned_candidate_count: 0,
+        revision: 1,
+        has_sysprompt: false,
+        sysprompt_applies: false,
+        has_caption_rules: false,
+        has_caption_backup: false,
+        note: "",
+      });
+
+      renderReview({
+        allItems: [],
+        items: [],
+        queue: "candidates",
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      });
+
+      expect(await screen.findByRole("heading", { name: "orphan.jpg" })).toBeInTheDocument();
+      const sidebar = screen.getByRole("complementary", { name: "Queues" });
+      expect(within(sidebar).getByText("example_lanczos_2x")).toBeInTheDocument();
+      expect(within(sidebar).getByText("Original file missing")).toBeInTheDocument();
+      expect(within(sidebar).queryByText("Pending candidate")).not.toBeInTheDocument();
+
+      // Right panel shows preset from staged sidecar, hides Keep original metadata, omits accept note.
+      expect(screen.getAllByText("example_lanczos_2x")).toHaveLength(2);
+      expect(
+        screen.queryByRole("switch", { name: /Keep original metadata/ }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Replaces the source for good.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Accept result/ })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Reject/ })).toBeEnabled();
+
+      await user.keyboard("{ArrowRight}");
+      expect(await screen.findByRole("heading", { name: "bare.jpg" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("switch", { name: /Keep original metadata/ }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Replaces the source for good.")).not.toBeInTheDocument();
     });
   });
 

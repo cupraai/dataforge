@@ -66,11 +66,13 @@ function useActiveSelectionPaths(filteredItems: readonly GalleryItem[]): Set<str
 /** Subscribes to live job status and caption count so SSE ticks never re-render AppContent. */
 export function SidebarHost({
   folder,
+  folderNotFound = false,
+  loading = false,
   ...props
 }: Omit<
   ComponentProps<typeof WorkspaceSidebar>,
   "activeJobFolders" | "buddyWork" | "currentFolder" | "currentFolderStats"
-> & { folder: FolderResponse | null }) {
+> & { folder: FolderResponse | null; folderNotFound?: boolean; loading?: boolean }) {
   const { jobs } = useLiveJobs();
   const { jobs: externalJobs } = useExternalJobs();
   const session = useGallerySessionSnapshot();
@@ -78,17 +80,19 @@ export function SidebarHost({
     () => jobs.filter((job) => isActiveJobStatus(job.status)).map((job) => job.folder),
     [jobs],
   );
+  // Missing or unverified folders must not be injected into Recent or claim 0 files.
+  const currentFolder = folder && !folderNotFound && !loading ? folder.path : undefined;
   const currentFolderStats = useMemo(
     () =>
-      folder && session
+      currentFolder && session
         ? { total: session.items.length, captioned: session.query.captionedCount }
         : undefined,
-    [folder, session],
+    [currentFolder, session],
   );
   return (
     <WorkspaceSidebar
       {...props}
-      currentFolder={folder?.path}
+      currentFolder={currentFolder}
       currentFolderStats={currentFolderStats}
       activeJobFolders={activeJobFolders}
       buddyWork={anvilBuddyWork(jobs, externalJobs)}
@@ -109,9 +113,20 @@ export function TopBarHost(
     session && (session.query.hasActiveSearch || session.query.hasActiveFilters),
   );
   const activeSelectionPaths = useActiveSelectionPaths(filteredItems);
+  const orphanedCandidateCount = props.folderNotFound
+    ? 0
+    : (props.folder?.orphaned_candidate_count ?? 0);
   const reviewSummary = useMemo(
-    () => computeReviewSummary(items, filteredItems, sort, isFiltered, activeSelectionPaths),
-    [activeSelectionPaths, filteredItems, isFiltered, items, sort],
+    () =>
+      computeReviewSummary(
+        items,
+        filteredItems,
+        sort,
+        isFiltered,
+        activeSelectionPaths,
+        orphanedCandidateCount,
+      ),
+    [activeSelectionPaths, filteredItems, isFiltered, items, orphanedCandidateCount, sort],
   );
   if (!automation) return null;
   return (
@@ -384,6 +399,7 @@ interface ReviewWorkspaceHostProps {
   folderPath: string;
   loading: boolean;
   items: GalleryItem[];
+  orphanedCandidateCount: number;
   queue: ReviewQueueId | undefined;
   focusPath: string | null;
   onConsumeFocusPath: () => void;
@@ -401,6 +417,7 @@ export function ReviewWorkspaceHost({
   folderPath,
   loading,
   items,
+  orphanedCandidateCount,
   queue,
   focusPath,
   onConsumeFocusPath,
@@ -420,8 +437,16 @@ export function ReviewWorkspaceHost({
   );
   const activeSelectionPaths = useActiveSelectionPaths(filteredItems);
   const summary = useMemo(
-    () => computeReviewSummary(items, filteredItems, sort, isFiltered, activeSelectionPaths),
-    [activeSelectionPaths, filteredItems, isFiltered, items, sort],
+    () =>
+      computeReviewSummary(
+        items,
+        filteredItems,
+        sort,
+        isFiltered,
+        activeSelectionPaths,
+        orphanedCandidateCount,
+      ),
+    [activeSelectionPaths, filteredItems, isFiltered, items, orphanedCandidateCount, sort],
   );
 
   if (!session || !automation) return null;

@@ -33,6 +33,7 @@ export function computeReviewSummary(
   sort: SortOption,
   narrowed: boolean,
   selectedPaths: Set<string> | null,
+  orphanedCandidateCount = 0,
 ): ReviewSummary {
   const reviewScope = reviewScopeFor(
     selectedPaths?.size ?? 0,
@@ -50,7 +51,9 @@ export function computeReviewSummary(
   const issues = countResolvableIssues(reviewItems);
   const duplicates = countDuplicateGroups(reviewItems);
   const quality = countQualityFindings(reviewItems);
-  const candidates = countCandidates(reviewItems);
+  const orphaned = Math.max(0, orphanedCandidateCount);
+  // Orphans have no dataset item in `items`, so scoped filters/selections leave them in folder total.
+  const candidates = countCandidates(reviewItems) + (reviewPaths ? 0 : orphaned);
   const totalReviewCount = issues + quality + duplicates + candidates;
 
   let folderReviewCount: number | undefined;
@@ -59,7 +62,8 @@ export function computeReviewSummary(
       countResolvableIssues([...items]) +
       countQualityFindings([...items]) +
       countDuplicateGroups([...items]) +
-      countCandidates([...items]);
+      countCandidates([...items]) +
+      orphaned;
     if (all > totalReviewCount) folderReviewCount = all;
   }
 

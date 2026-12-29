@@ -31,6 +31,7 @@ interface MultiClipInspectorProps {
   /** Sets the length of the selected stills and titles. */
   onBatchLength: (seconds: number, final: boolean) => void;
   actions: ReactNode;
+  onClose?: () => void;
   /** Sound clips whose noise-reduced proxy is still rendering. */
   preparingSound: ReadonlySet<string>;
 }
@@ -59,6 +60,7 @@ export function MultiClipInspector({
   onBatchEdit,
   onBatchLength,
   actions,
+  onClose,
   preparingSound,
 }: MultiClipInspectorProps) {
   const pictured = selection.filter(isPictured);
@@ -96,6 +98,7 @@ export function MultiClipInspector({
         icon={iconLayers}
         title={`${selection.length} clips`}
         meta={meta.filter(Boolean).join(", ")}
+        onClose={onClose}
         actions={actions}
       />
       <TabList

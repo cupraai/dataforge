@@ -15,26 +15,30 @@ export function useTabList<T extends string>(
   active: T,
   onSelect: (id: T) => void,
   orientation: Orientation = "horizontal",
+  isDisabled?: (id: T) => boolean,
 ) {
   const idPrefix = useId();
   const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const tabId = (id: T) => `${idPrefix}-${id}-tab`;
   const panelId = (id: T) => `${idPrefix}-${id}-panel`;
 
+  const enabledIds = isDisabled ? ids.filter((id) => !isDisabled(id)) : ids;
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const index = ids.indexOf(active);
+    if (enabledIds.length === 0) return;
+    const index = enabledIds.indexOf(active);
     const { previous, next } = STEP_KEYS[orientation];
     const targets: Record<string, number> = {
-      [previous]: index - 1,
-      [next]: index + 1,
+      [previous]: index < 0 ? enabledIds.length - 1 : index - 1,
+      [next]: index < 0 ? 0 : index + 1,
       Home: 0,
-      End: ids.length - 1,
+      End: enabledIds.length - 1,
     };
     const target = targets[event.key];
     if (target === undefined) return;
 
     event.preventDefault();
-    const id = ids[(target + ids.length) % ids.length];
+    const id = enabledIds[(target + enabledIds.length) % enabledIds.length];
     onSelect(id);
     tabRefs.current[id]?.focus();
   };
@@ -54,7 +58,9 @@ export function useTabList<T extends string>(
         "aria-selected": id === active,
         "aria-controls": panelId(id),
         tabIndex: id === active ? 0 : -1,
-        onClick: () => onSelect(id),
+        onClick: () => {
+          if (!isDisabled?.(id)) onSelect(id);
+        },
       }) as const,
     panelProps: (id: T) =>
       ({

@@ -12,6 +12,7 @@ import {
   formatVolume,
   hasTrimLength,
   trimForLength,
+  trimLengthHint,
   volumePercent,
 } from "@/features/editing/video/videoEdit";
 import { formatDurationPrecise } from "@/shared/lib/format";
@@ -356,7 +357,10 @@ export function AudioEditPanel({
             </Button>
           </div>
 
-          <EditorField label="Keep this many seconds">
+          <EditorField
+            label="Keep this many seconds"
+            hint={edit.ready ? trimLengthHint(draft, edit.duration, AUDIO_TRIM_STEP) : undefined}
+          >
             <div className="editor-opts" role="group" aria-label="Length">
               {TRIM_LENGTH_PRESETS.map((seconds) => {
                 const fits = Boolean(trimForLength(seconds, draft, edit.duration, AUDIO_TRIM_STEP));

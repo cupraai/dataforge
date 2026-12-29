@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import focusCss from "@/styles/base/_focus.scss?inline";
+import galleryItemDialogCss from "@/styles/components/_gallery-item-dialog.scss?inline";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { suppressesFocusRing } from "@/test/focusRing";
 import { makeItem } from "@/test/galleryItemDialog";
@@ -511,6 +512,37 @@ describe("GalleryItemDialog", () => {
         within(panel).getByRole("textbox", { name: "Caption for sunset.png" }),
       ).toBeInTheDocument();
     });
+
+    it("caps docked preview and caption editor height so caption footer and Next stay above the fold", async () => {
+      renderDocked();
+      const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+      expect(within(panel).getByText("5 words")).toBeInTheDocument();
+      expect(within(panel).getByText("~7 tokens")).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Next" })).toBeInTheDocument();
+      expect(within(panel).getByLabelText("Media details")).toBeInTheDocument();
+
+      // Docked inspector overrides the 46vh caption cap and 18.75rem preview cap while preserving
+      // Focus view's taller 60vh caption height.
+      expect(galleryItemDialogCss).toMatch(
+        /\.gallery-item-dialog--inline\s+\.code-editor\.gallery-item-dialog__caption-cm\s*\{[^}]*max-height:\s*clamp\(/,
+      );
+      expect(galleryItemDialogCss).toMatch(
+        /\.gallery-item-dialog--inline\s+\.inspector__img[\s\S]*?max-height:\s*min\(/,
+      );
+      expect(galleryItemDialogCss).toMatch(
+        /\.gallery-item-dialog--inline\s+\.inspector__body:has\(\.inspector__findings\)\s+\.code-editor\.gallery-item-dialog__caption-cm\s*\{[^}]*max-height:\s*clamp\(/,
+      );
+      expect(galleryItemDialogCss).toMatch(
+        /\.gallery-item-dialog__focus-inspector\s+\.code-editor\.gallery-item-dialog__caption-cm\s*\{[^}]*max-height:\s*60vh/,
+      );
+    });
+
+    it("omits the overlay backdrop on desktop docked inspector widths", async () => {
+      renderDocked();
+      await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      expect(document.querySelector(".gallery-item-dialog__inline-backdrop")).toBeNull();
+    });
   });
 
   it("does not navigate with arrow keys while a child overlay is open", async () => {
@@ -801,6 +833,58 @@ describe("GalleryItemDialog", () => {
 
           await user.keyboard("{Escape}");
           await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        });
+
+        it("renders a dimmed backdrop and dismisses on backdrop click", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          const props = renderKeyboardDialog(docked);
+          await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+          const backdrop = document.querySelector<HTMLButtonElement>(
+            ".gallery-item-dialog__inline-backdrop",
+          );
+          expect(backdrop).not.toBeNull();
+          expect(galleryItemDialogCss).toMatch(
+            /\.gallery-item-dialog__inline-backdrop[\s\S]*?background:\s*var\(--dialog-backdrop\)/,
+          );
+
+          await user.click(backdrop!);
+          await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+        });
+
+        it("honors the dirty-caption leave guard when clicking the narrow overlay backdrop", async () => {
+          stubNarrowViewport();
+          const user = userEvent.setup();
+          vi.spyOn(captionsApi, "saveCaption").mockRejectedValueOnce(new Error("Save failed"));
+          const props = renderKeyboardDialog(docked);
+          const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+          const caption = within(panel).getByRole("textbox", { name: "Caption for sunset.png" });
+          await waitFor(() => expect(caption).toHaveValue("Golden hour over the lake"));
+
+          await user.click(caption);
+          await user.keyboard(" at dusk");
+          const backdrop = document.querySelector<HTMLButtonElement>(
+            ".gallery-item-dialog__inline-backdrop",
+          )!;
+          await user.click(backdrop);
+
+          expect(
+            await within(panel).findByRole("button", { name: "Retry and continue" }),
+          ).toBeInTheDocument();
+          expect(props.onClose).not.toHaveBeenCalled();
+        });
+
+        it("disables the narrow overlay backdrop while suspended by a covering dialog", async () => {
+          stubNarrowViewport();
+          const props = renderKeyboardDialog({ ...docked, suspended: true });
+          await screen.findByRole("complementary", { name: "Viewing sunset.png", hidden: true });
+
+          const backdrop = document.querySelector<HTMLButtonElement>(
+            ".gallery-item-dialog__inline-backdrop",
+          );
+          expect(backdrop).toBeDisabled();
+          expect(props.onClose).not.toHaveBeenCalled();
         });
       });
     });

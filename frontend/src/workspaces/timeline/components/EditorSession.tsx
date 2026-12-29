@@ -44,6 +44,7 @@ import {
 import {
   clipEnd,
   clipLabel,
+  isTimedClip,
   isVisualClip,
   projectDuration,
   snapToFrame,
@@ -354,7 +355,9 @@ export function EditorSession({
     if (monitor.view.full) monitor.update({ full: false });
     else if (monitor.view.cropping) monitor.update({ cropping: false });
     else if (monitorRef.current?.closeFrame()) return true;
-    else if (mode === "source") showTimeline();
+    else if (narrow && (browserShown || inspectorShown)) {
+      panes.show(browserShown ? "browser" : "inspector", false);
+    } else if (mode === "source") showTimeline();
     else if (tool !== "select") setTool("select");
     else if (range || !isNothingSelected(selection)) {
       setRange(null);
@@ -387,6 +390,16 @@ export function EditorSession({
     onShortcuts: () => setDialog("keys"),
     onEscape: escape,
   });
+
+  const initialPath = project.initial_source_id
+    ? locations.get(project.initial_source_id)?.path
+    : undefined;
+  const initialFile = initialPath
+    ? files.find((file) => file.file.path === initialPath)
+    : undefined;
+  const initialHasCaption = initialFile
+    ? initialFile.caption.has_description || Boolean(initialFile.caption.description?.trim())
+    : undefined;
 
   const exporting = projectExport.latest?.status === "running" ? projectExport.latest : undefined;
   const closeDialog = () => setDialog(null);
@@ -448,8 +461,9 @@ export function EditorSession({
           <button
             type="button"
             className="video-editor__veil"
-            aria-label="Back to the picture"
-            onClick={() => panes.show("browser", false)}
+            aria-hidden="true"
+            tabIndex={-1}
+            onClick={() => panes.show(browserShown ? "browser" : "inspector", false)}
           />
         )}
         {browserShown && (
@@ -463,6 +477,7 @@ export function EditorSession({
               onPicks={setPicks}
               onOpen={(item) => openFile(item)}
               onAdd={(paths, insert) => placeFiles(paths, insert)}
+              onClose={narrow ? () => panes.show("browser", false) : undefined}
             />
             <Splitter
               label="Width of Media"
@@ -596,6 +611,7 @@ export function EditorSession({
               autoPending={only !== null && auto.pending.has(only.id)}
               preparingSound={audioProxies.preparing}
               textRef={textRef}
+              onClose={narrow ? () => panes.show("inspector", false) : undefined}
               actions={{
                 edit: commands.editOnly,
                 editEach: commands.editEach,
@@ -680,13 +696,15 @@ export function EditorSession({
 
         <EditorStatusBar
           hint={editorHint({
-            mode: opened ? mode : "timeline",
+            mode,
+            hasSource: opened !== null,
             cropping: monitor.view.cropping,
             tool,
             edges,
             gap: selection.gap !== null,
             dissolve: selection.transitionId !== null,
             selected: chosen.length,
+            canSlip: only !== null && isTimedClip(only),
           })}
           notice={said}
           project={project}
@@ -718,6 +736,7 @@ export function EditorSession({
             busy={projectExport.busy}
             error={projectExport.error}
             unsettled={unsettled.length}
+            initialHasCaption={initialHasCaption}
             onFiles={() => {
               projectExport.close();
               setDialog("files");

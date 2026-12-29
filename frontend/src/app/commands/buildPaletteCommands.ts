@@ -261,10 +261,12 @@ export function buildPaletteItems(options: PaletteCommandOptions): QuickActionIt
           ...selection,
           hasFolder: folderFound,
         }),
-        ...resolveQuickActionCommands(CAPTION_INSTRUCTION_COMMANDS, {
-          onEditSysprompt,
-          onEditCaptionRules,
-        }),
+        ...(folderFound
+          ? resolveQuickActionCommands(CAPTION_INSTRUCTION_COMMANDS, {
+              onEditSysprompt,
+              onEditCaptionRules,
+            })
+          : []),
         ...(manageWorkflows ? [manageWorkflows] : []),
         ...resolveQuickActionCommands(FOLDER_PATH_COMMANDS, {
           folderPath: folder.path,

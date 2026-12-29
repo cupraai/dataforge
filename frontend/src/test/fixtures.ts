@@ -198,6 +198,7 @@ export const homeFolder: FolderResponse = {
   note: "",
   item_count: 3,
   subfolder_count: 2,
+  orphaned_candidate_count: 0,
   revision: 1,
 };
 
@@ -228,6 +229,7 @@ export const vacationFolder: FolderResponse = {
   note: "",
   item_count: 1,
   subfolder_count: 0,
+  orphaned_candidate_count: 0,
   revision: 2,
 };
 
@@ -249,6 +251,7 @@ export const emptyFolder: FolderResponse = {
   note: "",
   item_count: 0,
   subfolder_count: 0,
+  orphaned_candidate_count: 0,
   revision: 3,
 };
 

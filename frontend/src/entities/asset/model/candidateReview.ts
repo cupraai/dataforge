@@ -85,3 +85,29 @@ export function resolutionGain(entry: CandidateReviewEntry): number | null {
 
   return (entry.candidate.file.width * entry.candidate.file.height) / before;
 }
+
+function formatScaleFactor(value: number): string {
+  if (value < 1) return value.toFixed(2).replace(/0$/, "");
+  return value.toFixed(1);
+}
+
+/** Disambiguates uniform linear scale from pixel-area change (e.g. "2.0× (4.0× pixels)"). */
+export function formatResolutionGain(entry: CandidateReviewEntry): string | null {
+  const source = entry.source;
+  if (!source?.file.width || !source.file.height) return null;
+  if (!entry.candidate.file.width || !entry.candidate.file.height) return null;
+
+  const areaGain = resolutionGain(entry);
+  if (areaGain === null || Math.abs(areaGain - 1) <= 0.05) return null;
+
+  const widthRatio = entry.candidate.file.width / source.file.width;
+  const heightRatio = entry.candidate.file.height / source.file.height;
+  const maxRatio = Math.max(widthRatio, heightRatio);
+  const areaText = `${formatScaleFactor(areaGain)}× pixels`;
+
+  if (maxRatio > 0 && Math.abs(widthRatio - heightRatio) / maxRatio <= 0.02) {
+    const linearRatio = (widthRatio + heightRatio) / 2;
+    return `${formatScaleFactor(linearRatio)}× (${areaText})`;
+  }
+  return areaText;
+}

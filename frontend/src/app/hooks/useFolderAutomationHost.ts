@@ -129,9 +129,18 @@ export function useFolderAutomationHost({
     [activeSelectionPaths, viewItems],
   );
 
+  const orphanedCandidateCount = folderNotFound ? 0 : (folder?.orphaned_candidate_count ?? 0);
   const reviewSummary = useMemo(
-    () => computeReviewSummary(items, viewItems, sort, isFiltered, activeSelectionPaths),
-    [activeSelectionPaths, isFiltered, items, sort, viewItems],
+    () =>
+      computeReviewSummary(
+        items,
+        viewItems,
+        sort,
+        isFiltered,
+        activeSelectionPaths,
+        orphanedCandidateCount,
+      ),
+    [activeSelectionPaths, isFiltered, items, orphanedCandidateCount, sort, viewItems],
   );
   const issueCount = useMemo(() => countResolvableIssues(items), [items]);
   const { counts } = reviewSummary;

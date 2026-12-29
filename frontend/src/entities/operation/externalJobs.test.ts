@@ -6,6 +6,8 @@ import {
   externalJobRemainingTimeLabel,
   externalJobShowsSamples,
   externalJobStatusLabel,
+  formatExternalTrainerNames,
+  summarizeExternalTrainers,
 } from "./externalJobs";
 import { trainingRemainingTimeLabel } from "./jobs";
 
@@ -50,5 +52,49 @@ describe("externalJobs utils", () => {
     expect(externalJobKey(runningJob)).not.toBe(
       externalJobKey({ ...runningJob, provider: "fizgig" }),
     );
+  });
+
+  it("summarizes external trainer connectivity states", () => {
+    expect(summarizeExternalTrainers([])).toEqual({
+      connectivity: "unknown",
+      reachable: [],
+      unreachable: [],
+    });
+    expect(
+      summarizeExternalTrainers([
+        { provider: "ai_toolkit", available: true },
+        { provider: "fizgig", available: true },
+      ]),
+    ).toEqual({
+      connectivity: "all-reachable",
+      reachable: ["ai_toolkit", "fizgig"],
+      unreachable: [],
+    });
+    expect(
+      summarizeExternalTrainers([
+        { provider: "ai_toolkit", available: true },
+        { provider: "fizgig", available: false },
+      ]),
+    ).toEqual({
+      connectivity: "partial",
+      reachable: ["ai_toolkit"],
+      unreachable: ["fizgig"],
+    });
+    expect(
+      summarizeExternalTrainers([
+        { provider: "ai_toolkit", available: false },
+        { provider: "fizgig", available: false },
+      ]),
+    ).toEqual({
+      connectivity: "all-unreachable",
+      reachable: [],
+      unreachable: ["ai_toolkit", "fizgig"],
+    });
+  });
+
+  it("formats readable trainer lists", () => {
+    expect(formatExternalTrainerNames([])).toBe("");
+    expect(formatExternalTrainerNames(["ai_toolkit"])).toBe("AI-Toolkit");
+    expect(formatExternalTrainerNames(["ai_toolkit", "fizgig"])).toBe("AI-Toolkit and Fizgig");
   });
 });

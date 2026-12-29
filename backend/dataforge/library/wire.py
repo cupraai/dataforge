@@ -198,6 +198,8 @@ class FolderChangesResponse(BaseModel):
     changed: list[GalleryItem] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
     stale_subfolders: list[str] = Field(default_factory=list)
+    #: Staged media files in ``staging/`` with no matching source file in this folder.
+    orphaned_candidate_count: int = 0
 
 
 class FolderResponse(BaseModel):
@@ -218,6 +220,8 @@ class FolderResponse(BaseModel):
     note: str = ""
     item_count: int
     subfolder_count: int
+    #: Staged media files in ``staging/`` with no matching source file in this folder.
+    orphaned_candidate_count: int = 0
     revision: int = 0
 
 

@@ -215,7 +215,7 @@ export function LibraryWorkspace({
 
   return (
     <div className="files">
-      {(folder || starredView) && !showFolderOverview && query && session && (
+      {((folder && !folderNotFound) || starredView) && !showFolderOverview && query && session && (
         <>
           <div className="files-toolbar">
             <Toolbar
@@ -324,7 +324,7 @@ export function LibraryWorkspace({
         </div>
       </main>
 
-      {(folder || starredView) && !showFolderOverview && (
+      {((folder && !folderNotFound) || starredView) && !showFolderOverview && (
         <SelectionBarHost
           starredView={starredView}
           filteredItems={filteredItems}
