@@ -175,7 +175,6 @@ export function WatermarkForm({
         className={classNames("job-mark-group", !value.text_enabled && "job-mark-group--shut")}
       >
         <Checkbox
-          variant="switch"
           label={<b>Text</b>}
           checked={value.text_enabled}
           disabled={disabled}
@@ -215,7 +214,6 @@ export function WatermarkForm({
         className={classNames("job-mark-group", !value.image_enabled && "job-mark-group--shut")}
       >
         <Checkbox
-          variant="switch"
           label={<b>Image</b>}
           checked={value.image_enabled}
           disabled={disabled}

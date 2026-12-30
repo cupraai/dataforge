@@ -41,7 +41,6 @@ export function AutoCaptionForm({
         onChangeThinking={(thinking) => onChange({ thinking })}
       />
       <Checkbox
-        variant="switch"
         label="Caption audio"
         hint="Describes what is heard as well as what is seen. Needs a model with audio support."
         checked={value.caption_audio && !ideogram}

@@ -116,14 +116,12 @@ describe("ported native caption and rename forms", () => {
     const dialog = screen.getByRole("dialog", { name: "Auto-caption" });
     expect(await within(dialog).findByRole("button", { name: "Run on 3 files" })).toBeEnabled();
     expect(within(dialog).getByRole("radiogroup", { name: "Thinking" })).toBeInTheDocument();
-    expect(
-      within(dialog).queryByRole("switch", { name: /^Preserve thinking/ }),
-    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Preserve thinking/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Drafts are used/)).toBeInTheDocument();
 
     // Switching to Ideogram 4 JSON disables Caption audio and requests a fresh server plan.
     await user.click(within(dialog).getByRole("radio", { name: "Ideogram 4 JSON" }));
-    expect(within(dialog).getByRole("switch", { name: /^Caption audio/ })).toBeDisabled();
+    expect(within(dialog).getByRole("checkbox", { name: /^Caption audio/ })).toBeDisabled();
     expect(await within(dialog).findByRole("button", { name: "Run on 2 files" })).toBeEnabled();
     expect(requestsTo(planUrl, "POST").length).toBeGreaterThanOrEqual(2);
 
@@ -201,6 +199,8 @@ describe("ported native caption and rename forms", () => {
 
     renderNativeSheet("edit_captions");
     const dialog = screen.getByRole("dialog", { name: "Edit captions" });
+    expect(within(dialog).getByRole("checkbox", { name: "Send media" })).not.toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Back up captions first" })).toBeChecked();
     expect(within(dialog).getByText("Enter an instruction.")).toBeInTheDocument();
     expect(await within(dialog).findByRole("button", { name: "Run on 1 file" })).toBeDisabled();
     // Manual sample mode must never invoke /sample automatically.

@@ -391,7 +391,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    // Fixed, so the Invert box beside a title does not push its column down.
+    // Fixed, so the Invert switch beside a title does not push its column down.
     height: 1.5rem;
     padding: 0 0.5rem;
 
@@ -426,13 +426,6 @@
   &__hint {
     font-size: var(--text-xs);
     color: var(--text-subtle);
-  }
-
-  &__invert {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    gap: 0.375rem;
-    padding: 0;
   }
 
   &__group {

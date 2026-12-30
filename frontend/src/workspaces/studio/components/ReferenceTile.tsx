@@ -6,8 +6,8 @@ import { classNames } from "@/shared/lib/classNames";
 import { MAX_STUDIO_NAME_LENGTH, MAX_STUDIO_TEXT_LENGTH } from "@/shared/constants";
 import type { StudioReference } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextArea, TextInput } from "@/shared/ui/Field";
+import { Switch } from "@/shared/ui/Switch";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import { halfOf, useDragHandle, useDropTarget } from "@/workspaces/studio/hooks/useDragAndDrop";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
@@ -148,7 +148,7 @@ export function ReferenceTile({ reference, usedIn }: ReferenceTileProps) {
                 />
               )}
             </Field>
-            <Checkbox
+            <Switch
               label="Use in every prompt"
               hint={`After the ${kind} references a prompt has itself`}
               checked={reference.in_every_prompt}

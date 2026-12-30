@@ -1,0 +1,113 @@
+@use "../abstracts/mixins" as *;
+
+// Immediate on/off toggle: label left, 30×18 track right with a sliding 14px knob.
+.switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.25rem 0;
+  cursor: pointer;
+
+  &:has(.switch__input:disabled) {
+    opacity: var(--disabled-opacity);
+    cursor: default;
+  }
+
+  &__copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__label {
+    display: block;
+    font-size: var(--text-sm);
+    --line: 1.1875rem;
+    color: var(--text);
+  }
+
+  &__hint {
+    display: block;
+    font-size: var(--text-xs);
+    --line: 1.0625rem;
+    color: var(--text-subtle);
+  }
+
+  &__input {
+    @include visually-hidden;
+  }
+
+  &__track {
+    position: relative;
+    flex: none;
+    width: 1.875rem;
+    height: 1.125rem;
+    border-radius: var(--radius-pill);
+    @include fade-bg(var(--fill-3));
+    transition:
+      --fade-bg var(--duration-move) var(--ease),
+      box-shadow var(--transition);
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 2px;
+      width: 0.875rem;
+      height: 0.875rem;
+      border-radius: 50%;
+      background: var(--on-accent);
+      transition: transform var(--duration-move) var(--ease);
+    }
+  }
+
+  &:hover &__input:not(:disabled, :checked) + &__track {
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  &__input:checked + &__track {
+    @include fade-bg(var(--accent-fill));
+
+    &::after {
+      transform: translateX(0.75rem);
+    }
+  }
+
+  @include focus-ring-detached("&__input:focus-visible + &__track");
+
+  // Compact inline switch for dense header rows and popovers (24×14 track, 10px knob).
+  &--sm {
+    width: fit-content;
+    gap: 0.4375rem;
+    padding: 0;
+  }
+
+  &--sm &__copy {
+    flex: none;
+  }
+
+  &--sm &__label {
+    font-size: var(--text-xs);
+    --line: 1rem;
+    color: var(--text-muted);
+  }
+
+  &--sm:has(.switch__input:checked) &__label {
+    color: var(--text);
+  }
+
+  &--sm &__track {
+    width: 1.5rem;
+    height: 0.875rem;
+
+    &::after {
+      width: 0.625rem;
+      height: 0.625rem;
+    }
+  }
+
+  &--sm &__input:checked + &__track::after {
+    transform: translateX(0.625rem);
+  }
+}

@@ -590,7 +590,6 @@ export function CandidateReviewPanel({
 
       {!orphaned && (
         <Checkbox
-          variant="switch"
           label="Keep original metadata"
           hint="EXIF, XMP and the embedded workflow."
           checked={keepMetadata}

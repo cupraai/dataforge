@@ -7,6 +7,7 @@ import {
 } from "@/entities/preferences/cardOptions";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { SliderField } from "@/shared/ui/SliderField";
+import { Switch } from "@/shared/ui/Switch";
 import { SettingsGroup } from "./SettingsGroup";
 
 function captionLinesText(lines: number): string {
@@ -37,14 +38,12 @@ export function GalleryCardSettings({ value, onChange }: GalleryCardSettingsProp
           format={captionLinesText}
           onChange={(captionLines) => change({ captionLines })}
         />
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Show megapixels"
           checked={value.megapixels}
           onChange={(megapixels) => change({ megapixels })}
         />
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Show aspect ratio"
           checked={value.aspectRatio}
           onChange={(aspectRatio) => change({ aspectRatio })}
@@ -68,8 +67,7 @@ export function GalleryCardSettings({ value, onChange }: GalleryCardSettingsProp
         </div>
       </SettingsGroup>
       <SettingsGroup title="List">
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Show a caption preview"
           hint="The start of each caption, cut to one line."
           checked={value.listCaptionPreview}

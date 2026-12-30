@@ -315,7 +315,7 @@ describe("the shelf", () => {
     });
 
     await user.click(screen.getByRole("button", { name: /^Harbor, image/ }));
-    await user.click(screen.getByRole("checkbox", { name: "Use in every prompt" }));
+    await user.click(screen.getByRole("switch", { name: "Use in every prompt" }));
 
     const shared = (number: number) =>
       within(row(number)).getByRole("img", { name: /every prompt/ });
@@ -716,7 +716,7 @@ describe("rendering", () => {
     const { user, saved } = await openStudio({ items }, undefined, { takes });
 
     await user.click(screen.getByRole("radio", { name: "Description" }));
-    await user.click(screen.getByRole("checkbox", { name: "Save the prompt as caption" }));
+    await user.click(screen.getByRole("switch", { name: "Save the prompt as caption" }));
     const names = screen.getByRole("textbox", { name: "File names" });
     await user.clear(names);
     await user.type(names, "shot_{{number}");

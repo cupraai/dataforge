@@ -43,7 +43,7 @@ import {
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { VideoFrameRate } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { Checkbox } from "@/shared/ui/Checkbox";
+import { Switch } from "@/shared/ui/Switch";
 import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
@@ -595,8 +595,7 @@ export function VideoEditPanel({
               edit.setVolume(next);
             }}
           />
-          <Checkbox
-            variant="switch"
+          <Switch
             label="Mute"
             hint="Saves the clip without sound."
             checked={edit.draft.volume === 0}

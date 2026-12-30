@@ -151,7 +151,7 @@ describe("WorkflowEditorDialog", () => {
     await user.type(screen.getByLabelText("Name"), "Caption media");
     await addStep(user, "Auto-caption");
     const settingsRegion = screen.getByRole("region", { name: "Step settings" });
-    await user.click(within(settingsRegion).getByRole("switch", { name: /^Caption audio/ }));
+    await user.click(within(settingsRegion).getByRole("checkbox", { name: /^Caption audio/ }));
     expect(stepCards()[0]).toHaveAccessibleName("Step 1: Auto-caption");
 
     await user.click(screen.getByRole("button", { name: "Save" }));

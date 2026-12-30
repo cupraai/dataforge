@@ -18,12 +18,12 @@ import type {
   ProbedService,
 } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { Checkbox } from "@/shared/ui/Checkbox";
 import { Dialog } from "@/shared/ui/Dialog";
 import { FieldGroup } from "@/shared/ui/Field";
 import { Icon } from "@/shared/ui/Icon";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { Switch } from "@/shared/ui/Switch";
 import { TabList } from "@/shared/ui/TabList";
 import { probeService } from "@/entities/service/settings";
 import { useAppSettings } from "@/features/settings/useAppSettings";
@@ -324,8 +324,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
               title="Folders"
               hint="Which folders are listed, and what their previews show."
             >
-              <Checkbox
-                variant="switch"
+              <Switch
                 label="Show hidden folders"
                 hint="Folders named with a leading dot, or marked hidden by the system."
                 checked={!ui.hideHiddenFolders}
@@ -341,8 +340,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
               </FieldGroup>
             </SettingsGroup>
             <SettingsGroup title="Background">
-              <Checkbox
-                variant="switch"
+              <Switch
                 label="Show snowfall"
                 hint="Pixel snow behind the files. It stays off while your system asks for less motion."
                 checked={ui.gallerySnowfall}

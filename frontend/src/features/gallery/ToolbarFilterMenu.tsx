@@ -33,10 +33,10 @@ import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { GalleryItem } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
-import { Checkbox } from "@/shared/ui/Checkbox";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { RangeChart, type ChartRange } from "@/shared/ui/RangeChart";
+import { Switch } from "@/shared/ui/Switch";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
 const RANGE_CHART_SPEC: Record<
@@ -310,7 +310,8 @@ export function ToolbarFilterMenu({
           <section className="filter-panel__col" aria-label={FILTER_AXIS_LABELS.file}>
             <div className="filter-panel__heading-row">
               <h4 className="filter-panel__heading">{FILTER_AXIS_LABELS.file}</h4>
-              <Checkbox
+              <Switch
+                size="sm"
                 label="Invert"
                 checked={fileFiltersInverted}
                 onChange={toggleFileFiltersInverted}

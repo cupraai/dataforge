@@ -623,8 +623,8 @@ describe("FolderReviewView", () => {
       expect(screen.getByText("Replaces the source for good.")).toBeInTheDocument();
       expect(await screen.findByText("Upscale Qwen 2.1")).toBeInTheDocument();
       expect(screen.getByText("2.0× (4.0× pixels)")).toBeInTheDocument();
-      const keepMetaSwitch = screen.getByRole("switch", { name: /Keep original metadata/ });
-      expect(keepMetaSwitch).toBeChecked();
+      const keepMetaCheckbox = screen.getByRole("checkbox", { name: /Keep original metadata/ });
+      expect(keepMetaCheckbox).toBeChecked();
 
       // Holding Space flips Slider to show "Now" (clip reveals 100%) and releases on keyup.
       const sliderStage = document.querySelector<HTMLElement>(".review-compare--slide");
@@ -902,7 +902,7 @@ describe("FolderReviewView", () => {
       // Right panel shows preset from staged sidecar, hides Keep original metadata, omits accept note.
       expect(screen.getAllByText("example_lanczos_2x")).toHaveLength(2);
       expect(
-        screen.queryByRole("switch", { name: /Keep original metadata/ }),
+        screen.queryByRole("checkbox", { name: /Keep original metadata/ }),
       ).not.toBeInTheDocument();
       expect(screen.queryByText("Replaces the source for good.")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Accept result/ })).toBeDisabled();
@@ -911,7 +911,7 @@ describe("FolderReviewView", () => {
       await user.keyboard("{ArrowRight}");
       expect(await screen.findByRole("heading", { name: "bare.jpg" })).toBeInTheDocument();
       expect(
-        screen.queryByRole("switch", { name: /Keep original metadata/ }),
+        screen.queryByRole("checkbox", { name: /Keep original metadata/ }),
       ).not.toBeInTheDocument();
       expect(screen.queryByText("Replaces the source for good.")).not.toBeInTheDocument();
     });

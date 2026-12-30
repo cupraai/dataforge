@@ -280,7 +280,7 @@ describe("Toolbar", () => {
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
     const panel = screen.getByRole("dialog", { name: "Filters" });
-    const invert = within(panel).getByRole("checkbox", { name: "Invert" });
+    const invert = within(panel).getByRole("switch", { name: "Invert" });
     expect(invert).not.toBeChecked();
 
     await user.click(invert);
@@ -310,7 +310,7 @@ describe("Toolbar", () => {
     renderToolbar({ fileFilter: "watermarked" });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("checkbox", { name: "Invert" }));
+    await user.click(screen.getByRole("switch", { name: "Invert" }));
 
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-watermarked");
   });

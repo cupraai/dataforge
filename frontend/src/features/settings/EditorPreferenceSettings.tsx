@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { SPELLCHECK_LANGUAGES, type EditorOptions } from "@/entities/preferences/editorPreferences";
 import type { SpellcheckLanguage } from "@/shared/types";
-import { Checkbox } from "@/shared/ui/Checkbox";
+import { Switch } from "@/shared/ui/Switch";
 import { Select } from "@/shared/ui/Select";
 import { SettingsGroup } from "./SettingsGroup";
 
@@ -27,22 +27,19 @@ export function EditorPreferenceSettings({ value, onChange }: EditorPreferenceSe
         title="All editors"
         hint="Line layout in every text editor: captions and folder instructions."
       >
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Wrap long lines"
           checked={value.lineWrap}
           onChange={(lineWrap) => change({ lineWrap })}
         />
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Show line numbers"
           checked={value.lineNumbers}
           onChange={(lineNumbers) => change({ lineNumbers })}
         />
       </SettingsGroup>
       <SettingsGroup title="Captions" hint="Writing help in the caption editor.">
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Check spelling"
           hint="Uses the browser's dictionaries. Chrome and Edge may follow their own language settings instead."
           checked={value.captionSpellcheck}
@@ -65,8 +62,7 @@ export function EditorPreferenceSettings({ value, onChange }: EditorPreferenceSe
             ))}
           </Select>
         </div>
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Suggest words while typing"
           hint="Suggestions come from this folder's captions. Ctrl+Space still shows them when this is off."
           checked={value.captionSuggestions}
@@ -74,8 +70,7 @@ export function EditorPreferenceSettings({ value, onChange }: EditorPreferenceSe
         />
       </SettingsGroup>
       <SettingsGroup title="Ideogram captions">
-        <Checkbox
-          variant="switch"
+        <Switch
           label="Show bounding boxes"
           hint="Draws each element's box over its picture, with its number as in the caption."
           checked={value.showIdeogramBoxes}

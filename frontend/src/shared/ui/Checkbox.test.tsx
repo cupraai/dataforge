@@ -24,30 +24,11 @@ describe("Checkbox", () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it("supports the mixed indeterminate state and switch variant", async () => {
+  it("supports the mixed indeterminate state", () => {
     const onChange = vi.fn<(checked: boolean) => void>();
-    const { rerender } = render(
-      <Checkbox label="Select all" checked={false} indeterminate onChange={onChange} />,
-    );
+    render(<Checkbox label="Select all" checked={false} indeterminate onChange={onChange} />);
 
     const mixed = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
     expect(mixed.indeterminate).toBe(true);
-
-    rerender(
-      <Checkbox
-        variant="switch"
-        label="Wrap long lines"
-        hint="Wraps lines inside the editor."
-        checked={false}
-        onChange={onChange}
-      />,
-    );
-
-    const toggle = screen.getByRole("switch", { name: "Wrap long lines" });
-    expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveAccessibleDescription("Wraps lines inside the editor.");
-
-    await userEvent.setup().click(toggle);
-    expect(onChange).toHaveBeenCalledWith(true);
   });
 });

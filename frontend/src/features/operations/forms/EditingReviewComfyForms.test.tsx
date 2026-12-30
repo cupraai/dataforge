@@ -270,6 +270,11 @@ describe("ported native review, editing, and generation forms", () => {
         initialSettings: { text_enabled: false, image_enabled: true },
       });
       const dialog = screen.getByRole("dialog", { name: "Watermark" });
+      expect(within(dialog).getByRole("checkbox", { name: "Text" })).not.toBeChecked();
+      expect(within(dialog).getByRole("checkbox", { name: "Image" })).toBeChecked();
+      expect(
+        within(dialog).getByRole("checkbox", { name: "Strip metadata from the copies" }),
+      ).not.toBeChecked();
 
       // Without a stored or picked PNG, the server reports the missing PNG problem.
       expect(

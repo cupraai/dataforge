@@ -15,6 +15,7 @@ import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextInput } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { Switch } from "@/shared/ui/Switch";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
@@ -290,7 +291,7 @@ function OutputChoices({ output, nextFile }: { output: StudioOutput; nextFile?: 
           />
         )}
       </Field>
-      <Checkbox
+      <Switch
         label="Save the prompt as caption"
         checked={output.caption}
         onChange={(caption) => set({ caption })}

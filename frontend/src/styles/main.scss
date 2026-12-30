@@ -14,6 +14,7 @@
 // Shared controls first, so feature partials can adjust their layout.
 @use "components/button";
 @use "components/checkbox";
+@use "components/switch";
 @use "components/field";
 @use "components/tabs";
 @use "components/segmented";

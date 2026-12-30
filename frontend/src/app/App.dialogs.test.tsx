@@ -121,7 +121,7 @@ describe("App: dialogs", () => {
     renderApp();
 
     const dialog = await openJobSheet(user, "Auto-caption");
-    await user.click(within(dialog).getByRole("switch", { name: /^Caption audio/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /^Caption audio/ }));
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     const confirmation = await screen.findByRole("alertdialog", { name: "Discard changes?" });
     await user.click(within(confirmation).getByRole("button", { name: "Discard" }));
@@ -162,9 +162,9 @@ describe("App: dialogs", () => {
     await user.click(offRadio);
     expect(offRadio).toBeChecked();
 
-    const audioSwitch = within(reopened).getByRole("switch", { name: /^Caption audio/ });
-    expect(audioSwitch).not.toBeChecked();
-    await user.click(audioSwitch);
+    const audioCheckbox = within(reopened).getByRole("checkbox", { name: /^Caption audio/ });
+    expect(audioCheckbox).not.toBeChecked();
+    await user.click(audioCheckbox);
 
     await user.click(within(reopened).getByRole("button", { name: /^Run on/ }));
 

@@ -69,7 +69,6 @@ export function EditCaptionsForm({
         onChangeThinking={(thinking) => onChange({ thinking })}
       />
       <Checkbox
-        variant="switch"
         label="Send media"
         hint="Edits can check what the media shows."
         checked={value.vision}

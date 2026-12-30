@@ -5,9 +5,9 @@ import {
   type DesktopPermission,
 } from "@/shared/notifications/desktopNotifications";
 import type { DesktopNotificationLevel } from "@/shared/types";
-import { Checkbox } from "@/shared/ui/Checkbox";
 import { FieldGroup } from "@/shared/ui/Field";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { Switch } from "@/shared/ui/Switch";
 import { SettingsGroup } from "./SettingsGroup";
 
 const LEVEL_OPTIONS: { value: DesktopNotificationLevel; label: string }[] = [
@@ -61,8 +61,7 @@ export function NotificationsSection({
       title="Desktop"
       hint="Finished jobs always land in Activity. They can reach your desktop too."
     >
-      <Checkbox
-        variant="switch"
+      <Switch
         label="Show desktop notifications"
         hint={desktopHint(permission, desktop)}
         checked={desktop}
