@@ -92,6 +92,9 @@ class StandInComfy:
         #: Set to hold every prompt in the queue.
         self.hold = threading.Event()
         self.hold.set()
+        #: When set, ``/queue`` reports the latest prompt as running and sets ``queue_checked``.
+        self.report_running = False
+        self.queue_checked = threading.Event()
 
     def texts(self) -> list[str]:
         return [prompt["3"]["inputs"]["text"] for prompt in self.prompts]
@@ -122,6 +125,11 @@ class StandInComfy:
                 return httpx.Response(200, json={})
             prompt_id = path.rsplit("/", 1)[-1]
             return httpx.Response(200, json={prompt_id: self._outcome(int(prompt_id[1:]) - 1)})
+        if path == "/queue":
+            if self.report_running and self.prompts:
+                self.queue_checked.set()
+                return httpx.Response(200, json={"queue_running": [[0, f"p{len(self.prompts)}"]]})
+            return httpx.Response(200, json={})
         if path == "/view":
             picture = io.BytesIO()
             Image.new("RGB", (16, 16), "navy").save(picture, format="PNG")
@@ -515,22 +523,23 @@ class RenderJobTests(unittest.TestCase):
             save_story(folder, items, path=path)
             self.assertEqual(list_projects(folder, db)[0].to_render_count, 1)
 
-    def test_studio_passes_sampling_plan_and_shared_session_to_step_progress(self) -> None:
+    def test_studio_passes_sampling_plan_and_shared_session_to_watch_step_progress(self) -> None:
         from contextlib import contextmanager
 
+        from dataforge.platform.comfy.progress import StepProgress
         from dataforge.platform.comfy.sampling_plan import SamplingPass
 
         captured: list[tuple[object, object]] = []
 
         @contextmanager
-        def fake_step_progress(_client_id: str, on_step, **kwargs):
+        def fake_watch(_client_id: str, on_progress, **kwargs):
             captured.append((kwargs.get("plan"), kwargs.get("session")))
-            on_step(1, 8)
+            on_progress(StepProgress(1, 8, None, "2026-01-01T00:00:01Z"))
             yield
 
         with (
             studio_folder() as (folder, _comfy),
-            patch("dataforge.modules.studio.render.step_progress", fake_step_progress),
+            patch("dataforge.modules.studio.render.watch_step_progress", fake_watch),
         ):
             path = save_story(
                 folder,
@@ -545,6 +554,201 @@ class RenderJobTests(unittest.TestCase):
         self.assertEqual(plan.passes, (SamplingPass("7", 8),))
         self.assertIsNotNone(first_session)
         self.assertIs(first_session, captured[1][1])
+
+    def test_active_renders_and_job_keep_live_steps_between_slow_steps(self) -> None:
+        context = get_test_context()
+        engine = context.engine
+        emitted: list[object] = []
+        listener_ready = threading.Event()
+
+        @contextmanager
+        def fake_listen(_client_id: str, on_event, **_kwargs):
+            emitted.append(on_event)
+            listener_ready.set()
+            yield
+
+        with (
+            studio_folder() as (folder, comfy),
+            patch("dataforge.platform.comfy.progress._listen_progress", fake_listen),
+            patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.02),
+        ):
+            path = save_story(
+                folder,
+                [
+                    prompt("p1", "One.", inputs={"Steps": 20}),
+                    prompt("p2", "Two.", inputs={"Steps": 20}),
+                ],
+            )
+            comfy.hold.clear()
+            comfy.report_running = True
+            started = self.start(path, "p1", "p2")
+            run_id = started[0].run_id
+            self.assertTrue(comfy.asked.wait(10))
+            self.assertTrue(listener_ready.wait(10))
+            self.assertTrue(comfy.queue_checked.wait(10))
+
+            # Simulate step 3 of 20 arriving and then a long gap before step 4.
+            on_event = emitted[0]
+            assert callable(on_event)
+            on_event(3, 20, "7")
+
+            renders = active_renders(path, engine=engine)
+            self.assertEqual(len(renders), 2)
+            self.assertTrue(renders[0].running)
+            self.assertEqual(
+                (renders[0].prompt_id, renders[0].step, renders[0].steps), ("p1", 3, 20)
+            )
+            self.assertFalse(renders[1].running)
+            self.assertEqual(
+                (renders[1].prompt_id, renders[1].step, renders[1].steps), ("p2", None, None)
+            )
+            job = engine.get_job(run_id)
+            assert job is not None
+            self.assertEqual((job.step, job.steps), (3, 20))
+
+            comfy.hold.set()
+            wait_for_job(run_id)
+
+    def test_delayed_on_running_does_not_reset_steps_already_received(self) -> None:
+        context = get_test_context()
+        engine = context.engine
+
+        def check(prompt_ids: list[str]) -> None:
+            listeners: list[object] = []
+            listener_ready = threading.Event()
+            step_seen = threading.Event()
+            published_steps: list[int | None] = []
+            publish = context.events.publish
+
+            @contextmanager
+            def fake_listen(_client_id: str, on_event, **_kwargs):
+                listeners.append(on_event)
+                listener_ready.set()
+                yield
+
+            def record_event(event: dict) -> None:
+                publish(event)
+                if (
+                    event.get("type") == "run_progress"
+                    and event.get("kind") == "render"
+                    and event.get("target") == "p1"
+                    and event.get("status") == "running"
+                ):
+                    render_data = event.get("render")
+                    assert isinstance(render_data, dict)
+                    published_steps.append(render_data.get("step"))
+                    if render_data.get("step") == 1:
+                        step_seen.set()
+
+            with (
+                studio_folder() as (folder, comfy),
+                patch("dataforge.platform.comfy.progress._listen_progress", fake_listen),
+                patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.02),
+                patch.object(context.events, "publish", record_event),
+            ):
+                path = save_story(
+                    folder,
+                    [
+                        prompt("p1", "One.", inputs={"Steps": 20}),
+                        prompt("p2", "Two.", inputs={"Steps": 20}),
+                    ],
+                )
+                comfy.hold.clear()
+                # /queue initially does not report running yet while WS delivers step 1.
+                comfy.report_running = False
+                started = self.start(path, *prompt_ids)
+                run_id = started[0].run_id
+                self.assertTrue(comfy.asked.wait(10))
+                self.assertTrue(listener_ready.wait(10))
+
+                on_event = listeners[0]
+                assert callable(on_event)
+                on_event(1, 20, "7")
+                self.assertTrue(step_seen.wait(5))
+
+                # Now /queue reports running so await_outputs fires on_running().
+                comfy.report_running = True
+                self.assertTrue(comfy.queue_checked.wait(10))
+                # Allow worker thread to process on_running() after /queue responds.
+                threading.Event().wait(0.08)
+
+                renders = active_renders(path, engine=engine)
+                first = next(r for r in renders if r.prompt_id == "p1")
+                self.assertEqual((first.running, first.step, first.steps), (True, 1, 20))
+                self.assertNotIn(None, published_steps[published_steps.index(1) :])
+
+                comfy.hold.set()
+                if len(prompt_ids) == 1:
+                    engine.wait(run_id, timeout=10)
+                else:
+                    wait_for_job(run_id)
+
+        for prompt_ids in (["p1"], ["p1", "p2"]):
+            with self.subTest(prompt_ids=prompt_ids):
+                check(prompt_ids)
+
+    def test_multi_take_resets_steps_between_takes_and_advances_take_two(self) -> None:
+        context = get_test_context()
+        engine = context.engine
+        listeners: list[object] = []
+        take_entered = threading.Event()
+
+        @contextmanager
+        def fake_listen(_client_id: str, on_event, **_kwargs):
+            listeners.append(on_event)
+            take_entered.set()
+            yield
+
+        with (
+            studio_folder() as (folder, comfy),
+            patch("dataforge.platform.comfy.progress._listen_progress", fake_listen),
+            patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.02),
+        ):
+            path = save_story(
+                folder,
+                [
+                    prompt("p1", "One.", inputs={"Steps": 8}),
+                    prompt("p2", "Two.", inputs={"Steps": 8}),
+                ],
+                output={"takes": 2},
+            )
+            comfy.hold.clear()
+            comfy.report_running = True
+            started = self.start(path, "p1", "p2")
+            run_id = started[0].run_id
+
+            # Take 1: emit final step 8/8, then let take 1 finish and pause on take 2.
+            self.assertTrue(take_entered.wait(10))
+            self.assertTrue(comfy.asked.wait(10))
+            take1_event = listeners[0]
+            assert callable(take1_event)
+            take1_event(8, 8, "7")
+            self.assertEqual(active_renders(path, engine=engine)[0].step, 8)
+
+            take_entered.clear()
+            comfy.asked.clear()
+            comfy.hold.set()
+            self.assertTrue(take_entered.wait(10))
+            comfy.hold.clear()
+            self.assertTrue(comfy.asked.wait(10))
+
+            # Before take 2 emits a step, neither active_renders nor Job keeps take 1's 8/8.
+            renders = active_renders(path, engine=engine)
+            self.assertEqual(
+                (renders[0].prompt_id, renders[0].step, renders[0].steps), ("p1", None, None)
+            )
+            job = engine.get_job(run_id)
+            assert job is not None
+            self.assertEqual((job.step, job.steps), (None, None))
+
+            # Take 2 advances normally.
+            take2_event = listeners[1]
+            assert callable(take2_event)
+            take2_event(2, 8, "7")
+            self.assertEqual(active_renders(path, engine=engine)[0].step, 2)
+
+            comfy.hold.set()
+            wait_for_job(run_id)
 
 
 if __name__ == "__main__":

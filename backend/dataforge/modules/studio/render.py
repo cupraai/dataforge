@@ -6,6 +6,7 @@ Both read the saved project when a prompt's turn comes, so edits made while it w
 from __future__ import annotations
 
 import os
+import threading
 import time
 import uuid
 from collections import defaultdict
@@ -24,7 +25,7 @@ from dataforge.assets.numbered_files import NameConflict
 from dataforge.assets.project_files import new_id, now_iso
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.messages import count_stats
-from dataforge.engine.model import ACTIVE_STATUSES
+from dataforge.engine.model import ACTIVE_STATUSES, Job
 from dataforge.engine.operation import (
     DirectLimits,
     Operation,
@@ -35,7 +36,7 @@ from dataforge.engine.operation import (
     Scope,
     Verdict,
 )
-from dataforge.engine.runner import CANCELLED
+from dataforge.engine.runner import CANCELLED, StepSnapshot
 from dataforge.engine.wire import JobStatus, OperationPlan, run_progress_payload
 from dataforge.modules.generation.generator import GenerationRun, RunRecord
 from dataforge.modules.generation.generator import Generator as ComfyGenerator
@@ -73,7 +74,7 @@ from dataforge.platform.comfy.client import (
     upload_media,
 )
 from dataforge.platform.comfy.execution import ComfyRunCancelled
-from dataforge.platform.comfy.progress import StepSession, step_progress
+from dataforge.platform.comfy.progress import StepProgress, StepSession, watch_step_progress
 from dataforge.platform.comfy.sampling_plan import SamplingPlan
 from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
@@ -87,9 +88,6 @@ if TYPE_CHECKING:
 
 STUDIO_RENDER_OPERATION_ID = "studio_render"
 STUDIO_PROMPT_OPERATION_ID = "studio_prompt"
-
-#: Sampling steps arrive faster than anyone reads them.
-_STEP_INTERVAL_SECONDS = 0.25
 
 
 def prompt_label(project: StudioProject, prompt: StudioPrompt) -> str:
@@ -136,9 +134,10 @@ class _Announcer:
     ctx: RunContext
     operation_id: str
     state: StudioRender
-    _last_step_at: float = field(default=0.0)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _stepped_in_take: bool = field(default=False)
 
-    def publish(self, status: JobStatus, *, error: str | None = None) -> None:
+    def _publish_unlocked(self, status: JobStatus, *, error: str | None = None) -> None:
         state = self.state
         if isinstance(self.ctx, DirectRunContext):
             # Its run goes on for a moment, in which nobody should take it for one under way.
@@ -158,25 +157,64 @@ class _Announcer:
             )
         )
 
-    def started(self) -> None:
-        """A take of the prompt began, so any steps of the one before are over."""
-        self.state = self.state.model_copy(
-            update={
-                "running": True,
-                "started_at": self.state.started_at or now_iso(),
-                "step": None,
-                "steps": None,
-            }
-        )
-        self.publish("running")
+    def publish(self, status: JobStatus, *, error: str | None = None) -> None:
+        with self._lock:
+            self._publish_unlocked(status, error=error)
 
-    def stepped(self, step: int, steps: int) -> None:
-        now = time.monotonic()
-        if step < steps and now - self._last_step_at < _STEP_INTERVAL_SECONDS:
-            return
-        self._last_step_at = now
-        self.state = self.state.model_copy(update={"running": True, "step": step, "steps": steps})
-        self.publish("running")
+    def next_take(self) -> None:
+        """Clear the finished take's steps before the next take of the same prompt begins."""
+        with self._lock:
+            self._stepped_in_take = False
+            self.state = self.state.model_copy(
+                update={
+                    "running": True,
+                    "started_at": self.state.started_at or now_iso(),
+                    "step": None,
+                    "steps": None,
+                }
+            )
+            self._publish_unlocked("running")
+
+    def started(self) -> bool:
+        """Mark the prompt running when ComfyUI starts it, unless a step already arrived."""
+        with self._lock:
+            if self._stepped_in_take:
+                return False
+            if not self.state.running or self.state.step is not None:
+                self.state = self.state.model_copy(
+                    update={
+                        "running": True,
+                        "started_at": self.state.started_at or now_iso(),
+                        "step": None,
+                        "steps": None,
+                    }
+                )
+                self._publish_unlocked("running")
+            return True
+
+    def stepped(self, update: StepProgress) -> None:
+        with self._lock:
+            self._stepped_in_take = True
+            self.state = self.state.model_copy(
+                update={
+                    "running": True,
+                    "started_at": self.state.started_at or now_iso(),
+                    "step": update.step,
+                    "steps": update.steps,
+                }
+            )
+            if self.ctx.on_step is not None:
+                self.ctx.on_step(
+                    StepSnapshot(
+                        step=update.step,
+                        steps=update.steps,
+                        seconds_per_step=update.seconds_per_step,
+                        updated_at=update.updated_at,
+                        remaining_seconds=update.remaining_seconds,
+                        item_seconds=update.item_seconds,
+                    )
+                )
+            self._publish_unlocked("running")
 
 
 class _StudioRun:
@@ -261,6 +299,7 @@ class _StudioRun:
         self,
         project: StudioProject,
         prompt: StudioPrompt,
+        label: str,
         submission: _Submission,
         announcer: _Announcer,
         written: list[Path],
@@ -270,8 +309,8 @@ class _StudioRun:
 
         def on_running() -> None:
             nonlocal began
-            began = time.monotonic()
-            announcer.started()
+            if announcer.started():
+                began = time.monotonic()
 
         session = self._step_sessions.setdefault(submission.workflow.preset, StepSession())
 
@@ -279,7 +318,7 @@ class _StudioRun:
         def listen(client_id: str, plan: SamplingPlan | None) -> Generator[None]:
             nonlocal began
             began = time.monotonic()
-            with step_progress(
+            with watch_step_progress(
                 client_id,
                 announcer.stepped,
                 settings=self.ctx.settings,
@@ -308,6 +347,9 @@ class _StudioRun:
         generator.next_number = max([generator.next_number - 1, *taken]) + 1
 
         for index in range(project.output.takes):
+            if index > 0:
+                self._report(prompt.id, label)
+                announcer.next_take()
             seed = seed_for(submission.recipe.seed, index, bool(submission.workflow.seed_nodes))
 
             def record(number: int, seed: int | None = seed) -> bytes:
@@ -396,7 +438,7 @@ class _StudioRun:
         self._report(prompt_id, label)
         try:
             submission = self._prepare(project, prompt)
-            self._submit(project, prompt, submission, announcer, [])
+            self._submit(project, prompt, label, submission, announcer, [])
         except ComfyRunCancelled, ComfyDownloadCancelled:
             announcer.publish("cancelled")
             return False
@@ -521,10 +563,8 @@ def _single_runs(project_path: Path, engine: JobManager) -> list[StudioRender]:
     ]
 
 
-def _render_jobs(
-    project_path: Path, engine: JobManager
-) -> Iterator[tuple[str, list[str], str | None]]:
-    """The id of each job of the project, the prompts it has left, and the one it is on."""
+def _render_jobs(project_path: Path, engine: JobManager) -> Iterator[tuple[Job, list[str]]]:
+    """Each active render job of the project and the prompts it has left."""
     for job in engine.active_jobs():
         settings = job.settings or {}
         if job.job_type != STUDIO_RENDER_OPERATION_ID or not _same_path(
@@ -532,19 +572,23 @@ def _render_jobs(
         ):
             continue
         left = StudioRenderSettings.model_validate(settings).prompt_ids[job.processed :]
-        yield job.id, left, job.current_file if job.status == "running" else None
+        yield job, left
 
 
 def active_renders(project_path: Path, *, engine: JobManager) -> list[StudioRender]:
     """Every prompt of the project that is waiting or being rendered, single ones first."""
     renders = _single_runs(project_path, engine)
-    for run_id, prompt_ids, current in _render_jobs(project_path, engine):
+    for job, prompt_ids in _render_jobs(project_path, engine):
+        current = job.current_file if job.status == "running" else None
         renders += [
             StudioRender(
                 project_path=str(project_path),
                 prompt_id=prompt_id,
-                run_id=run_id,
+                run_id=job.id,
                 running=prompt_id == current,
+                started_at=job.started_at if prompt_id == current else None,
+                step=job.step if prompt_id == current else None,
+                steps=job.steps if prompt_id == current else None,
             )
             for prompt_id in prompt_ids
         ]

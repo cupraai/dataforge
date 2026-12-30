@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { startStudioRenders, stopStudioRenders } from "@/entities/project/api/studioProjects";
 import { notice, type EditorNotice } from "@/entities/project/editorNotice";
-import { studioTakesKey } from "@/entities/project/studioTakes";
+import { mergeStudioRenders, studioTakesKey } from "@/entities/project/studioTakes";
 import { formatApiError } from "@/shared/api/http";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { StudioRendersResponse, StudioTakesResponse } from "@/shared/types";
@@ -70,7 +70,7 @@ export function useRenders(options: RendersOptions): StudioRenders {
         const { renders } = await request;
         queryClient.setQueryData<StudioTakesResponse>(
           queryKey,
-          (known) => known && { ...known, renders },
+          (known) => known && { ...known, renders: mergeStudioRenders(known.renders, renders) },
         );
       } catch (error) {
         say(notice.error(formatApiError(error)));

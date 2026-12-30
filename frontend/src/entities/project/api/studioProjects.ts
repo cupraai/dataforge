@@ -42,8 +42,11 @@ export async function deleteStudioProject(projectPath: string): Promise<void> {
 }
 
 /** What the project's prompts were rendered to, and what is still being rendered. */
-export function listStudioTakes(projectPath: string): Promise<StudioTakesResponse> {
-  return requestJson(`${BASE}/takes?${new URLSearchParams({ path: projectPath })}`);
+export function listStudioTakes(
+  projectPath: string,
+  signal?: AbortSignal,
+): Promise<StudioTakesResponse> {
+  return requestJson(`${BASE}/takes?${new URLSearchParams({ path: projectPath })}`, { signal });
 }
 
 /** What rendering a prompt would send right now, whether the project is saved or not. */

@@ -1,14 +1,24 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vite-plus/test";
-import { applyStudioRenderEvent, studioTakesKey } from "@/entities/project/studioTakes";
+import { act, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  applyStudioRenderEvent,
+  mergeStudioRenders,
+  mergeStudioTakes,
+  studioTakesKey,
+  useStudioTakes,
+} from "@/entities/project/studioTakes";
+import * as studioProjectsApi from "@/entities/project/api/studioProjects";
 import { STUDIO_PROJECTS_QUERY_KEY } from "@/entities/project/useStudioProjectList";
 import type {
   JobStatus,
   RunProgressEvent,
   StudioRender,
+  StudioTake,
   StudioTakesResponse,
 } from "@/shared/types";
-import { job } from "@/test/fixtures";
+import { job, mediaItem } from "@/test/fixtures";
+import { renderHookWithQueryClient } from "@/test/queryClient";
 
 const PATH = "C:\\story\\Harbor.studio-project.json";
 const key = studioTakesKey(PATH);
@@ -102,5 +112,131 @@ describe("the job of several prompts", () => {
       expect(applyStudioRenderEvent(client, told)).toBe(false);
       expect(asksForTakes()).toBe(asks);
     }
+  });
+});
+
+describe("stale takes polling during slow steps", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("does not roll back a newer SSE step when an in-flight takes poll resolves", async () => {
+    const initial: StudioTakesResponse = {
+      folder: "C:\\story\\Harbor",
+      takes: [],
+      references: {},
+      failures: [],
+      renders: [render("p1", { running: true, step: null, steps: null })],
+    };
+
+    let resolvePoll!: (value: StudioTakesResponse) => void;
+    const listSpy = vi
+      .spyOn(studioProjectsApi, "listStudioTakes")
+      .mockResolvedValueOnce(initial)
+      .mockImplementationOnce(
+        () =>
+          new Promise<StudioTakesResponse>((resolve) => {
+            resolvePoll = resolve;
+          }),
+      );
+
+    const { client, result } = renderHookWithQueryClient(() => useStudioTakes(PATH));
+
+    await waitFor(() => expect(result.current.data?.renders).toHaveLength(1));
+
+    // Start a takes refetch while the server snapshot still has step: null.
+    const refetchPromise = client.refetchQueries({ queryKey: key });
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+
+    // Meanwhile SSE delivers step 4 of 20.
+    act(() => {
+      applyStudioRenderEvent(
+        client,
+        event("running", { render: render("p1", { running: true, step: 4, steps: 20 }) }),
+      );
+    });
+    expect(client.getQueryData<StudioTakesResponse>(key)?.renders[0]).toMatchObject({
+      step: 4,
+      steps: 20,
+    });
+
+    // The in-flight poll finishes with the older snapshot; it must not reset back to null.
+    await act(async () => {
+      resolvePoll({
+        ...initial,
+        renders: [render("p1", { running: true, step: null, steps: null })],
+      });
+      await refetchPromise;
+    });
+
+    expect(client.getQueryData<StudioTakesResponse>(key)?.renders[0]).toMatchObject({
+      running: true,
+      step: 4,
+      steps: 20,
+    });
+  });
+
+  it("handles stale waiting, earlier steps, advancing steps, next take, and new runs", () => {
+    const base: StudioTakesResponse = {
+      folder: "C:\\story\\Harbor",
+      takes: [],
+      references: {},
+      failures: [],
+      renders: [render("p1", { running: true, step: 4, steps: 20 })],
+    };
+
+    // Stale waiting or earlier step does not roll back.
+    expect(
+      mergeStudioTakes(base, {
+        ...base,
+        renders: [render("p1", { running: false, step: null, steps: null })],
+      }).renders,
+    ).toEqual(base.renders);
+    expect(
+      mergeStudioTakes(base, {
+        ...base,
+        renders: [render("p1", { running: true, step: 2, steps: 20 })],
+      }).renders,
+    ).toEqual(base.renders);
+
+    // Higher step advances.
+    const stepFive = render("p1", { running: true, step: 5, steps: 20 });
+    expect(mergeStudioTakes(base, { ...base, renders: [stepFive] }).renders).toEqual([stepFive]);
+
+    // A new take landing for the prompt allows the next take's step reset.
+    const landedTake: StudioTake = {
+      format_version: 1,
+      id: "take-1",
+      project_id: "story-1",
+      prompt_id: "p1",
+      number: 1,
+      created_at: "2026-01-01T00:00:00Z",
+      seconds: 12,
+      seed: 1,
+      text: "One.",
+      recipe: {
+        preset: "refs",
+        text: "One.",
+        shared_text: "",
+        references: {},
+        inputs: {},
+        seed: 1,
+      },
+      prompt: null,
+      item: mediaItem("01_take1.png", "C:\\story\\Harbor"),
+    };
+    const nextTakeRender = render("p1", { running: true, step: null, steps: null });
+    expect(
+      mergeStudioTakes(base, {
+        ...base,
+        takes: [landedTake],
+        renders: [nextTakeRender],
+      }).renders,
+    ).toEqual([nextTakeRender]);
+
+    // Finished renders leave the list, and a restarted run_id is not merged with the old one.
+    expect(mergeStudioTakes(base, { ...base, renders: [] }).renders).toEqual([]);
+    const restarted = render("p1", { run_id: "job-2", running: true, step: null, steps: null });
+    expect(mergeStudioRenders(base.renders, [restarted])).toEqual([restarted]);
   });
 });
