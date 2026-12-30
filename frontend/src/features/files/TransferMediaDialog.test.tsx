@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as foldersApi from "@/entities/folder/api/folders";
 import { clearRecentFolders, touchRecentFolder } from "@/entities/folder/folderPreferences";
 import { ApiError } from "@/shared/api/http";
+import { stubDialogClock } from "@/test/dialogClock";
 import { EMPTY_PATH, HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { pickSubfolder } from "@/test/folderPicker";
 import { installMockBackend, type MockBackendOptions } from "@/test/mockBackend";
@@ -117,7 +118,9 @@ describe("TransferMediaDialog", () => {
   });
 
   it("steps through folders with arrow keys, returns focus on ArrowLeft, and submits on Enter", async () => {
+    const { passOpenGrace } = stubDialogClock();
     const { user, folders, onSelectDestination } = renderDialog();
+    passOpenGrace();
 
     const emptyRow = await folderRow(folders, /^Empty/);
     emptyRow.focus();
