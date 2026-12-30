@@ -22,10 +22,11 @@ function mountEditor(withGuard: boolean): EditorView {
   return view;
 }
 
-function pressModEnter(view: EditorView): KeyboardEvent {
+function pressModEnter(view: EditorView, shiftKey = false): KeyboardEvent {
   const event = new KeyboardEvent("keydown", {
     key: "Enter",
     ctrlKey: true,
+    shiftKey,
     bubbles: true,
     cancelable: true,
   });
@@ -45,6 +46,22 @@ describe("leaveModEnterToHost", () => {
 
     expect(view.state.doc.toString()).toBe("A red car");
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("claims Shift-Mod-Enter too while letting it bubble to the host", () => {
+    const view = mountEditor(true);
+    const seenOnWindow = vi.fn<(event: KeyboardEvent) => void>();
+    window.addEventListener("keydown", seenOnWindow);
+
+    try {
+      const event = pressModEnter(view, true);
+
+      expect(view.state.doc.toString()).toBe("A red car");
+      expect(event.defaultPrevented).toBe(true);
+      expect(seenOnWindow).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", seenOnWindow);
+    }
   });
 
   it("guards against a default that really does edit the text", () => {

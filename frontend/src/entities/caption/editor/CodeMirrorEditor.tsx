@@ -83,6 +83,16 @@ export interface CodeMirrorEditorProps {
   focusable?: boolean;
   /** Focus the editor once it exists, with the cursor at the end of the text. */
   autoFocus?: boolean;
+  /** Override the editor preference when a field should never show line numbers. */
+  lineNumbers?: boolean;
+  /** Override whether code folding gutters and fold shortcuts are active. */
+  folding?: boolean;
+  /** False leaves undo/redo keys to a host that manages its own history (such as Studio). */
+  history?: boolean;
+  /** False lets Tab move focus out of the editor instead of inserting indentation. */
+  indentWithTab?: boolean;
+  /** Extra DOM attributes applied directly to `.cm-content`. Memoize when passed. */
+  contentAttributes?: Readonly<Record<string, string>>;
   /** Extra extensions merged after the built-in language/search setup. */
   extensions?: Extension[];
   /** Defaults to on, in English, for Markdown and plain text. */
@@ -106,6 +116,11 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       editable = true,
       focusable = true,
       autoFocus = false,
+      lineNumbers: lineNumbersOverride,
+      folding: foldingOverride,
+      history = true,
+      indentWithTab = true,
+      contentAttributes,
       extensions: extraExtensions,
       spellcheck = language === "markdown" || language === "plaintext",
       spellcheckLanguage = "en",
@@ -128,17 +143,23 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       [onChangeRef],
     );
 
-    const { lineWrap, lineNumbers } = useEditorOptions();
+    const { lineWrap, lineNumbers: preferredLineNumbers } = useEditorOptions();
+    const showLineNumbers = lineNumbersOverride ?? preferredLineNumbers;
     // Hand-typed JSON needs its brackets kept in pairs and folds; prose and templates do not.
     const brackets = language === "json";
+    const showFolding = foldingOverride ?? brackets;
     const basicSetup = useMemo(
       () => ({
         ...CODE_MIRROR_BASIC_SETUP,
-        lineNumbers,
+        lineNumbers: showLineNumbers,
         bracketMatching: brackets,
         closeBrackets: brackets,
+        closeBracketsKeymap: brackets,
+        foldKeymap: showFolding,
+        history,
+        historyKeymap: history,
       }),
-      [brackets, lineNumbers],
+      [brackets, history, showFolding, showLineNumbers],
     );
 
     const onBlurRef = useLatestRef(onBlur);
@@ -209,11 +230,14 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       if (ariaInvalid) {
         attrs["aria-invalid"] = "true";
       }
+      if (contentAttributes) {
+        Object.assign(attrs, contentAttributes);
+      }
 
       // search() must be permanent config; basicSetup only adds the keymap.
       return [
         languageExtension(language),
-        brackets ? bracketFolding : [],
+        showFolding ? bracketFolding : [],
         getCodeEditorHighlightExtension(language),
         findBar,
         lineWrap ? EditorView.lineWrapping : [],
@@ -230,12 +254,13 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       ariaDescribedBy,
       ariaInvalid,
       ariaLabel,
-      brackets,
+      contentAttributes,
       extraExtensions,
       findBar,
       focusable,
       language,
       lineWrap,
+      showFolding,
       spellcheck,
       spellcheckLanguage,
     ]);
@@ -263,6 +288,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
           aria-describedby={ariaDescribedBy}
           aria-invalid={ariaInvalid || undefined}
           editable={editable}
+          indentWithTab={indentWithTab}
           extensions={extensions}
           onCreateEditor={autoFocus ? focusAtEnd : undefined}
           theme="none"

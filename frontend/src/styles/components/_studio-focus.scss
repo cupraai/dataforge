@@ -300,6 +300,8 @@
 // Beside it: everything about the prompt.
 
 .studio-prompt {
+  --studio-text-max: 18rem;
+
   &--into {
     box-shadow: inset 0 0 0 1.5px var(--accent-border);
   }

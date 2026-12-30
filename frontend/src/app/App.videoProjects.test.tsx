@@ -269,7 +269,7 @@ describe("App video projects", () => {
     expect(open.mock.calls.length).toBeGreaterThan(opens);
   });
 
-  it("opens the editor from its address, and leaving it shows the folder it worked in", async () => {
+  it("opens the editor from its address without flashing the gallery, and leaving shows its folder", async () => {
     const user = userEvent.setup();
     installMockBackend();
     vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
@@ -277,11 +277,18 @@ describe("App video projects", () => {
     const entries = window.history.length;
     renderApp();
 
+    expect(screen.queryByRole("complementary", { name: "Folder navigation" })).toBeNull();
+    expect(document.querySelector(".app__body")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Video editor" })).toBeInTheDocument();
+    expect(document.querySelector(".project-opening--instant")).not.toBeNull();
+
     expect(await screen.findByRole("textbox", { name: "Project name" })).toHaveValue("Lake trip");
+    expect(document.querySelector(".app__body")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Back to gallery" }));
 
     await waitFor(() => expect(projectName()).not.toBeInTheDocument());
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+    expect(await screen.findByRole("region", { name: "Media" })).toBeVisible();
     // Nothing was under the editor's entry, so it became the gallery's rather than leaving the app.
     expect(window.history.length).toBe(entries);
   });

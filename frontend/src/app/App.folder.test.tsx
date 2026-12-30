@@ -373,4 +373,32 @@ describe("App: folder navigation", () => {
     const candidatesTab = within(queues).getByRole("tab", { name: /^Candidates/ });
     expect(candidatesTab).toHaveTextContent("2");
   });
+
+  it.each([
+    ["/review", "Review"],
+    ["/review/", "Review"],
+    ["/statistics", "Statistics"],
+    ["/statistics/", "Statistics"],
+    ["/instructions", "Instructions"],
+    ["/instructions/", "Instructions"],
+  ] as const)(
+    "loads %s directly without flashing the gallery before the folder responds",
+    async (pathname, tabName) => {
+      window.history.replaceState(
+        null,
+        "",
+        `${pathname}?${new URLSearchParams({ path: HOME_PATH })}`,
+      );
+      installMockBackend({ folderDelayMs: 50 });
+      renderApp();
+
+      // While the folder request is still pending, the Files gallery must never mount.
+      expect(document.querySelector(".files")).toBeNull();
+      expect(screen.queryByRole("region", { name: "Media" })).toBeNull();
+
+      const tab = await screen.findByRole("tab", { name: new RegExp(`^${tabName}`) });
+      await waitFor(() => expect(tab).toHaveAttribute("aria-selected", "true"));
+      expect(document.querySelector(".files")).toBeNull();
+    },
+  );
 });

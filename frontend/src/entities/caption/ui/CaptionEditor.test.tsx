@@ -88,6 +88,23 @@ describe("CaptionEditor", () => {
     expect(container.querySelector(".cm-lineNumbers")).toBeInTheDocument();
   });
 
+  it("lets callers disable line numbers and JSON folding regardless of global options", () => {
+    const { container } = renderWithOptions(
+      <CodeMirrorEditor
+        language="json"
+        value={'{\n  "a": 1\n}'}
+        lineNumbers={false}
+        folding={false}
+        onChange={vi.fn<(value: string) => void>()}
+      />,
+      { lineNumbers: true },
+    );
+
+    expect(container.querySelector(".cm-gutters")).toBeNull();
+    expect(container.querySelector(".cm-lineNumbers")).toBeNull();
+    expect(container.querySelector(".cm-foldGutter")).toBeNull();
+  });
+
   it("turns spelling and wrapping off when asked", () => {
     const { container } = renderWithOptions(
       <CaptionEditor value="A red fox" onChange={vi.fn<(value: string) => void>()} />,

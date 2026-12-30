@@ -12,11 +12,20 @@ interface ProjectOpeningProps {
   icon: AppIcon;
   /** Why there is nothing to edit; null while the project is still being read. */
   error: string | null;
+  /** Skips the fade-in over the gallery (e.g. direct URL refresh or Suspense handoff). */
+  instant?: boolean;
   onExit: () => void;
 }
 
 /** An editor's window before its project is open. */
-export function ProjectOpening({ block, label, icon, error, onExit }: ProjectOpeningProps) {
+export function ProjectOpening({
+  block,
+  label,
+  icon,
+  error,
+  instant = false,
+  onExit,
+}: ProjectOpeningProps) {
   return (
     <DialogShell
       block={block}
@@ -26,7 +35,7 @@ export function ProjectOpening({ block, label, icon, error, onExit }: ProjectOpe
       scrollLock="editor-open"
       enterAnimation="none"
     >
-      <div className="project-opening">
+      <div className={classNames("project-opening", instant && "project-opening--instant")}>
         <div className="project-opening__card">
           <span
             className={classNames("project-opening__mark", error && "project-opening__mark--error")}

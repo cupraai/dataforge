@@ -1,4 +1,9 @@
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { LOADABLE_KINDS } from "@/entities/asset/model/loadableKind";
+import { CodeMirrorEditor } from "@/entities/caption/editor/CodeMirrorEditor";
+import { useCodeEditorTip } from "@/entities/caption/editor/useCodeEditorTip";
+import { useEditorOptions } from "@/entities/preferences/editorPreferences";
 import {
   MAX_STUDIO_FILE_NAME_LENGTH,
   MAX_STUDIO_TAKES_PER_RENDER,
@@ -7,7 +12,7 @@ import {
 } from "@/shared/constants";
 import type { StudioMentions, StudioOutput } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { Field, TextArea, TextInput } from "@/shared/ui/Field";
+import { Field, TextInput } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
@@ -15,6 +20,13 @@ import { useStudio } from "@/workspaces/studio/hooks/studioContext";
 import type { OpenWorkflow } from "@/workspaces/studio/lib/openWorkflow";
 import type { EditOptions } from "@/workspaces/studio/hooks/useStoryEdits";
 import { STORY_FIELD } from "@/workspaces/studio/hooks/useStudioKeys";
+import { changeEnd } from "@/workspaces/studio/lib/mentions";
+import {
+  EMPTY_STUDIO_META,
+  leaveStudioKeysToHost,
+  maxTextLength,
+  studioPromptExtension,
+} from "@/workspaces/studio/lib/promptEditor";
 import { setMentions, setPerPrompt, setShared } from "@/workspaces/studio/lib/settings";
 import type { SlotGroup } from "@/workspaces/studio/lib/slots";
 import { SettingField } from "./SettingField";
@@ -106,20 +118,103 @@ export function RenderSettings({
         hint="Sent after each prompt, such as a style or a quality note"
       >
         {(control) => (
-          <TextArea
-            {...control}
-            {...STORY_FIELD}
-            rows={4}
-            maxLength={MAX_STUDIO_TEXT_LENGTH}
+          <SharedPromptEditor
+            id={control.id}
+            ariaDescribedBy={control["aria-describedby"]}
             value={sharedText}
-            onChange={(event) => {
-              const shared_text = event.target.value;
-              editor.edit((story) => ({ ...story, shared_text }), { typing: "shared text" });
-            }}
+            onChange={(shared_text) =>
+              editor.edit((story) => ({ ...story, shared_text }), { typing: "shared text" })
+            }
           />
         )}
       </Field>
       <OutputChoices output={output} nextFile={nextFile} />
+    </div>
+  );
+}
+
+/** Shared text appended to every prompt, backed by CodeMirror without gutters or folding. */
+function SharedPromptEditor({
+  id,
+  ariaDescribedBy,
+  value,
+  onChange,
+}: {
+  id: string;
+  ariaDescribedBy?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { captionSpellcheck, captionSpellcheckLanguage } = useEditorOptions();
+  const editorRef = useRef<ReactCodeMirrorRef | null>(null);
+  const syncingRef = useRef(false);
+  const shownRef = useRef(value);
+  const tip = useCodeEditorTip();
+
+  const extensions = useMemo(
+    () => [
+      leaveStudioKeysToHost,
+      maxTextLength(MAX_STUDIO_TEXT_LENGTH),
+      studioPromptExtension(EMPTY_STUDIO_META, null),
+    ],
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const before = shownRef.current;
+    shownRef.current = value;
+    const view = editorRef.current?.view;
+    if (!view) return;
+    const currentDoc = view.state.doc.toString();
+    if (currentDoc === value) return;
+    const target = view.hasFocus ? changeEnd(before, value) : null;
+    syncingRef.current = true;
+    view.dispatch({
+      changes: { from: 0, to: currentDoc.length, insert: value },
+      ...(target !== null
+        ? { selection: { anchor: Math.min(target, value.length) }, scrollIntoView: true }
+        : {}),
+    });
+    syncingRef.current = false;
+  }, [value]);
+
+  const handleChange = useCallback(
+    (rawText: string) => {
+      if (syncingRef.current) return;
+      onChange(
+        rawText.length > MAX_STUDIO_TEXT_LENGTH
+          ? rawText.slice(0, MAX_STUDIO_TEXT_LENGTH)
+          : rawText,
+      );
+    },
+    [onChange],
+  );
+
+  return (
+    <div
+      className="studio-text studio-text--shared"
+      style={{ "--rows": 4 } as CSSProperties}
+      {...tip.handlers}
+    >
+      <CodeMirrorEditor
+        ref={editorRef}
+        id={id}
+        language="plaintext"
+        className="code-editor--caption code-editor--prose studio-text__editor"
+        aria-label="Added to every prompt"
+        aria-describedby={ariaDescribedBy}
+        value={value}
+        lineNumbers={false}
+        folding={false}
+        history={false}
+        indentWithTab={false}
+        spellcheck={captionSpellcheck}
+        spellcheckLanguage={captionSpellcheckLanguage}
+        contentAttributes={STORY_FIELD}
+        extensions={extensions}
+        onChange={handleChange}
+      />
+      {tip.bubble}
     </div>
   );
 }

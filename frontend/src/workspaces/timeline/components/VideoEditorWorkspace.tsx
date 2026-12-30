@@ -18,6 +18,8 @@ export interface VideoEditorWorkspaceProps {
   /** The current folder's files, which Media offers and relinking chooses from. */
   items: GalleryItem[];
   activity?: EditorActivity;
+  /** True when the opening screen is already showing (direct load or Suspense handoff). */
+  instantOpening?: boolean;
   onExit: () => void;
   onOpenInGallery: (path: string) => void;
   /** Told the draft once saving makes or changes one, so the address reopens it. */
@@ -27,7 +29,11 @@ export interface VideoEditorWorkspaceProps {
 }
 
 /** Loads the starting project, then hands over to the session that edits it. */
-export function VideoEditorWorkspace({ request, ...session }: VideoEditorWorkspaceProps) {
+export function VideoEditorWorkspace({
+  request,
+  instantOpening,
+  ...session
+}: VideoEditorWorkspaceProps) {
   const [document, setDocument] = useState<VideoProjectDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +70,7 @@ export function VideoEditorWorkspace({ request, ...session }: VideoEditorWorkspa
         error &&
         `The editor could not open ${request.kind === "video" ? "this video" : "the project"}: ${error}`
       }
+      instant={instantOpening}
       onExit={session.onExit}
     />
   );

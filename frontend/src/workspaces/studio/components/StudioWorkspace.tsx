@@ -14,6 +14,8 @@ export interface StudioWorkspaceProps {
   /** The media in the project's folder; null while they are being listed. */
   items: readonly GalleryItem[] | null;
   activity?: EditorActivity;
+  /** True when the opening screen is already showing (direct load or Suspense handoff). */
+  instantOpening?: boolean;
   onExit: () => void;
   /** Told the project's file once it is another one, so the address reopens it. */
   onRelocate?: (path: string) => void;
@@ -26,7 +28,7 @@ export interface StudioWorkspaceProps {
 }
 
 /** Reads the project, then hands over to the session that edits it. */
-export function StudioWorkspace({ path, ...session }: StudioWorkspaceProps) {
+export function StudioWorkspace({ path, instantOpening, ...session }: StudioWorkspaceProps) {
   const [document, setDocument] = useState<StudioProjectDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +57,7 @@ export function StudioWorkspace({ path, ...session }: StudioWorkspaceProps) {
       label="Studio"
       icon={iconBookImage}
       error={error && `Studio could not open the project: ${error}`}
+      instant={instantOpening}
       onExit={session.onExit}
     />
   );

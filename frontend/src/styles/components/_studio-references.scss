@@ -7,7 +7,7 @@
 .reference-picture {
   position: relative;
   display: grid;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--radius-media);
   background: var(--bg-media);
@@ -19,6 +19,8 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    // Keeps heads in frame on portraits; vertical offset has no effect on wider images.
+    object-position: 50% 20%;
   }
 
   &--audio {
@@ -81,7 +83,7 @@
 
 .studio-shelf {
   --gap: 0.625rem;
-  --tile: clamp(3.5rem, calc((100cqw - 9.5rem) / var(--count) - var(--gap)), 5rem);
+  --tile: clamp(3.25rem, calc((100cqw - 9.5rem) / var(--count) - var(--gap)), 4rem);
   display: flex;
   flex: none;
   gap: 1.25rem;
@@ -209,7 +211,7 @@
   &__plus {
     display: grid;
     place-items: center;
-    height: calc(var(--tile) * 9 / 16);
+    height: var(--tile);
     border-radius: var(--radius-media);
     background: var(--surface-hover);
     color: var(--text-muted);
@@ -308,8 +310,20 @@
     min-height: 0;
   }
 
-  &__picture .reference-picture img {
-    object-fit: contain;
+  &__picture .reference-picture {
+    width: min(100%, calc(15rem * var(--picture-aspect, 1)));
+    aspect-ratio: var(--picture-aspect, 1);
+    margin-inline: auto;
+
+    &--audio {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+    }
+
+    img {
+      object-fit: contain;
+      object-position: center;
+    }
   }
 
   &__uses {
@@ -421,7 +435,7 @@
 .studio-slot {
   @include control-interactive;
   position: relative;
-  height: 1.75rem;
+  height: 2.5rem;
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
@@ -435,7 +449,8 @@
   }
 
   .studio-number {
-    top: 0.1875rem;
+    top: auto;
+    bottom: 0.1875rem;
     left: 0.1875rem;
   }
 
@@ -471,7 +486,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3125rem 0.875rem;
-  min-height: 2.125rem;
+  min-height: 2.25rem;
 
   &__group {
     display: flex;
@@ -499,7 +514,7 @@
     align-items: center;
     gap: 0.4375rem;
     min-width: 0;
-    height: 2.125rem;
+    height: 2.25rem;
     padding: 0.1875rem 0.5625rem 0.1875rem 0.1875rem;
     border: 0;
     border-radius: inherit;
@@ -526,8 +541,14 @@
 
   .reference-picture {
     flex: none;
-    width: 3.125rem;
+    width: 1.875rem;
     border-radius: var(--radius-xs);
+  }
+
+  .studio-number {
+    top: auto;
+    bottom: 0.25rem;
+    left: 0.25rem;
   }
 
   &__clear.icon-button {
@@ -576,8 +597,8 @@
     @include fade-bg(transparent);
     position: relative;
     display: block;
-    width: 3.5rem;
-    height: 2.125rem;
+    width: 2.25rem;
+    height: 2.25rem;
     padding: 0;
     border: 1px dashed var(--border-strong);
     border-radius: var(--radius-sm);
@@ -648,75 +669,386 @@
   }
 }
 
-// A prompt's text. What is marked lies under the textarea, letter for letter.
+// A prompt's text, backed by CodeMirror without line numbers or folding.
 
 .studio-text {
   position: relative;
   min-width: 0;
-  border-radius: var(--radius-sm);
-  background: var(--caption-input-bg);
-  box-shadow: inset 0 0 0 1px var(--border);
-  @include focus-ring-within;
 
-  &:hover {
-    box-shadow: inset 0 0 0 1px var(--border-strong);
-  }
-
-  textarea,
-  &__under {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: calc(var(--rows) * 1.25rem + 0.875rem);
-    max-height: 13rem;
-    margin: 0;
-    padding: 0.4375rem 0.625rem;
-    border: 0;
-    @include inherit-font;
-    font-size: var(--text-base);
-    letter-spacing: 0;
-    --line: 1.25rem;
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-
-  textarea {
-    position: relative;
-    field-sizing: content;
+  &__editor.code-editor {
+    height: auto;
+    min-height: calc(var(--rows, 3) * 1.25rem + 0.875rem);
+    max-height: var(--studio-text-max, 13rem);
     resize: none;
-    background: transparent;
-    color: var(--text);
-    outline: none;
+    overscroll-behavior: auto;
 
-    &::placeholder {
-      color: var(--text-placeholder);
+    .code-editor__codemirror,
+    .cm-editor {
+      height: auto;
+      min-height: inherit;
+      max-height: inherit;
+    }
+
+    .cm-scroller {
+      height: auto;
+      max-height: inherit;
+      @include app-scrollbar;
+    }
+
+    .cm-content {
+      min-height: calc(var(--rows, 3) * 1.25rem + 0.875rem);
+    }
+
+    &.code-editor--prose {
+      .cm-scroller {
+        font-family: var(--font-sans);
+        font-size: var(--text-base);
+        --line: 1.25rem;
+      }
+
+      .cm-content {
+        padding: 0.4375rem 0.625rem;
+      }
     }
   }
 
-  &__under {
+  &--json {
+    --studio-text-max: 22rem;
+
+    .studio-text__editor.code-editor {
+      border: 0;
+      box-shadow: inset 0 0 0 1px var(--border);
+
+      &:hover {
+        box-shadow: inset 0 0 0 1px var(--border-strong);
+      }
+
+      .cm-scroller {
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        --line: var(--leading-relaxed);
+      }
+
+      .cm-content {
+        padding: 0.5rem 0.625rem;
+      }
+    }
+  }
+
+  &__pin {
     position: absolute;
-    inset: 0;
-    color: transparent;
+    visibility: hidden;
     pointer-events: none;
+  }
 
-    mark {
-      border-radius: var(--radius-xs);
-      background: var(--accent-soft);
-      box-shadow: 0 0 0 1px var(--accent-soft);
-      color: transparent;
+  &__note {
+    display: flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-width: 0;
+    margin: 0.3125rem 0 0;
+    color: var(--warning);
+    font-size: var(--text-xs);
+  }
+
+  &__note-icon {
+    flex: none;
+    width: 0.8125rem;
+    height: 0.8125rem;
+  }
+
+  &__note-text {
+    @include truncate;
+    min-width: 0;
+  }
+
+  // Inline highlights and widgets inside Studio prompts.
+  .cm-studio-mention {
+    padding: 0.0625rem 0.1875rem;
+    border-radius: var(--radius-xs);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: var(--font-medium);
+
+    &--loose {
+      background: var(--warning-soft);
+      color: var(--warning);
     }
 
-    &--caret {
-      visibility: hidden;
+    &--missing {
+      background: var(--warning-soft);
+      color: var(--warning);
+      text-decoration: underline dashed var(--warning-border);
+      text-underline-offset: 2px;
     }
   }
 
-  // Named, but not plugged in.
-  &__under &__loose {
+  .cm-studio-tag {
+    padding: 0.0625rem 0.1875rem;
+    border-radius: var(--radius-xs);
+    background: var(--clip-title-soft);
+    color: var(--clip-title);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+
+    &--media {
+      background: var(--clip-audio-soft);
+      color: var(--clip-audio);
+    }
+
+    &--empty {
+      text-decoration: underline dotted currentColor;
+      text-underline-offset: 2px;
+    }
+  }
+
+  .cm-studio-dialog {
+    padding-block: 0.0625rem;
+    background: var(--success-soft);
+    color: var(--success);
+
+    &--start {
+      padding-left: 0.1875rem;
+      border-top-left-radius: var(--radius-xs);
+      border-bottom-left-radius: var(--radius-xs);
+    }
+
+    &--end {
+      padding-right: 0.1875rem;
+      border-top-right-radius: var(--radius-xs);
+      border-bottom-right-radius: var(--radius-xs);
+    }
+  }
+
+  .cm-studio-dialog-delim {
+    color: color-mix(in srgb, var(--success) 76%, transparent);
+    font-weight: var(--font-medium);
+  }
+
+  .cm-studio-dialog-lang {
+    font-weight: var(--font-semibold);
+  }
+
+  .cm-studio-cue {
+    padding: 0.0625rem 0.1875rem;
+    border-radius: var(--radius-xs);
+    background: var(--fill-2);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+  }
+
+  .cm-studio-section {
+    color: var(--text-muted);
+    font-weight: var(--font-semibold);
+  }
+
+  .cm-studio-ref {
+    gap: 0.1875rem;
+    height: 1.0625rem;
+    margin-right: 0.125rem;
+    padding: 0.0625rem 0.1875rem 0.0625rem 0.0625rem;
+    border-radius: var(--radius-xs);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+
+    &__thumb {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 0.9375rem;
+      height: 0.9375rem;
+      overflow: hidden;
+      border-radius: 2px;
+      background: var(--bg-media);
+
+      img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 20%;
+      }
+    }
+
+    &__num {
+      font-size: var(--text-2xs);
+      font-weight: var(--font-semibold);
+      --line: 1;
+    }
+
+    &--audio {
+      padding-left: 0.1875rem;
+      background: var(--clip-audio-soft);
+      color: var(--clip-audio);
+
+      .cm-studio-ref__thumb {
+        width: 0.75rem;
+        background: transparent;
+      }
+    }
+
+    &--missing {
+      padding-left: 0.1875rem;
+      background: var(--warning-soft);
+      color: var(--warning);
+
+      .cm-studio-ref__thumb {
+        width: 0.75rem;
+        background: transparent;
+      }
+    }
+
+    &--shared {
+      opacity: 0.85;
+    }
+  }
+
+  button.cm-studio-ref {
+    &:hover {
+      box-shadow: inset 0 0 0 1px var(--accent-border);
+      color: var(--accent-ink);
+    }
+
+    &.cm-studio-ref--audio:hover {
+      box-shadow: inset 0 0 0 1px var(--clip-audio);
+      color: var(--clip-audio);
+    }
+
+    &.cm-studio-ref--missing:hover {
+      box-shadow: inset 0 0 0 1px var(--warning-border);
+      color: var(--warning);
+    }
+  }
+
+  button.cm-studio-plug {
+    margin-left: 0.25rem;
+    padding: 0 0.375rem;
     background: var(--warning-soft);
-    box-shadow: 0 0 0 1px var(--warning-soft);
+    box-shadow: inset 0 0 0 1px var(--warning-border);
+    color: var(--warning);
+    font-weight: var(--font-semibold);
+
+    &:hover {
+      background: var(--attn);
+      box-shadow: none;
+      color: var(--on-ink);
+    }
+  }
+}
+
+.studio-mention-card {
+  @include dropdown-menu-surface(null);
+  gap: 0.5rem;
+  width: min(17rem, calc(100vw - 2rem));
+  padding: 0.625rem;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+
+    .reference-picture {
+      flex: none;
+      width: 3rem;
+      border-radius: var(--radius-xs);
+    }
+  }
+
+  &__meta {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+
+    strong {
+      @include truncate;
+      color: var(--text);
+      font-size: var(--text-sm);
+      font-weight: var(--font-semibold);
+    }
+
+    span {
+      @include truncate;
+      color: var(--text-subtle);
+      font-size: var(--text-xs);
+    }
+  }
+
+  &__warning {
+    margin: 0;
+    color: var(--warning);
+    font-size: var(--text-xs);
+  }
+
+  &__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    --line: 1.0625rem;
+  }
+
+  &__swap {
+    display: grid;
+    gap: 0.3125rem;
+  }
+
+  &__label {
+    color: var(--text-subtle);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-medium);
+  }
+
+  &__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-height: 7.5rem;
+    overflow-y: auto;
+    @include app-scrollbar;
+  }
+
+  &__choice {
+    @include control-interactive;
+    @include fade-bg(var(--surface-hover));
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    max-width: 100%;
+    height: 1.5rem;
+    padding: 0.125rem 0.4375rem 0.125rem 0.125rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-xs);
+
+    .reference-picture {
+      flex: none;
+      width: 1.25rem;
+      border-radius: 2px;
+    }
+
+    span {
+      @include truncate;
+      min-width: 0;
+    }
+
+    &:hover {
+      @include fade-bg(var(--fill-2));
+    }
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: flex-start;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--border);
   }
 }
 
@@ -725,7 +1057,7 @@
 
   .reference-picture {
     flex: none;
-    width: 2.25rem;
+    width: 1.75rem;
     border-radius: var(--radius-xs);
   }
 

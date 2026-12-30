@@ -1152,6 +1152,19 @@ describe("GalleryItemDialog", () => {
         expect(onToggleSelect).not.toHaveBeenCalled();
       });
 
+      it("advertises Ctrl+Shift+Enter on Next without caption so it works from the caption editor", async () => {
+        renderKeyboardDialog({ items: reviewItems() });
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+
+        expect(within(dialog).getByRole("button", { name: "Next" })).toHaveAttribute(
+          "aria-keyshortcuts",
+          "Control+Enter Meta+Enter",
+        );
+        expect(
+          within(dialog).getByRole("button", { name: "Next without caption" }),
+        ).toHaveAttribute("aria-keyshortcuts", "Control+Shift+Enter Meta+Shift+Enter");
+      });
+
       it("saves and jumps to the next uncaptioned item with Ctrl+Shift+Enter", async () => {
         const user = userEvent.setup();
         const saveCaption = vi.spyOn(captionsApi, "saveCaption");
@@ -1171,6 +1184,71 @@ describe("GalleryItemDialog", () => {
         );
         await waitFor(() => expect(props.onGoTo).toHaveBeenLastCalledWith(1));
         expect(props.onNext).not.toHaveBeenCalled();
+
+        props.showIndex(1);
+        await waitFor(() =>
+          expect(screen.getByRole("textbox", { name: "Caption for dune.png" })).toHaveFocus(),
+        );
+      });
+
+      it("jumps to the next uncaptioned item with Ctrl+Shift+Enter already claimed by the editor", async () => {
+        const props = renderKeyboardDialog({ items: reviewItems() });
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        const caption = within(dialog).getByRole("textbox", { name: "Caption for sunset.png" });
+        const event = new KeyboardEvent("keydown", {
+          key: "Enter",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        event.preventDefault();
+        caption.dispatchEvent(event);
+
+        await waitFor(() => expect(props.onGoTo).toHaveBeenLastCalledWith(1));
+        expect(props.onNext).not.toHaveBeenCalled();
+      });
+
+      it("saves when clicking Next without caption on the last uncaptioned file", async () => {
+        const user = userEvent.setup();
+        const saveCaption = vi.spyOn(captionsApi, "saveCaption");
+        const props = renderKeyboardDialog();
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        const caption = within(dialog).getByRole("textbox", { name: "Caption for sunset.png" });
+        await waitFor(() => expect(caption).toHaveValue("Golden hour over the lake"));
+
+        await user.click(caption);
+        await user.keyboard(" at dusk");
+        await user.click(within(dialog).getByRole("button", { name: "Next without caption" }));
+
+        expect(saveCaption).toHaveBeenCalledWith(
+          `${HOME_PATH}\\sunset.png`,
+          "Golden hour over the lake at dusk",
+          { baseRevision: null },
+        );
+        expect(await screen.findByText("No other uncaptioned files.")).toBeInTheDocument();
+        expect(props.onGoTo).not.toHaveBeenCalled();
+      });
+
+      it("steps with Ctrl+Enter and Ctrl+Shift+Enter while docked and focused on a gallery card", async () => {
+        const user = userEvent.setup();
+        const props = renderKeyboardDialog({
+          items: reviewItems(),
+          focusView: false,
+          onFocusViewChange: vi.fn<(focus: boolean) => void>(),
+        });
+        await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+        const card = document.createElement("button");
+        document.body.append(card);
+        card.focus();
+
+        await user.keyboard("{Control>}{Shift>}{Enter}{/Shift}{/Control}");
+        await waitFor(() => expect(props.onGoTo).toHaveBeenLastCalledWith(1));
+
+        await user.keyboard("{Control>}{Enter}{/Control}");
+        await waitFor(() => expect(props.onNext).toHaveBeenCalledTimes(1));
+
+        card.remove();
       });
 
       it("toggles the item's selection with X and marks it selected", async () => {

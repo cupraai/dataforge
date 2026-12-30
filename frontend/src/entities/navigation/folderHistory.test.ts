@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { createTestRouter } from "@/test/router";
-import { entryKeyOf, folderOfLocation, syncFolderHistory } from "./folderHistory";
+import { entryKeyOf, folderOfLocation, syncFolderHistory, tabOfPathname } from "./folderHistory";
 
 const HOME_PATH = "C:\\Users\\dev\\Photos";
 const VACATION_PATH = "C:\\Users\\dev\\Photos\\Vacation";
@@ -81,5 +82,17 @@ describe("folderHistory", () => {
 
   it("reports no entry key for an entry this app did not stamp", () => {
     expect(entryKeyOf(createTestRouter().history.location)).toBeUndefined();
+  });
+
+  it("recognizes tab and Starred pathnames with or without a trailing slash", () => {
+    expect(tabOfPathname("/review")).toBe("review");
+    expect(tabOfPathname("/review/")).toBe("review");
+    expect(tabOfPathname("/statistics")).toBe("statistics");
+    expect(tabOfPathname("/statistics/")).toBe("statistics");
+    expect(tabOfPathname("/instructions")).toBe("instructions");
+    expect(tabOfPathname("/instructions/")).toBe("instructions");
+    expect(tabOfPathname("/")).toBe("files");
+    expect(folderOfLocation(createTestRouter("/starred"))).toBe(STARRED_VIEW_KEY);
+    expect(folderOfLocation(createTestRouter("/starred/"))).toBe(STARRED_VIEW_KEY);
   });
 });

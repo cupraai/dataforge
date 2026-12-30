@@ -17,6 +17,20 @@ function assignRef<T>(ref: ForwardedRef<T>, value: T | null) {
   else if (ref) ref.current = value;
 }
 
+function collectContentAttrs(extensions: unknown, into: Record<string, string>) {
+  if (!extensions) return;
+  if (Array.isArray(extensions)) {
+    for (const item of extensions) collectContentAttrs(item, into);
+    return;
+  }
+  if (typeof extensions === "object" && "__mockContentAttrs" in extensions) {
+    Object.assign(
+      into,
+      (extensions as { __mockContentAttrs: Record<string, string> }).__mockContentAttrs,
+    );
+  }
+}
+
 interface MockCodeMirrorProps {
   value: string;
   onChange: (value: string) => void;
@@ -24,6 +38,7 @@ interface MockCodeMirrorProps {
   className?: string;
   id?: string;
   editable?: boolean;
+  extensions?: unknown[];
   "aria-label"?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
@@ -41,6 +56,7 @@ export const MockCodeMirror = forwardRef<HTMLTextAreaElement, MockCodeMirrorProp
       className,
       id,
       editable = true,
+      extensions,
       "aria-label": ariaLabel,
       "aria-describedby": ariaDescribedBy,
       "aria-invalid": ariaInvalid,
@@ -55,8 +71,21 @@ export const MockCodeMirror = forwardRef<HTMLTextAreaElement, MockCodeMirrorProp
       if (textareaRef.current) onCreateRef.current?.(viewFor(textareaRef.current) as never);
     }, []);
 
+    const attrs: Record<string, string> = {};
+    collectContentAttrs(extensions, attrs);
+    const {
+      tabindex: _tabindex,
+      spellcheck: _spellcheck,
+      lang: _lang,
+      "aria-label": _attrAriaLabel,
+      "aria-describedby": _attrAriaDescribedBy,
+      "aria-invalid": _attrAriaInvalid,
+      ...extraAttrs
+    } = attrs;
+
     return (
       <textarea
+        {...extraAttrs}
         ref={(element) => {
           textareaRef.current = element;
           assignRef(ref, element);

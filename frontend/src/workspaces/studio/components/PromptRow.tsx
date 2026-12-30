@@ -144,7 +144,9 @@ export const PromptRow = memo(function PromptRow({
           ref={textRef}
           prompt={prompt}
           groups={groups}
+          slotRows={rows}
           plugged={plugged}
+          presetName={workflow.workflow.preset}
           label={`Prompt ${number}`}
           placeholder="Describe the picture. Type @ to name a reference."
           onType={(change) => editor.edit(editPrompt(id, change), { typing: `text ${id}` })}

@@ -34,11 +34,16 @@ export function isInstructionKind(value: unknown): value is InstructionKind {
   return value === "sysprompt" || value === "caption_rules";
 }
 
+function normalizedPathname(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+}
+
 /** Which folder tab a pathname names; anything else (including `/` and `/starred`) is `files`. */
 export function tabOfPathname(pathname: string): FolderTab {
-  if (pathname === FOLDER_TAB_PATHS.review) return "review";
-  if (pathname === FOLDER_TAB_PATHS.statistics) return "statistics";
-  if (pathname === FOLDER_TAB_PATHS.instructions) return "instructions";
+  const clean = normalizedPathname(pathname);
+  if (clean === FOLDER_TAB_PATHS.review) return "review";
+  if (clean === FOLDER_TAB_PATHS.statistics) return "statistics";
+  if (clean === FOLDER_TAB_PATHS.instructions) return "instructions";
   return "files";
 }
 
@@ -64,7 +69,7 @@ export function folderOfLocation(
   location: HistoryLocation = router.history.location,
 ): string | undefined {
   const search = router.options.parseSearch(location.search);
-  if (location.pathname === STARRED_PATHNAME) return STARRED_VIEW_KEY;
+  if (normalizedPathname(location.pathname) === STARRED_PATHNAME) return STARRED_VIEW_KEY;
   const underEditor = folderUnderEditor(location.pathname, search);
   if (underEditor !== null) return underEditor;
   return typeof search.path === "string" && search.path ? search.path : undefined;

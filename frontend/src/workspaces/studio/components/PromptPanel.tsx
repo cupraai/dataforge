@@ -78,7 +78,9 @@ export function PromptPanel({
             ref={textRef}
             prompt={prompt}
             groups={groups}
+            slotRows={rows}
             plugged={plugged}
+            presetName={workflow.workflow.preset}
             label={`Prompt ${number}`}
             rows={7}
             placeholder="Describe the picture. Type @ to name a reference."

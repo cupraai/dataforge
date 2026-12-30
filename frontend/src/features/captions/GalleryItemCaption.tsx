@@ -38,11 +38,6 @@ import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
 import { JsonCaptionEditor } from "./JsonCaptionEditor";
 
-const NEXT_UNCAPTIONED_FORWARD_SHORTCUT = {
-  ...SHORTCUTS.nextUncaptioned,
-  chords: [SHORTCUTS.nextUncaptioned.chords[0]],
-};
-
 const NO_PHRASES: readonly string[] = [];
 
 function countWords(text: string): number {
@@ -456,7 +451,7 @@ export function GalleryItemCaption({
           {onNextUncaptioned && (
             <Button
               variant="text"
-              shortcut={NEXT_UNCAPTIONED_FORWARD_SHORTCUT}
+              shortcut={SHORTCUTS.saveAndNextUncaptioned}
               disabled={busy}
               onClick={onNextUncaptioned}
             >

@@ -759,7 +759,7 @@
     // The workspace mounts twice, loading then loaded: the window fades in over the gallery once,
     // and the loaded tools rise into the window that is already there.
     @include motion-safe {
-      &:has(> .project-opening) {
+      &:has(> .project-opening:not(.project-opening--instant)) {
         animation: dialog-backdrop-enter var(--duration-move) var(--ease);
       }
 

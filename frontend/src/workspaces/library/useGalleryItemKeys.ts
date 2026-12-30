@@ -190,6 +190,26 @@ export function useGalleryItemKeys({
       onLeaveComparison();
       return true;
     };
+    const handleSaveAndStep = (event: KeyboardEvent) => {
+      if (matchesShortcut(event, SHORTCUTS.saveAndNext)) {
+        event.preventDefault();
+        if (items.length < 2) {
+          void flushPendingSave();
+          return true;
+        }
+        if (fromCaptionEditor(event)) onFocusCaptionOf(items[(index + 1) % items.length].file.path);
+        void leave(onNext);
+        return true;
+      }
+      if (matchesShortcut(event, SHORTCUTS.saveAndNextUncaptioned)) {
+        event.preventDefault();
+        const target = jumpTo("uncaptioned", 1);
+        if (target < 0) void flushPendingSave();
+        else if (fromCaptionEditor(event)) onFocusCaptionOf(items[target].file.path);
+        return true;
+      }
+      return false;
+    };
     const handleKey = (event: KeyboardEvent) => {
       if (blocked) return;
       const outside =
@@ -211,6 +231,7 @@ export function useGalleryItemKeys({
           onClose();
           return;
         }
+        if (!modeOwnsKeys && handleSaveAndStep(event)) return;
         if (handleReviewKey(event)) return;
         const step = queueStepFor(event);
         if (!step) return;
@@ -232,23 +253,7 @@ export function useGalleryItemKeys({
         return;
       }
       // First: the caption editor, where this gets pressed, has already prevented the default.
-      if (matchesShortcut(event, SHORTCUTS.saveAndNext)) {
-        event.preventDefault();
-        if (items.length < 2) {
-          void flushPendingSave();
-          return;
-        }
-        if (fromCaptionEditor(event)) onFocusCaptionOf(items[(index + 1) % items.length].file.path);
-        void leave(onNext);
-        return;
-      }
-      if (matchesShortcut(event, SHORTCUTS.saveAndNextUncaptioned)) {
-        event.preventDefault();
-        const target = jumpTo("uncaptioned", 1);
-        if (target < 0) void flushPendingSave();
-        else if (fromCaptionEditor(event)) onFocusCaptionOf(items[target].file.path);
-        return;
-      }
+      if (handleSaveAndStep(event)) return;
       // A mask surface claims arrows and Delete by preventing the default.
       if (event.defaultPrevented) return;
       if (leavesComparison(event)) return;

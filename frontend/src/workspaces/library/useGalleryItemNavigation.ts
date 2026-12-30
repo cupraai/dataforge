@@ -161,10 +161,11 @@ export function useGalleryItemNavigation({
     const target = nextIndexWhere(items, index, isUncaptionedItem, 1);
     if (target < 0 || !onGoTo) {
       notify({ variant: "warning", message: "No other uncaptioned files." });
+      void flushPendingSave();
       return;
     }
     void leave(() => onGoTo(target));
-  }, [busy, index, items, leave, notify, onGoTo]);
+  }, [busy, flushPendingSave, index, items, leave, notify, onGoTo]);
 
   const draftHistoryKeys = {
     enabled: editing && !busy && !childOverlayOpen && !suspended && !fillActive,

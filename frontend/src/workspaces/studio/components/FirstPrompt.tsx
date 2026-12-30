@@ -29,7 +29,7 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
   const [first] = workflows.values();
   const [prompt, setPrompt] = useState(() => newPrompt(first.workflow.id));
   const open = workflows.get(prompt.workflow_id) ?? first;
-  const { plugged } = usePlugs(prompt, open.groups);
+  const { rows, plugged } = usePlugs(prompt, open.groups);
   const ready = prompt.text.trim() !== "";
   const someone = references.find(({ kind }) => kind === "image");
 
@@ -60,6 +60,7 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
           event.preventDefault();
+          event.stopPropagation();
           add();
         }}
       >
@@ -76,7 +77,9 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
         <PromptText
           prompt={prompt}
           groups={open.groups}
+          slotRows={rows}
           plugged={plugged}
+          presetName={open.workflow.preset}
           label="First prompt"
           rows={4}
           placeholder={

@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type MouseEvent,
   type Ref,
 } from "react";
 import { BoxPanel, ColorPanel } from "@/features/captions/CaptionWidgetPanel";
@@ -36,11 +35,11 @@ import {
 import { ideogramBoxes } from "@/entities/caption/ideogramCaption";
 import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
+import { useCodeEditorTip } from "@/entities/caption/editor/useCodeEditorTip";
 import { CaptionEditor, type CaptionEditorProps } from "@/entities/caption/ui/CaptionEditor";
 import { Menu, MenuItem } from "@/shared/ui/Menu";
 
 const FALLBACK_COLOR = "#808080";
-const TIP_DELAY_MS = 400;
 
 type PanelKind = "box" | "color" | "choice";
 
@@ -183,7 +182,7 @@ export function JsonCaptionEditor({
     onActiveElementChange?.(null);
   };
 
-  const tip = useWidgetTip();
+  const tip = useCodeEditorTip();
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- keys of the editor inside
@@ -273,46 +272,4 @@ function closeFromKey(event: KeyboardEvent, close: () => void) {
   event.preventDefault();
   event.stopPropagation();
   close();
-}
-
-/** Names the widget under the pointer; they are drawn by the editor, out of `Tooltip`'s reach. */
-function useWidgetTip() {
-  const anchorRef = useRef<HTMLElement | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [label, setLabel] = useState<string | null>(null);
-
-  const hide = useCallback(() => {
-    clearTimeout(timerRef.current);
-    anchorRef.current = null;
-    setLabel(null);
-  }, []);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-
-  const show = (event: MouseEvent<HTMLElement>) => {
-    const target =
-      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;
-    if (target === anchorRef.current) return;
-    hide();
-    if (!target) return;
-    anchorRef.current = target;
-    timerRef.current = setTimeout(() => setLabel(target.dataset.tip ?? null), TIP_DELAY_MS);
-  };
-
-  return {
-    handlers: { onMouseOver: show, onMouseLeave: hide, onMouseDownCapture: hide },
-    bubble: (
-      <AnchoredLayer
-        anchorRef={anchorRef}
-        open={label !== null}
-        placement="bottom-center"
-        offset={8}
-        gutter={8}
-        className="tooltip__bubble"
-        role="tooltip"
-      >
-        {label}
-        <span className="tooltip__arrow" aria-hidden="true" />
-      </AnchoredLayer>
-    ),
-  };
 }

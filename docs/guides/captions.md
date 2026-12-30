@@ -26,7 +26,7 @@ New hand-typed captions create `<stem>.txt`. Only caption jobs run in **Ideogram
 
 ## Edit a caption
 
-Click any file in the gallery to edit its caption in the docked **Inspector** (or press `F` for full-size **Focus** view). The caption toolbar provides **Auto-caption this file**, **Copy caption**, and backup controls; the footer provides **Next** (`Ctrl+Enter`) and **Next without caption** (`U`).
+Click any file in the gallery to edit its caption in the docked **Inspector** (or press `F` for full-size **Focus** view). The caption toolbar provides **Auto-caption this file**, **Copy caption**, and backup controls; the footer provides **Next** (`Ctrl+Enter`) and **Next without caption** (`Ctrl+Shift+Enter`, or `U` / `Shift+U` outside text fields).
 
 - **Autosave.** Captions save automatically as you type (trimming surrounding whitespace). Switching files, closing the inspector, or navigating away waits for the save to finish.
 - **Word completion.** Type two characters or press `Ctrl+Space` for completions drawn from the current folder's captions.

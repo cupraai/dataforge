@@ -54,7 +54,9 @@ Drag a reference tile onto a prompt, or click **+ Image**, **+ Video**, or **+ A
 
 ### Naming references in prompts
 
-Type `@` inside any prompt to pick from the reference autocomplete menu (`↑`/`↓`, `Enter` or `Tab` to accept, `Escape` to dismiss). Mentioning a reference automatically plugs it into the next open slot of its kind—even in pasted text. An amber `@name` warns that the reference is mentioned in text but not plugged into any slot (for example, when all slots are full).
+Type `@` inside any prompt to pick from the reference autocomplete menu (`↑`/`↓`, `Enter` or `Tab` to accept, `Escape` to dismiss). Mentioning a reference automatically plugs it into the next open slot of its kind—even in pasted text—and displays an inline thumbnail and slot badge beside `@Name` (click the badge to inspect, swap the mention, or unplug it). An amber `@name` with a **+ Plug** button warns that the reference is mentioned in text but not plugged into any slot (for example, when all slots are full).
+
+Prompt editors also highlight dialogue spans (`<d>[English] Hello!</d>`), angle-bracket tags (`<Picture 1>`, `<Subject 1>`, `<scenetrans>`), speaker/cue markers (`(S1)`, `[Shot 1]`), structured section labels (such as `subject_definitions:`), and Ideogram JSON prompts with inline color, box, and choice widgets—without line numbers or folding gutters—and support `Ctrl+F` find and replace.
 
 ComfyUI never sees raw `@Name` tokens—[Render settings](workflows-and-settings.md#how-mentions-reach-comfyui) controls whether mentions expand into model tags (such as `<Picture 1>`) or plain descriptions.
 

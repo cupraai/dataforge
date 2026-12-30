@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useInsertionEffect, useMemo, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { ActivityButton } from "@/app/components/ActivityButton";
@@ -24,6 +34,7 @@ import { STUDIO_ADDRESS } from "@/entities/navigation/studioLocation";
 import { useEditorRoute } from "@/entities/navigation/useEditorRoute";
 import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
+import { ProjectOpening } from "@/entities/project/ui/ProjectOpening";
 import { STUDIO_PROJECTS_QUERY_KEY } from "@/entities/project/useStudioProjectList";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
 import { ActivityPanel } from "@/features/activity/ActivityPanel";
@@ -33,6 +44,7 @@ import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { useWorkspaceTransitions } from "@/shared/hooks/useWorkspaceTransitions";
+import { iconBookImage, iconClapperboard } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { foldersMatch, parentFolderPath } from "@/shared/lib/folderPath";
 import { OverlayHost } from "@/shared/overlays/OverlayHost";
@@ -128,6 +140,15 @@ function ActivityPanelHost({
   );
 }
 
+/** Covers the viewport while a lazy editor chunk loads, so the gallery never flashes under it. */
+function EditorSuspenseFallback({
+  onShow,
+  ...props
+}: ComponentProps<typeof ProjectOpening> & { onShow: () => void }) {
+  useLayoutEffect(onShow, [onShow]);
+  return <ProjectOpening {...props} />;
+}
+
 /** Offers finished video exports from inside Studio, which saves before it is left. */
 function StudioExportNotifications({ onOpen }: { onOpen: (path: string) => void }) {
   const onOpenRef = useLatestRef(onOpen);
@@ -204,6 +225,13 @@ export function AppContent() {
   const studioPath = studio.request;
   /** The video editor or Studio lies over the gallery. */
   const editorOpen = editorRequest !== null || studioPath !== null;
+  // Direct refresh onto an editor route skips mounting the gallery shell until the user leaves it.
+  const [galleryMounted, setGalleryMounted] = useState(!editorOpen);
+  if (!editorOpen && !galleryMounted) setGalleryMounted(true);
+  const [openingShown, setOpeningShown] = useState(editorOpen);
+  if (!editorOpen && openingShown) setOpeningShown(false);
+  const markOpeningShown = useCallback(() => setOpeningShown(true), []);
+  const instantOpening = !galleryMounted || openingShown;
   const { open: openEditor, close: closeVideoEditor, switchTo: switchEditor } = editor;
   const { open: openStudio, close: closeStudio, switchTo: switchStudio } = studio;
   /** Goes back to the gallery from whichever of the two is open. */
@@ -356,142 +384,152 @@ export function AppContent() {
       <ThumbnailHost>
         <VideoEditorContext value={editorLauncher}>
           <div className="app">
-            <SidebarHost
-              open={sidebar.open}
-              overlay={sidebar.overlay}
-              onHide={sidebar.hide}
-              folder={folder}
-              folderNotFound={folderNotFound}
-              loading={loading}
-              currentSubfolders={lib.subfolders}
-              onNavigate={navigateTo}
-              onCreateFolder={folderDialogs.createFolder.openDialog}
-              onOpenSettings={() => openSettingsDialog()}
-              onOpenStarred={lib.openStarred}
-              starredActive={starredView}
-              onOpenVideoEditor={openVideoEditor}
-              onNewStudioProject={newStudioProject}
-              projectsDisabled={!folder || folderNotFound}
-              createDisabled={!folder || folderNotFound || folderDialogs.createFolder.busy}
-            />
-
-            <div className="app__body">
-              {(folder || starredView) && (
-                <TopBarHost
+            {galleryMounted && (
+              <>
+                <SidebarHost
+                  open={sidebar.open}
+                  overlay={sidebar.overlay}
+                  onHide={sidebar.hide}
                   folder={folder}
                   folderNotFound={folderNotFound}
-                  starredView={starredView}
-                  refreshing={lib.refreshing}
-                  sidebarOpen={sidebar.open}
-                  onShowSidebar={sidebar.show}
-                  activeTab={activeTab}
-                  onSelectTab={(nextTab) => void selectTab(nextTab)}
-                  fileCount={items.length}
+                  loading={loading}
+                  currentSubfolders={lib.subfolders}
                   onNavigate={navigateTo}
-                  onOpenQuickActions={openPalette}
-                  onImportFiles={
-                    folder && !folderNotFound
-                      ? (files) => void folderDialogs.fileDrop.importFiles(files)
-                      : undefined
-                  }
-                  onRenameFolder={folderIsEmpty ? folderDialogs.renameFolder.openDialog : undefined}
-                  onDeleteFolder={folderIsEmpty ? folderDialogs.deleteFolder.openDialog : undefined}
+                  onCreateFolder={folderDialogs.createFolder.openDialog}
+                  onOpenSettings={() => openSettingsDialog()}
+                  onOpenStarred={lib.openStarred}
+                  starredActive={starredView}
+                  onOpenVideoEditor={openVideoEditor}
+                  onNewStudioProject={newStudioProject}
+                  projectsDisabled={!folder || folderNotFound}
+                  createDisabled={!folder || folderNotFound || folderDialogs.createFolder.busy}
                 />
-              )}
 
-              <WorkspaceViewFrame activeTab={activeTab}>
-                <div className="app__work">
-                  {activeTab === "files" && (
-                    <LibraryWorkspaceHost
+                <div className="app__body">
+                  {(folder || starredView) && (
+                    <TopBarHost
                       folder={folder}
                       folderNotFound={folderNotFound}
-                      folderIsEmpty={folderIsEmpty}
                       starredView={starredView}
-                      unavailableStarredCount={lib.unavailableStarredCount}
-                      loading={loading}
-                      error={lib.error}
-                      subfolders={lib.subfolders}
-                      fileDrop={folderDialogs.fileDrop.dropZone}
-                      onImportFiles={folderDialogs.fileDrop.importFiles}
-                      folderActions={folderActions}
+                      refreshing={lib.refreshing}
+                      sidebarOpen={sidebar.open}
+                      onShowSidebar={sidebar.show}
+                      activeTab={activeTab}
+                      onSelectTab={(nextTab) => void selectTab(nextTab)}
+                      fileCount={items.length}
                       onNavigate={navigateTo}
-                      onOpenVideoProject={editorLauncher.openProject}
-                      onOpenStudioProject={openStudio}
-                      onOpenInVideoEditor={editorLauncher.open}
-                      reviewActions={reviewCardActions}
-                      requestTransition={requestTransition}
+                      onOpenQuickActions={openPalette}
+                      onImportFiles={
+                        folder && !folderNotFound
+                          ? (files) => void folderDialogs.fileDrop.importFiles(files)
+                          : undefined
+                      }
+                      onRenameFolder={
+                        folderIsEmpty ? folderDialogs.renameFolder.openDialog : undefined
+                      }
+                      onDeleteFolder={
+                        folderIsEmpty ? folderDialogs.deleteFolder.openDialog : undefined
+                      }
                     />
                   )}
-                  {!starredView && folder && activeTab === "statistics" && (
-                    <StatisticsWorkspaceHost
-                      folderPath={folder.path}
-                      onOpenFiles={() => void selectTab("files")}
-                      onOpenReview={() => void selectTab("review")}
-                      onOpenItem={(path) => requestPendingOpen(path, folder.path)}
-                    />
-                  )}
-                  {!starredView && folder && activeTab === "instructions" && (
-                    <InstructionsWorkspaceHost
-                      folderPath={folder.path}
-                      items={items}
-                      doc={lib.instructionDoc ?? "sysprompt"}
-                      onDocChange={(doc) => void selectTab("instructions", { doc, replace: true })}
-                      transitionRef={transitionRef}
-                    />
-                  )}
-                  {!starredView && folder && activeTab === "review" && (
-                    <ReviewWorkspaceHost
-                      folderPath={folder.path}
-                      loading={loading}
-                      items={items}
-                      orphanedCandidateCount={folder.orphaned_candidate_count}
-                      queue={lib.reviewQueue}
-                      focusPath={review.focusPath}
-                      onConsumeFocusPath={review.consumeFocusPath}
-                      selectTab={selectTab}
-                      onEditItem={handleEditReviewItem}
-                      onRefreshFolder={lib.refreshFolder}
+
+                  <WorkspaceViewFrame activeTab={activeTab}>
+                    <div className="app__work">
+                      {activeTab === "files" && (
+                        <LibraryWorkspaceHost
+                          folder={folder}
+                          folderNotFound={folderNotFound}
+                          folderIsEmpty={folderIsEmpty}
+                          starredView={starredView}
+                          unavailableStarredCount={lib.unavailableStarredCount}
+                          loading={loading}
+                          error={lib.error}
+                          subfolders={lib.subfolders}
+                          fileDrop={folderDialogs.fileDrop.dropZone}
+                          onImportFiles={folderDialogs.fileDrop.importFiles}
+                          folderActions={folderActions}
+                          onNavigate={navigateTo}
+                          onOpenVideoProject={editorLauncher.openProject}
+                          onOpenStudioProject={openStudio}
+                          onOpenInVideoEditor={editorLauncher.open}
+                          reviewActions={reviewCardActions}
+                          requestTransition={requestTransition}
+                        />
+                      )}
+                      {!starredView && folder && activeTab === "statistics" && (
+                        <StatisticsWorkspaceHost
+                          folderPath={folder.path}
+                          onOpenFiles={() => void selectTab("files")}
+                          onOpenReview={() => void selectTab("review")}
+                          onOpenItem={(path) => requestPendingOpen(path, folder.path)}
+                        />
+                      )}
+                      {!starredView && folder && activeTab === "instructions" && (
+                        <InstructionsWorkspaceHost
+                          folderPath={folder.path}
+                          items={items}
+                          doc={lib.instructionDoc ?? "sysprompt"}
+                          onDocChange={(doc) =>
+                            void selectTab("instructions", { doc, replace: true })
+                          }
+                          transitionRef={transitionRef}
+                        />
+                      )}
+                      {!starredView && folder && activeTab === "review" && (
+                        <ReviewWorkspaceHost
+                          folderPath={folder.path}
+                          loading={loading}
+                          items={items}
+                          orphanedCandidateCount={folder.orphaned_candidate_count}
+                          queue={lib.reviewQueue}
+                          focusPath={review.focusPath}
+                          onConsumeFocusPath={review.consumeFocusPath}
+                          selectTab={selectTab}
+                          onEditItem={handleEditReviewItem}
+                          onRefreshFolder={lib.refreshFolder}
+                          transitionRef={transitionRef}
+                          editorOpen={editorOpen}
+                        />
+                      )}
+                    </div>
+
+                    <LibraryInspectorHost
+                      activeTab={activeTab}
+                      folderPath={folder?.path}
+                      starredView={starredView}
+                      hasCaptionBackup={folder?.has_caption_backup ?? false}
                       transitionRef={transitionRef}
                       editorOpen={editorOpen}
+                      onResolveIssue={review.resolveIssue}
+                      onReviewCandidate={review.reviewCandidate}
+                      onResolveDuplicate={review.resolveDuplicate}
+                      onReviewQuality={review.reviewQuality}
+                      onShowInFolder={showInFolder}
+                    />
+
+                    {!editorOpen && (
+                      <ActivityPanelHost
+                        activeTab={activeTab}
+                        narrowActivity={narrowActivity}
+                        currentFolder={folder?.path}
+                        onOpenFolder={navigateTo}
+                        onOpenStudioProject={openStudio}
+                      />
+                    )}
+                  </WorkspaceViewFrame>
+
+                  {(folder || starredView) && (
+                    <StatusBarHost
+                      starredView={starredView}
+                      folderNotFound={folderNotFound}
+                      subfolderCount={folder?.subfolder_count}
+                      onOpenActivity={openActivity}
+                      onOpenSettingsPage={openSettingsDialog}
                     />
                   )}
                 </div>
-
-                <LibraryInspectorHost
-                  activeTab={activeTab}
-                  folderPath={folder?.path}
-                  starredView={starredView}
-                  hasCaptionBackup={folder?.has_caption_backup ?? false}
-                  transitionRef={transitionRef}
-                  editorOpen={editorOpen}
-                  onResolveIssue={review.resolveIssue}
-                  onReviewCandidate={review.reviewCandidate}
-                  onResolveDuplicate={review.resolveDuplicate}
-                  onReviewQuality={review.reviewQuality}
-                  onShowInFolder={showInFolder}
-                />
-
-                {!editorOpen && (
-                  <ActivityPanelHost
-                    activeTab={activeTab}
-                    narrowActivity={narrowActivity}
-                    currentFolder={folder?.path}
-                    onOpenFolder={navigateTo}
-                    onOpenStudioProject={openStudio}
-                  />
-                )}
-              </WorkspaceViewFrame>
-
-              {(folder || starredView) && (
-                <StatusBarHost
-                  starredView={starredView}
-                  folderNotFound={folderNotFound}
-                  subfolderCount={folder?.subfolder_count}
-                  onOpenActivity={openActivity}
-                  onOpenSettingsPage={openSettingsDialog}
-                />
-              )}
-            </div>
+              </>
+            )}
 
             <OverlayHost />
 
@@ -502,10 +540,23 @@ export function AppContent() {
                 resetLabel="Back to gallery"
                 onReset={() => closeEditor()}
               >
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <EditorSuspenseFallback
+                      block="video-editor"
+                      label="Video editor"
+                      icon={iconClapperboard}
+                      error={null}
+                      instant={!galleryMounted}
+                      onShow={markOpeningShown}
+                      onExit={() => closeEditor()}
+                    />
+                  }
+                >
                   <VideoEditorWorkspace
                     request={editorRequest}
                     items={items}
+                    instantOpening={instantOpening}
                     activity={{
                       button: <ActivityButton />,
                       panel: (leave: (then: () => void) => void) => (
@@ -535,10 +586,23 @@ export function AppContent() {
                 resetLabel="Back to gallery"
                 onReset={() => closeEditor()}
               >
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <EditorSuspenseFallback
+                      block="studio"
+                      label="Studio"
+                      icon={iconBookImage}
+                      error={null}
+                      instant={!galleryMounted}
+                      onShow={markOpeningShown}
+                      onExit={() => closeEditor()}
+                    />
+                  }
+                >
                   <StudioWorkspace
                     path={studioPath}
                     items={loading ? null : items}
+                    instantOpening={instantOpening}
                     activity={{
                       button: <ActivityButton />,
                       panel: (leave: (then: () => void) => void) => (

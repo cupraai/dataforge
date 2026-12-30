@@ -33,15 +33,23 @@ vi.mock("@codemirror/lang-json", () => ({
 vi.mock("@codemirror/view", () => ({
   EditorView: {
     lineWrapping: {},
-    contentAttributes: { of: () => [] },
+    contentAttributes: {
+      of: (attrs: Record<string, string>) => ({ __mockContentAttrs: attrs }),
+    },
     editorAttributes: { of: () => [] },
     editable: { of: () => [] },
     domEventHandlers: () => [],
     updateListener: { of: () => [] },
+    decorations: {
+      compute: () => [],
+      from: () => [],
+    },
   },
   Decoration: {
-    mark: () => ({}),
-    widget: () => ({}),
+    mark: () => ({ range: () => ({}) }),
+    widget: () => ({ range: () => ({}) }),
+    line: () => ({ range: () => ({}) }),
+    set: () => ({}),
     none: {},
   },
   WidgetType: class {},
@@ -52,12 +60,23 @@ vi.mock("@codemirror/view", () => ({
 }));
 
 vi.mock("@codemirror/state", () => ({
+  EditorState: {
+    transactionFilter: { of: () => [] },
+  },
   Prec: { highest: (extension: unknown) => extension },
   RangeSetBuilder: class {
     add() {}
     finish() {
       return {};
     }
+  },
+  StateEffect: {
+    define: () => ({
+      of: (value: unknown) => ({ value, is: () => false }),
+    }),
+  },
+  StateField: {
+    define: () => ({}),
   },
 }));
 

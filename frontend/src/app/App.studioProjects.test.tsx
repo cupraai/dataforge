@@ -145,6 +145,29 @@ describe("App Studio projects", () => {
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: VACATION_PATH }));
   });
 
+  it("does not flash the gallery before Studio loads when opened directly by address", async () => {
+    const user = userEvent.setup();
+    const story = storyIn(HOME_PATH, "Harbor");
+    installMockBackend({ comfyPresets: [makePreset()], studioProjects: [story] });
+    window.history.replaceState(null, "", `/studio?${new URLSearchParams({ path: story.path })}`);
+
+    renderApp();
+
+    // Even before the lazy Studio chunk or project request finishes, the gallery must stay hidden
+    // and the Studio opening window must already cover the screen without fading in over it.
+    expect(screen.queryByRole("complementary", { name: "Folder navigation" })).toBeNull();
+    expect(document.querySelector(".app__body")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Studio" })).toBeInTheDocument();
+    expect(document.querySelector(".project-opening--instant")).not.toBeNull();
+
+    expect(await projectName()).toHaveValue("Harbor");
+    expect(document.querySelector(".app__body")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+    expect(await screen.findByRole("region", { name: "Media" })).toBeVisible();
+  });
+
   it("asks before leaving a story that could not be saved", async () => {
     const user = userEvent.setup();
     installMockBackend({

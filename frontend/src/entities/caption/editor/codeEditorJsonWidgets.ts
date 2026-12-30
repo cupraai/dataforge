@@ -35,6 +35,10 @@ interface WidgetOptions {
   aspect: number;
   /** Without them the widgets only show what the text holds. */
   handlers: { readonly current: CaptionWidgetHandlers } | null;
+  /** False omits code-folding placeholders when the host disables folding. */
+  folding?: boolean;
+  /** False omits CodeMirror's own history when the host owns undo/redo. */
+  history?: boolean;
 }
 
 const MINI_HEIGHT = 13;
@@ -380,14 +384,15 @@ const dragBoxNumbers = EditorView.domEventHandlers({
 
 /** Widgets, described folds and joined undo steps for an Ideogram caption. */
 export function captionWidgets(options: WidgetOptions): Extension {
+  const { folding = true, history = true } = options;
   return [
     ideogramPartsField,
     liveField,
     EditorView.decorations.compute([ideogramPartsField, liveField], (state) =>
       widgetDecorations(state, options),
     ),
-    describedFolds,
-    options.handlers ? [widgetHistory, dragBoxNumbers] : [],
+    folding ? describedFolds : [],
+    options.handlers ? [history ? widgetHistory : [], dragBoxNumbers] : [],
   ];
 }
 

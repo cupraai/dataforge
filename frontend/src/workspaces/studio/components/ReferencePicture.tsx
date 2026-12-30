@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
 import { MediaPreview } from "@/entities/asset/ui/MediaPreview";
 import { iconPlay, iconTriangleAlert } from "@/shared/icons";
@@ -6,6 +7,18 @@ import { formatDurationSeconds } from "@/shared/lib/format";
 import type { StudioReference } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 import { useStudio } from "@/workspaces/studio/hooks/studioContext";
+
+const MIN_DETAIL_ASPECT = 0.6;
+const MAX_DETAIL_ASPECT = 1.8;
+
+/** Clamped width/height ratio so detail previews adapt to portraits without extreme strips. */
+function detailAspectOf(
+  width: number | null | undefined,
+  height: number | null | undefined,
+): number | null {
+  if (!width || !height || width <= 0 || height <= 0) return null;
+  return Math.min(MAX_DETAIL_ASPECT, Math.max(MIN_DETAIL_ASPECT, width / height));
+}
 
 interface ReferencePictureProps {
   reference: StudioReference;
@@ -19,6 +32,7 @@ export function ReferencePicture({ reference, time = false }: ReferencePicturePr
   const { kind } = reference;
   const file = files?.get(reference.file)?.file;
   const missing = files !== null && !file;
+  const aspect = kind === "audio" ? null : detailAspectOf(file?.width, file?.height);
   return (
     <span
       className={classNames(
@@ -26,6 +40,7 @@ export function ReferencePicture({ reference, time = false }: ReferencePicturePr
         `reference-picture--${kind}`,
         missing && "reference-picture--missing",
       )}
+      style={aspect === null ? undefined : ({ "--picture-aspect": aspect } as CSSProperties)}
       aria-hidden="true"
     >
       {file && (
