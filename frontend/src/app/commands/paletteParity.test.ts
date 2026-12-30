@@ -71,7 +71,6 @@ const SAMPLE_WORKFLOWS: readonly Workflow[] = [
         on_failed_files: "continue",
         settings: {
           thinking: "off",
-          preserve_thinking: false,
           caption_audio: false,
           caption_format: "text",
         },

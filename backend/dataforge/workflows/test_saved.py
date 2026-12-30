@@ -136,6 +136,44 @@ class WorkflowStoreTests(unittest.TestCase):
 
         self.assertEqual(_names(), [])
 
+    def test_retired_preserve_thinking_is_stripped_from_stored_workflows(self) -> None:
+        legacy = Workflow.model_validate(
+            {
+                "name": "Legacy",
+                "steps": [
+                    {
+                        "job_type": "auto_caption",
+                        "settings": {"thinking": "low", "preserve_thinking": False},
+                    },
+                    {
+                        "job_type": "verify_captions",
+                        "settings": {"thinking": "high", "preserve_thinking": True},
+                    },
+                    {
+                        "job_type": "edit_captions",
+                        "settings": {
+                            "thinking": "medium",
+                            "preserve_thinking": False,
+                            "instruction": "Tighten prose.",
+                        },
+                    },
+                ],
+            }
+        )
+        # Seed raw legacy JSON without catalog validation to mimic pre-existing user DB state.
+        save_workflow(legacy)
+
+        [listed] = list_workflows().workflows
+        for step in listed.steps:
+            self.assertNotIn("preserve_thinking", step.settings)
+
+        found = job_workflows.find_workflow(context.db, "legacy")
+        assert found is not None
+        validated = validate_workflow_steps(found.steps, get_default_catalog())
+        self.assertEqual(
+            [job_type for job_type, _, _ in validated], [s.job_type for s in legacy.steps]
+        )
+
 
 class WorkflowValidationTests(unittest.TestCase):
     def tearDown(self) -> None:

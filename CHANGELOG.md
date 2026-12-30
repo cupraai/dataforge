@@ -22,6 +22,10 @@ version heading when a minor or major version is cut.
 - Redesigned the status bar's hardware usage popover to match **Settings > About > Performance**, grouping GPU/VRAM and CPU/RAM into live metric tiles with device names, temperature and power readings, working warning and danger highlights, and a full-width **All details** link.
 - Improved gallery, inspector, overlay, and training status ergonomics: overflowing gallery shelves now show directional fade masks and scroll chevrons without capturing vertical page scrolling; the docked inspector scrolls long captions and Ideogram JSON inside the editor so save status, word counts, and **Next** stay in view; narrow-window overlays for the library inspector and video editor **Media** / **Inspector** drawers dim the background cleanly (with in-panel close buttons in the video editor); and **Activity > Training** now reports unreachable trainers instead of saying no training is running.
 
+### Removed
+
+- Removed the **Preserve thinking** switch from **Auto-caption**, **Verify captions**, and **Edit captions**; all vision jobs send single-turn prompts, so the toggle had no effect (existing saved workflows continue to work).
+
 ### Fixed
 
 - Refreshing Studio, the video editor, or another non-gallery route (such as **Review**, **Statistics**, or **Instructions**) no longer briefly flashes the gallery before showing the active workspace.

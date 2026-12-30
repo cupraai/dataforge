@@ -1,11 +1,5 @@
 import { iconMessageSquareSparkle } from "@/shared/icons";
-import {
-  DEFAULT_PRESERVE_THINKING,
-  DEFAULT_THINKING,
-  defineOperationMeta,
-  joinSummary,
-  thinkingSummary,
-} from "./types";
+import { DEFAULT_THINKING, defineOperationMeta, joinSummary, thinkingSummary } from "./types";
 
 export const autoCaptionDefinition = defineOperationMeta({
   id: "auto_caption",
@@ -35,7 +29,6 @@ export const autoCaptionDefinition = defineOperationMeta({
   },
   defaultRemembered: {
     thinking: DEFAULT_THINKING,
-    preserve_thinking: DEFAULT_PRESERVE_THINKING,
     caption_audio: false,
     caption_format: "text",
   },

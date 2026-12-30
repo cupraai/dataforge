@@ -15,6 +15,13 @@ from dataforge.workflows.wire import Workflow, WorkflowsResponse, WorkflowStep
 
 WORKFLOWS_KEY = "workflows"
 
+# Retired step keys kept out of loaded workflows so pre-existing records stay runnable.
+_RETIRED_STEP_KEYS: dict[str, frozenset[str]] = {
+    "auto_caption": frozenset({"preserve_thinking"}),
+    "verify_captions": frozenset({"preserve_thinking"}),
+    "edit_captions": frozenset({"preserve_thinking"}),
+}
+
 _store: JsonPreference[WorkflowsResponse] = JsonPreference(
     WORKFLOWS_KEY, WorkflowsResponse, list_field=("workflows", Workflow)
 )
@@ -76,13 +83,38 @@ def _sorted(workflows: list[Workflow]) -> WorkflowsResponse:
     return WorkflowsResponse(workflows=ordered)
 
 
+def _strip_retired_step_settings(step: WorkflowStep) -> WorkflowStep:
+    retired = _RETIRED_STEP_KEYS.get(step.job_type)
+    if not retired or not (retired & step.settings.keys()):
+        return step
+    return step.model_copy(
+        update={"settings": {k: v for k, v in step.settings.items() if k not in retired}}
+    )
+
+
+def _clean_workflows(response: WorkflowsResponse) -> WorkflowsResponse:
+    return response.model_copy(
+        update={
+            "workflows": [
+                workflow.model_copy(
+                    update={"steps": [_strip_retired_step_settings(s) for s in workflow.steps]}
+                )
+                for workflow in response.workflows
+            ]
+        }
+    )
+
+
 def list_workflows(db: Database) -> WorkflowsResponse:
-    return _store.get(db)
+    return _clean_workflows(_store.get(db))
 
 
 def find_workflow(db: Database, name: str) -> Workflow | None:
     key = name.strip().casefold()
-    return next((saved for saved in _store.get(db).workflows if _name_key(saved) == key), None)
+    return next(
+        (saved for saved in list_workflows(db).workflows if _name_key(saved) == key),
+        None,
+    )
 
 
 def save_workflow(
@@ -112,7 +144,7 @@ def save_workflow(
     replaced = (previous_name or workflow.name).strip().casefold()
 
     def apply(current: WorkflowsResponse) -> WorkflowsResponse:
-        saved = current.workflows
+        saved = _clean_workflows(current).workflows
         if key != replaced and any(_name_key(other) == key for other in saved):
             raise WorkflowNameTakenError(f'A workflow named "{workflow.name}" already exists')
         others = [other for other in saved if _name_key(other) not in {key, replaced}]
@@ -130,5 +162,7 @@ def delete_workflow(db: Database, name: str) -> WorkflowsResponse:
     key = name.strip().casefold()
     return _store.modify(
         db,
-        lambda current: _sorted([kept for kept in current.workflows if _name_key(kept) != key]),
+        lambda current: _sorted(
+            [kept for kept in _clean_workflows(current).workflows if _name_key(kept) != key]
+        ),
     )

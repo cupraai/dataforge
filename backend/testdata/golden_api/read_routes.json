@@ -1523,7 +1523,6 @@
       "auto_caption": {
         "caption_audio": false,
         "caption_format": "text",
-        "preserve_thinking": true,
         "thinking": "max"
       },
       "backup_captions": {},
@@ -1556,7 +1555,6 @@
       },
       "edit_captions": {
         "instruction": "",
-        "preserve_thinking": true,
         "sysprompt_placement": "off",
         "thinking": "max",
         "vision": false
@@ -1596,7 +1594,6 @@
       },
       "verify_captions": {
         "instruction": "",
-        "preserve_thinking": true,
         "sysprompt_placement": "off",
         "thinking": "max"
       },

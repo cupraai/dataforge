@@ -966,7 +966,6 @@
         "file_set": "mixed",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -1264,7 +1263,6 @@
         "file_set": "mixed",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "ideogram"
         },
@@ -1555,7 +1553,6 @@
         "file_set": "mixed",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "ideogram"
         },
@@ -1807,7 +1804,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -1916,7 +1912,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -2025,7 +2020,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -2134,7 +2128,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -2238,7 +2231,6 @@
         "file_set": "empty",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "caption_audio": false,
           "caption_format": "text"
         },
@@ -4475,7 +4467,6 @@
         "file_set": "mixed",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "Make each caption concise.",
           "vision": false,
           "sysprompt_placement": "off",
@@ -4720,7 +4711,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "Remove redundant adjectives.",
           "vision": false,
           "sysprompt_placement": "off",
@@ -4818,7 +4808,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "   ",
           "vision": false,
           "sysprompt_placement": "off",
@@ -4921,7 +4910,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "Shorten to one sentence.",
           "vision": false,
           "sysprompt_placement": "off",
@@ -5024,7 +5012,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "Shorten to one sentence.",
           "vision": false,
           "sysprompt_placement": "off",
@@ -5127,7 +5114,6 @@
         "file_set": "empty",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "Shorten to one sentence.",
           "vision": false,
           "sysprompt_placement": "off",
@@ -5194,7 +5180,6 @@
         "file_set": "mixed",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "",
           "sysprompt_placement": "off"
         },
@@ -5437,7 +5422,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "",
           "sysprompt_placement": "off"
         },
@@ -5538,7 +5522,6 @@
         "file_set": "no_audio",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "",
           "sysprompt_placement": "off"
         },
@@ -5639,7 +5622,6 @@
         "file_set": "empty",
         "settings": {
           "thinking": "max",
-          "preserve_thinking": true,
           "instruction": "",
           "sysprompt_placement": "off"
         },

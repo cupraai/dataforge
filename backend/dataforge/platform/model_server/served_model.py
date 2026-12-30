@@ -148,7 +148,6 @@ def model_session(
     model: str | None,
     *,
     thinking: str,
-    preserve_thinking: bool,
     on_thinking: ThinkingObserver | None = None,
     app_settings: EffectiveSettings,
 ) -> Generator[tuple[Any, ModelSettings]]:
@@ -164,6 +163,5 @@ def model_session(
                 app_settings=app_settings,
                 model=resolved_model,
                 thinking=resolved,
-                preserve_thinking=preserve_thinking,
             ),
         )

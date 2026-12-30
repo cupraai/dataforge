@@ -718,7 +718,6 @@ class CaptionOperationContractTests(unittest.TestCase):
                 _model: str | None,
                 *,
                 thinking: str,
-                preserve_thinking: bool,
                 on_thinking=None,
                 app_settings=None,
             ):
@@ -730,7 +729,6 @@ class CaptionOperationContractTests(unittest.TestCase):
                         app_settings=app_settings,
                         model="fake",
                         thinking="high",
-                        preserve_thinking=preserve_thinking,
                     ),
                 )
 
@@ -766,7 +764,6 @@ class CaptionOperationContractTests(unittest.TestCase):
             _model: str | None,
             *,
             thinking: str,
-            preserve_thinking: bool,
             on_thinking=None,
             app_settings=None,
         ):
@@ -778,7 +775,6 @@ class CaptionOperationContractTests(unittest.TestCase):
                     app_settings=app_settings,
                     model="fake",
                     thinking="medium",
-                    preserve_thinking=preserve_thinking,
                 ),
             )
 

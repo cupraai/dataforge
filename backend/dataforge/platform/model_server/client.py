@@ -9,7 +9,6 @@ from functools import partial
 from typing import Any
 
 from dataforge.platform.model_server.settings import (
-    DEFAULT_PRESERVE_THINKING,
     DEFAULT_THINKING,
     assistant_message_text,
     build_sampling_extra_body,
@@ -129,7 +128,6 @@ class ModelSettings:
     app_settings: EffectiveSettings
     model: str | None = None
     thinking: str = DEFAULT_THINKING
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING
 
 
 def run_chat_completion(
@@ -156,7 +154,6 @@ def run_chat_completion(
             presence_penalty=profile.presence_penalty,
             extra_body=build_sampling_extra_body(
                 settings.thinking,
-                preserve_thinking=settings.preserve_thinking,
                 settings=app,
             ),
         )

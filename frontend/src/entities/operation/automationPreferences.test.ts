@@ -46,7 +46,6 @@ describe("loadAutomationSettings", () => {
     respondWith({
       auto_caption: {
         thinking: "off",
-        preserve_thinking: false,
         caption_audio: true,
       },
       set_captions: { caption: "A mountain lake." },
@@ -59,12 +58,10 @@ describe("loadAutomationSettings", () => {
       },
       verify_captions: {
         thinking: "low",
-        preserve_thinking: false,
         instruction: "Studio shots.",
       },
       edit_captions: {
         thinking: "xhigh",
-        preserve_thinking: false,
         instruction: "Rewrite in present tense.",
       },
       batch_rename: { stem: "shot", start_number: 7 },
@@ -83,7 +80,6 @@ describe("loadAutomationSettings", () => {
 
     expect(settings.auto_caption).toEqual({
       thinking: "off",
-      preserve_thinking: false,
       caption_audio: true,
     });
     expect(settings.set_captions).toEqual({ caption: "A mountain lake." });
@@ -91,7 +87,6 @@ describe("loadAutomationSettings", () => {
     expect(settings.verify_captions.instruction).toBe("Studio shots.");
     expect(settings.edit_captions).toEqual({
       thinking: "xhigh",
-      preserve_thinking: false,
       instruction: "Rewrite in present tense.",
     });
     expect(settings.batch_rename).toEqual({ stem: "shot", start_number: 7 });

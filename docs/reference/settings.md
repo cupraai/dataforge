@@ -70,7 +70,6 @@ Options inside the **Job sheet** are UI choices rather than environment variable
 | --- | --- | --- | --- |
 | **Format** | Set captions, Auto-caption | **Prose** | Writes **Prose** or **Ideogram 4** JSON captions (in Auto-caption, Ideogram 4 captions images only and turns **Caption audio** off) |
 | **Thinking** | Auto-caption, Verify captions, Edit captions | **Max** | Controls reasoning effort and selects the matching sampling profile; falls back to the model's strongest supported level |
-| **Preserve thinking** | Auto-caption, Verify captions, Edit captions | On | Preserves prior reasoning in multi-turn templates (unavailable when Thinking is **Off**; current jobs send single-turn prompts) |
 | **Caption audio** | Auto-caption | Off | Sends the first 15 s of video audio alongside keyframes |
 | **Instruction** | Verify captions, Edit captions | — | Optional dataset context for Verify captions; required rewrite instruction for Edit captions |
 | **Send media** | Edit captions | Off | Attaches downscaled image or video keyframes so edits can verify or add visual details |

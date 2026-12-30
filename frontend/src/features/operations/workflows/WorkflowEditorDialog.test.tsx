@@ -173,7 +173,6 @@ describe("WorkflowEditorDialog", () => {
           job_type: "auto_caption",
           settings: {
             thinking: "max",
-            preserve_thinking: true,
             caption_audio: false,
             caption_format: "text",
           },

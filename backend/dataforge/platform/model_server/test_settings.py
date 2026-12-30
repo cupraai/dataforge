@@ -9,7 +9,6 @@ import openai
 
 from dataforge.platform.model_server.settings import (
     CONNECT_TIMEOUT_SECONDS,
-    DEFAULT_PRESERVE_THINKING,
     DEFAULT_TIMEOUT_SECONDS,
     SamplingProfile,
     _profile,
@@ -182,7 +181,6 @@ class OpenAISettingsTests(unittest.TestCase):
                     extra["chat_template_kwargs"],
                     {
                         "enable_thinking": True,
-                        "preserve_thinking": DEFAULT_PRESERVE_THINKING,
                         "reasoning_effort": level,
                     },
                 )
@@ -193,19 +191,7 @@ class OpenAISettingsTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             extra = build_sampling_extra_body("on", settings=resolve_env_settings())
             self.assertNotIn("reasoning_effort", extra)
-            self.assertEqual(
-                extra["chat_template_kwargs"],
-                {"enable_thinking": True, "preserve_thinking": DEFAULT_PRESERVE_THINKING},
-            )
-
-    def test_thinking_carries_preserve_thinking_off(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            kwargs = build_sampling_extra_body(
-                "high", preserve_thinking=False, settings=resolve_env_settings()
-            )["chat_template_kwargs"]
-            assert isinstance(kwargs, dict)
-            self.assertIs(kwargs["preserve_thinking"], False)
-            self.assertEqual(kwargs["reasoning_effort"], "high")
+            self.assertEqual(extra["chat_template_kwargs"], {"enable_thinking": True})
 
     def test_create_openai_client_uses_resolved_settings(self) -> None:
         with (

@@ -158,7 +158,7 @@ Configure separate sampling profiles for **Thinking** and **Thinking off** under
 - `min_p` and `top_k` go in `extra_body`.
 - Repeat penalty is sent as `repeat_penalty` (`llama.cpp` spelling; omitted at `1.0`). Servers expecting `repetition_penalty` may ignore or reject non-default values.
 - **Thinking off** sends `chat_template_kwargs.enable_thinking=false` and appends an empty assistant prefill (`<think>\n\n</think>`) to suppress reasoning blocks.
-- **Thinking on / effort levels** send `enable_thinking=true` and `preserve_thinking` in `chat_template_kwargs`, plus `reasoning_effort` (`low`, `medium`, `high`, `xhigh`, etc.) at both top level and inside `chat_template_kwargs`. If `content` comes back empty, DataForge can fall back to `reasoning_content`.
+- **Thinking on / effort levels** send `enable_thinking=true` in `chat_template_kwargs`, plus `reasoning_effort` (`low`, `medium`, `high`, `xhigh`, etc.) at both top level and inside `chat_template_kwargs`. If `content` comes back empty, DataForge can fall back to `reasoning_content`.
 
 ### Thinking choices
 

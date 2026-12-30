@@ -1,6 +1,5 @@
 import { iconMessageSquareWarning } from "@/shared/icons";
 import {
-  DEFAULT_PRESERVE_THINKING,
   DEFAULT_THINKING,
   defineOperationMeta,
   jobStat,
@@ -31,7 +30,6 @@ export const verifyCaptionsDefinition = defineOperationMeta({
   },
   defaultRemembered: {
     thinking: DEFAULT_THINKING,
-    preserve_thinking: DEFAULT_PRESERVE_THINKING,
     instruction: "",
     sysprompt_placement: "off",
   },

@@ -51,7 +51,6 @@ export const MEDIA_KIND_SPLIT: TimingSplit = {
 };
 
 export const DEFAULT_THINKING: Thinking = "max";
-export const DEFAULT_PRESERVE_THINKING = true;
 export const NO_STEP_SETTINGS = "No settings";
 
 const SUMMARY_TEXT_LIMIT = 40;

@@ -60,7 +60,7 @@ from dataforge.platform.model_server.client import (
     strip_code_fences,
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
-from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.model_server.settings import DEFAULT_THINKING
 from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
@@ -458,7 +458,6 @@ def run_verify_captions_job(
     *,
     model: str | None = None,
     thinking: Thinking = DEFAULT_THINKING,
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     instruction: str = "",
     sysprompt_placement: SyspromptPlacement = "off",
     on_progress: ProgressCallback | None = None,
@@ -480,7 +479,6 @@ def run_verify_captions_job(
     with model_session(
         model,
         thinking=thinking,
-        preserve_thinking=preserve_thinking,
         on_thinking=on_thinking,
         app_settings=app_settings,
     ) as (
@@ -628,7 +626,6 @@ def _run_verify_captions(
     raw = run_verify_captions_job(
         scope.folder,
         thinking=settings.thinking,
-        preserve_thinking=settings.preserve_thinking,
         instruction=settings.instruction,
         sysprompt_placement=settings.sysprompt_placement,
         on_progress=ctx.on_progress,

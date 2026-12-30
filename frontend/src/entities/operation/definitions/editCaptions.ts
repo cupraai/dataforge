@@ -1,6 +1,5 @@
 import { iconPencilSparkles } from "@/shared/icons";
 import {
-  DEFAULT_PRESERVE_THINKING,
   DEFAULT_THINKING,
   defineOperationMeta,
   joinSummary,
@@ -32,7 +31,6 @@ export const editCaptionsDefinition = defineOperationMeta({
   },
   defaultRemembered: {
     thinking: DEFAULT_THINKING,
-    preserve_thinking: DEFAULT_PRESERVE_THINKING,
     instruction: "",
     vision: false,
     sysprompt_placement: "off",

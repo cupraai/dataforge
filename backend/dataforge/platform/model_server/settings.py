@@ -14,7 +14,6 @@ CONNECT_TIMEOUT_SECONDS = 10.0
 NEUTRAL_REPEAT_PENALTY = 1.0
 
 DEFAULT_THINKING = "max"
-DEFAULT_PRESERVE_THINKING = True
 
 
 @dataclass(frozen=True)
@@ -79,7 +78,6 @@ def get_sampling_profile(thinking: str, *, settings: EffectiveSettings) -> Sampl
 def build_sampling_extra_body(
     thinking: str,
     *,
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     settings: EffectiveSettings,
 ) -> dict[str, object]:
     profile = get_sampling_profile(thinking, settings=settings)
@@ -95,10 +93,7 @@ def build_sampling_extra_body(
         extra["chat_template_kwargs"] = {"enable_thinking": False}
     else:
         # Gemma 4's template thinks only when asked.
-        kwargs: dict[str, object] = {
-            "enable_thinking": True,
-            "preserve_thinking": preserve_thinking,
-        }
+        kwargs: dict[str, object] = {"enable_thinking": True}
         if thinking != "on":
             kwargs["reasoning_effort"] = thinking
             extra["reasoning_effort"] = thinking

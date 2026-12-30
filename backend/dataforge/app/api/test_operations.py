@@ -151,7 +151,6 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
         "auto-caption",
         {
             "thinking": "off",
-            "preserve_thinking": False,
             "caption_audio": True,
             "caption_format": "ideogram",
         },
@@ -177,7 +176,6 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
         {
             "instruction": "Studio product shots.",
             "thinking": "low",
-            "preserve_thinking": False,
             "sysprompt_placement": "after",
         },
     ),
@@ -185,7 +183,6 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
         "edit-captions",
         {
             "thinking": "low",
-            "preserve_thinking": False,
             "instruction": "Rewrite in present tense.",
             "vision": True,
             "sysprompt_placement": "before",
@@ -328,7 +325,6 @@ class JobStartEndpointTests(unittest.TestCase):
             wait_for_job(response.json()["id"])
 
         self.assertEqual(received["thinking"], "max")
-        self.assertIs(received["preserve_thinking"], True)
         self.assertIs(received["caption_audio"], False)
 
     def test_a_validator_refusal_becomes_a_400_with_its_reason(self) -> None:
@@ -508,7 +504,6 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
                     {
                         "instruction": "  Rewrite in present tense.  ",
                         "thinking": "low",
-                        "preserve_thinking": False,
                     },
                 )
 
@@ -520,7 +515,6 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
             self.assertEqual(model.call_count, 3)
             settings = model.call_args.kwargs["settings"]
             self.assertEqual(settings.thinking, "low")
-            self.assertFalse(settings.preserve_thinking)
             self.assertIn("# Edit to apply\nRewrite in present tense.", model.call_args.args[1])
             queue.assert_not_called()
             self.assertEqual(_stored_settings(root), preferences)

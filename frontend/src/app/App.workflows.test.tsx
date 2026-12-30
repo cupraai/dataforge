@@ -109,7 +109,6 @@ describe("App: workflows", () => {
     const user = userEvent.setup();
     const settings = {
       thinking: "max" as const,
-      preserve_thinking: true,
       caption_audio: false,
       caption_format: "text" as const,
     };

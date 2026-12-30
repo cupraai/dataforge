@@ -115,6 +115,10 @@ describe("ported native caption and rename forms", () => {
     renderNativeSheet("auto_caption");
     const dialog = screen.getByRole("dialog", { name: "Auto-caption" });
     expect(await within(dialog).findByRole("button", { name: "Run on 3 files" })).toBeEnabled();
+    expect(within(dialog).getByRole("radiogroup", { name: "Thinking" })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("switch", { name: /^Preserve thinking/ }),
+    ).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Drafts are used/)).toBeInTheDocument();
 
     // Switching to Ideogram 4 JSON disables Caption audio and requests a fresh server plan.
@@ -405,7 +409,6 @@ describe("ported native caption and rename forms", () => {
           job_type: "auto_caption",
           settings: {
             thinking: "max",
-            preserve_thinking: true,
             caption_audio: false,
             caption_format: "text",
           },

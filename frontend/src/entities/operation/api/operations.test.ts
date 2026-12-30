@@ -119,7 +119,6 @@ describe("generic operations API client", () => {
       "C:\\Photos",
       {
         thinking: "off",
-        preserve_thinking: false,
         instruction: "Make concise",
         vision: false,
         sysprompt_placement: "off",
@@ -134,7 +133,6 @@ describe("generic operations API client", () => {
       {
         settings: {
           thinking: "off",
-          preserve_thinking: false,
           instruction: "Make concise",
           vision: false,
           sysprompt_placement: "off",

@@ -124,7 +124,6 @@ describe("stepSummary", () => {
         job_type: "auto_caption",
         settings: {
           thinking: "xhigh",
-          preserve_thinking: true,
           caption_audio: true,
           caption_format: "text",
         },
@@ -136,7 +135,6 @@ describe("stepSummary", () => {
         job_type: "auto_caption",
         settings: {
           thinking: "none",
-          preserve_thinking: true,
           caption_audio: false,
           caption_format: "text",
         },
@@ -148,7 +146,6 @@ describe("stepSummary", () => {
         job_type: "auto_caption",
         settings: {
           thinking: "max",
-          preserve_thinking: true,
           caption_audio: true,
           caption_format: "ideogram",
         },
@@ -176,7 +173,6 @@ describe("stepSummary", () => {
       job_type: "auto_caption",
       settings: {
         thinking: "max",
-        preserve_thinking: true,
         caption_audio: false,
         caption_format: "text",
       },
@@ -225,7 +221,6 @@ describe("stepSummary", () => {
       job_type: "edit_captions",
       settings: {
         thinking: "off",
-        preserve_thinking: true,
         instruction: "Rewrite every caption in the present tense and drop camera jargon entirely.",
         vision: false,
         sysprompt_placement: "off",

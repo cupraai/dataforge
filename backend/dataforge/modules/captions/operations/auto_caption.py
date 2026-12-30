@@ -82,7 +82,7 @@ from dataforge.platform.model_server.client import (
     close_model_client,
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
-from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.model_server.settings import DEFAULT_THINKING
 from dataforge.platform.settings import EffectiveSettings
 
 
@@ -543,7 +543,6 @@ def run_auto_caption_job(
     *,
     model: str | None = None,
     thinking: str = DEFAULT_THINKING,
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     caption_audio: bool = False,
     caption_format: CaptionFormat = "text",
     on_progress: ProgressCallback | None = None,
@@ -564,7 +563,6 @@ def run_auto_caption_job(
     with model_session(
         model,
         thinking=thinking,
-        preserve_thinking=preserve_thinking,
         on_thinking=on_thinking,
         app_settings=app_settings,
     ) as (
@@ -748,7 +746,6 @@ def _run_auto_caption(
     raw = run_auto_caption_job(
         scope.folder,
         thinking=settings.thinking,
-        preserve_thinking=settings.preserve_thinking,
         caption_audio=settings.caption_audio,
         caption_format=settings.caption_format,
         on_progress=ctx.on_progress,

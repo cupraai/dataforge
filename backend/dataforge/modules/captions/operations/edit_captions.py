@@ -84,7 +84,7 @@ from dataforge.platform.model_server.client import (
     strip_code_fences,
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
-from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.model_server.settings import DEFAULT_THINKING
 from dataforge.platform.settings import EffectiveSettings
 from dataforge.platform.wire import Thinking
 
@@ -464,7 +464,6 @@ def preview_caption_edits(
     *,
     instruction: str = "",
     thinking: Thinking = DEFAULT_THINKING,
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     vision: bool = False,
     sysprompt_placement: SyspromptPlacement = "off",
     selected_paths: list[Path] | None = None,
@@ -482,7 +481,6 @@ def preview_caption_edits(
     with model_session(
         None,
         thinking=thinking,
-        preserve_thinking=preserve_thinking,
         on_thinking=on_thinking,
         app_settings=app_settings,
     ) as (
@@ -544,7 +542,6 @@ def run_edit_captions_job(
     backup: bool = True,
     model: str | None = None,
     thinking: Thinking = DEFAULT_THINKING,
-    preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     vision: bool = False,
     sysprompt_placement: SyspromptPlacement = "off",
     on_progress: ProgressCallback | None = None,
@@ -575,7 +572,6 @@ def run_edit_captions_job(
     with model_session(
         model,
         thinking=thinking,
-        preserve_thinking=preserve_thinking,
         on_thinking=on_thinking,
         app_settings=app_settings,
     ) as (
@@ -736,7 +732,6 @@ def sample_edit_captions(
         scope.folder,
         instruction=settings.instruction,
         thinking=settings.thinking,
-        preserve_thinking=settings.preserve_thinking,
         vision=settings.vision,
         sysprompt_placement=settings.sysprompt_placement,
         selected_paths=scope.files,
@@ -762,7 +757,6 @@ def _run_edit_captions(
         instruction=settings.instruction,
         backup=settings.backup,
         thinking=settings.thinking,
-        preserve_thinking=settings.preserve_thinking,
         vision=settings.vision,
         sysprompt_placement=settings.sysprompt_placement,
         on_progress=ctx.on_progress,

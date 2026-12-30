@@ -134,10 +134,6 @@ class FolderNoteResponse(BaseModel):
 
 class AutoCaptionJobSettings(BaseModel):
     thinking: Thinking = "max"
-    preserve_thinking: bool = Field(
-        default=True,
-        description="Keep earlier assistant reasoning in the rendered prompt.",
-    )
     caption_audio: bool = Field(
         default=False,
         description="Send each clip's audio track with its keyframes. Needs an omni model.",
@@ -242,10 +238,6 @@ class RestoreCaptionsPreviewResponse(BaseModel):
 
 class VerifyCaptionsJobSettings(BaseModel):
     thinking: Thinking = "max"
-    preserve_thinking: bool = Field(
-        default=True,
-        description="Keep earlier assistant reasoning in the rendered prompt.",
-    )
     instruction: str = ""
     sysprompt_placement: SyspromptPlacement = Field(
         default="off",
@@ -255,10 +247,6 @@ class VerifyCaptionsJobSettings(BaseModel):
 
 class EditCaptionsJobSettings(BaseModel):
     thinking: Thinking = "max"
-    preserve_thinking: bool = Field(
-        default=True,
-        description="Keep earlier assistant reasoning in the rendered prompt.",
-    )
     #: Unconstrained so an empty instruction is the job's own 400.
     instruction: str = ""
     vision: bool = Field(

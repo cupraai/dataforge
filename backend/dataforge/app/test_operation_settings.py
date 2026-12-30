@@ -131,10 +131,6 @@ class RememberJobSettingsTests(unittest.TestCase):
     def test_verify_defaults_match_auto_caption_and_saved_thinking_off_is_kept(self) -> None:
         defaults = get_automation_settings(folder_path=r"C:\Photos")
         self.assertEqual(defaults.verify_captions.thinking, defaults.auto_caption.thinking)
-        self.assertEqual(
-            defaults.verify_captions.preserve_thinking,
-            defaults.auto_caption.preserve_thinking,
-        )
 
         remember_job_settings(
             "verify_captions",

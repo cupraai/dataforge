@@ -35,12 +35,10 @@ export function AutoCaptionForm({
       />
       <ThinkingControls
         thinking={value.thinking}
-        preserveThinking={value.preserve_thinking}
         visionInfo={context.visionInfo}
         visionReady={context.visionReady}
         disabled={disabled}
         onChangeThinking={(thinking) => onChange({ thinking })}
-        onChangePreserve={(preserve_thinking) => onChange({ preserve_thinking })}
       />
       <Checkbox
         variant="switch"
