@@ -109,7 +109,7 @@
   }
 
   &__svc-name {
-    max-width: 12rem;
+    max-width: clamp(12rem, 20vw, 18rem);
     @include truncate;
   }
 

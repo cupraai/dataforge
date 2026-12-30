@@ -248,7 +248,9 @@ describe("JobSheet", () => {
     warningView.unmount();
 
     // Healthy vision status keeps the standard ready footer without warning styling.
-    installMockBackend();
+    installMockBackend({
+      visionServedModel: "huihui-ai/Huihui-Muse-Glimmer-1.5-30B-abliterated-GGUF",
+    });
     renderSheet({
       initialJob: "auto_caption",
       folderItems: [SUNSET, BEACH, WAVES],
@@ -256,7 +258,14 @@ describe("JobSheet", () => {
       selectedItems: [],
     });
     const readyDialog = screen.getByRole("dialog", { name: "Auto-caption" });
-    expect(await within(readyDialog).findByRole("status")).toHaveTextContent("qwen38 is ready");
+    expect(await within(readyDialog).findByRole("status")).toHaveTextContent(
+      "Huihui-Muse-Glimmer-1.5-30B-abliterated is ready",
+    );
+    expect(readyDialog.querySelector(".job-form__model-name")).toHaveTextContent(
+      "Huihui-Muse-Glimmer-1.5-30B-abliterated",
+    );
+    expect(within(readyDialog).queryByText(/huihui-ai\//)).toBeNull();
+    expect(within(readyDialog).queryByText(/-GGUF/)).toBeNull();
     expect(readyDialog.querySelector(".job-sheet__est")).toHaveTextContent("Ready for 3 files");
     expect(readyDialog.querySelector(".job-sheet__est-main")).not.toHaveClass(
       "job-sheet__est-main--warn",

@@ -44,6 +44,29 @@ describe("SettingsDialog sections", () => {
     expect(within(connection).getByRole("textbox", { name: "Model" })).toHaveValue("qwen38");
   });
 
+  it("keeps the full vision model id in the Model field and server picker", async () => {
+    const fullModelId = "huihui-ai/Huihui-Muse-Glimmer-1.5-30B-abliterated-GGUF";
+    const serve = backend.fetchMock.getMockImplementation()!;
+    backend.fetchMock.mockImplementation(async (input, init) =>
+      String(input) === "/api/settings/probe" && init?.method === "POST"
+        ? new Response(JSON.stringify({ reachable: true, detail: null, models: [fullModelId] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        : serve(input, init),
+    );
+
+    const user = await openSection("Vision model");
+    const connection = await screen.findByRole("region", { name: "Connection" });
+    expect(await within(connection).findByRole("textbox", { name: "Model" })).toHaveValue(
+      "Qwen/Qwen4-35B-A3B",
+    );
+
+    await user.click(within(connection).getByRole("button", { name: "Models on the server" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: fullModelId }));
+    expect(within(connection).getByRole("textbox", { name: "Model" })).toHaveValue(fullModelId);
+  });
+
   it("drops a test result once its address changes", async () => {
     const user = await openSection("Integrations");
     const comfy = await screen.findByRole("region", { name: "ComfyUI" });

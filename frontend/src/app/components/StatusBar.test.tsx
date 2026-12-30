@@ -120,6 +120,23 @@ describe("StatusBar", () => {
     );
   });
 
+  it("shows the shortened vision model name without namespace or GGUF suffix", async () => {
+    installMockBackend({
+      visionServedModel: "huihui-ai/Huihui-Muse-Glimmer-1.5-30B-abliterated-GGUF",
+      visionLoaded: true,
+    });
+    installFakeEventSource();
+
+    renderStatusBar();
+
+    const visionButton = await screen.findByRole("button", {
+      name: "Huihui-Muse-Glimmer-1.5-30B-abliterated",
+    });
+    expect(visionButton.querySelector(".status-bar__dot--ok")).toBeInTheDocument();
+    expect(screen.queryByText(/huihui-ai\//)).toBeNull();
+    expect(screen.queryByText(/-GGUF/)).toBeNull();
+  });
+
   it("shows Folder unavailable instead of 0 files and Empty folder when the folder is missing", () => {
     installMockBackend();
     installFakeEventSource();

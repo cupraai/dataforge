@@ -55,10 +55,17 @@ export async function fetchVisionLlmInfo(options?: { refresh?: boolean }): Promi
   return visionLlmInfoFromResponse(data);
 }
 
-/** A llama.cpp id may be the model's file path; the file name without `.gguf` reads better. */
+/** Shortens a path or `<org>/<repo>` model id for display, dropping trailing GGUF markers. */
 export function formatModelName(id: string): string {
-  if (!/\.gguf$/i.test(id)) return id;
-  return id.replace(/^.*[\\/]/, "").replace(/\.gguf$/i, "");
+  const trimmed = id.trim();
+  if (!trimmed) return "";
+  const withoutTrailingSlashes = trimmed.replace(/[\\/]+$/, "");
+  const leaf = withoutTrailingSlashes.replace(/^.*[\\/]/, "") || trimmed;
+  const colonIndex = leaf.indexOf(":");
+  const base = colonIndex >= 0 ? leaf.slice(0, colonIndex) : leaf;
+  const tag = colonIndex >= 0 ? leaf.slice(colonIndex) : "";
+  const shortenedBase = base.replace(/(?:[-_.]gguf)+$/i, "");
+  return shortenedBase ? `${shortenedBase}${tag}` : leaf;
 }
 
 export function visionModelLabel(info: VisionLlmInfo): string {
