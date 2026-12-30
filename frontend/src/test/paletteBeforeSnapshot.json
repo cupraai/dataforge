@@ -830,7 +830,7 @@
         "section": "settings",
         "label": "Settings: Server",
         "detail": "Vision model",
-        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold Concurrency Parallel requests Parallel video requests"
       },
       {
         "id": "cmd:settings:vision:sampling",
@@ -1776,7 +1776,7 @@
         "section": "settings",
         "label": "Settings: Server",
         "detail": "Vision model",
-        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold Concurrency Parallel requests Parallel video requests"
       },
       {
         "id": "cmd:settings:vision:sampling",
@@ -2085,7 +2085,7 @@
         "section": "settings",
         "label": "Settings: Server",
         "detail": "Vision model",
-        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold Concurrency Parallel requests Parallel video requests"
       },
       {
         "id": "cmd:settings:vision:sampling",
@@ -2694,7 +2694,7 @@
         "section": "settings",
         "label": "Settings: Server",
         "detail": "Vision model",
-        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold Concurrency Parallel requests Parallel video requests"
       },
       {
         "id": "cmd:settings:vision:sampling",
@@ -2944,7 +2944,7 @@
         "section": "settings",
         "label": "Settings: Server",
         "detail": "Vision model",
-        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold"
+        "keywords": "preferences options Vision model Connection Server URL API key Model Limits Max tokens Top-k Draft threshold Concurrency Parallel requests Parallel video requests"
       },
       {
         "id": "cmd:settings:vision:sampling",

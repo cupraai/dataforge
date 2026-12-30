@@ -43,6 +43,9 @@ class EffectiveSettings(BaseModel):
     vision_model: str = "Qwen/Qwen4-35B-A3B"
     vision_max_tokens: int = 16384
     vision_top_k: int = 20
+    # 0 = Auto: matches /props total_slots within the server's context budget.
+    vision_concurrency: int = 0
+    vision_video_concurrency: int = 0
     draft_caption_threshold: int = 256
     thinking_temperature: float = 1.0
     thinking_top_p: float = 0.95
@@ -184,6 +187,10 @@ _RULES: dict[str, _Rule] = {
     "vision_model": _Rule("Vision model", "OPENAI_MODEL", _model_id),
     "vision_max_tokens": _Rule("Max tokens", "OPENAI_MAX_TOKENS", _Range(1, 1_000_000)),
     "vision_top_k": _Rule("Top-k", "OPENAI_TOP_K", _Range(0, 100_000)),
+    "vision_concurrency": _Rule("Parallel requests", "OPENAI_CONCURRENCY", _Range(0, 32)),
+    "vision_video_concurrency": _Rule(
+        "Parallel video requests", "OPENAI_VIDEO_CONCURRENCY", _Range(0, 32)
+    ),
     "draft_caption_threshold": _Rule(
         "Draft caption threshold", "DRAFT_CAPTION_THRESHOLD", _Range(1, 100_000)
     ),

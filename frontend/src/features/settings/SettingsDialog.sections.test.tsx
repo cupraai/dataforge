@@ -94,6 +94,22 @@ describe("SettingsDialog sections", () => {
     expect(key).toHaveAccessibleDescription("Saved");
   });
 
+  it("saves parallel request limits under Vision model > Server > Concurrency", async () => {
+    const user = await openSection("Vision model");
+    const concurrency = await screen.findByRole("region", { name: "Concurrency" });
+    const parallel = within(concurrency).getByLabelText("Parallel requests");
+    const videoParallel = within(concurrency).getByLabelText("Parallel video requests");
+
+    expect(parallel).toHaveValue("0");
+    expect(videoParallel).toHaveValue("0");
+
+    await user.clear(parallel);
+    await user.type(parallel, "4{Enter}");
+    await waitFor(() => expect(backend.requestsTo("/api/settings", "PUT")).toHaveLength(1));
+    const [[, init]] = backend.requestsTo("/api/settings", "PUT");
+    expect(JSON.parse(init?.body as string)).toEqual({ vision_concurrency: 4 });
+  });
+
   it("clears each kind of remembered data and says so", async () => {
     touchRecentFolder("C:\\Photos\\Lakes");
     const user = await openSection("Data");

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import textwrap
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from dataforge.assets.changes import Changes
@@ -32,7 +32,6 @@ from dataforge.modules.captions.batch import (
     caption_result,
     caption_undo_journal,
     caption_verdict,
-    run_caption_job,
     vision_plan_problem,
 )
 from dataforge.modules.captions.constants import CAPTION_EDIT_PREVIEW_LIMIT
@@ -43,6 +42,7 @@ from dataforge.modules.captions.files import (
     CaptionConflictError,
     CaptionJournal,
     CaptionTarget,
+    ReferenceCaption,
     caption_targets,
     load_reference_caption,
     read_folder_captions,
@@ -61,12 +61,21 @@ from dataforge.modules.captions.messages import model_server_hint
 from dataforge.modules.captions.model_media import (
     FRAME_ERROR,
     MediaLoadError,
+    PreparedVisionMedia,
+    encode_first_attempt,
     keyframe_sentence,
     load_media_images,
     request_vision_text,
 )
 from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
 from dataforge.modules.captions.undo import undo_caption_writes
+from dataforge.modules.captions.vision_runner import (
+    SlotAcquirer,
+    VisionItem,
+    VisionWorkload,
+    always_acquired,
+    run_vision_job,
+)
 from dataforge.modules.captions.wire import (
     CaptionEditPreviewSample,
     EditCaptionsJobSettings,
@@ -75,13 +84,17 @@ from dataforge.modules.captions.wire import (
     SyspromptPlacement,
 )
 from dataforge.platform.model_server.client import (
+    CANCELLED,
     ModelOutcome,
     ModelSettings,
+    StreamAbort,
+    StreamGuard,
     call_with_retries,
     clean_model_text,
     close_model_client,
     run_chat_completion,
     strip_code_fences,
+    visible_stream_answer,
 )
 from dataforge.platform.model_server.served_model import ThinkingObserver, model_session
 from dataforge.platform.model_server.settings import DEFAULT_THINKING
@@ -113,6 +126,9 @@ MAX_VISION_EDIT_CHARS = 1500
 
 # Floor for "shorten to one sentence"; not ``DRAFT_CAPTION_THRESHOLD``.
 MIN_EDITED_CAPTION_CHARS = 40
+
+# Headroom above edit_rejection_reason's ceiling for stripped prefixes, quotes, or fences.
+EDIT_STREAM_ABORT_MARGIN = 128
 
 _QUOTE_PAIRS = (('"', '"'), ("'", "'"), ("“", "”"))
 
@@ -272,6 +288,30 @@ def clean_edited_caption(raw_text: str) -> str:
     return strip_wrapping_quotes(strip_code_fences(clean_model_text(raw_text))).strip()
 
 
+def edit_length_ceiling(original: str, *, vision: bool = False) -> float:
+    ceiling = len(original.strip()) * MAX_EDIT_LENGTH_RATIO
+    return max(ceiling, MAX_VISION_EDIT_CHARS) if vision else ceiling
+
+
+def edit_stream_guard(original: str, *, vision: bool = False) -> StreamGuard:
+    """Abort once the visible answer (past ``</think>``) is guaranteed to fail length checks."""
+    abort_limit = edit_length_ceiling(original, vision=vision) + EDIT_STREAM_ABORT_MARGIN
+
+    def guard(content: str, _reasoning: str) -> StreamAbort | None:
+        answer = visible_stream_answer(content)
+        if len(answer) <= abort_limit:
+            return None
+        # Collapsed whitespace is a strict lower bound for both prose and indent=2 JSON.
+        if len(" ".join(answer.split())) > abort_limit:
+            return StreamAbort(
+                reason="edited caption exceeded maximum length guardrail",
+                return_partial=True,
+            )
+        return None
+
+    return guard
+
+
 def edit_rejection_reason(original: str, edited: str, *, vision: bool = False) -> str | None:
     """``None`` when the reply is a valid edited caption."""
     edited = edited.strip()
@@ -279,10 +319,7 @@ def edit_rejection_reason(original: str, edited: str, *, vision: bool = False) -
         return "The model returned no text."
 
     reference = len(original.strip())
-    ceiling = reference * MAX_EDIT_LENGTH_RATIO
-    if vision:
-        ceiling = max(ceiling, MAX_VISION_EDIT_CHARS)
-    if len(edited) > ceiling:
+    if len(edited) > edit_length_ceiling(original, vision=vision):
         return "The model returned far more text than the caption it was given."
 
     if len(edited) < reference * MIN_EDIT_LENGTH_RATIO and len(edited) < MIN_EDITED_CAPTION_CHARS:
@@ -315,6 +352,9 @@ def edit_caption(
     media_kind: MediaKind = "image",
     attempt: int = 1,
     ideogram: bool = False,
+    prepared_b64: list[str] | None = None,
+    should_cancel: ShouldCancel | None = None,
+    stream_guard: StreamGuard | None = None,
 ) -> str | None:
     """Text-only unless ``frames`` is given."""
     if frames is not None:
@@ -328,6 +368,9 @@ def edit_caption(
             media_kind=media_kind,
             settings=settings,
             attempt=attempt,
+            prepared_b64=prepared_b64,
+            should_cancel=should_cancel,
+            stream_guard=stream_guard,
         )
 
     return run_chat_completion(
@@ -337,6 +380,134 @@ def edit_caption(
             {"role": "user", "content": build_edit_user_text(caption, ideogram=ideogram)},
         ],
         settings,
+        should_cancel=should_cancel,
+        stream_guard=stream_guard,
+    )
+
+
+@dataclass(frozen=True)
+class _PreparedEdit:
+    reference: ReferenceCaption
+    draft: str
+    media_kind: MediaKind
+    fields: dict[str, JsonString] | None
+    model_caption: str
+    media: PreparedVisionMedia | None
+
+
+def _prepare_edit(
+    media_path: Path,
+    *,
+    vision: bool,
+    settings: ModelSettings,
+    reference: ReferenceCaption | None = None,
+    reference_caption: str | None = None,
+) -> _PreparedEdit | tuple[str, str | None]:
+    if reference is not None:
+        resolved_ref = reference
+    elif reference_caption is not None:
+        resolved_ref = ReferenceCaption(reference_caption, "ok", None)
+    else:
+        resolved_ref = load_reference_caption(media_path)
+
+    if resolved_ref.status != "ok" or resolved_ref.text is None:
+        return resolved_ref.status, None
+
+    draft = resolved_ref.text
+    media_kind = media_kind_for(media_path)
+    fields = ideogram_prose_fields(draft) if is_ideogram_caption(draft) else None
+    if fields is not None:
+        model_caption = json.dumps(
+            {label: string.value for label, string in fields.items()},
+            ensure_ascii=False,
+            indent=2,
+        )
+    else:
+        model_caption = draft
+
+    media: PreparedVisionMedia | None = None
+    if vision:
+        loaded = load_media_images(media_path, settings=settings.app_settings)
+        if isinstance(loaded, MediaLoadError):
+            return loaded.status, loaded.message or "Could not read the media."
+        images_b64 = encode_first_attempt(
+            loaded, media_kind=media_kind, settings=settings.app_settings
+        )
+        if not images_b64:
+            return "read_error", "Could not encode the media for the model."
+        media = PreparedVisionMedia(frames=loaded, images_b64=images_b64)
+
+    return _PreparedEdit(
+        reference=resolved_ref,
+        draft=draft,
+        media_kind=media_kind,
+        fields=fields,
+        model_caption=model_caption,
+        media=media,
+    )
+
+
+def _infer_edit(
+    client,
+    media_path: Path,
+    system_prompts: dict[MediaKind, str],
+    prepared: _PreparedEdit,
+    *,
+    vision: bool,
+    settings: ModelSettings,
+    should_cancel: ShouldCancel | None = None,
+    ideogram_prompts: dict[MediaKind, str] | None = None,
+    acquire_slot: SlotAcquirer = always_acquired,
+    on_abandon=None,
+) -> ModelOutcome[str]:
+    fields = prepared.fields
+    prompts = (ideogram_prompts or system_prompts) if fields is not None else system_prompts
+    frames = prepared.media.frames if prepared.media is not None else None
+    prepared_b64 = prepared.media.images_b64 if prepared.media is not None else None
+    guard = edit_stream_guard(prepared.model_caption, vision=vision)
+
+    def attempt(number: int) -> ModelOutcome[str]:
+        with acquire_slot() as acquired:
+            if not acquired:
+                return ModelOutcome(status=CANCELLED)
+            raw = edit_caption(
+                client,
+                prompts[prepared.media_kind],
+                prepared.model_caption,
+                settings=settings,
+                frames=frames,
+                media_kind=prepared.media_kind,
+                attempt=number,
+                ideogram=fields is not None,
+                prepared_b64=prepared_b64,
+                should_cancel=should_cancel,
+                stream_guard=guard,
+            )
+        if raw is None:
+            return ModelOutcome(
+                status="api_error",
+                message="Model request failed or returned no content.",
+            )
+
+        if fields is not None:
+            return _ideogram_outcome(
+                prepared.draft, fields, prepared.model_caption, raw, vision=vision
+            )
+
+        edited = clean_edited_caption(raw)
+        reason = edit_rejection_reason(prepared.draft, edited, vision=vision)
+        if reason is not None:
+            return ModelOutcome(status=REJECTED, value=edited, message=reason)
+
+        return ModelOutcome(status="success", value=edited)
+
+    abandon = on_abandon if on_abandon is not None else lambda: close_model_client(client)
+    return call_with_retries(
+        attempt,
+        job_label="Edit captions",
+        media_name=media_path.name,
+        should_cancel=should_cancel,
+        on_abandon=abandon,
     )
 
 
@@ -352,63 +523,25 @@ def process_media(
     ideogram_prompts: dict[MediaKind, str] | None = None,
 ) -> tuple[str | None, str, str | None]:
     """An Ideogram caption is edited through its text fields, so its JSON stays as written."""
-    ref_caption = reference_caption
-    if ref_caption is None:
-        ref_caption, status, _revision = load_reference_caption(media_path)
-        if status != "ok" or ref_caption is None:
-            return None, status, None
+    prepared = _prepare_edit(
+        media_path,
+        vision=vision,
+        settings=settings,
+        reference_caption=reference_caption,
+    )
+    if not isinstance(prepared, _PreparedEdit):
+        status, message = prepared
+        return None, status, message
 
-    media_kind = media_kind_for(media_path)
-    fields = ideogram_prose_fields(ref_caption) if is_ideogram_caption(ref_caption) else None
-    if fields is not None:
-        model_caption = json.dumps(
-            {label: string.value for label, string in fields.items()},
-            ensure_ascii=False,
-            indent=2,
-        )
-        prompts = ideogram_prompts or system_prompts
-    else:
-        model_caption, prompts = ref_caption, system_prompts
-    frames: MediaFrames | None = None
-    if vision:
-        loaded = load_media_images(media_path, settings=settings.app_settings)
-        if isinstance(loaded, MediaLoadError):
-            return None, loaded.status, loaded.message or "Could not read the media."
-        frames = loaded
-
-    def attempt(number: int) -> ModelOutcome[str]:
-        raw = edit_caption(
-            client,
-            prompts[media_kind],
-            model_caption,
-            settings=settings,
-            frames=frames,
-            media_kind=media_kind,
-            attempt=number,
-            ideogram=fields is not None,
-        )
-        if raw is None:
-            return ModelOutcome(
-                status="api_error",
-                message="Model request failed or returned no content.",
-            )
-
-        if fields is not None:
-            return _ideogram_outcome(ref_caption, fields, model_caption, raw, vision=vision)
-
-        edited = clean_edited_caption(raw)
-        reason = edit_rejection_reason(ref_caption, edited, vision=vision)
-        if reason is not None:
-            return ModelOutcome(status=REJECTED, value=edited, message=reason)
-
-        return ModelOutcome(status="success", value=edited)
-
-    outcome = call_with_retries(
-        attempt,
-        job_label="Edit captions",
-        media_name=media_path.name,
+    outcome = _infer_edit(
+        client,
+        media_path,
+        system_prompts,
+        prepared,
+        vision=vision,
+        settings=settings,
         should_cancel=should_cancel,
-        on_abandon=lambda: close_model_client(client),
+        ideogram_prompts=ideogram_prompts,
     )
     return outcome.value, outcome.status, outcome.message
 
@@ -558,6 +691,26 @@ def run_edit_captions_job(
         folder, instruction, vision=vision, sysprompt_placement=sysprompt_placement
     )
     media_files = filter_media_list(list_edit_captions_media(folder), selected_paths)
+    targets = caption_targets(media_files)
+    stems = {stem_key_for_name(target.primary.name) for target in targets}
+    folder_captions = read_folder_captions(folder, stems, normalized=True)
+
+    def vision_item(target: CaptionTarget) -> VisionItem[CaptionTarget]:
+        read = folder_captions.get(stem_key_for_name(target.primary.name), NO_CAPTION_FILE)
+        ideogram_flag = (
+            read.status == "text" and read.text is not None and is_ideogram_caption(read.text)
+        )
+        workload: VisionWorkload = media_kind_for(target.primary) if vision else "text"
+        media_rank = 0 if workload != "video" else 1
+        return VisionItem(
+            item=target,
+            media_path=target.primary,
+            workload=workload,
+            group_key=(media_rank, 1 if ideogram_flag else 0),
+            shared_with=tuple(target.shared_with),
+        )
+
+    vision_items = [vision_item(target) for target in targets]
 
     backup_dir = ensure_backup_dir(folder) if backup else None
 
@@ -579,43 +732,49 @@ def run_edit_captions_job(
         settings,
     ):
 
-        def process(target: CaptionTarget) -> FileOutcome:
-            media_path = target.primary
-            # The write is refused if the caption changes meanwhile.
-            reference = load_reference_caption(media_path)
-            draft = reference.text
-            if draft is None:
-                return FileOutcome.counted(reference.status)
-            edited, status, message = process_media(
+        def prepare(target: CaptionTarget) -> _PreparedEdit | FileOutcome:
+            prepared = _prepare_edit(target.primary, vision=vision, settings=settings)
+            if isinstance(prepared, _PreparedEdit):
+                return prepared
+            status, message = prepared
+            return FileOutcome.counted(status, message)
+
+        def infer(
+            target: CaptionTarget,
+            prepared: _PreparedEdit,
+            phase_settings: ModelSettings,
+            acquire_slot: SlotAcquirer,
+            cancel: ShouldCancel | None,
+            abandon,
+        ) -> tuple[str | None, FileOutcome | None]:
+            outcome = _infer_edit(
                 client,
-                media_path,
+                target.primary,
                 system_prompts,
+                prepared,
                 vision=vision,
-                settings=settings,
-                should_cancel=should_cancel,
-                reference_caption=draft,
+                settings=phase_settings,
+                should_cancel=cancel,
                 ideogram_prompts=ideogram_prompts,
+                acquire_slot=acquire_slot,
+                on_abandon=abandon,
             )
-
-            if status == "cancelled":
-                return FileOutcome.cancelled()
-
-            if status != "success" or edited is None:
-                return FileOutcome.counted(status, message)
-
-            if edited.strip() == draft.strip():
-                return FileOutcome.counted(
+            if outcome.status == "cancelled":
+                return None, FileOutcome.cancelled()
+            if outcome.status != "success" or outcome.value is None:
+                return None, FileOutcome.counted(outcome.status, outcome.message)
+            if outcome.value.strip() == prepared.draft.strip():
+                return None, FileOutcome.counted(
                     UNCHANGED, message="The edit did not change this caption"
                 )
+            return outcome.value, None
 
-            if should_cancel and should_cancel():
-                return FileOutcome.cancelled()
-
+        def commit(target: CaptionTarget, prepared: _PreparedEdit, edited: str) -> FileOutcome:
             try:
                 save_caption_undoably(
-                    media_path,
+                    target.primary,
                     edited,
-                    base_revision=reference.revision,
+                    base_revision=prepared.reference.revision,
                     before_write=backup_before_write if backup_dir is not None else None,
                     journal=journal,
                     changes=changes,
@@ -629,15 +788,18 @@ def run_edit_captions_job(
 
             return FileOutcome.counted("success", description=_log_text(edited))
 
-        return run_caption_job(
+        return run_vision_job(
             folder,
-            media_files,
-            stats=_initial_job_stats(len(media_files)),
-            process=process,
+            vision_items,
+            stats=_initial_job_stats(len(vision_items)),
+            prepare=prepare,
+            infer=infer,
+            commit=commit,
+            settings=settings,
+            client=client,
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
-            claims=changes.claims,
         )
 
 
@@ -792,6 +954,7 @@ EDIT_CAPTIONS_OPERATION: Operation[EditCaptionsRunSettings] = Operation(
     undo=undo_caption_writes,
     undo_kind="undo",
     needs="vision",
+    slot="vision",
     instruction_files=_edit_instruction_files,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="edit-captions",

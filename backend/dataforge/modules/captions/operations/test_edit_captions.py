@@ -18,6 +18,7 @@ from dataforge.modules.captions.operations.edit_captions import (
     clean_edited_caption,
     edit_caption,
     edit_rejection_reason,
+    edit_stream_guard,
     run_edit_captions_job,
     strip_wrapping_quotes,
     validate_edit_captions_folder,
@@ -736,6 +737,69 @@ class EditCaptionsIdeogramTests(unittest.TestCase):
         self.assertEqual(job.status, "failed")
         self.assertIsNotNone(job.error)
         self.assertIn("db-custom-qwen", job.error or "")
+
+    def test_edit_stream_guard_aborts_runaway_answer_but_ignores_long_thinking(self) -> None:
+        guard = edit_stream_guard(ORIGINAL, vision=False)
+
+        # Inline <think> longer than the ceiling must never abort before </think>.
+        self.assertIsNone(guard("<think>" + ("reasoning " * 500), ""))
+        # Valid short answer after long thinking must not abort.
+        self.assertIsNone(guard("<think>" + ("reasoning " * 500) + "</think>" + EDITED, ""))
+        # Visible answer far past 4x + margin aborts and returns partial text for REJECTED.
+        abort = guard(" ".join(f"word{i}" for i in range(120)), "")
+        self.assertIsNotNone(abort)
+        assert abort is not None
+        self.assertTrue(abort.return_partial)
+
+    def test_edit_stream_guard_aborts_live_stream_and_marks_file_rejected(self) -> None:
+        from types import SimpleNamespace
+
+        chunks_read = 0
+        closed = False
+
+        class _RunawayStream:
+            def __iter__(self):
+                nonlocal chunks_read
+                for index in range(100):
+                    chunks_read += 1
+                    yield SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                delta=SimpleNamespace(
+                                    content=f"extra detail sentence {index} ",
+                                    reasoning_content=None,
+                                ),
+                                finish_reason=None,
+                            )
+                        ]
+                    )
+
+            def close(self) -> None:
+                nonlocal closed
+                closed = True
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **_kwargs: _RunawayStream())
+            ),
+            close=lambda: None,
+        )
+        with (
+            TempMediaFolder() as root,
+            patch(
+                "dataforge.platform.model_server.client.create_openai_client",
+                return_value=client,
+            ),
+        ):
+            media = _captioned(root, "photo.png")
+            result = _run(root, backup=False)
+
+            self.assertEqual(result["stats"]["rejected"], 1)
+            self.assertEqual(_caption_text(media), ORIGINAL)
+
+        self.assertTrue(closed)
+        # 3 attempts each aborting well before 100 chunks.
+        self.assertLess(chunks_read, 90)
 
 
 if __name__ == "__main__":

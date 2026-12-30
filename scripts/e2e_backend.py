@@ -58,15 +58,59 @@ class ModelHandler(BaseHTTPRequestHandler):
     """The vision model's half of the round trip, recorded so the test can inspect the prompt."""
 
     workspace: Path
+    record_lock: threading.Lock
+
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's spelling
+        if self.path.startswith("/v1/models"):
+            body = json.dumps(
+                {
+                    "object": "list",
+                    "data": [{"id": "e2e-stand-in", "object": "model", "owned_by": "e2e"}],
+                }
+            ).encode("utf-8")
+            self._send_json(body)
+            return
+        if self.path.startswith("/props"):
+            body = json.dumps(
+                {
+                    "total_slots": 4,
+                    "default_generation_settings": {"n_ctx": 32768},
+                    "chat_template": "{% for m in messages %}{{ m.content }}{% endfor %}",
+                }
+            ).encode("utf-8")
+            self._send_json(body)
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's spelling
         length = int(self.headers.get("Content-Length", "0"))
         payload = json.loads(self.rfile.read(length) or b"{}")
         self._record(payload)
 
+        if payload.get("stream"):
+            midpoint = len(CAPTION) // 2
+            chunks = (
+                {"choices": [{"delta": {"content": CAPTION[:midpoint]}, "finish_reason": None}]},
+                {"choices": [{"delta": {"content": CAPTION[midpoint:]}, "finish_reason": "stop"}]},
+            )
+            sse = (
+                "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(sse)))
+            self.end_headers()
+            self.wfile.write(sse)
+            return
+
         body = json.dumps(
             {"choices": [{"message": {"content": CAPTION}, "finish_reason": "stop"}]}
         ).encode("utf-8")
+        self._send_json(body)
+
+    def _send_json(self, body: bytes) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -78,9 +122,10 @@ class ModelHandler(BaseHTTPRequestHandler):
 
     def _record(self, payload: dict[str, object]) -> None:
         log = self.workspace / REQUEST_LOG
-        recorded = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else []
-        recorded.append(payload)
-        log.write_text(json.dumps(recorded), encoding="utf-8")
+        with self.record_lock:
+            recorded = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else []
+            recorded.append(payload)
+            log.write_text(json.dumps(recorded), encoding="utf-8")
 
 
 class UnavailableHandler(BaseHTTPRequestHandler):
@@ -109,7 +154,11 @@ def isolate_environment(workspace: Path, run_dir: Path) -> None:
         if name.startswith(APP_ENV_PREFIXES) and name not in RUN_ENV:
             del os.environ[name]
 
-    model = type("BoundModelHandler", (ModelHandler,), {"workspace": workspace})
+    model = type(
+        "BoundModelHandler",
+        (ModelHandler,),
+        {"workspace": workspace, "record_lock": threading.Lock()},
+    )
     os.environ["OPENAI_API_BASE_URL"] = f"{serve(model)}/v1"
     os.environ["OPENAI_MODEL"] = "e2e-stand-in"
     unavailable = serve(UnavailableHandler)

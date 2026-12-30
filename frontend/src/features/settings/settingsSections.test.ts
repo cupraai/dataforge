@@ -29,5 +29,9 @@ describe("findSettings", () => {
       section: "vision",
       page: "server",
     });
+    expect(found("continuous batching")).toEqual([
+      "Parallel requests (Server)",
+      "Parallel video requests (Server)",
+    ]);
   });
 });

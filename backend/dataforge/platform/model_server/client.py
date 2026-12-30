@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -27,6 +28,24 @@ CANCEL_POLL_SECONDS = 0.1
 
 # Prefill so hybrid Qwen models skip thinking.
 INSTRUCT_THINK_PREFILL = "<think>\n\n</think>"
+
+# Conservative verbatim-loop thresholds: impossible in valid captions, 32-frame video
+# reasoning, or 12-element Ideogram JSON, while stopping runaway cycles well before 16k tokens.
+LOOP_CHECK_INTERVAL_CHARS = 256
+LOOP_WINDOW_CHARS = 4096
+LOOP_SHORT_MAX_PERIOD = 31
+LOOP_SHORT_MIN_COPIES = 12
+LOOP_SHORT_MIN_CHARS = 256
+LOOP_LONG_MAX_PERIOD = 512
+LOOP_LONG_MIN_COPIES = 8
+
+_CONTEXT_OVERFLOW_MARKERS = (
+    "exceeds the available context size",
+    "exceeds the context",
+    "context length",
+    "maximum context",
+    "n_ctx",
+)
 
 SUCCESS = "success"
 API_ERROR = "api_error"
@@ -100,6 +119,83 @@ def describe_exception(exc: BaseException) -> str:
     return " <- ".join(parts)
 
 
+def is_context_overflow_error(exc: BaseException) -> bool:
+    """True when the server rejected the request with HTTP 400 due to context exhaustion."""
+    current: BaseException | None = exc
+    hops = 0
+    while current is not None and hops < 4:
+        if _field(current, "status_code") == 400:
+            body = _field(current, "body")
+            haystack = f"{current} {body or ''}".lower()
+            if any(marker in haystack for marker in _CONTEXT_OVERFLOW_MARKERS):
+                return True
+        current = current.__cause__ or current.__context__
+        hops += 1
+    return False
+
+
+def visible_stream_answer(content: str) -> str:
+    """Visible answer text so far, excluding any inline ``<think>...</think>`` block."""
+    if "</think>" in content:
+        return content.split("</think>")[-1]
+    if "<think>" in content:
+        return ""
+    return content
+
+
+def detect_verbatim_loop(text: str) -> int | None:
+    """Return the repeating period when ``text`` ends in a pathological verbatim cycle.
+
+    Requires >= 12 copies covering >= 256 chars for short periods (1-31 chars), or >= 8
+    identical back-to-back copies for longer periods (32-512 chars).
+    """
+    tail = text[-LOOP_WINDOW_CHARS:]
+    length = len(tail)
+    if length < LOOP_SHORT_MIN_CHARS:
+        return None
+
+    last_char = tail[-1]
+    max_period = min(LOOP_LONG_MAX_PERIOD, length // LOOP_LONG_MIN_COPIES)
+    for period in range(1, max_period + 1):
+        if tail[length - 1 - period] != last_char:
+            continue
+        if period <= LOOP_SHORT_MAX_PERIOD:
+            copies = max(LOOP_SHORT_MIN_COPIES, math.ceil(LOOP_SHORT_MIN_CHARS / period))
+        else:
+            copies = LOOP_LONG_MIN_COPIES
+        span = period * copies
+        if span > length:
+            continue
+        start = length - span
+        if tail[start] != tail[start + period]:
+            continue
+        if tail[start : length - period] == tail[start + period : length]:
+            return period
+    return None
+
+
+@dataclass(frozen=True)
+class StreamAbort:
+    """Why a streaming completion was stopped early."""
+
+    reason: str
+    #: Return accumulated text to the caller (for its own rejection check) instead of ``None``.
+    return_partial: bool = False
+
+
+type StreamGuard = Callable[[str, str], StreamAbort | None]
+
+
+def _close_stream(stream: object) -> None:
+    close = getattr(stream, "close", None)
+    if close is None:
+        return
+    try:
+        close()
+    except Exception as exc:
+        logger.debug("Closing the model stream failed: %s", exc)
+
+
 def describe_empty_completion(response: object) -> str:
     choices = _field(response, "choices")
     if not isinstance(choices, list) or not choices:
@@ -128,12 +224,169 @@ class ModelSettings:
     app_settings: EffectiveSettings
     model: str | None = None
     thinking: str = DEFAULT_THINKING
+    total_slots: int | None = None
+    n_ctx: int | None = None
+    on_context_overflow: Callable[[], None] | None = None
+
+
+def _extract_non_streaming(
+    response: object, *, resolved_model: str, thinking_off: bool
+) -> str | None:
+    choices = _field(response, "choices")
+    choices = choices if isinstance(choices, list) else []
+    raw = (
+        assistant_message_text(
+            _field(choices[0], "message"),
+            allow_reasoning_fallback=thinking_off,
+        )
+        if choices
+        else ""
+    )
+    if not raw:
+        logger.error(
+            "Model request to %s returned no usable text (%s)",
+            resolved_model,
+            describe_empty_completion(response),
+        )
+        return None
+    return raw
+
+
+def _consume_stream(
+    stream: Iterable[Any],
+    *,
+    resolved_model: str,
+    thinking_off: bool,
+    should_cancel: Callable[[], bool] | None,
+    stream_guard: StreamGuard | None,
+) -> str | None:
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    content_len = 0
+    reasoning_len = 0
+    checked_content = 0
+    checked_reasoning = 0
+    finish_reason: object = None
+    usage: object = None
+
+    def joined(parts: list[str]) -> str:
+        if len(parts) > 1:
+            combined = "".join(parts)
+            parts[:] = [combined]
+            return combined
+        return parts[0] if parts else ""
+
+    try:
+        for chunk in stream:
+            if should_cancel and should_cancel():
+                return None
+
+            chunk_usage = _field(chunk, "usage")
+            if chunk_usage is not None:
+                usage = chunk_usage
+
+            choices = _field(chunk, "choices")
+            if not isinstance(choices, list) or not choices:
+                continue
+            choice = choices[0]
+            chunk_finish = _field(choice, "finish_reason")
+            if chunk_finish is not None:
+                finish_reason = chunk_finish
+
+            delta = _field(choice, "delta")
+            if delta is None:
+                continue
+
+            content_piece = _field(delta, "content")
+            if isinstance(content_piece, str) and content_piece:
+                content_parts.append(content_piece)
+                content_len += len(content_piece)
+
+            reasoning_piece = _field(delta, "reasoning_content")
+            if isinstance(reasoning_piece, str) and reasoning_piece:
+                reasoning_parts.append(reasoning_piece)
+                reasoning_len += len(reasoning_piece)
+
+            if content_len - checked_content >= LOOP_CHECK_INTERVAL_CHARS:
+                checked_content = content_len
+                period = detect_verbatim_loop(joined(content_parts))
+                if period is not None:
+                    logger.warning(
+                        "Model request to %s aborted on a repetitive content loop "
+                        "(period=%s, chars=%s)",
+                        resolved_model,
+                        period,
+                        content_len,
+                    )
+                    return None
+
+            if reasoning_len - checked_reasoning >= LOOP_CHECK_INTERVAL_CHARS:
+                checked_reasoning = reasoning_len
+                period = detect_verbatim_loop(joined(reasoning_parts))
+                if period is not None:
+                    logger.warning(
+                        "Model request to %s aborted on a repetitive reasoning loop "
+                        "(period=%s, chars=%s)",
+                        resolved_model,
+                        period,
+                        reasoning_len,
+                    )
+                    return None
+
+            if stream_guard is not None and isinstance(content_piece, str) and content_piece:
+                content_so_far = joined(content_parts)
+                reasoning_so_far = joined(reasoning_parts)
+                abort = stream_guard(content_so_far, reasoning_so_far)
+                if abort is not None:
+                    logger.info(
+                        "Model request to %s stopped early (%s, chars=%s)",
+                        resolved_model,
+                        abort.reason,
+                        content_len,
+                    )
+                    return content_so_far if abort.return_partial else None
+    finally:
+        _close_stream(stream)
+
+    if should_cancel and should_cancel():
+        return None
+
+    content = joined(content_parts)
+    reasoning = joined(reasoning_parts)
+    if finish_reason == "length":
+        for label, text in (("content", content), ("reasoning", reasoning)):
+            period = detect_verbatim_loop(text)
+            if period is not None:
+                logger.warning(
+                    "Model request to %s ended in a repetitive %s loop (period=%s, chars=%s)",
+                    resolved_model,
+                    label,
+                    period,
+                    len(text),
+                )
+                return None
+
+    synthetic = {
+        "choices": [
+            {
+                "finish_reason": finish_reason,
+                "message": {"content": content, "reasoning_content": reasoning},
+            }
+        ],
+        "usage": usage,
+    }
+    return _extract_non_streaming(
+        synthetic, resolved_model=resolved_model, thinking_off=thinking_off
+    )
 
 
 def run_chat_completion(
     client,
     messages: list[dict],
     settings: ModelSettings,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    stream_guard: StreamGuard | None = None,
 ) -> str | None:
     thinking_off = settings.thinking == "off"
     app = settings.app_settings
@@ -152,34 +405,30 @@ def run_chat_completion(
             temperature=profile.temperature,
             top_p=profile.top_p,
             presence_penalty=profile.presence_penalty,
+            stream=True,
             extra_body=build_sampling_extra_body(
                 settings.thinking,
                 settings=app,
             ),
         )
+        if _field(response, "choices") is not None:
+            return _extract_non_streaming(
+                response, resolved_model=resolved_model, thinking_off=thinking_off
+            )
+        return _consume_stream(
+            response,
+            resolved_model=resolved_model,
+            thinking_off=thinking_off,
+            should_cancel=should_cancel,
+            stream_guard=stream_guard,
+        )
     except Exception as exc:
+        if should_cancel and should_cancel():
+            return None
+        if is_context_overflow_error(exc) and settings.on_context_overflow is not None:
+            settings.on_context_overflow()
         logger.error("Model request to %s failed: %s", resolved_model, describe_exception(exc))
         return None
-
-    choices = _field(response, "choices")
-    choices = choices if isinstance(choices, list) else []
-    raw = (
-        assistant_message_text(
-            _field(choices[0], "message"),
-            allow_reasoning_fallback=thinking_off,
-        )
-        if choices
-        else ""
-    )
-    if not raw:
-        logger.error(
-            "Model request to %s returned no usable text (%s)",
-            resolved_model,
-            describe_empty_completion(response),
-        )
-        return None
-
-    return raw
 
 
 @dataclass(frozen=True)

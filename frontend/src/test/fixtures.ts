@@ -273,6 +273,8 @@ export function appSettings(overrides: Partial<AppSettingsResponse> = {}): AppSe
     vision_model: fromDefault("Qwen/Qwen4-35B-A3B"),
     vision_max_tokens: number(16384, 1),
     vision_top_k: number(20, 0),
+    vision_concurrency: number(0, 0, 32),
+    vision_video_concurrency: number(0, 0, 32),
     draft_caption_threshold: number(256, 1),
     thinking_temperature: number(1, 0, 2),
     thinking_top_p: number(0.95, 0.01, 1),

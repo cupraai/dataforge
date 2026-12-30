@@ -77,6 +77,16 @@ export const SETTING_FIELDS: Record<AppSettingKey, SettingField> = {
   vision_model: { label: "Model", kind: "text" },
   vision_max_tokens: { label: "Max tokens", kind: "integer", step: 256 },
   vision_top_k: { label: "Top-k", kind: "integer" },
+  vision_concurrency: {
+    label: "Parallel requests",
+    kind: "integer",
+    keywords: "concurrency slots batching continuous parallel",
+  },
+  vision_video_concurrency: {
+    label: "Parallel video requests",
+    kind: "integer",
+    keywords: "video concurrency slots batching continuous parallel",
+  },
   draft_caption_threshold: {
     label: "Draft threshold",
     kind: "integer",

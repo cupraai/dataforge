@@ -36,7 +36,8 @@ class ServedModel:
     only when the server did not answer at all, which no job could get past. ``loaded`` is
     false when no model is currently resident (offline, error, empty list, or unloaded entry).
     ``timed_out`` separates slow/busy timeouts from hard connection refusals; ``error_detail``
-    carries the raw transport failure for transition logging.
+    carries the raw transport failure for transition logging. ``total_slots`` and ``n_ctx``
+    record llama.cpp ``/props`` concurrency and context capacity when reported.
     """
 
     model: str | None = None
@@ -46,6 +47,8 @@ class ServedModel:
     loaded: bool = True
     timed_out: bool = False
     error_detail: str | None = field(default=None, compare=False)
+    total_slots: int | None = None
+    n_ctx: int | None = None
 
 
 def _server_root(base_url: object) -> str:
@@ -78,7 +81,20 @@ def _listing_problem(exc: Exception) -> str:
     return "The server's model list could not be read"
 
 
-def _chat_template(client: Any, model: str, *, router: bool) -> str | None:
+@dataclass(frozen=True)
+class _ServerProps:
+    chat_template: str | None = None
+    total_slots: int | None = None
+    n_ctx: int | None = None
+
+
+def _positive_int(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return None
+    return value
+
+
+def _server_props(client: Any, model: str, *, router: bool) -> _ServerProps:
     response = client.get(
         f"{_server_root(client.base_url)}/props",
         cast_to=httpx.Response,
@@ -86,9 +102,16 @@ def _chat_template(client: Any, model: str, *, router: bool) -> str | None:
     )
     content = getattr(response, "content", None)
     if isinstance(content, (bytes, bytearray)) and len(content) > MAX_PROPS_BYTES:
-        return None
-    template = response.json().get("chat_template")
-    return template if isinstance(template, str) and template.strip() else None
+        return _ServerProps()
+    data = response.json()
+    if not isinstance(data, dict):
+        return _ServerProps()
+    raw_template = data.get("chat_template")
+    template = raw_template if isinstance(raw_template, str) and raw_template.strip() else None
+    total_slots = _positive_int(data.get("total_slots"))
+    gen = data.get("default_generation_settings")
+    n_ctx = _positive_int(gen.get("n_ctx")) if isinstance(gen, dict) else None
+    return _ServerProps(chat_template=template, total_slots=total_slots, n_ctx=n_ctx)
 
 
 def _error_detail(exc: Exception) -> str:
@@ -145,22 +168,30 @@ def read_served_model(
     if cached_template is not None and cached_template[0] == model:
         return ServedModel(model, cached_template[1])
     try:
-        template = _chat_template(client, model, router=_router_state(entries[model]) is not None)
+        props = _server_props(client, model, router=_router_state(entries[model]) is not None)
     except Exception as exc:
-        logger.debug("Could not read the chat template of %s: %s", model, exc)
+        logger.debug("Could not read /props for %s: %s", model, exc)
         return ServedModel(model)
-    return ServedModel(model, template_thinking(template) if template else None)
+    return ServedModel(
+        model,
+        template_thinking(props.chat_template) if props.chat_template else None,
+        total_slots=props.total_slots,
+        n_ctx=props.n_ctx,
+    )
 
 
-def resolve_thinking(client: Any, thinking: str, *, model: str) -> str:
-    """What a job sends: ``thinking``, or the template's strongest choice if it lacks that one."""
-    served = read_served_model(client, model)
+def _thinking_for_served(served: ServedModel, thinking: str) -> str:
     if served.thinking is None:
         return thinking
     resolved = supported_thinking(thinking, served.thinking)
     if resolved != thinking:
         logger.info("%s does not offer %s thinking; sending %s", served.model, thinking, resolved)
     return resolved
+
+
+def resolve_thinking(client: Any, thinking: str, *, model: str) -> str:
+    """What a job sends: ``thinking``, or the template's strongest choice if it lacks that one."""
+    return _thinking_for_served(read_served_model(client, model), thinking)
 
 
 type ThinkingObserver = Callable[[str], None]
@@ -177,7 +208,8 @@ def model_session(
     """A job's client, and the settings each of its requests sends."""
     resolved_model = model if model is not None else get_openai_model(app_settings)
     with model_client(app_settings) as client:
-        resolved = resolve_thinking(client, thinking, model=resolved_model)
+        served = read_served_model(client, resolved_model)
+        resolved = _thinking_for_served(served, thinking)
         if on_thinking is not None:
             on_thinking(resolved)
         yield (
@@ -186,5 +218,7 @@ def model_session(
                 app_settings=app_settings,
                 model=resolved_model,
                 thinking=resolved,
+                total_slots=served.total_slots,
+                n_ctx=served.n_ctx,
             ),
         )

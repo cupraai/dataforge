@@ -10,7 +10,9 @@ from dataforge.platform.model_server.chat_template import template_thinking
 from dataforge.platform.model_server.served_model import (
     MAX_PROPS_BYTES,
     ServedModel,
-    _chat_template,
+    _server_props,
+    _ServerProps,
+    model_session,
     read_served_model,
     resolve_thinking,
 )
@@ -36,6 +38,7 @@ def _client(
     models: list[dict],
     *,
     template: str | None = LEVELED,
+    props_extra: dict[str, object] | None = None,
     seen: list[httpx.Request] | None = None,
 ) -> OpenAI:
     def handle(request: httpx.Request) -> httpx.Response:
@@ -43,8 +46,13 @@ def _client(
             seen.append(request)
         if request.url.path == "/v1/models":
             return httpx.Response(200, json={"object": "list", "data": models})
-        if request.url.path == "/props" and template is not None:
-            return httpx.Response(200, json={"chat_template": template})
+        if request.url.path == "/props" and (template is not None or props_extra is not None):
+            payload: dict[str, object] = {}
+            if template is not None:
+                payload["chat_template"] = template
+            if props_extra:
+                payload.update(props_extra)
+            return httpx.Response(200, json=payload)
         return httpx.Response(404, json={"error": "not found"})
 
     return OpenAI(
@@ -276,7 +284,50 @@ class ResolveThinkingTests(unittest.TestCase):
         fake_client = Mock(base_url="http://127.0.0.1:8080/v1")
         fake_client.get.return_value = response
 
-        self.assertIsNone(_chat_template(fake_client, "demo", router=False))
+        self.assertEqual(_server_props(fake_client, "demo", router=False), _ServerProps())
+
+    def test_props_reads_total_slots_and_n_ctx(self) -> None:
+        client = _client(
+            [_model("qwen")],
+            props_extra={"total_slots": 4, "default_generation_settings": {"n_ctx": 65536}},
+        )
+
+        served = read_served_model(client, "qwen")
+
+        self.assertEqual(served.total_slots, 4)
+        self.assertEqual(served.n_ctx, 65536)
+
+    def test_props_ignores_non_positive_or_bool_slot_and_context_values(self) -> None:
+        client = _client(
+            [_model("qwen")],
+            props_extra={"total_slots": True, "default_generation_settings": {"n_ctx": 0}},
+        )
+
+        served = read_served_model(client, "qwen")
+
+        self.assertIsNone(served.total_slots)
+        self.assertIsNone(served.n_ctx)
+
+    def test_model_session_carries_props_into_model_settings(self) -> None:
+        from unittest.mock import patch
+
+        from dataforge.platform.settings import resolve_env_settings
+
+        client = _client(
+            [_model("m")],
+            props_extra={"total_slots": 4, "default_generation_settings": {"n_ctx": 32768}},
+        )
+        with patch(
+            "dataforge.platform.model_server.client.create_openai_client",
+            return_value=client,
+        ):
+            with model_session("m", thinking="max", app_settings=resolve_env_settings()) as (
+                _scoped,
+                settings,
+            ):
+                self.assertEqual(settings.thinking, "xhigh")
+                self.assertEqual(settings.total_slots, 4)
+                self.assertEqual(settings.n_ctx, 32768)
 
 
 if __name__ == "__main__":

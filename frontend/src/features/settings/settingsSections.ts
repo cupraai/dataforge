@@ -140,6 +140,11 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
             hint: "Max tokens caps each reply. Auto-caption expands captions up to the draft threshold and keeps longer ones.",
             rows: [["vision_max_tokens", "vision_top_k", "draft_caption_threshold"]],
           },
+          {
+            title: "Concurrency",
+            hint: "Parallel requests sent to the vision server during caption jobs. 0 picks automatically from the server's slots and context budget, keeping multi-frame videos conservative.",
+            rows: [["vision_concurrency", "vision_video_concurrency"]],
+          },
         ],
       },
       {

@@ -68,10 +68,13 @@ All settings below live in **Settings > Vision model > Server**, except `OPENAI_
 | `OPENAI_MODEL` | `Qwen/Qwen4-35B-A3B` | `1`–`200` chars | Model ID sent in requests |
 | `OPENAI_MAX_TOKENS` | `16384` | `1`–`1,000,000` | Maximum completion tokens (includes reasoning tokens when counted by the server) |
 | `OPENAI_TOP_K` | `20` | `0`–`100,000` | Server-specific top-k sampling (shared across thinking profiles) |
+| `OPENAI_CONCURRENCY` | `0` (Auto) | `0`–`32` | Parallel requests for text-only edits and still images (`0` detects server slots and context) |
+| `OPENAI_VIDEO_CONCURRENCY` | `0` (Auto) | `0`–`32` | Parallel requests for video clips (`0` keeps concurrency within the server's context budget) |
 | `DRAFT_CAPTION_THRESHOLD` | `256` | `1`–`100,000` | Character threshold for **Auto-caption** draft expansion |
 | `OPENAI_TIMEOUT` | `600` (env only) | Positive seconds | Per-request response timeout (invalid values fall back to `600`) |
 
-- **Retries.** Every vision request makes up to **3 attempts** with a 10-second connect timeout. On retry, JPEG encoding steps down slightly (`85` → `84` → `83`) so servers like `llama.cpp` do not serve a cached identical failure.
+- **Parallel requests and continuous batching.** Dense models are memory-bandwidth bound at batch size 1; sending 2–4 concurrent requests against a `llama-server` with multiple slots (`-np 4`, the default) and sufficient `-c` multiplies aggregate throughput with zero quality change. At `0` (**Auto**), DataForge reads `total_slots` and `n_ctx` from `/props` (falling back to `1` on servers without `/props`), automatically caps multi-frame video concurrency so clips fit in context, groups items by system prompt to keep prefix caches warm, prefetches media decoding ahead of inference, and steps down automatically if the server ever reports context exhaustion (`HTTP 400`). Keep `f16` KV cache if you want zero quantization drift on fine details and bounding boxes.
+- **Streaming and retries.** Vision requests stream over SSE so cancellation, extreme verbatim repetition loops, and **Edit captions** replies already past its length ceiling abort early instead of burning `OPENAI_MAX_TOKENS`. Every vision request makes up to **3 attempts** with a 10-second connect timeout. On retry, JPEG encoding steps down slightly (`85` → `84` → `83`) so servers like `llama.cpp` do not serve a cached identical failure.
 - **Active jobs.** Changing Settings does not alter a job already running; finish or cancel it first.
 
 ### Draft threshold

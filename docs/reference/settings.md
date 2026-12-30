@@ -38,7 +38,7 @@ For `.env` configuration, precedence rules, server ports, and Windows hardware s
 
 | Page | Controls | Deep reference |
 | --- | --- | --- |
-| **Vision model > Server** | API URL, API key, Model ID, Max tokens, Top-k, Draft caption threshold, **Test connection** | [Vision model settings](../integrations/vision-models.md#vision-model-settings) |
+| **Vision model > Server** | API URL, API key, Model ID, Max tokens, Top-k, Draft caption threshold, Parallel requests, Parallel video requests, **Test connection** | [Vision model settings](../integrations/vision-models.md#vision-model-settings) |
 | **Vision model > Sampling** | Separate Temperature, Top-p, Min-p, Presence penalty, and Repeat penalty profiles for **Thinking** and **Thinking off** | [Sampling and thinking](../integrations/vision-models.md#sampling-and-thinking) |
 | **Vision model > Media input** | Image pixel budget, Video keyframes/s, Max keyframes, Short-clip and Long-clip frame pixel budgets | [Media input budgets](../integrations/vision-models.md#media-input-budgets) |
 

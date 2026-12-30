@@ -53,7 +53,7 @@ Seven CPU-intensive jobs share a global concurrency pool across all folders (`ma
 
 - **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates**
 
-Additional heavy jobs wait as **Queued** and start in order. Lightweight and network-bound jobs (captioning, linting, renaming, stripping metadata) never wait behind CPU-heavy jobs. ComfyUI jobs, Studio renders, and Generative fill share a separate ComfyUI execution queue.
+Additional heavy jobs wait as **Queued** and start in order. Lightweight jobs (linting, renaming, stripping metadata) never wait behind CPU-heavy jobs. Vision LLM jobs (**Auto-caption**, **Edit captions**, and **Verify captions**) share a single vision queue across folders so each job can saturate the vision server's parallel slots without oversubscribing it; ComfyUI jobs, Studio renders, and Generative fill share a separate ComfyUI execution queue.
 
 ### After a run
 

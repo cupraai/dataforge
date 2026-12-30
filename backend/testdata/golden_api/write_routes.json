@@ -2852,6 +2852,14 @@
           "source": "default",
           "value": "http://127.0.0.1:8888/v1"
         },
+        "vision_concurrency": {
+          "fallback": 0,
+          "fallback_source": "default",
+          "maximum": 32,
+          "minimum": 0,
+          "source": "default",
+          "value": 0
+        },
         "vision_max_tokens": {
           "fallback": 16384,
           "fallback_source": "default",
@@ -2873,6 +2881,14 @@
           "minimum": 0,
           "source": "default",
           "value": 20
+        },
+        "vision_video_concurrency": {
+          "fallback": 0,
+          "fallback_source": "default",
+          "maximum": 32,
+          "minimum": 0,
+          "source": "default",
+          "value": 0
         }
       },
       "status": 200

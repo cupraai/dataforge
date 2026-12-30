@@ -22,6 +22,8 @@ from dataforge.platform.model_server.settings import (
     get_openai_timeout,
     get_sampling_profile,
     get_top_k,
+    get_vision_concurrency,
+    get_vision_video_concurrency,
 )
 from dataforge.platform.settings import NO_API_KEY, SETTING_DEFAULTS, resolve_env_settings
 
@@ -42,6 +44,8 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_openai_model(resolve_env_settings()), DEFAULT_OPENAI_MODEL)
             self.assertEqual(get_max_tokens(resolve_env_settings()), DEFAULT_MAX_TOKENS)
             self.assertEqual(get_top_k(resolve_env_settings()), DEFAULT_TOP_K)
+            self.assertEqual(get_vision_concurrency(resolve_env_settings()), 0)
+            self.assertEqual(get_vision_video_concurrency(resolve_env_settings()), 0)
             self.assertEqual(
                 get_sampling_profile("high", settings=resolve_env_settings()), THINKING_DEFAULTS
             )
@@ -77,6 +81,8 @@ class OpenAISettingsTests(unittest.TestCase):
                 "OPENAI_THINKING_REPEAT_PENALTY": "1.05",
                 "OPENAI_INSTRUCT_REPEAT_PENALTY": "1.15",
                 "OPENAI_TOP_K": "40",
+                "OPENAI_CONCURRENCY": "4",
+                "OPENAI_VIDEO_CONCURRENCY": "2",
                 "OPENAI_TIMEOUT": "120",
             },
             clear=True,
@@ -88,6 +94,8 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_openai_model(resolve_env_settings()), "my-vision-model")
             self.assertEqual(get_max_tokens(resolve_env_settings()), 2048)
             self.assertEqual(get_top_k(resolve_env_settings()), 40)
+            self.assertEqual(get_vision_concurrency(resolve_env_settings()), 4)
+            self.assertEqual(get_vision_video_concurrency(resolve_env_settings()), 2)
             self.assertEqual(get_openai_timeout(), 120.0)
             self.assertEqual(
                 get_sampling_profile("medium", settings=resolve_env_settings()),
@@ -129,6 +137,8 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_openai_model(resolve_env_settings()), DEFAULT_OPENAI_MODEL)
             self.assertEqual(get_max_tokens(resolve_env_settings()), DEFAULT_MAX_TOKENS)
             self.assertEqual(get_top_k(resolve_env_settings()), DEFAULT_TOP_K)
+            self.assertEqual(get_vision_concurrency(resolve_env_settings()), 0)
+            self.assertEqual(get_vision_video_concurrency(resolve_env_settings()), 0)
             self.assertEqual(
                 get_sampling_profile("medium", settings=resolve_env_settings()).temperature,
                 THINKING_DEFAULTS.temperature,

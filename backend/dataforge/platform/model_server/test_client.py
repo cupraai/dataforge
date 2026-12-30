@@ -21,14 +21,18 @@ from dataforge.platform.model_server.client import (
     SUCCESS,
     ModelOutcome,
     ModelSettings,
+    StreamAbort,
     call_with_retries,
     clean_model_text,
     close_model_client,
     describe_empty_completion,
     describe_exception,
+    detect_verbatim_loop,
+    is_context_overflow_error,
     model_client,
     run_chat_completion,
     strip_code_fences,
+    visible_stream_answer,
 )
 from dataforge.platform.settings import SETTING_DEFAULTS, resolve_env_settings
 from testing_fixtures import (
@@ -629,3 +633,220 @@ class CleanModelTextTests(unittest.TestCase):
 
     def test_strips_a_chat_template_marker(self) -> None:
         self.assertEqual(clean_model_text("a red hatchback<|im_end|>"), "a red hatchback")
+
+
+class StreamingAndGuardsTests(unittest.TestCase):
+    MESSAGES: ClassVar[list[dict]] = [
+        {"role": "system", "content": "Caption."},
+        {"role": "user", "content": "Go."},
+    ]
+
+    def test_streaming_assembles_chunks_and_passes_stream_true(self) -> None:
+        client = FakeChatClient(
+            chunks=[
+                (None, "First check the scene. "),
+                ("A red ", "Then write cleanly."),
+                ("hatchback.", None),
+            ]
+        )
+
+        reply = run_chat_completion(
+            client,
+            self.MESSAGES,
+            ModelSettings(thinking="low", app_settings=resolve_env_settings()),
+        )
+
+        self.assertEqual(reply, "A red hatchback.")
+        self.assertTrue(client.last["stream"])
+
+    def test_detect_verbatim_loop_catches_short_and_long_cycles(self) -> None:
+        self.assertEqual(detect_verbatim_loop("." * 260), 1)
+        self.assertEqual(detect_verbatim_loop(", " * 130), 2)
+        phrase = "The subject walks toward the left edge of the frame. "
+        self.assertIsNone(detect_verbatim_loop(phrase * 7))
+        self.assertEqual(detect_verbatim_loop(phrase * 8), len(phrase))
+
+    def test_detect_verbatim_loop_allows_32_frame_video_reasoning_and_ideogram_json(self) -> None:
+        video_reasoning = "\n".join(
+            f"<{index * 0.5:.1f} seconds> A person in a dark coat walks steadily across the "
+            "wet pavement while streetlights reflect on the ground."
+            for index in range(32)
+        )
+        ideogram_json = (
+            '{"high_level_description":"A busy street corner.",'
+            '"compositional_deconstruction":{"background":"Wet asphalt street.",'
+            '"elements":['
+            + ",".join(
+                f'{{"type":"obj","bbox":[{i * 40},{i * 30},{i * 40 + 80},{i * 30 + 90}],'
+                f'"desc":"Wooden chair number {i} facing the table with a matte finish."}}'
+                for i in range(12)
+            )
+            + "]}}"
+        )
+
+        self.assertIsNone(detect_verbatim_loop(video_reasoning))
+        self.assertIsNone(detect_verbatim_loop(ideogram_json))
+
+    def test_visible_stream_answer_hides_inline_thinking_until_closed(self) -> None:
+        self.assertEqual(visible_stream_answer("<think>examining frame 1"), "")
+        self.assertEqual(
+            visible_stream_answer("<think>done</think>Final caption."), "Final caption."
+        )
+        self.assertEqual(visible_stream_answer("Plain caption."), "Plain caption.")
+
+    def test_stream_aborts_early_on_verbatim_loop_and_closes_stream(self) -> None:
+        phrase = "The subject turns left across the room with steady steps. "
+        chunks_sent = 0
+        stream_closed = False
+
+        class _LoopStream:
+            def __iter__(self):
+                nonlocal chunks_sent
+                for _ in range(50):
+                    chunks_sent += 1
+                    yield SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                delta=SimpleNamespace(content=phrase, reasoning_content=None),
+                                finish_reason=None,
+                            )
+                        ]
+                    )
+
+            def close(self) -> None:
+                nonlocal stream_closed
+                stream_closed = True
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **_kwargs: _LoopStream())
+            )
+        )
+
+        with self.assertLogs("dataforge.platform.model_server.client", level="WARNING"):
+            reply = run_chat_completion(
+                client,
+                self.MESSAGES,
+                ModelSettings(app_settings=resolve_env_settings()),
+            )
+
+        self.assertIsNone(reply)
+        self.assertTrue(stream_closed)
+        self.assertLess(chunks_sent, 20)
+
+    def test_stream_guard_can_return_partial_and_close_stream(self) -> None:
+        yielded = 0
+        closed = False
+
+        class _LongStream:
+            def __iter__(self):
+                nonlocal yielded
+                for _ in range(40):
+                    yielded += 1
+                    yield SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                delta=SimpleNamespace(content="word " * 10, reasoning_content=None),
+                                finish_reason=None,
+                            )
+                        ]
+                    )
+
+            def close(self) -> None:
+                nonlocal closed
+                closed = True
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **_kwargs: _LongStream())
+            )
+        )
+
+        def guard(content: str, _reasoning: str) -> StreamAbort | None:
+            if len(content) > 120:
+                return StreamAbort(reason="too long", return_partial=True)
+            return None
+
+        reply = run_chat_completion(
+            client,
+            self.MESSAGES,
+            ModelSettings(app_settings=resolve_env_settings()),
+            stream_guard=guard,
+        )
+
+        self.assertIsNotNone(reply)
+        assert reply is not None
+        self.assertGreater(len(reply), 120)
+        self.assertTrue(closed)
+        self.assertLess(yielded, 10)
+
+    def test_cancel_mid_stream_stops_iteration_and_closes_stream(self) -> None:
+        yielded = 0
+        closed = False
+        cancelled = False
+
+        class _SlowStream:
+            def __iter__(self):
+                nonlocal yielded, cancelled
+                for index in range(20):
+                    yielded += 1
+                    if index == 2:
+                        cancelled = True
+                    yield SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                delta=SimpleNamespace(content="tok ", reasoning_content=None),
+                                finish_reason=None,
+                            )
+                        ]
+                    )
+
+            def close(self) -> None:
+                nonlocal closed
+                closed = True
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **_kwargs: _SlowStream())
+            )
+        )
+
+        reply = run_chat_completion(
+            client,
+            self.MESSAGES,
+            ModelSettings(app_settings=resolve_env_settings()),
+            should_cancel=lambda: cancelled,
+        )
+
+        self.assertIsNone(reply)
+        self.assertTrue(closed)
+        self.assertLessEqual(yielded, 4)
+
+    def test_context_overflow_detection_and_callback(self) -> None:
+        class _BadRequest(Exception):
+            status_code: ClassVar[int] = 400
+            body: ClassVar[dict] = {
+                "error": {"message": "request (24000 tokens) exceeds the available context size"}
+            }
+
+        class _ServerError(Exception):
+            status_code: ClassVar[int] = 500
+            body: ClassVar[dict] = {"error": {"message": "exceeds the available context size"}}
+
+        self.assertTrue(is_context_overflow_error(_BadRequest("bad request")))
+        self.assertFalse(is_context_overflow_error(_ServerError("server error")))
+
+        overflows = []
+        client = FakeChatClient(raises=_BadRequest("bad request"))
+        with self.assertLogs("dataforge.platform.model_server.client", level="ERROR"):
+            reply = run_chat_completion(
+                client,
+                self.MESSAGES,
+                ModelSettings(
+                    app_settings=resolve_env_settings(),
+                    on_context_overflow=lambda: overflows.append(1),
+                ),
+            )
+
+        self.assertIsNone(reply)
+        self.assertEqual(overflows, [1])

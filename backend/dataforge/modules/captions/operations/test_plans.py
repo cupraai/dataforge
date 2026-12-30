@@ -466,7 +466,7 @@ class CaptionOperationContractTests(unittest.TestCase):
                 self.assertEqual(op.undo_kind, undo_kind)
                 self.assertEqual(op.undo is not None, undo_kind == "undo")
                 self.assertEqual(op.needs, needs)
-                self.assertIsNone(op.slot)
+                self.assertEqual(op.slot, "vision" if needs == "vision" else None)
                 self.assertEqual(op.sample_mode, sample_mode)
                 self.assertIs(op.sample_response, sample_resp)
                 self.assertIsNotNone(op.step_settings)

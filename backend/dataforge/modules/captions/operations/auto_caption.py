@@ -29,7 +29,6 @@ from dataforge.modules.captions.batch import (
     caption_result,
     caption_undo_journal,
     caption_verdict,
-    run_caption_job,
     vision_plan_problem,
 )
 from dataforge.modules.captions.files import (
@@ -40,6 +39,7 @@ from dataforge.modules.captions.files import (
     CaptionJournal,
     CaptionTarget,
     ReferenceCaption,
+    caption_targets,
     load_reference_caption,
     read_folder_captions,
     reference_from_read,
@@ -58,6 +58,8 @@ from dataforge.modules.captions.ideogram import (
 from dataforge.modules.captions.model_audio import extract_audio_wav
 from dataforge.modules.captions.model_media import (
     MediaLoadError,
+    PreparedVisionMedia,
+    encode_first_attempt,
     keyframe_sentence,
     load_media_images,
     request_vision_text,
@@ -72,9 +74,16 @@ from dataforge.modules.captions.operations.ideogram_auto_caption import (
 )
 from dataforge.modules.captions.sysprompt import load_sysprompt
 from dataforge.modules.captions.undo import undo_caption_writes
+from dataforge.modules.captions.vision_runner import (
+    SlotAcquirer,
+    VisionItem,
+    always_acquired,
+    run_vision_job,
+)
 from dataforge.modules.captions.wire import AutoCaptionJobSettings, CaptionFormat
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.client import (
+    CANCELLED,
     ModelOutcome,
     ModelSettings,
     call_with_retries,
@@ -293,6 +302,8 @@ def complete_caption(
     settings: ModelSettings,
     audio_wav: bytes | None = None,
     attempt: int = 1,
+    prepared_b64: list[str] | None = None,
+    should_cancel: ShouldCancel | None = None,
 ) -> str | None:
     media_kind = media_kind_for(media_path)
     user_text = _build_user_text(
@@ -311,6 +322,8 @@ def complete_caption(
         settings=settings,
         audio_wav=audio_wav,
         attempt=attempt,
+        prepared_b64=prepared_b64,
+        should_cancel=should_cancel,
     )
 
 
@@ -365,6 +378,150 @@ def _ideogram_draft(reference: ReferenceCaption, media_kind: MediaKind) -> tuple
     return description, "ok"
 
 
+@dataclass(frozen=True)
+class _PreparedAutoCaption:
+    reference: ReferenceCaption
+    media_kind: MediaKind
+    ref_caption: str
+    keeps_json: bool
+    keep_description: bool
+    media: PreparedVisionMedia
+
+
+def _prepare_media(
+    media_path: Path,
+    *,
+    settings: ModelSettings,
+    caption_audio: bool,
+    caption_format: CaptionFormat,
+    reference: ReferenceCaption | None = None,
+) -> _PreparedAutoCaption | tuple[str, str | None]:
+    resolved_ref = reference or load_reference_caption(media_path)
+    media_kind = media_kind_for(media_path)
+    threshold = get_draft_caption_threshold(settings.app_settings)
+    ref_caption, status = _draft_caption(
+        resolved_ref, caption_format, media_kind=media_kind, threshold=threshold
+    )
+    if status != "ok" or ref_caption is None:
+        return status, None
+
+    ideogram = caption_format == "ideogram"
+    # In the Prose format an Ideogram caption keeps its JSON, with the prose as its description.
+    keeps_json = not ideogram and is_ideogram_caption(resolved_ref.text)
+    # Only an Ideogram 4 run gets here with a description long enough to keep.
+    keep_description = len(ref_caption) > threshold
+    frames = load_media_images(media_path, settings=settings.app_settings)
+    if isinstance(frames, MediaLoadError):
+        return frames.status, frames.message
+
+    images_b64 = encode_first_attempt(frames, media_kind=media_kind, settings=settings.app_settings)
+    if not images_b64:
+        return "read_error", "Could not encode media for the model"
+
+    # Decoded once so retries re-send the same bytes.
+    audio_wav = extract_audio_wav(media_path) if caption_audio and media_kind == "video" else None
+    audio_missing = caption_audio and media_kind == "video" and audio_wav is None
+    return _PreparedAutoCaption(
+        reference=resolved_ref,
+        media_kind=media_kind,
+        ref_caption=ref_caption,
+        keeps_json=keeps_json,
+        keep_description=keep_description,
+        media=PreparedVisionMedia(
+            frames=frames,
+            images_b64=images_b64,
+            audio_wav=audio_wav,
+            audio_missing=audio_missing,
+        ),
+    )
+
+
+def _infer_prepared(
+    client,
+    media_path: Path,
+    system_prompts: CaptionPrompts,
+    prepared: _PreparedAutoCaption,
+    *,
+    settings: ModelSettings,
+    caption_format: CaptionFormat,
+    should_cancel: ShouldCancel | None = None,
+    acquire_slot: SlotAcquirer = always_acquired,
+    on_abandon=None,
+) -> ModelOutcome[str]:
+    ideogram = caption_format == "ideogram"
+    threshold = get_draft_caption_threshold(settings.app_settings)
+    frames = prepared.media.frames
+    prepared_b64 = prepared.media.images_b64
+    audio_wav = prepared.media.audio_wav
+    ref_caption = prepared.ref_caption
+
+    def ideogram_attempt(number: int) -> ModelOutcome[str]:
+        with acquire_slot() as acquired:
+            if not acquired:
+                return ModelOutcome(status=CANCELLED)
+            raw_caption = request_vision_text(
+                client,
+                system_prompts.ideogram[bool(ref_caption)],
+                frames,
+                build_ideogram_user_text(ref_caption, aspect_ratio(*frames.images[0].size)),
+                media_kind="image",
+                settings=settings,
+                attempt=number,
+                prepared_b64=prepared_b64,
+                should_cancel=should_cancel,
+            )
+        if raw_caption is None:
+            return ModelOutcome(status="api_error")
+
+        generated = parse_ideogram_reply(clean_model_text(raw_caption))
+        if generated is None:
+            return ModelOutcome(
+                status=PARSE_ERROR,
+                message="The reply was not an Ideogram JSON caption with a description and a "
+                "background.",
+            )
+        # No length floor: the prompt asks for a description under 50 words.
+        caption = fill_ideogram_caption(
+            prepared.reference.text, generated, keep_description=prepared.keep_description
+        )
+        return ModelOutcome(status="success", value=caption)
+
+    def attempt(number: int) -> ModelOutcome[str]:
+        with acquire_slot() as acquired:
+            if not acquired:
+                return ModelOutcome(status=CANCELLED)
+            raw_caption = complete_caption(
+                client,
+                media_path,
+                system_prompts.for_caption(prepared.media_kind, has_draft=bool(ref_caption)),
+                ref_caption,
+                frames=frames,
+                settings=settings,
+                audio_wav=audio_wav,
+                attempt=number,
+                prepared_b64=prepared_b64,
+                should_cancel=should_cancel,
+            )
+        if raw_caption is None:
+            return ModelOutcome(status="api_error")
+
+        clean_text = clean_model_text(raw_caption)
+        if len(clean_text.strip()) <= threshold:
+            return ModelOutcome(status="too_short", value=clean_text)
+        if prepared.keeps_json:
+            clean_text = with_ideogram_description(prepared.reference.text, clean_text)
+        return ModelOutcome(status="success", value=clean_text)
+
+    abandon = on_abandon if on_abandon is not None else lambda: close_model_client(client)
+    return call_with_retries(
+        ideogram_attempt if ideogram else attempt,
+        job_label="Auto-caption",
+        media_name=media_path.name,
+        should_cancel=should_cancel,
+        on_abandon=abandon,
+    )
+
+
 def process_media(
     client,
     media_path: Path,
@@ -380,83 +537,27 @@ def process_media(
 
     The flag is True only for motion media missing audio on an audio run.
     """
-    reference = reference or load_reference_caption(media_path)
-    media_kind = media_kind_for(media_path)
-    threshold = get_draft_caption_threshold(settings.app_settings)
-    ref_caption, status = _draft_caption(
-        reference, caption_format, media_kind=media_kind, threshold=threshold
+    prepared = _prepare_media(
+        media_path,
+        settings=settings,
+        caption_audio=caption_audio,
+        caption_format=caption_format,
+        reference=reference,
     )
-    if status != "ok" or ref_caption is None:
-        return None, status, None, False
+    if not isinstance(prepared, _PreparedAutoCaption):
+        status, message = prepared
+        return None, status, message, False
 
-    ideogram = caption_format == "ideogram"
-    # In the Prose format an Ideogram caption keeps its JSON, with the prose as its description.
-    keeps_json = not ideogram and is_ideogram_caption(reference.text)
-    # Only an Ideogram 4 run gets here with a description long enough to keep.
-    keep_description = len(ref_caption) > threshold
-    frames = load_media_images(media_path, settings=settings.app_settings)
-    if isinstance(frames, MediaLoadError):
-        return None, frames.status, frames.message, False
-
-    # Decoded once so retries re-send the same bytes.
-    audio_wav = extract_audio_wav(media_path) if caption_audio and media_kind == "video" else None
-    audio_missing = caption_audio and media_kind == "video" and audio_wav is None
-
-    def ideogram_attempt(number: int) -> ModelOutcome[str]:
-        raw_caption = request_vision_text(
-            client,
-            system_prompts.ideogram[bool(ref_caption)],
-            frames,
-            build_ideogram_user_text(ref_caption, aspect_ratio(*frames.images[0].size)),
-            media_kind="image",
-            settings=settings,
-            attempt=number,
-        )
-        if raw_caption is None:
-            return ModelOutcome(status="api_error")
-
-        generated = parse_ideogram_reply(clean_model_text(raw_caption))
-        if generated is None:
-            return ModelOutcome(
-                status=PARSE_ERROR,
-                message="The reply was not an Ideogram JSON caption with a description and a "
-                "background.",
-            )
-        # No length floor: the prompt asks for a description under 50 words.
-        caption = fill_ideogram_caption(
-            reference.text, generated, keep_description=keep_description
-        )
-        return ModelOutcome(status="success", value=caption)
-
-    def attempt(number: int) -> ModelOutcome[str]:
-        raw_caption = complete_caption(
-            client,
-            media_path,
-            system_prompts.for_caption(media_kind, has_draft=bool(ref_caption)),
-            ref_caption,
-            frames=frames,
-            settings=settings,
-            audio_wav=audio_wav,
-            attempt=number,
-        )
-        if raw_caption is None:
-            return ModelOutcome(status="api_error")
-
-        clean_text = clean_model_text(raw_caption)
-        if len(clean_text.strip()) <= threshold:
-            return ModelOutcome(status="too_short", value=clean_text)
-        if keeps_json:
-            clean_text = with_ideogram_description(reference.text, clean_text)
-        return ModelOutcome(status="success", value=clean_text)
-
-    outcome = call_with_retries(
-        ideogram_attempt if ideogram else attempt,
-        job_label="Auto-caption",
-        media_name=media_path.name,
+    outcome = _infer_prepared(
+        client,
+        media_path,
+        system_prompts,
+        prepared,
+        settings=settings,
+        caption_format=caption_format,
         should_cancel=should_cancel,
-        on_abandon=lambda: close_model_client(client),
     )
-    return outcome.value, outcome.status, outcome.message, audio_missing
+    return outcome.value, outcome.status, outcome.message, prepared.media.audio_missing
 
 
 def validate_auto_caption_folder(folder: Path, *, caption_audio: bool = False) -> None:
@@ -538,6 +639,12 @@ def _caption_outcome(
     return FileOutcome.counted(status, message)
 
 
+def _with_audio_missing(outcome: FileOutcome, *, audio_missing: bool) -> FileOutcome:
+    if not audio_missing or outcome.status == "cancelled":
+        return outcome
+    return replace(outcome, stats={**outcome.stats, AUDIO_ERROR: 1})
+
+
 def run_auto_caption_job(
     folder: Path,
     *,
@@ -560,6 +667,31 @@ def run_auto_caption_job(
 
     system_prompts = build_system_prompts(folder, caption_audio=caption_audio, ideogram=ideogram)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
+    targets = caption_targets(media_files)
+    stems = {stem_key_for_name(target.primary.name) for target in targets}
+    folder_captions = read_folder_captions(folder, stems, normalized=True)
+    threshold = get_draft_caption_threshold(app_settings)
+
+    def vision_item(target: CaptionTarget) -> VisionItem[CaptionTarget]:
+        media_kind = media_kind_for(target.primary)
+        read = folder_captions.get(stem_key_for_name(target.primary.name), NO_CAPTION_FILE)
+        draft, _status = _draft_caption(
+            reference_from_read(read),
+            caption_format,
+            media_kind=media_kind,
+            threshold=threshold,
+        )
+        has_draft = bool(draft)
+        return VisionItem(
+            item=target,
+            media_path=target.primary,
+            workload=media_kind,
+            group_key=(0 if media_kind == "image" else 1, 0 if not has_draft else 1),
+            shared_with=tuple(target.shared_with),
+        )
+
+    vision_items = [vision_item(target) for target in targets]
+
     with model_session(
         model,
         thinking=thinking,
@@ -570,46 +702,76 @@ def run_auto_caption_job(
         settings,
     ):
 
-        def process(target: CaptionTarget) -> FileOutcome:
-            media_path = target.primary
-            # The write is refused if the caption changes meanwhile.
-            reference = load_reference_caption(media_path)
-            clean_text, status, message, audio_missing = process_media(
-                client,
-                media_path,
-                system_prompts,
+        def prepare(target: CaptionTarget) -> _PreparedAutoCaption | FileOutcome:
+            prepared = _prepare_media(
+                target.primary,
                 settings=settings,
                 caption_audio=caption_audio,
                 caption_format=caption_format,
-                should_cancel=should_cancel,
-                reference=reference,
             )
+            if isinstance(prepared, _PreparedAutoCaption):
+                return prepared
+            status, message = prepared
+            return FileOutcome.counted(status, message)
 
+        def infer(
+            target: CaptionTarget,
+            prepared: _PreparedAutoCaption,
+            phase_settings: ModelSettings,
+            acquire_slot: SlotAcquirer,
+            cancel: ShouldCancel | None,
+            abandon,
+        ) -> tuple[str | None, FileOutcome | None]:
+            outcome = _infer_prepared(
+                client,
+                target.primary,
+                system_prompts,
+                prepared,
+                settings=phase_settings,
+                caption_format=caption_format,
+                should_cancel=cancel,
+                acquire_slot=acquire_slot,
+                on_abandon=abandon,
+            )
+            if outcome.status == "cancelled":
+                return None, FileOutcome.cancelled()
+            if outcome.status != "success" or not outcome.value:
+                return None, _with_audio_missing(
+                    FileOutcome.counted(outcome.status, outcome.message),
+                    audio_missing=prepared.media.audio_missing,
+                )
+            return outcome.value, None
+
+        def commit(
+            target: CaptionTarget,
+            prepared: _PreparedAutoCaption,
+            clean_text: str,
+        ) -> FileOutcome:
             outcome = _caption_outcome(
-                media_path,
+                target.primary,
                 clean_text,
-                status,
-                message,
+                "success",
+                None,
                 should_cancel,
-                reference=reference,
+                reference=prepared.reference,
                 caption_format=caption_format,
                 journal=journal,
                 changes=changes,
             )
-            if not audio_missing or outcome.status == "cancelled":
-                return outcome
+            return _with_audio_missing(outcome, audio_missing=prepared.media.audio_missing)
 
-            return replace(outcome, stats={**outcome.stats, AUDIO_ERROR: 1})
-
-        return run_caption_job(
+        return run_vision_job(
             folder,
-            media_files,
-            stats=_initial_job_stats(len(media_files)),
-            process=process,
+            vision_items,
+            stats=_initial_job_stats(len(vision_items)),
+            prepare=prepare,
+            infer=infer,
+            commit=commit,
+            settings=settings,
+            client=client,
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
-            claims=changes.claims,
         )
 
 
@@ -772,6 +934,7 @@ AUTO_CAPTION_OPERATION: Operation[AutoCaptionJobSettings] = Operation(
     undo=undo_caption_writes,
     undo_kind="undo",
     needs="vision",
+    slot="vision",
     instruction_files=lambda _settings: frozenset({SYSPROMPT_FILENAME}),
     outcome_rules=OUTCOME_RULES,
     thread_prefix="auto-caption",

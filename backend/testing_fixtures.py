@@ -89,17 +89,56 @@ class FakeChatClient:
         *,
         reasoning_content: str | None = None,
         raises: Exception | None = None,
+        chunks: list[tuple[str | None, str | None]] | None = None,
     ) -> None:
+        import threading
+
+        self._lock = threading.Lock()
         self.requests: list[dict] = []
         self.closed = False
+        self._content = content
+        self._reasoning_content = reasoning_content
+        self._chunks = chunks
         self._message = SimpleNamespace(content=content, reasoning_content=reasoning_content)
         self._raises = raises
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
+    def _stream(self):
+        chunks = self._chunks
+        if chunks is None:
+            chunks = [(self._content, self._reasoning_content)]
+
+        class _FakeStream:
+            def __init__(self, items: list[tuple[str | None, str | None]]) -> None:
+                self._items = items
+                self.closed = False
+
+            def __iter__(self):
+                last_index = len(self._items) - 1
+                for index, (content_part, reasoning_part) in enumerate(self._items):
+                    if self.closed:
+                        break
+                    delta = SimpleNamespace(
+                        content=content_part,
+                        reasoning_content=reasoning_part,
+                    )
+                    finish = "stop" if index == last_index else None
+                    yield SimpleNamespace(
+                        choices=[SimpleNamespace(delta=delta, finish_reason=finish)]
+                    )
+
+            def close(self) -> None:
+                self.closed = True
+
+        return _FakeStream(chunks)
+
     def _create(self, **kwargs: object) -> object:
-        self.requests.append(kwargs)
+        with self._lock:
+            self.requests.append(kwargs)
         if self._raises is not None:
             raise self._raises
+        if kwargs.get("stream"):
+            return self._stream()
         return SimpleNamespace(choices=[SimpleNamespace(message=self._message)])
 
     def close(self) -> None:
@@ -107,7 +146,8 @@ class FakeChatClient:
 
     @property
     def last(self) -> dict:
-        return self.requests[-1]
+        with self._lock:
+            return self.requests[-1]
 
 
 def image_urls(messages: list[dict]) -> list[str]:

@@ -30,6 +30,8 @@ type AppSettingKey = Literal[
     "vision_model",
     "vision_max_tokens",
     "vision_top_k",
+    "vision_concurrency",
+    "vision_video_concurrency",
     "draft_caption_threshold",
     "thinking_temperature",
     "thinking_top_p",
@@ -97,6 +99,8 @@ class AppSettingsResponse(BaseModel):
     vision_model: TextSettingState
     vision_max_tokens: NumberSettingState
     vision_top_k: NumberSettingState
+    vision_concurrency: NumberSettingState
+    vision_video_concurrency: NumberSettingState
     draft_caption_threshold: NumberSettingState
     thinking_temperature: NumberSettingState
     thinking_top_p: NumberSettingState
@@ -135,6 +139,8 @@ class AppSettingsOverrides(_FiniteModel):
     vision_model: str | None = None
     vision_max_tokens: int | None = None
     vision_top_k: int | None = None
+    vision_concurrency: int | None = None
+    vision_video_concurrency: int | None = None
     draft_caption_threshold: int | None = None
     thinking_temperature: float | None = None
     thinking_top_p: float | None = None

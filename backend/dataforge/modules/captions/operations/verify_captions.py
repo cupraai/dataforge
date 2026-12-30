@@ -21,7 +21,7 @@ from dataforge.engine.operation import (
     build_plan,
 )
 from dataforge.engine.outcome import OutcomeRules
-from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.engine.wire import OperationPlan
 from dataforge.modules.captions.batch import (
@@ -45,13 +45,22 @@ from dataforge.modules.captions.ideogram import ideogram_outline, is_ideogram_ca
 from dataforge.modules.captions.messages import model_server_hint
 from dataforge.modules.captions.model_media import (
     MediaLoadError,
+    PreparedVisionMedia,
+    encode_first_attempt,
     keyframe_sentence,
     load_media_images,
     request_vision_text,
 )
 from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.modules.captions.vision_runner import (
+    SlotAcquirer,
+    VisionItem,
+    always_acquired,
+    run_vision_job,
+)
 from dataforge.modules.captions.wire import SyspromptPlacement, VerifyCaptionsJobSettings
 from dataforge.platform.model_server.client import (
+    CANCELLED,
     ModelOutcome,
     ModelSettings,
     call_with_retries,
@@ -359,6 +368,8 @@ def verify_caption(
     frames: MediaFrames,
     settings: ModelSettings,
     attempt: int = 1,
+    prepared_b64: list[str] | None = None,
+    should_cancel: ShouldCancel | None = None,
 ) -> str | None:
     media_kind = media_kind_for(media_path)
     return request_vision_text(
@@ -369,40 +380,76 @@ def verify_caption(
         media_kind=media_kind,
         settings=settings,
         attempt=attempt,
+        prepared_b64=prepared_b64,
+        should_cancel=should_cancel,
     )
 
 
-def process_media(
-    client,
+@dataclass(frozen=True)
+class _PreparedVerify:
+    media_kind: MediaKind
+    model_caption: str
+    caption_revision: str | None
+    media: PreparedVisionMedia
+
+
+def _prepare_verify(
     media_path: Path,
-    system_prompts: dict[MediaKind, str],
     *,
     settings: ModelSettings,
-    should_cancel: ShouldCancel | None = None,
-) -> tuple[VerificationResult | None, str, str | None]:
+) -> _PreparedVerify | tuple[str, str | None]:
     # Per file: a shared caption is checked against each file.
     ref_caption, status, revision = load_reference_caption(media_path)
     if status != "ok" or ref_caption is None:
-        return None, status, None
+        return status, None
 
     media_kind = media_kind_for(media_path)
     frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
-        return None, frames.status, frames.message
+        return frames.status, frames.message
 
-    system_prompt = system_prompts[media_kind]
-    model_caption = verification_caption(ref_caption)
+    images_b64 = encode_first_attempt(frames, media_kind=media_kind, settings=settings.app_settings)
+    if not images_b64:
+        return "read_error", "Could not encode media for the model"
+
+    return _PreparedVerify(
+        media_kind=media_kind,
+        model_caption=verification_caption(ref_caption),
+        caption_revision=revision,
+        media=PreparedVisionMedia(frames=frames, images_b64=images_b64),
+    )
+
+
+def _infer_verify(
+    client,
+    media_path: Path,
+    system_prompts: dict[MediaKind, str],
+    prepared: _PreparedVerify,
+    *,
+    settings: ModelSettings,
+    should_cancel: ShouldCancel | None = None,
+    acquire_slot: SlotAcquirer = always_acquired,
+    on_abandon=None,
+) -> ModelOutcome[VerificationResult]:
+    system_prompt = system_prompts[prepared.media_kind]
+    frames = prepared.media.frames
+    prepared_b64 = prepared.media.images_b64
 
     def attempt(number: int) -> ModelOutcome[VerificationResult]:
-        raw_caption = verify_caption(
-            client,
-            media_path,
-            system_prompt,
-            model_caption,
-            frames=frames,
-            settings=settings,
-            attempt=number,
-        )
+        with acquire_slot() as acquired:
+            if not acquired:
+                return ModelOutcome(status=CANCELLED)
+            raw_caption = verify_caption(
+                client,
+                media_path,
+                system_prompt,
+                prepared.model_caption,
+                frames=frames,
+                settings=settings,
+                attempt=number,
+                prepared_b64=prepared_b64,
+                should_cancel=should_cancel,
+            )
         if raw_caption is None:
             return ModelOutcome(
                 status="api_error",
@@ -418,17 +465,44 @@ def process_media(
 
         return ModelOutcome(status="success", value=verification)
 
+    abandon = on_abandon if on_abandon is not None else lambda: close_model_client(client)
     outcome = call_with_retries(
         attempt,
         job_label="Verify captions",
         media_name=media_path.name,
         should_cancel=should_cancel,
-        on_abandon=lambda: close_model_client(client),
+        on_abandon=abandon,
     )
-    verification = outcome.value
-    if verification is not None:
-        verification = replace(verification, caption_revision=revision)
-    return verification, outcome.status, outcome.message
+    if outcome.value is not None:
+        outcome = replace(
+            outcome,
+            value=replace(outcome.value, caption_revision=prepared.caption_revision),
+        )
+    return outcome
+
+
+def process_media(
+    client,
+    media_path: Path,
+    system_prompts: dict[MediaKind, str],
+    *,
+    settings: ModelSettings,
+    should_cancel: ShouldCancel | None = None,
+) -> tuple[VerificationResult | None, str, str | None]:
+    prepared = _prepare_verify(media_path, settings=settings)
+    if not isinstance(prepared, _PreparedVerify):
+        status, message = prepared
+        return None, status, message
+
+    outcome = _infer_verify(
+        client,
+        media_path,
+        system_prompts,
+        prepared,
+        settings=settings,
+        should_cancel=should_cancel,
+    )
+    return outcome.value, outcome.status, outcome.message
 
 
 def validate_verify_captions_folder(folder: Path) -> None:
@@ -475,6 +549,15 @@ def run_verify_captions_job(
         sysprompt_placement=sysprompt_placement,
     )
     media_files = filter_media_list(list_verify_captions_media(folder), selected_paths)
+    vision_items = [
+        VisionItem(
+            item=media_path,
+            media_path=media_path,
+            workload=(kind := media_kind_for(media_path)),
+            group_key=(0 if kind == "image" else 1,),
+        )
+        for media_path in media_files
+    ]
 
     with model_session(
         model,
@@ -486,20 +569,42 @@ def run_verify_captions_job(
         settings,
     ):
 
-        def process(media_path: Path) -> FileOutcome:
-            verification, status, message = process_media(
-                client, media_path, system_prompts, settings=settings, should_cancel=should_cancel
+        def prepare(media_path: Path) -> _PreparedVerify | FileOutcome:
+            prepared = _prepare_verify(media_path, settings=settings)
+            if isinstance(prepared, _PreparedVerify):
+                return prepared
+            status, message = prepared
+            return FileOutcome.counted(status, message)
+
+        def infer(
+            media_path: Path,
+            prepared: _PreparedVerify,
+            phase_settings: ModelSettings,
+            acquire_slot: SlotAcquirer,
+            cancel: ShouldCancel | None,
+            abandon,
+        ) -> tuple[VerificationResult | None, FileOutcome | None]:
+            outcome = _infer_verify(
+                client,
+                media_path,
+                system_prompts,
+                prepared,
+                settings=phase_settings,
+                should_cancel=cancel,
+                acquire_slot=acquire_slot,
+                on_abandon=abandon,
             )
+            if outcome.status == "cancelled":
+                return None, FileOutcome.cancelled()
+            if outcome.status != "success" or outcome.value is None:
+                return None, FileOutcome.counted(outcome.status, outcome.message)
+            return outcome.value, None
 
-            if status == "cancelled":
-                return FileOutcome.cancelled()
-
-            if status != "success" or verification is None:
-                return FileOutcome.counted(status, message)
-
-            if should_cancel and should_cancel():
-                return FileOutcome.cancelled()
-
+        def commit(
+            media_path: Path,
+            _prepared: _PreparedVerify,
+            verification: VerificationResult,
+        ) -> FileOutcome:
             try:
                 save_issue_findings(
                     media_path,
@@ -521,14 +626,17 @@ def run_verify_captions_job(
             )
 
         # A sub-stat of success; it must not inflate ``processed``.
-        return run_media_job(
+        return run_vision_job(
             folder,
-            media_files,
-            stats=_initial_job_stats(len(media_files)),
-            process=process,
+            vision_items,
+            stats=_initial_job_stats(len(vision_items)),
+            prepare=prepare,
+            infer=infer,
+            commit=commit,
+            settings=settings,
+            client=client,
             on_progress=on_progress,
             should_cancel=should_cancel,
-            claims=changes.claims,
         )
 
 
@@ -657,6 +765,7 @@ VERIFY_CAPTIONS_OPERATION: Operation[VerifyCaptionsJobSettings] = Operation(
     undo=None,
     undo_kind="none",
     needs="vision",
+    slot="vision",
     instruction_files=_verify_instruction_files,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="verify-captions",

@@ -65,6 +65,14 @@ def get_top_k(settings: EffectiveSettings) -> int:
     return settings.vision_top_k
 
 
+def get_vision_concurrency(settings: EffectiveSettings) -> int:
+    return settings.vision_concurrency
+
+
+def get_vision_video_concurrency(settings: EffectiveSettings) -> int:
+    return settings.vision_video_concurrency
+
+
 def get_openai_timeout() -> float:
     timeout = _env_float("OPENAI_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
     return timeout if math.isfinite(timeout) and timeout > 0 else DEFAULT_TIMEOUT_SECONDS

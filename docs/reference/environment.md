@@ -84,7 +84,7 @@ Directories are created automatically on startup. History pruning runs on startu
 Every environment variable recognized by DataForge is linked to its full specification below:
 
 - **Server, storage, history, logging:** Listed in [Server, storage, and logging](#server-storage-and-logging) above.
-- **Vision model (`OPENAI_*`, `DRAFT_CAPTION_THRESHOLD`, `IMAGE_MAX_PIXELS`, `VIDEO_*`):** [Vision models](../integrations/vision-models.md#vision-model-settings) (21 Settings-backed + `OPENAI_TIMEOUT`).
+- **Vision model (`OPENAI_*`, `DRAFT_CAPTION_THRESHOLD`, `IMAGE_MAX_PIXELS`, `VIDEO_*`):** [Vision models](../integrations/vision-models.md#vision-model-settings) (23 Settings-backed + `OPENAI_TIMEOUT`).
 - **ComfyUI & Generative fill (`COMFY_*`):** [ComfyUI](../integrations/comfyui.md#connect-comfyui) and [ComfyUI presets & fill setup](../integrations/comfyui-presets.md#presets-and-settings) (7 Settings-backed + 3 env-only).
 - **Training monitors (`OSTRIS_*`, `FIZGIG_BASE_URL`):** [AI-Toolkit](../integrations/ai-toolkit.md#variables-and-local-requirements) and [Fizgig](../integrations/fizgig.md#variables-and-local-requirements).
 - **Development, launchers, and tests (`DATAFORGE_PYTHON`, `DATAFORGE_RELOAD`, `DATAFORGE_DISABLE_DOTENV`, `DATAFORGE_COMPUTE_MODE`, `DATAFORGE_DISABLE_TRASH`, `NO_COLOR`):** [Development variables](../development.md#development-variables).
