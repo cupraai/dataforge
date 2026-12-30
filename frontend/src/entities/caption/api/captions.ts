@@ -1,6 +1,11 @@
-import { putJson, requestJson } from "@/shared/api/http";
+import { postJson, putJson, requestJson } from "@/shared/api/http";
 import type {
+  CaptionBackupCompareRequest,
+  CaptionBackupCompareResponse,
+  CaptionBackupDiffResponse,
   CaptionBackupResponse,
+  CaptionBackupRestoreOneRequest,
+  CaptionBackupSummaryResponse,
   CaptionSaveResponse,
   CaptionUpdate,
   ComfyEditorWorkflowResponse,
@@ -16,6 +21,51 @@ export async function fetchCaption(mediaPath: string): Promise<CaptionSaveRespon
 export async function fetchCaptionBackup(mediaPath: string): Promise<CaptionBackupResponse> {
   const params = new URLSearchParams({ path: mediaPath });
   return requestJson<CaptionBackupResponse>(`/api/caption/backup?${params}`);
+}
+
+export async function fetchCaptionBackupSummary(
+  folderPath: string,
+  signal?: AbortSignal,
+): Promise<CaptionBackupSummaryResponse> {
+  const params = new URLSearchParams({ path: folderPath });
+  return requestJson<CaptionBackupSummaryResponse>(`/api/caption/backup/summary?${params}`, {
+    signal,
+  });
+}
+
+export async function fetchCaptionBackupCompare(
+  folderPath: string,
+  options: { paths?: readonly string[]; query?: string },
+  signal?: AbortSignal,
+): Promise<CaptionBackupCompareResponse> {
+  const params = new URLSearchParams({ path: folderPath });
+  const body: CaptionBackupCompareRequest = {};
+  if (options.paths !== undefined) {
+    body.paths = [...options.paths];
+  }
+  if (options.query) {
+    body.query = options.query;
+  }
+  return postJson<CaptionBackupCompareResponse>(`/api/caption/backup/compare?${params}`, body, {
+    signal,
+  });
+}
+
+export async function fetchCaptionBackupDiff(
+  mediaPath: string,
+  signal?: AbortSignal,
+): Promise<CaptionBackupDiffResponse> {
+  const params = new URLSearchParams({ path: mediaPath });
+  return requestJson<CaptionBackupDiffResponse>(`/api/caption/backup/diff?${params}`, { signal });
+}
+
+export async function restoreCaptionFromBackup(
+  mediaPath: string,
+  baseRevision: string | null,
+): Promise<CaptionSaveResponse> {
+  const params = new URLSearchParams({ path: mediaPath });
+  const body: CaptionBackupRestoreOneRequest = { base_revision: baseRevision };
+  return postJson<CaptionSaveResponse>(`/api/caption/backup/restore?${params}`, body);
 }
 
 export async function fetchComfyWorkflow(mediaPath: string): Promise<PngWorkflowResponse> {

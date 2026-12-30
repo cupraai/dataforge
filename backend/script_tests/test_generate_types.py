@@ -14,7 +14,6 @@ from dataforge.app import contract
 from dataforge.modules.captions.wire import (
     EditCaptionsPreviewResponse,
     ReplaceCaptionsPreviewResponse,
-    RestoreCaptionsPreviewResponse,
 )
 from dataforge.modules.editing.wire import ResizePreviewResponse
 
@@ -53,7 +52,6 @@ class GenerateTypesSampleContractTests(unittest.TestCase):
         expected = {
             "edit_captions": EditCaptionsPreviewResponse,
             "replace_captions": ReplaceCaptionsPreviewResponse,
-            "restore_captions": RestoreCaptionsPreviewResponse,
             "resize": ResizePreviewResponse,
         }
         for op_id in ids:

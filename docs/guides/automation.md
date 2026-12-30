@@ -130,8 +130,8 @@ All five media jobs share the [heavy-job concurrency pool](#heavy-job-concurrenc
 | --- | --- | --- | --- |
 | **Rename** | New filenames | **None** | Sequentially renames media (in `mtime` order, zero-padded to ≥ 3 digits, moving all related sidecars; skips audio and models) |
 | **Strip metadata** | In place | **None** | Removes EXIF, XMP, text/ComfyUI workflows, video tags, and chapters while preserving color profiles, DPI, and EXIF Orientation on rotated JPEGs/WebPs (remuxes video without re-encoding) |
-| **Backup captions** | `.backup/` | — | Copies `.txt` and `.json` captions into `.backup/`, overwriting older backups |
-| **Restore captions** | `.txt` or `.json` | Yes | Restores captions from `.backup/` with inline/split word-diff review |
+| **Backup captions** | `.backup/` | — | Copies `.txt` and `.json` captions into `.backup/`, preserving existing backups unless **Overwrite existing backups** is checked |
+| **Restore captions** | `.txt` or `.json` | Yes | Restores captions from `.backup/` in bulk, selectively, or one by one from a full-width diff view |
 
 > [!CAUTION]
 > **Rename** and **Strip metadata** cannot be undone. **Strip metadata** permanently removes embedded ComfyUI workflows from PNG, MP4, MOV, and M4V files.

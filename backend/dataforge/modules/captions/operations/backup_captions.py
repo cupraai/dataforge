@@ -40,7 +40,10 @@ from dataforge.modules.captions.files import (
     caption_sidecar_stems,
     stem_key_for_name,
 )
-from dataforge.modules.captions.wire import BackupCaptionsJobSettings
+from dataforge.modules.captions.wire import (
+    BackupCaptionsJobSettings,
+    BackupCaptionsRunSettings,
+)
 
 __all__ = [
     "BACKUP_CAPTIONS_OPERATION",
@@ -61,6 +64,7 @@ _NON_MEDIA_TYPES = frozenset({"audio", "model"})
 
 _BACKUP_OUTCOMES: tuple[PlanOutcome, ...] = (
     PlanOutcome(key="write", tone="run", label="Copy", active=True),
+    PlanOutcome(key="keep", tone="dim", label="Already backed up", rare=True),
     PlanOutcome(key="skip", tone="dim", label="Skip, no caption"),
 )
 
@@ -83,6 +87,7 @@ def validate_backup_captions_folder(folder: Path) -> None:
 def run_backup_captions_job(
     folder: Path,
     *,
+    overwrite: bool = False,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
@@ -92,8 +97,13 @@ def run_backup_captions_job(
 
     media_files = filter_media_list(list_backup_captions_media(folder), selected_paths)
     backup_dir = ensure_backup_dir(folder)
+    existing_stems = set() if overwrite else caption_sidecar_stems(backup_dir)
 
     def process(target: CaptionTarget) -> FileOutcome:
+        if not target.caption.is_file():
+            return FileOutcome.counted("skipped", "No sidecar to back up")
+        if not overwrite and stem_key_for_name(target.caption.name) in existing_stems:
+            return FileOutcome.counted("skipped", "Existing backup kept")
         try:
             if not back_up_caption(target.caption, backup_dir, changes=changes):
                 return FileOutcome.counted("skipped", "No sidecar to back up")
@@ -136,7 +146,7 @@ BACKUP_OUTCOME_RULES = NO_WARNING_OUTCOME_RULES
 
 
 def plan_backup_captions(
-    ctx: PlanContext, scope: Scope, _settings: BackupCaptionsJobSettings
+    ctx: PlanContext, scope: Scope, settings: BackupCaptionsRunSettings
 ) -> OperationPlan:
     """Mark every scoped media file that has a caption sidecar, counting shared stems once."""
     items = ctx.folder_view.files(scope)
@@ -144,15 +154,23 @@ def plan_backup_captions(
         stem_key_for_name(item.name) for item in items if item.media_type not in _NON_MEDIA_TYPES
     }
     backed_stems = caption_sidecar_stems(scope.folder, stems, normalized=True)
+    existing_backups = (
+        set()
+        if settings.overwrite
+        else caption_sidecar_stems(caption_backup_dir(scope.folder), backed_stems, normalized=True)
+    )
 
     def classify(item: FolderFile) -> str:
-        return "write" if stem_key_for_name(item.name) in backed_stems else "skip"
+        stem = stem_key_for_name(item.name)
+        if stem not in backed_stems:
+            return "skip"
+        return "keep" if stem in existing_backups else "write"
 
     return build_plan(items, _BACKUP_OUTCOMES, classify, shared_stem=True)
 
 
 def _prepare_backup_captions(
-    _ctx: RunContext, scope: Scope, _settings: BackupCaptionsJobSettings
+    _ctx: RunContext, scope: Scope, _settings: BackupCaptionsRunSettings
 ) -> None:
     validate_backup_captions_folder(scope.folder)
 
@@ -160,11 +178,12 @@ def _prepare_backup_captions(
 def _run_backup_captions(
     ctx: RunContext,
     scope: Scope,
-    _settings: BackupCaptionsJobSettings,
+    settings: BackupCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
     raw = run_backup_captions_job(
         scope.folder,
+        overwrite=settings.overwrite,
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         selected_paths=scope.files,
@@ -173,16 +192,16 @@ def _run_backup_captions(
     return caption_result(raw)
 
 
-BACKUP_CAPTIONS_OPERATION: Operation[BackupCaptionsJobSettings] = Operation(
+BACKUP_CAPTIONS_OPERATION: Operation[BackupCaptionsRunSettings] = Operation(
     id="backup_captions",
     label="Backup captions",
-    settings=BackupCaptionsJobSettings,
+    settings=BackupCaptionsRunSettings,
     plan=plan_backup_captions,
     prepare=_prepare_backup_captions,
     run=_run_backup_captions,
     verdict=caption_verdict("backup_captions", backup_captions_error_message, BACKUP_OUTCOME_RULES),
     memory=caption_memory("backup_captions", BackupCaptionsJobSettings),
-    step_settings=BackupCaptionsJobSettings,
+    step_settings=BackupCaptionsRunSettings,
     undo=None,
     undo_kind="none",
     outcome_rules=BACKUP_OUTCOME_RULES,

@@ -1,5 +1,5 @@
 import { iconArchive } from "@/shared/icons";
-import { defineOperationMeta, NO_STEP_SETTINGS } from "./types";
+import { defineOperationMeta } from "./types";
 
 export const backupCaptionsDefinition = defineOperationMeta({
   id: "backup_captions",
@@ -11,7 +11,7 @@ export const backupCaptionsDefinition = defineOperationMeta({
   doneWords: ["caption", "copied"],
   steadyRate: true,
   defaultRemembered: {},
-  stepSummary() {
-    return NO_STEP_SETTINGS;
+  stepSummary(settings) {
+    return settings.overwrite ? "Replaces existing backups" : "Keeps existing backups";
   },
 });

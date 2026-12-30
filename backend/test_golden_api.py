@@ -1638,10 +1638,24 @@ class GoldenApiTests(unittest.TestCase):
                 ),
                 norm,
             )
-            results["POST /api/operations/restore_captions/sample"] = self._json_entry(
+            results["GET /api/caption/backup/summary"] = self._json_entry(
+                get(
+                    "/api/caption/backup/summary",
+                    _query("/api/caption/backup/summary", path=dataset),
+                ),
+                norm,
+            )
+            results["POST /api/caption/backup/compare"] = self._json_entry(
                 client.post(
-                    _query("/api/operations/restore_captions/sample", path=dataset),
+                    _query("/api/caption/backup/compare", path=dataset),
                     json={},
+                ),
+                norm,
+            )
+            results["GET /api/caption/backup/diff"] = self._json_entry(
+                get(
+                    "/api/caption/backup/diff",
+                    _query("/api/caption/backup/diff", path=dataset / "sunset.jpg"),
                 ),
                 norm,
             )

@@ -1,0 +1,702 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// Wide master-detail dialog for inspecting caption backup diffs and restoring all or chosen files.
+.dialog__panel.restore-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(82rem, calc(100vw - 3rem));
+  max-width: 82rem;
+  height: min(56rem, calc(100vh - 3rem));
+  max-height: calc(100vh - 3rem);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.restore-dialog {
+  &__header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1rem 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+  }
+
+  &__icon {
+    flex: none;
+    @include icon-size(var(--icon-size-base));
+    color: var(--text-muted);
+  }
+
+  &__titles {
+    display: grid;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: var(--font-semibold);
+    font-stretch: var(--width-wide);
+    --line: var(--leading-tight);
+    @include truncate;
+  }
+
+  &__sub {
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: var(--leading-snug);
+    @include truncate;
+  }
+
+  &__header-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__body {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: 21.5rem minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &__state {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  &__state-text {
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+  }
+
+  &__footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: calc(max(2.25rem, var(--control-height)) + 1.5rem);
+    padding: 0.6875rem 1.25rem;
+    border-top: 1px solid var(--border);
+  }
+
+  &__summary {
+    display: grid;
+    flex: 1 1 0;
+    align-content: center;
+    min-width: 0;
+  }
+
+  &__summary-main {
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    --line: 1.125rem;
+    @include tabular-nums;
+    @include truncate;
+  }
+
+  &__summary-sub {
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: 1rem;
+    @include truncate;
+  }
+
+  &__summary-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    --line: var(--leading-snug);
+  }
+}
+
+/* ---------- Virtualized left file rail ---------- */
+
+.restore-file-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elevated);
+
+  &__controls {
+    display: grid;
+    flex: none;
+    gap: 0.5rem;
+    padding: 0.75rem 0.75rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.625rem;
+    padding: 0 0.5625rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    @include fade-bg(var(--surface-hover));
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition:
+      color var(--transition),
+      --fade-bg var(--transition);
+
+    &:hover {
+      color: var(--text);
+    }
+
+    > span {
+      color: var(--text-subtle);
+      @include tabular-nums;
+    }
+
+    &--active {
+      @include fade-bg(var(--accent-soft));
+      color: var(--accent-ink);
+
+      &:hover {
+        color: var(--accent-ink);
+      }
+
+      > span {
+        color: inherit;
+      }
+    }
+  }
+
+  &__select-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 1.625rem;
+    // Matches the item rows below it
+    padding-left: 0.25rem;
+  }
+
+  &__select-all {
+    margin-top: 0;
+
+    .checkbox__label {
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      @include tabular-nums;
+    }
+  }
+
+  &__scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0.375rem 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    @include app-scrollbar;
+
+    &--searching {
+      opacity: 0.72;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 1.25rem 0.5rem;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  &__canvas {
+    position: relative;
+    width: 100%;
+  }
+
+  &__row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding-left: 0.5rem;
+    border-radius: var(--radius-sm);
+    @include fade-bg(transparent);
+    transition: --fade-bg var(--transition);
+
+    &:hover {
+      @include fade-bg(var(--surface-hover));
+    }
+
+    &--active,
+    &--active:hover {
+      @include fade-bg(var(--accent-soft));
+    }
+
+    &--restored {
+      opacity: 0.72;
+    }
+  }
+
+  &__check {
+    flex: none;
+    margin-top: 0;
+
+    .checkbox {
+      gap: 0;
+    }
+  }
+
+  &__check-label {
+    @include visually-hidden;
+  }
+
+  &__item {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 0.5625rem;
+    min-width: 0;
+    height: 100%;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  &__thumb {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 1.875rem;
+    border-radius: var(--radius-xs);
+    background: var(--bg-media);
+    color: var(--text-subtle);
+    overflow: hidden;
+
+    > img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__thumb-icon {
+    @include icon-size-sm;
+  }
+
+  &__video-mark {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    display: grid;
+    place-items: center;
+    padding: 1px 2px;
+    border-radius: 2px;
+    background: var(--media-scrim);
+    color: var(--media-text);
+
+    > svg {
+      @include icon-size(0.625rem, $icon-stroke-sm);
+    }
+  }
+
+  &__meta {
+    display: grid;
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 0.0625rem;
+  }
+
+  &__name {
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    --line: var(--leading-tight);
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-subtle);
+    font-size: var(--text-2xs);
+    --line: var(--leading-tight);
+
+    &--new {
+      color: var(--accent-ink);
+    }
+
+    &--unreadable {
+      color: var(--warning);
+    }
+
+    &--restored {
+      color: var(--success);
+    }
+  }
+
+  &__status-icon {
+    @include icon-size-xs;
+  }
+}
+
+/* ---------- Right detail diff pane ---------- */
+
+.restore-diff {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+
+  &--empty {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  &__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__thumb {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    // Fixed dimensions keep the header height locked across portrait, square, and landscape media.
+    width: 13.5rem;
+    height: 8.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-media);
+    background: var(--bg-media);
+    color: var(--text-subtle);
+    overflow: hidden;
+
+    > img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+
+  &__thumb-icon {
+    @include icon-size(var(--icon-size-lg));
+  }
+
+  &__video-mark {
+    position: absolute;
+    right: 0.25rem;
+    bottom: 0.25rem;
+    display: grid;
+    place-items: center;
+    padding: 0.125rem 0.25rem;
+    border-radius: var(--radius-xs);
+    background: var(--media-scrim);
+    color: var(--media-text);
+
+    > svg {
+      @include icon-size-xs;
+    }
+  }
+
+  &__info {
+    display: grid;
+    flex: 1 1 0;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  &__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  &__name {
+    min-width: 0;
+    margin: 0;
+    color: var(--text);
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+    --line: var(--leading-snug);
+  }
+
+  &__facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: var(--leading-snug);
+  }
+
+  &__ext {
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+  }
+
+  &__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  &__pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  &__pos {
+    margin-right: 0.25rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+  }
+
+  &__restored-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: var(--control-height-sm);
+    padding: 0 0.625rem;
+    border-radius: var(--radius-sm);
+    background: var(--success-soft);
+    color: var(--success);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+  }
+
+  &__restored-icon {
+    @include icon-size-sm;
+  }
+
+  &__banner {
+    flex: none;
+    padding: 0.75rem 1.25rem 0;
+  }
+
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__bar-note {
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: var(--leading-tight);
+  }
+
+  &__split-frame {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  &__split-heads {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__split-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    padding: 0.5rem 1rem;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    --line: var(--leading-tight);
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 2px;
+    }
+
+    &--before {
+      border-right: 1px solid var(--border);
+
+      &::before {
+        border: 1px solid var(--danger-border);
+        background: var(--danger-soft);
+      }
+    }
+
+    &--after::before {
+      border: 1px solid var(--success-border);
+      background: var(--success-soft);
+    }
+  }
+
+  &__split-view {
+    border: 0;
+    border-radius: 0;
+  }
+
+  &__json-toggle {
+    flex: none;
+    margin-top: 0;
+  }
+
+  &__body {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 1rem 1.25rem 1.5rem;
+    overflow: auto;
+    @include app-scrollbar;
+
+    // Wider diff cells get comfortable reading room inside the dedicated dialog.
+    .caption-diff {
+      font-size: var(--text-base);
+    }
+
+    .caption-diff--json {
+      font-size: var(--text-xs);
+    }
+
+    .caption-diff-split__side {
+      padding: 0.75rem 1rem;
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+  }
+
+  &__error {
+    display: grid;
+    gap: 0.625rem;
+    justify-items: start;
+  }
+
+  &__single {
+    display: grid;
+    gap: 0.875rem;
+  }
+
+  &__preview-card {
+    display: grid;
+    gap: 0.375rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+  }
+
+  &__preview-label {
+    margin: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+  }
+}
+
+/* ---------- Responsive breakpoints ---------- */
+
+@media (max-width: 979px) {
+  .restore-dialog__body {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+  }
+
+  .restore-diff__head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 719px) {
+  .dialog__panel.restore-dialog {
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+    margin-top: auto;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .restore-dialog {
+    &__header {
+      flex-wrap: wrap;
+    }
+
+    &__body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(11rem, 36%) minmax(0, 1fr);
+    }
+
+    &__footer {
+      flex-wrap: wrap;
+    }
+
+    &__summary {
+      flex-basis: 100%;
+    }
+  }
+
+  .restore-file-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .restore-diff__thumb {
+    width: 7.5rem;
+    height: 5rem;
+  }
+}

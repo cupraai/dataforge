@@ -13,6 +13,7 @@ from dataforge.engine.scope import list_folder_media
 from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.files import is_caption_sidecar_name
 from dataforge.platform.files.publish import unlink_quietly
+from dataforge.platform.time_format import optional_iso_timestamp
 
 
 def _replace_direct(staged: Path, target: Path, _stale: Path) -> None:
@@ -80,3 +81,28 @@ def has_caption_backup(folder: Path) -> bool:
             return any(_is_caption_file(entry) for entry in entries)
     except OSError:
         return False
+
+
+def summarize_caption_backup(folder: Path) -> dict[str, object]:
+    """Count backup sidecars and newest mtime in one scandir without reading file contents."""
+    total = 0
+    newest_mtime: float | None = None
+    try:
+        with os.scandir(caption_backup_dir(folder)) as entries:
+            for entry in entries:
+                if not _is_caption_file(entry):
+                    continue
+                total += 1
+                try:
+                    mtime = entry.stat().st_mtime
+                except OSError:
+                    continue
+                if newest_mtime is None or mtime > newest_mtime:
+                    newest_mtime = mtime
+    except OSError:
+        return {"exists": False, "total": 0, "updated_at": None}
+    return {
+        "exists": total > 0,
+        "total": total,
+        "updated_at": optional_iso_timestamp(newest_mtime),
+    }

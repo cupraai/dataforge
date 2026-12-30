@@ -890,61 +890,6 @@
   }
 }
 
-/* ---------- Restore captions live filter & diff list ---------- */
-
-.job-restore-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.625rem;
-  min-width: 0;
-
-  &__bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem;
-
-    > .search-input {
-      flex: 1 1 11rem;
-      min-width: 0;
-    }
-  }
-
-  &__kinds {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  &__chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    height: 1.625rem;
-    padding: 0 0.5625rem;
-    border: 0;
-    border-radius: var(--radius-xs);
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    cursor: pointer;
-
-    > span {
-      color: var(--text-subtle);
-      @include tabular-nums;
-    }
-
-    &--active {
-      background: var(--accent-soft);
-      color: var(--accent-ink);
-
-      > span {
-        color: inherit;
-      }
-    }
-  }
-}
-
 /* ---------- LoRA showcase inline accordion & sheet preview ---------- */
 
 .job-item-list {

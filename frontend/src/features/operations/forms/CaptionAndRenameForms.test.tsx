@@ -317,6 +317,7 @@ describe("ported native caption and rename forms", () => {
     });
     const lintStartUrl = `/api/operations/check_caption_rules/start?path=${encodeURIComponent(FOLDER)}`;
     const backupStartUrl = `/api/operations/backup_captions/start?path=${encodeURIComponent(FOLDER)}`;
+    const backupSummaryUrl = `/api/caption/backup/summary?path=${encodeURIComponent(FOLDER)}`;
     const restoreSampleUrl = `/api/operations/restore_captions/sample?path=${encodeURIComponent(FOLDER)}`;
 
     // Without caption rules saved yet, /plan reports the missing-rules problem.
@@ -338,65 +339,67 @@ describe("ported native caption and rename forms", () => {
     await waitFor(() => expect(requestsTo(lintStartUrl, "POST")).toHaveLength(1));
     lintReady.unmount();
 
-    // Backup captions loads backup metadata from restore_captions/sample and starts generically.
+    // Backup captions loads lightweight summary metadata without calling restore /sample,
+    // preserves existing backups by default, and overwrites only when checked.
     renderNativeSheet("backup_captions");
-    expect(await screen.findByText("1 caption.")).toBeInTheDocument();
-    expect(requestsTo(restoreSampleUrl, "POST").length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText(/1 caption\./)).toBeInTheDocument();
+    expect(requestsTo(backupSummaryUrl, "GET").length).toBeGreaterThanOrEqual(1);
+    expect(requestsTo(restoreSampleUrl, "POST")).toHaveLength(0);
+    const overwriteBox = screen.getByRole("checkbox", { name: /Overwrite existing backups/ });
+    expect(overwriteBox).not.toBeChecked();
+    expect(await screen.findByRole("button", { name: "Run on 0 files" })).toBeDisabled();
+    expect(screen.getByText("Already backed up")).toBeInTheDocument();
+
+    await user.click(overwriteBox);
     const backupRun = await screen.findByRole("button", { name: "Run on 1 file" });
+    await waitFor(() => expect(backupRun).toBeEnabled());
     await user.click(backupRun);
     await waitFor(() => expect(requestsTo(backupStartUrl, "POST")).toHaveLength(1));
+    const [[, backupInit]] = requestsTo(backupStartUrl, "POST");
+    expect(JSON.parse(String(backupInit?.body))).toEqual({ settings: { overwrite: true } });
   });
 
-  it("runs restore_captions /plan and preview /sample, restores one caption, and tolerates sample errors", async () => {
+  it("plans restore_captions without eager diffs and opens Compare diffs on demand", async () => {
     const user = userEvent.setup();
     const { requestsTo } = installMockBackend({
       captionBackups: { [SUNSET.file.path]: "Earlier mountain caption" },
     });
     const planUrl = `/api/operations/restore_captions/plan?path=${encodeURIComponent(FOLDER)}`;
-    const sampleUrl = `/api/operations/restore_captions/sample?path=${encodeURIComponent(FOLDER)}`;
+    const summaryUrl = `/api/caption/backup/summary?path=${encodeURIComponent(FOLDER)}`;
+    const compareUrl = `/api/caption/backup/compare?path=${encodeURIComponent(FOLDER)}`;
+    const restoreOneUrl = `/api/caption/backup/restore?path=${encodeURIComponent(SUNSET.file.path)}`;
 
-    const first = renderNativeSheet("restore_captions");
+    renderNativeSheet("restore_captions");
     const dialog = screen.getByRole("dialog", { name: "Restore captions" });
     expect(await within(dialog).findByRole("button", { name: "Run on 1 file" })).toBeEnabled();
-    expect(await within(dialog).findByText(SUNSET.file.name)).toBeInTheDocument();
-    expect(requestsTo(sampleUrl, "POST")).toHaveLength(1);
+    expect(
+      await within(dialog).findByText(/1 caption differs from the backup/),
+    ).toBeInTheDocument();
+    expect(requestsTo(summaryUrl, "GET").length).toBeGreaterThanOrEqual(1);
+    // Opening the Job sheet never loads the full compare manifest until requested.
+    expect(requestsTo(compareUrl, "POST")).toHaveLength(0);
 
-    // Restoring a single caption saves it and invalidates both /plan and /sample.
-    await user.click(within(dialog).getByRole("button", { name: "Restore" }));
+    // Opening Compare diffs launches the dedicated wide dialog over the Job sheet.
+    await user.click(within(dialog).getByRole("button", { name: "Compare diffs..." }));
+    const compareDialog = await screen.findByRole("dialog", { name: "Compare caption backup" });
+    expect(
+      await within(compareDialog).findByRole("heading", { level: 3, name: SUNSET.file.name }),
+    ).toBeInTheDocument();
+    expect(requestsTo(compareUrl, "POST").length).toBeGreaterThanOrEqual(1);
+
+    // Restoring a single caption saves it and updates JobSheet's /plan when closed.
+    const restoreBtn = within(compareDialog).getByRole("button", { name: "Restore this caption" });
+    await waitFor(() => expect(restoreBtn).toBeEnabled());
+    await user.click(restoreBtn);
+    await waitFor(() => expect(requestsTo(restoreOneUrl, "POST")).toHaveLength(1));
+    expect(await within(compareDialog).findByText("Restored from backup")).toBeInTheDocument();
+
+    const footer = compareDialog.querySelector("footer")!;
+    await user.click(within(footer).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(requestsTo(planUrl, "POST").length).toBeGreaterThanOrEqual(2));
-    await waitFor(() => expect(requestsTo(sampleUrl, "POST").length).toBeGreaterThanOrEqual(2));
     await waitFor(() => {
       expect(within(dialog).getByRole("button", { name: "Run on 0 files" })).toBeDisabled();
     });
-    first.unmount();
-
-    // Sample failure still shows Try again while /plan keeps the primary button enabled.
-    const { fetchMock } = installMockBackend({
-      captionBackups: { [SUNSET.file.path]: "Earlier mountain caption" },
-    });
-    const baseFetch = fetchMock.getMockImplementation();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async (input, init) => {
-        const rawUrl =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (
-          new URL(rawUrl, "http://localhost").pathname === "/api/operations/restore_captions/sample"
-        ) {
-          return new Response(JSON.stringify({ detail: "Backup preview unavailable" }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-        return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
-      }),
-    );
-
-    renderNativeSheet("restore_captions");
-    const errDialog = screen.getByRole("dialog", { name: "Restore captions" });
-    expect(await within(errDialog).findByText("Backup preview unavailable")).toBeInTheDocument();
-    expect(within(errDialog).getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(await within(errDialog).findByRole("button", { name: "Run on 1 file" })).toBeEnabled();
   });
 
   it("summarizes native workflow steps via operationSummary and counts them via /plan", async () => {

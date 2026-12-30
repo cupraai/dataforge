@@ -265,7 +265,7 @@ export function WorkflowEditorDialog({
       syspromptReady: true,
       rulesReady: true,
       hasCaptionBackup: true,
-      backupPreview: undefined,
+      backupSummary: undefined,
       watermarkStoredImage: watermarkInfoQuery.data,
       pickedPng: null,
       onPickPng: () => {},

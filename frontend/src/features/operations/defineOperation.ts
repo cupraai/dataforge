@@ -8,13 +8,13 @@ import type { VisionLlmInfo } from "@/entities/service/visionLlm";
 import type { JobOutcomePlan } from "@/features/operations/operationPlan";
 import type { AppIcon } from "@/shared/icons";
 import type {
+  CaptionBackupSummaryResponse,
   ComfyPresetSummary,
   ComfyRunMode,
   GalleryItem,
   OperationId,
   OperationSettings,
   RememberedSettings,
-  RestoreCaptionsPreviewResponse,
   StepSettings,
   Thinking,
   WatermarkImageInfo,
@@ -103,7 +103,11 @@ export interface OperationFormContext {
   rulesText?: string | null;
   rulesPath?: string | null;
   hasCaptionBackup: boolean;
-  backupPreview?: RestoreCaptionsPreviewResponse;
+  backupSummary?: CaptionBackupSummaryResponse;
+  /** Differing backed-up captions in scope from the server plan; undefined while pending. */
+  restoreDiffCount?: number;
+  /** Opens the wide master-detail caption backup comparison dialog. */
+  onCompareCaptionBackup?: () => void;
   replacePreviewError?: string | null;
   watermarkStoredImage?: WatermarkImageInfo;
   pickedPng: PickedWatermarkPng | null;

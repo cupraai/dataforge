@@ -132,8 +132,8 @@ DataForge protects bulk caption edits at two layers:
 
 Use backups whenever you want a checkpoint that survives multiple bulk rewrites or manual edits:
 
-- **Backup captions** copies every `.txt` and `.json` caption in scope into `.backup/` inside the dataset folder, overwriting older backups.
+- **Backup captions** copies `.txt` and `.json` captions in scope into `.backup/` inside the dataset folder, keeping existing backups unless **Overwrite existing backups** is checked (asked every time, never remembered).
 - **Edit captions** and **Find & replace** enable **Back up captions first** by default on every run, refreshing `.backup/` right before modifying captions.
-- **Restore captions** opens a live word-by-word diff preview (switchable between **Inline** and **Split**, searchable, with **All** / **Changed** / **New** / **Unreadable** chips and per-file **Restore** buttons). Search and filters narrow the preview, while running the job restores every caption under **All**, skips deleted media, and keeps `.backup/` intact.
+- **Restore captions** shows the backup date and how many captions in scope differ, with a **Compare diffs...** button that opens a full-width comparison dialog (virtualized file list with search and **All** / **Changed** / **New** / **Unreadable** filters, media previews, **Split** and **Inline** word diffs, a **Full JSON** toggle for JSON captions, per-file **Restore this caption**, and checkboxes for **Restore N selected**). Running the bulk job restores every differing caption in scope (or the checked subset), skips deleted media, and keeps `.backup/` intact.
 
 Neither backing up nor restoring captions alters `.issue.json` findings.

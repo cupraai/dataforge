@@ -6169,7 +6169,9 @@
       "description": "Copies every visual file with a caption sidecar, including empty and unreadable.",
       "input": {
         "file_set": "mixed",
-        "settings": {},
+        "settings": {
+          "overwrite": false
+        },
         "context": {
           "folder_name": "dataset",
           "sysprompt_ready": true,
@@ -6409,7 +6411,9 @@
       "description": "Omits audio legend row when no audio files exist.",
       "input": {
         "file_set": "no_audio",
-        "settings": {},
+        "settings": {
+          "overwrite": false
+        },
         "context": {
           "folder_name": "dataset",
           "sysprompt_ready": true,
@@ -6500,7 +6504,9 @@
       "description": "Empty scope disables submission.",
       "input": {
         "file_set": "empty",
-        "settings": {},
+        "settings": {
+          "overwrite": false
+        },
         "context": {
           "folder_name": "dataset",
           "sysprompt_ready": true,

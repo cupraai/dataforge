@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { captionBackupSummaryQueryOptions } from "@/entities/caption/captionBackupQueries";
 import { planOperation, type OperationStartSettings } from "@/entities/operation/api/operations";
 import {
   fetchWatermarkImageInfo,
   uploadWatermarkImage,
 } from "@/entities/operation/api/watermarkImage";
-import {
-  operationSampleQueryOptions,
-  useOperationCatalog,
-} from "@/entities/operation/operationCatalog";
+import { useOperationCatalog } from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
 import { fetchComfyPresets } from "@/entities/service/comfyPresets";
 import {
@@ -65,6 +63,7 @@ import { jobEligibleItems } from "@/entities/asset/model/itemKind";
 import { formatApiError } from "@/shared/api/http";
 import { useOptionalStreamConnected } from "@/shared/events/serverEvents";
 import { readStored, writeStored } from "@/shared/lib/storage";
+import { useChanged } from "@/shared/hooks/useChanged";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -92,6 +91,12 @@ function lastUsedJob(): OperationId {
 
 const WATERMARK_IMAGE_INFO_KEY = ["watermark-image-info"] as const;
 const WATERMARK_PNG_REQUIRED = "Choose a PNG for the watermark.";
+
+const LazyRestoreCaptionsDialog = lazy(() =>
+  import("@/features/operations/restore/RestoreCaptionsDialog").then((module) => ({
+    default: module.RestoreCaptionsDialog,
+  })),
+);
 
 export interface JobSheetProps {
   folderPath: string;
@@ -192,6 +197,11 @@ export function JobSheet({
   const [pickedPng, setPickedPng] = useState<PickedWatermarkPng | null>(null);
   const [uploadingPng, setUploadingPng] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [comparingBackup, setComparingBackup] = useState(false);
+
+  if (useChanged(`${folderPath}:${activeJob}`) && comparingBackup) {
+    setComparingBackup(false);
+  }
 
   const pickedPngUrlRef = useRef<string | null>(null);
   useEffect(() => {
@@ -396,11 +406,12 @@ export function JobSheet({
         ? watermarkInfoQuery.data.available
         : undefined;
 
-  const restoreSamplePaths = activeJob === "restore_captions" ? activePaths : undefined;
-  const restoreSampleQuery = useQuery({
-    ...operationSampleQueryOptions("restore_captions", folderPath, {}, restoreSamplePaths),
+  const backupSummaryQuery = useQuery({
+    ...captionBackupSummaryQueryOptions(folderPath),
     enabled:
-      hasCaptionBackup && (activeJob === "restore_captions" || activeJob === "backup_captions"),
+      hasCaptionBackup &&
+      Boolean(folderPath) &&
+      (activeJob === "restore_captions" || activeJob === "backup_captions"),
     retry: false,
   });
 
@@ -727,6 +738,46 @@ export function JobSheet({
   ]);
   const submitRef = useLatestRef(handleSubmit);
 
+  const handleStartRestoreFromCompare = useCallback(
+    async (chosenPaths: string[] | undefined): Promise<boolean> => {
+      setSubmitError(null);
+      writeStored(LAST_JOB_KEY, "restore_captions");
+      const accepted = await onStartJob("restore_captions", {}, chosenPaths);
+      if (accepted) {
+        setComparingBackup(false);
+        onClose();
+      }
+      return accepted;
+    },
+    [onClose, onStartJob],
+  );
+
+  const handleCloseCompareBackup = useCallback(() => {
+    setComparingBackup(false);
+    void queryClient.invalidateQueries({
+      queryKey: ["operations", "plan", "restore_captions", folderPath],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["caption-backup-compare", folderPath],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["caption-backup-diff"],
+    });
+  }, [folderPath, queryClient]);
+
+  const restoreDiffCount =
+    activeJob === "restore_captions"
+      ? !serverPlanHasScope
+        ? 0
+        : serverPlanQuery.isPending
+          ? undefined
+          : plan.actionCount
+      : undefined;
+
+  const openCompareBackup = useCallback(() => {
+    setComparingBackup(true);
+  }, []);
+
   /* ---------- Form context & right-column sample ---------- */
 
   const formContext = useMemo<OperationFormContext>(
@@ -746,7 +797,9 @@ export function JobSheet({
       rulesText: rulesFile?.text ?? null,
       rulesPath: rulesFile?.state.relative_path ?? null,
       hasCaptionBackup,
-      backupPreview: restoreSampleQuery.data,
+      backupSummary: backupSummaryQuery.data,
+      restoreDiffCount,
+      onCompareCaptionBackup: hasCaptionBackup ? openCompareBackup : undefined,
       replacePreviewError:
         activeJob === "replace_captions" && localProblem === null ? serverPlanProblem : null,
       watermarkStoredImage: watermarkInfoQuery.data,
@@ -770,6 +823,7 @@ export function JobSheet({
       activeJob,
       activePaths,
       allComfyPresets,
+      backupSummaryQuery.data,
       comfyPresetMissing,
       embedded,
       folderItems,
@@ -780,8 +834,9 @@ export function JobSheet({
       localProblem,
       onClose,
       onOpenInstructions,
+      openCompareBackup,
       pickedPng,
-      restoreSampleQuery.data,
+      restoreDiffCount,
       rulesFile?.state.relative_path,
       rulesFile?.text,
       rulesReady,
@@ -869,7 +924,7 @@ export function JobSheet({
         labelledById={titleId}
         onClose={requestClose}
         busy={busy}
-        suspended={discard.confirming}
+        suspended={discard.confirming || comparingBackup}
         scrollLock="dialog-open"
         backdropLabel="Close job sheet"
         initialFocusRef={picking ? jobSearchRef : undefined}
@@ -1039,6 +1094,29 @@ export function JobSheet({
           </Button>
         </footer>
       </DialogShell>
+
+      {comparingBackup && activeJob === "restore_captions" && hasCaptionBackup && (
+        <Suspense fallback={null}>
+          <LazyRestoreCaptionsDialog
+            folderPath={folderPath}
+            folderLabel={folderLabel}
+            scopeLabel={
+              pinnedItems
+                ? `${pluralFiles(pinnedItems.length)} (retrying)`
+                : effectiveScope === "selected"
+                  ? `Selected (${formatCount(activeItems.length)})`
+                  : effectiveScope === "view"
+                    ? `In view (${formatCount(activeItems.length)})`
+                    : "Whole folder"
+            }
+            paths={activePaths}
+            queuedAfter={queuedAfter}
+            busy={busy}
+            onStartRestore={handleStartRestoreFromCompare}
+            onClose={handleCloseCompareBackup}
+          />
+        </Suspense>
+      )}
 
       {discard.promptProps && <DiscardChangesDialog {...discard.promptProps} />}
     </>

@@ -545,6 +545,82 @@ class CaptionBackupEndpointTests(unittest.TestCase):
             self.assertTrue(payload["exists"])
             self.assertEqual(payload["description"], "")
 
+    def test_summary_compare_diff_and_single_restore_routes(self) -> None:
+        with TempMediaFolder() as root:
+            from dataforge.app.api._test_client import context
+
+            same = write_media(root, "same.png")
+            changed = write_media(root, "changed.png")
+            write_txt_caption(same, "Keep me.")
+            write_txt_caption(changed, "Original caption.")
+
+            # Before any backup: summary reports exists=False and compare returns 400.
+            empty_sum = client.get(f"/api/caption/backup/summary?path={quote(str(root))}")
+            self.assertEqual(empty_sum.status_code, 200)
+            self.assertEqual(empty_sum.json(), {"exists": False, "total": 0, "updated_at": None})
+            no_backup = client.post(f"/api/caption/backup/compare?path={quote(str(root))}", json={})
+            self.assertEqual(no_backup.status_code, 400)
+
+            run_backup_captions_job(root, changes=context.changes)
+            write_txt_caption(changed, "Edited caption.")
+
+            summary = client.get(f"/api/caption/backup/summary?path={quote(str(root))}")
+            self.assertEqual(summary.status_code, 200)
+            self.assertTrue(summary.json()["exists"])
+            self.assertEqual(summary.json()["total"], 2)
+            self.assertIsNotNone(summary.json()["updated_at"])
+
+            compared = client.post(
+                f"/api/caption/backup/compare?path={quote(str(root))}",
+                json={"query": "Original"},
+            )
+            self.assertEqual(compared.status_code, 200)
+            payload = compared.json()
+            self.assertEqual(payload["changed"], 1)
+            self.assertEqual(payload["unchanged"], 1)
+            self.assertEqual(len(payload["items"]), 1)
+            self.assertEqual(payload["items"][0]["name"], "changed.png")
+            self.assertEqual(payload["items"][0]["kind"], "changed")
+
+            diff = client.get(f"/api/caption/backup/diff?path={quote(str(changed))}")
+            self.assertEqual(diff.status_code, 200)
+            diff_body = diff.json()
+            self.assertEqual(diff_body["current"], "Edited caption.")
+            self.assertEqual(diff_body["backup"], "Original caption.")
+            self.assertEqual(diff_body["current_extension"], ".txt")
+            self.assertEqual(diff_body["backup_extension"], ".txt")
+            self.assertTrue(diff_body["can_restore"])
+
+            # Stale revision returns 409 caption_conflict.
+            conflict = client.post(
+                f"/api/caption/backup/restore?path={quote(str(changed))}",
+                json={"base_revision": "stale-rev"},
+            )
+            self.assertEqual(conflict.status_code, 409)
+            self.assertEqual(conflict.json()["code"], "caption_conflict")
+
+            # Matching revision restores the caption and returns CaptionSaveResponse.
+            restored = client.post(
+                f"/api/caption/backup/restore?path={quote(str(changed))}",
+                json={"base_revision": diff_body["revision"]},
+            )
+            self.assertEqual(restored.status_code, 200)
+            self.assertEqual(restored.json()["description"], "Original caption.")
+
+            # Missing backup on diff/restore returns 404.
+            other = write_media(root, "unbacked.png")
+            self.assertEqual(
+                client.get(f"/api/caption/backup/diff?path={quote(str(other))}").status_code,
+                404,
+            )
+            self.assertEqual(
+                client.post(
+                    f"/api/caption/backup/restore?path={quote(str(other))}",
+                    json={"base_revision": None},
+                ).status_code,
+                404,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

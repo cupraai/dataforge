@@ -41,14 +41,13 @@ from dataforge.modules.captions.operations.set_captions import SET_CAPTIONS_OPER
 from dataforge.modules.captions.operations.verify_captions import VERIFY_CAPTIONS_OPERATION
 from dataforge.modules.captions.wire import (
     AutoCaptionJobSettings,
-    BackupCaptionsJobSettings,
+    BackupCaptionsRunSettings,
     CheckCaptionRulesJobSettings,
     EditCaptionsPreviewResponse,
     EditCaptionsRunSettings,
     ReplaceCaptionsPreviewResponse,
     ReplaceCaptionsRunSettings,
     RestoreCaptionsJobSettings,
-    RestoreCaptionsPreviewResponse,
     SetCaptionsRunSettings,
     VerifyCaptionsJobSettings,
 )
@@ -457,13 +456,7 @@ class CaptionOperationContractTests(unittest.TestCase):
             "verify_captions": ("Verify captions", "none", "vision", "none", None),
             "check_caption_rules": ("Lint captions", "none", None, "none", None),
             "backup_captions": ("Backup captions", "none", None, "none", None),
-            "restore_captions": (
-                "Restore captions",
-                "undo",
-                None,
-                "preview",
-                RestoreCaptionsPreviewResponse,
-            ),
+            "restore_captions": ("Restore captions", "undo", None, "none", None),
         }
         for op_id, (label, undo_kind, needs, sample_mode, sample_resp) in expected_meta.items():
             op = ALL_CAPTION_OPERATIONS[op_id]
@@ -559,7 +552,13 @@ class CaptionOperationContractTests(unittest.TestCase):
             )
             self.assertEqual(
                 BACKUP_CAPTIONS_OPERATION.plan(
-                    ctx, scope, BackupCaptionsJobSettings()
+                    ctx, scope, BackupCaptionsRunSettings(overwrite=False)
+                ).action_count,
+                0,
+            )
+            self.assertEqual(
+                BACKUP_CAPTIONS_OPERATION.plan(
+                    ctx, scope, BackupCaptionsRunSettings(overwrite=True)
                 ).action_count,
                 1,
             )
@@ -606,6 +605,16 @@ class CaptionOperationContractTests(unittest.TestCase):
         self.assertTrue(loaded_edit["vision"])
         self.assertNotIn("backup", loaded_edit)
 
+        assert BACKUP_CAPTIONS_OPERATION.memory is not None
+        BACKUP_CAPTIONS_OPERATION.memory.save(
+            db,
+            folder_key,
+            BackupCaptionsRunSettings(overwrite=True),
+        )
+        loaded_backup = BACKUP_CAPTIONS_OPERATION.memory.load(db, folder_key).model_dump()
+        self.assertEqual(loaded_backup, {})
+        self.assertNotIn("overwrite", loaded_backup)
+
         self.assertIsNone(CHECK_CAPTION_RULES_OPERATION.memory)
         self.assertIsNone(RESTORE_CAPTIONS_OPERATION.memory)
 
@@ -630,7 +639,7 @@ class CaptionOperationContractTests(unittest.TestCase):
 
             # 2. Backup captions copies into .backup/.
             assert BACKUP_CAPTIONS_OPERATION.prepare is not None
-            backup_settings = BackupCaptionsJobSettings()
+            backup_settings = BackupCaptionsRunSettings()
             BACKUP_CAPTIONS_OPERATION.prepare(ctx, scope, backup_settings)
             backup_res = BACKUP_CAPTIONS_OPERATION.run(ctx, scope, backup_settings, None)
             self.assertEqual(backup_res.stats["success"], 1)
@@ -702,15 +711,6 @@ class CaptionOperationContractTests(unittest.TestCase):
             )
             assert isinstance(replace_err, ReplaceCaptionsPreviewResponse)
             self.assertIsNotNone(replace_err.error)
-
-            # Restore sample.
-            assert RESTORE_CAPTIONS_OPERATION.sample is not None
-            restore_sample = RESTORE_CAPTIONS_OPERATION.sample(
-                ctx, scope, RestoreCaptionsJobSettings()
-            )
-            self.assertIsInstance(restore_sample, RestoreCaptionsPreviewResponse)
-            assert isinstance(restore_sample, RestoreCaptionsPreviewResponse)
-            self.assertEqual(restore_sample.changed, 1)
 
             # Edit sample accepts EditCaptionsRunSettings (with backup=False) and records thinking.
             @contextmanager
@@ -998,7 +998,18 @@ class CaptionPlanScalePerformanceTests(unittest.TestCase):
                     CheckCaptionRulesJobSettings(),
                     5_000,
                 ),
-                ("backup_captions", BACKUP_CAPTIONS_OPERATION, BackupCaptionsJobSettings(), 5_000),
+                (
+                    "backup_captions_keep",
+                    BACKUP_CAPTIONS_OPERATION,
+                    BackupCaptionsRunSettings(overwrite=False),
+                    2_500,
+                ),
+                (
+                    "backup_captions_overwrite",
+                    BACKUP_CAPTIONS_OPERATION,
+                    BackupCaptionsRunSettings(overwrite=True),
+                    5_000,
+                ),
                 (
                     "restore_captions",
                     RESTORE_CAPTIONS_OPERATION,

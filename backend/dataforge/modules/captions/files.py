@@ -474,12 +474,20 @@ def save_caption_undoably(
         )
 
 
+class _Unset:
+    pass
+
+
+_UNSET = _Unset()
+
+
 def put_back_caption_bytes(
     media_path: Path,
     caption_path: Path,
     data: bytes,
     *,
     remove_shadowing: bool = False,
+    expected_revision: str | _Unset | None = _UNSET,
     journal: CaptionJournal | None = None,
     changes: Changes,
 ) -> CaptionUndo:
@@ -490,10 +498,26 @@ def put_back_caption_bytes(
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
         direction="replace",
     ) as change:
-        current = read_caption_file(caption_path)
-        previous = _validate_caption_replace(
-            media_path, caption_path, base_revision=current.revision
-        )
+        if isinstance(expected_revision, _Unset):
+            current = read_caption_file(caption_path)
+            previous = _validate_caption_replace(
+                media_path, caption_path, base_revision=current.revision
+            )
+        else:
+            active_caption = caption_path_for(media_path)
+            if active_caption == caption_path:
+                previous = _validate_caption_replace(
+                    media_path, caption_path, base_revision=expected_revision
+                )
+            else:
+                # Validate against the active sidecar the user compared (e.g. shadowing .txt).
+                _validate_caption_replace(
+                    media_path, active_caption, base_revision=expected_revision
+                )
+                current = read_caption_file(caption_path)
+                previous = _validate_caption_replace(
+                    media_path, caption_path, base_revision=current.revision
+                )
         shadowing: Path | None = None
         shadowing_bytes: bytes | None = None
         if remove_shadowing and caption_path.suffix.lower() != CAPTION_SIDECAR_EXTENSIONS[0]:

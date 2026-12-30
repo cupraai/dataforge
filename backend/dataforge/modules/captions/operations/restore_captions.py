@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import cast
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.claims import MediaBusyError
@@ -13,9 +14,11 @@ from dataforge.assets.constants import (
     MEDIA_EXTENSIONS,
     NON_CAPTION_JSON_SUFFIXES,
 )
+from dataforge.assets.wire import MediaType
 from dataforge.engine.messages import count_stats, plural_message
 from dataforge.engine.operation import (
     FolderFile,
+    FolderView,
     Operation,
     PlanContext,
     PlanOutcome,
@@ -39,24 +42,30 @@ from dataforge.modules.captions.batch import (
     caption_verdict,
 )
 from dataforge.modules.captions.files import (
-    CAPTION_READ_ERROR,
+    MAX_CAPTION_FILE_BYTES,
     NO_CAPTION_FILE,
     CaptionConflictError,
     CaptionJournal,
     CaptionRead,
+    backup_caption_path,
+    build_caption_response,
+    caption_extension,
     caption_from_sidecar,
     caption_path_for,
-    load_backup_caption,
-    load_reference_caption,
     put_back_caption_bytes,
+    read_caption_file,
     read_folder_captions,
     stem_key_for_name,
 )
 from dataforge.modules.captions.undo import undo_caption_writes
 from dataforge.modules.captions.wire import (
+    CaptionBackupCompareEntry,
+    CaptionBackupCompareResponse,
+    CaptionBackupDiffResponse,
+    CaptionBackupEntryKind,
     RestoreCaptionsJobSettings,
-    RestoreCaptionsPreviewResponse,
 )
+from dataforge.platform.errors import NotFoundError
 from dataforge.platform.time_format import optional_iso_timestamp
 
 _NON_MEDIA_TYPES = frozenset({"audio", "model"})
@@ -111,67 +120,204 @@ def _media_version(media: Path) -> str | None:
     return f"{stat.st_mtime_ns}-{stat.st_size}"
 
 
-def preview_restore_captions(
-    folder: Path,
+def _read_backup_entry_with_mtime(entry: os.DirEntry[str]) -> tuple[CaptionRead, float | None]:
+    try:
+        stat = entry.stat()
+    except OSError:
+        return _UNREADABLE_BACKUP, None
+    return caption_from_sidecar(entry.path, stat.st_mtime_ns, stat.st_size), stat.st_mtime
+
+
+def _classify_backup_diff(
+    current_read: CaptionRead, backup_read: CaptionRead
+) -> tuple[CaptionBackupEntryKind | None, str | None, bool]:
+    """Return ``(kind, error, can_restore)``; ``kind is None`` means unchanged."""
+    if backup_read.status == "unreadable":
+        return "unreadable", "Could not read the backed up caption", False
+    if current_read.status == "unreadable":
+        return "unreadable", "Could not read the current caption", True
+    if (current_read.text or "") == (backup_read.text or ""):
+        return None, None, True
+    if current_read.text is None:
+        return "missing", None, True
+    return "changed", None, True
+
+
+def compare_caption_backups(
+    folder_view: FolderView,
+    scope: Scope,
     *,
-    selected_paths: list[Path] | None = None,
-) -> dict[str, object]:
-    """What a restore would change; whitespace-only differences count as unchanged."""
-    validate_restore_captions_folder(folder)
+    query: str = "",
+) -> CaptionBackupCompareResponse:
+    """Compare scoped media against ``.backup/`` using cached reads, returning metadata rows."""
+    validate_restore_captions_folder(scope.folder)
 
-    sidecars = _select_backup_sidecars(folder, selected_paths)
-    media_by_stem = _media_index(folder)
-    counts: dict[str, int] = {"changed": 0, "missing": 0, "unchanged": 0, "orphaned": 0}
-    unchanged_paths: list[str] = []
-    samples: list[dict[str, object]] = []
+    folder_items = folder_view.files(scope)
+    backup_by_stem, sidecar_stems = _scan_backup_entries(scope.folder)
+    if not backup_by_stem:
+        raise ValueError(f"No caption backup found in {CAPTION_BACKUP_DIR_NAME}")
+
+    primary_by_stem: dict[str, FolderFile] = {}
+    for item in folder_items:
+        if item.media_type in _NON_MEDIA_TYPES:
+            continue
+        primary_by_stem.setdefault(stem_key_for_name(item.name), item)
+
+    matched_stems = backup_by_stem.keys() & primary_by_stem.keys()
+    current_reads = read_folder_captions(scope.folder, matched_stems, normalized=True)
+
+    changed = 0
+    missing = 0
+    unreadable = 0
+    unchanged = 0
+    orphaned = (
+        0
+        if scope.files is not None
+        else sum(1 for stem_key in sidecar_stems if stem_key not in primary_by_stem)
+    )
     newest_mtime: float | None = None
+    needle = query.strip().lower()
+    entries: list[CaptionBackupCompareEntry] = []
 
-    for sidecar in sidecars:
-        try:
-            mtime = sidecar.stat().st_mtime
-            if newest_mtime is None or mtime > newest_mtime:
-                newest_mtime = mtime
-        except OSError:
-            pass
+    if scope.files is None:
+        for stem_entries in backup_by_stem.values():
+            for entry in stem_entries.values():
+                try:
+                    mtime = entry.stat().st_mtime
+                except OSError:
+                    continue
+                if newest_mtime is None or mtime > newest_mtime:
+                    newest_mtime = mtime
 
-        media = _media_for(folder, sidecar, media_by_stem)
-        if media is None:
-            counts["orphaned"] += 1
+    for stem_key, item in primary_by_stem.items():
+        stem_entries = backup_by_stem.get(stem_key)
+        if stem_entries is None:
             continue
+        chosen = _choose_backup_entry(stem_entries, item.path)
+        backup_read, mtime = _read_backup_entry_with_mtime(chosen)
+        if (
+            scope.files is not None
+            and mtime is not None
+            and (newest_mtime is None or mtime > newest_mtime)
+        ):
+            newest_mtime = mtime
 
-        backup = load_backup_caption(media)
-        current, status, revision = load_reference_caption(media)
-        error = None
-        if backup is None:
-            error = "Could not read the backed up caption"
-        elif status == CAPTION_READ_ERROR:
-            error = "Could not read the current caption"
-
-        if error is None and (current or "") == backup:
-            counts["unchanged"] += 1
-            unchanged_paths.append(str(media))
+        current_read = current_reads.get(stem_key, NO_CAPTION_FILE)
+        kind, error, can_restore = _classify_backup_diff(current_read, backup_read)
+        if kind is None:
+            unchanged += 1
             continue
+        if kind == "missing":
+            missing += 1
+        elif kind == "unreadable":
+            unreadable += 1
+        else:
+            changed += 1
 
-        counts["missing" if error is None and current is None else "changed"] += 1
-        samples.append(
-            {
-                "name": media.name,
-                "path": str(media),
-                "version": _media_version(media),
-                "backup": backup or "",
-                "current": current,
-                "revision": revision,
-                "error": error,
-            }
+        if needle:
+            matches_name = needle in item.name.lower()
+            matches_current = current_read.text is not None and needle in current_read.text.lower()
+            matches_backup = backup_read.text is not None and needle in backup_read.text.lower()
+            if not (matches_name or matches_current or matches_backup):
+                continue
+
+        entries.append(
+            CaptionBackupCompareEntry(
+                name=item.name,
+                path=str(item.path),
+                kind=kind,
+                media_type=cast(MediaType, item.media_type),
+                version=f"{item.mtime_ns}-{item.size}",
+                error=error,
+                can_restore=can_restore,
+            )
         )
 
-    return {
-        "total": len(sidecars),
-        **counts,
-        "unchanged_paths": unchanged_paths,
-        "updated_at": optional_iso_timestamp(newest_mtime),
-        "samples": samples,
-    }
+    total = changed + missing + unreadable + unchanged + orphaned
+    return CaptionBackupCompareResponse(
+        total=total,
+        changed=changed,
+        missing=missing,
+        unreadable=unreadable,
+        unchanged=unchanged,
+        orphaned=orphaned,
+        updated_at=optional_iso_timestamp(newest_mtime),
+        items=entries,
+    )
+
+
+def read_caption_backup_diff(media_path: Path) -> CaptionBackupDiffResponse:
+    """Read current and backed-up captions for one media file for full diff inspection."""
+    backup_path = backup_caption_path(media_path)
+    if backup_path is None:
+        raise NotFoundError(f"No backed up caption found for {media_path.name}")
+
+    try:
+        backup_mtime: float | None = backup_path.stat().st_mtime
+    except OSError:
+        backup_mtime = None
+
+    backup_read = read_caption_file(backup_path)
+    current_path = caption_path_for(media_path)
+    current_read = read_caption_file(current_path)
+    _kind, error, can_restore = _classify_backup_diff(current_read, backup_read)
+
+    return CaptionBackupDiffResponse(
+        name=media_path.name,
+        path=str(media_path),
+        version=_media_version(media_path),
+        current=current_read.text if current_read.status != "unreadable" else None,
+        backup=None if backup_read.status == "unreadable" else (backup_read.text or ""),
+        current_extension=caption_extension(current_path)
+        if current_read.status != "none"
+        else None,
+        backup_extension=caption_extension(backup_path),
+        revision=current_read.revision,
+        backup_updated_at=optional_iso_timestamp(backup_mtime),
+        error=error,
+        can_restore=can_restore,
+    )
+
+
+def restore_single_caption_from_backup(
+    media_path: Path,
+    *,
+    base_revision: str | None,
+    changes: Changes,
+) -> dict[str, object]:
+    """Restore one media file's caption from ``.backup/``, guarding against concurrent edits."""
+    backup_path = backup_caption_path(media_path)
+    if backup_path is None:
+        raise NotFoundError(f"No backed up caption found for {media_path.name}")
+
+    try:
+        if backup_path.stat().st_size > MAX_CAPTION_FILE_BYTES:
+            raise ValueError("Could not read the backed up caption")
+        backup_bytes = backup_path.read_bytes()
+    except OSError as exc:
+        raise PermissionError(
+            f"{backup_path.name} could not be read, so it was not restored"
+        ) from exc
+
+    try:
+        backup_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Could not read the backed up caption") from exc
+
+    backup_dir = caption_backup_dir(media_path.parent)
+    remove_shadowing = (
+        backup_path.suffix.lower() == ".json"
+        and not (backup_dir / f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}").is_file()
+    )
+    put_back_caption_bytes(
+        media_path,
+        media_path.parent / backup_path.name,
+        backup_bytes,
+        remove_shadowing=remove_shadowing,
+        expected_revision=base_revision,
+        changes=changes,
+    )
+    return build_caption_response(media_path)
 
 
 def run_restore_captions_job(
@@ -373,13 +519,6 @@ def plan_restore_captions(
     return build_plan(items, _RESTORE_OUTCOMES, classify, note=note, shared_stem=True)
 
 
-def sample_restore_captions(
-    _ctx: RunContext, scope: Scope, _settings: RestoreCaptionsJobSettings
-) -> RestoreCaptionsPreviewResponse:
-    preview = preview_restore_captions(scope.folder, selected_paths=scope.files)
-    return RestoreCaptionsPreviewResponse.model_validate(preview)
-
-
 def _prepare_restore_captions(
     _ctx: RunContext, scope: Scope, _settings: RestoreCaptionsJobSettings
 ) -> None:
@@ -413,9 +552,6 @@ RESTORE_CAPTIONS_OPERATION: Operation[RestoreCaptionsJobSettings] = Operation(
     verdict=caption_verdict(
         "restore_captions", restore_captions_error_message, RESTORE_OUTCOME_RULES
     ),
-    sample=sample_restore_captions,
-    sample_response=RestoreCaptionsPreviewResponse,
-    sample_mode="preview",
     memory=None,
     step_settings=RestoreCaptionsJobSettings,
     undo=undo_caption_writes,

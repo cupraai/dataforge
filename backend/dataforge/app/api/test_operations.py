@@ -389,24 +389,6 @@ class ReplaceCaptionsPreviewEndpointTests(unittest.TestCase):
         self.assertIsNone(payload["error"])
         self.assertEqual(payload["samples"][0]["after"], "a cat")
 
-    def test_restore_preview_reports_unchanged_paths_and_timestamp(self) -> None:
-        with TempMediaFolder() as root:
-            same = write_media(root, "same.png")
-            changed = write_media(root, "changed.png")
-            write_txt_caption(same, "Keep me.")
-            write_txt_caption(changed, "Before.")
-            run_backup_captions_job(root)
-            write_txt_caption(changed, "After.")
-
-            response = _post("restore-captions/preview", root, {})
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertEqual(payload["changed"], 1)
-        self.assertEqual(payload["unchanged"], 1)
-        self.assertEqual(payload["unchanged_paths"], [str(same)])
-        self.assertIsNotNone(payload["updated_at"])
-
     def test_preview_reports_a_bad_edit_as_a_field_not_a_400(self) -> None:
         """A half-typed regex is normal."""
         with TempMediaFolder() as root:
@@ -420,39 +402,6 @@ class ReplaceCaptionsPreviewEndpointTests(unittest.TestCase):
         payload = response.json()
         self.assertIn("Invalid regular expression", payload["error"])
         self.assertEqual(payload["matched"], 0)
-
-
-class RestoreCaptionsPreviewEndpointTests(unittest.TestCase):
-    def test_lists_the_captions_a_restore_would_change(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "photo.png")
-            write_txt_caption(media, "A plain caption.")
-            run_backup_captions_job(root)
-            write_txt_caption(media, "An edited caption.")
-
-            response = _post("restore-captions/preview", root)
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["changed"], 1)
-        [sample] = response.json()["samples"]
-        self.assertEqual(
-            {key: sample[key] for key in ("name", "path", "backup", "current", "error")},
-            {
-                "name": "photo.png",
-                "path": str(media),
-                "backup": "A plain caption.",
-                "current": "An edited caption.",
-                "error": None,
-            },
-        )
-
-    def test_a_folder_without_a_backup_is_a_400(self) -> None:
-        with TempMediaFolder() as root:
-            write_txt_caption(write_media(root, "photo.png"), "A plain caption.")
-
-            response = _post("restore-captions/preview", root)
-
-        self.assertEqual(response.status_code, 400)
 
 
 class ResizePreviewEndpointTests(unittest.TestCase):

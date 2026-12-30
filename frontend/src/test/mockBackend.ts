@@ -28,6 +28,9 @@ import type {
   AppSettingsResponse,
   CaptionFormat,
   CaptionReplaceMode,
+  CaptionBackupCompareResponse,
+  CaptionBackupDiffResponse,
+  CaptionBackupSummaryResponse,
   CaptionSaveResponse,
   ComfyPresetSummary,
   ComfyShowcaseItem,
@@ -49,7 +52,6 @@ import type {
   PlanTone,
   ResizeMode,
   ResizeSource,
-  RestoreCaptionsPreviewResponse,
   SizeFit,
   StarFailure,
   StarState,
@@ -93,6 +95,10 @@ export interface MockBackendOptions {
   folderByPath?: Record<string, FolderResponse | undefined>;
   /** Backed-up caption text keyed by media path; anything absent has no backup. */
   captionBackups?: Record<string, string>;
+  captionBackupMeta?: Record<
+    string,
+    { currentUnreadable?: boolean; backupUnreadable?: boolean; extension?: ".txt" | ".json" }
+  >;
   /** What the resize preview answers, keyed by media path; empty unless a test edits files. */
   resizeSources?: Record<string, ResizeSource>;
   /** What the loaded model's chat template offers; unknown unless a test needs a model. */
@@ -364,7 +370,7 @@ const MOCK_OPERATION_CATALOG: readonly OperationCatalogEntry[] = [
     needs: null,
     step_eligible: true,
     step_last: false,
-    sample_mode: "preview",
+    sample_mode: "none",
   },
   {
     id: "comfy_run",
@@ -1483,6 +1489,204 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({ exists: backup !== undefined, description: backup ?? null });
     }
 
+    if (url.pathname === "/api/caption/backup/summary" && method === "GET") {
+      const backups = options.captionBackups ?? {};
+      const total = Object.keys(backups).length;
+      const summary: CaptionBackupSummaryResponse = {
+        exists: total > 0,
+        total,
+        updated_at: total > 0 ? "2026-01-01T12:00:00Z" : null,
+      };
+      return jsonResponse(summary);
+    }
+
+    if (url.pathname === "/api/caption/backup/compare" && method === "POST") {
+      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
+      const folderData = folderResponses[folderPath];
+      const body = init?.body ? JSON.parse(init.body as string) : {};
+      const backups = options.captionBackups ?? {};
+      if (Object.keys(backups).length === 0) {
+        return jsonResponse({ detail: "No caption backup found in .backup" }, 400);
+      }
+      const scopedSet = Array.isArray(body.paths) ? new Set<string>(body.paths) : null;
+      const needle = typeof body.query === "string" ? body.query.trim().toLowerCase() : "";
+      const folderItems = folderData?.items ?? [];
+      const scopedItems = scopedSet
+        ? folderItems.filter((item) => scopedSet.has(item.file.path))
+        : folderItems;
+
+      const response: CaptionBackupCompareResponse = {
+        total: 0,
+        changed: 0,
+        missing: 0,
+        unreadable: 0,
+        unchanged: 0,
+        orphaned: 0,
+        updated_at: "2026-01-01T12:00:00Z",
+        items: [],
+      };
+      for (const [path, backup] of Object.entries(backups)) {
+        if (scopedSet && !scopedSet.has(path)) continue;
+        const item = scopedItems.find((entry) => entry.file.path === path);
+        if (!item) {
+          if (!scopedSet) {
+            response.orphaned += 1;
+            response.total += 1;
+          }
+          continue;
+        }
+        response.total += 1;
+        const meta = options.captionBackupMeta?.[path];
+        const current = item.caption.description?.trim() || null;
+        if (meta?.backupUnreadable) {
+          response.unreadable += 1;
+          if (
+            !needle ||
+            item.file.name.toLowerCase().includes(needle) ||
+            (current ?? "").toLowerCase().includes(needle)
+          ) {
+            response.items.push({
+              name: item.file.name,
+              path: item.file.path,
+              kind: "unreadable",
+              media_type: item.file.media_type,
+              error: "Could not read the backed up caption",
+              can_restore: false,
+            });
+          }
+          continue;
+        }
+        if (meta?.currentUnreadable || item.caption.status === "unreadable") {
+          response.unreadable += 1;
+          if (
+            !needle ||
+            item.file.name.toLowerCase().includes(needle) ||
+            backup.toLowerCase().includes(needle)
+          ) {
+            response.items.push({
+              name: item.file.name,
+              path: item.file.path,
+              kind: "unreadable",
+              media_type: item.file.media_type,
+              error: "Could not read the current caption",
+              can_restore: true,
+            });
+          }
+          continue;
+        }
+        if ((current ?? "") === backup) {
+          response.unchanged += 1;
+          continue;
+        }
+        const kind = current === null ? "missing" : "changed";
+        response[kind] += 1;
+        if (
+          !needle ||
+          item.file.name.toLowerCase().includes(needle) ||
+          (current ?? "").toLowerCase().includes(needle) ||
+          backup.toLowerCase().includes(needle)
+        ) {
+          response.items.push({
+            name: item.file.name,
+            path: item.file.path,
+            kind,
+            media_type: item.file.media_type,
+            error: null,
+            can_restore: true,
+          });
+        }
+      }
+      return jsonResponse(response);
+    }
+
+    if (url.pathname === "/api/caption/backup/diff" && method === "GET") {
+      const path = url.searchParams.get("path") ?? "";
+      const backup = options.captionBackups?.[path];
+      if (backup === undefined) {
+        return jsonResponse({ detail: "No backed up caption found" }, 404);
+      }
+      const item = Object.values(folderResponses)
+        .flatMap((folderData) => folderData?.items ?? [])
+        .find((entry) => entry.file.path === path);
+      const meta = options.captionBackupMeta?.[path];
+      const currentUnreadable = Boolean(
+        meta?.currentUnreadable || item?.caption.status === "unreadable",
+      );
+      const backupUnreadable = Boolean(meta?.backupUnreadable);
+      const current = currentUnreadable ? null : item?.caption.description?.trim() || null;
+      const diff: CaptionBackupDiffResponse = {
+        name: item?.file.name ?? path.split(/[\\/]/).pop() ?? path,
+        path,
+        current,
+        backup: backupUnreadable ? null : backup,
+        current_extension: item?.caption.has_caption_file
+          ? (item.caption.extension ?? ".txt")
+          : null,
+        backup_extension: meta?.extension ?? ".txt",
+        revision: item?.caption.revision ?? null,
+        backup_updated_at: "2026-01-01T12:00:00Z",
+        error: backupUnreadable
+          ? "Could not read the backed up caption"
+          : currentUnreadable
+            ? "Could not read the current caption"
+            : null,
+        can_restore: !backupUnreadable,
+      };
+      return jsonResponse(diff);
+    }
+
+    if (url.pathname === "/api/caption/backup/restore" && method === "POST") {
+      const path = url.searchParams.get("path") ?? "";
+      const backup = options.captionBackups?.[path];
+      if (backup === undefined) {
+        return jsonResponse({ detail: "No backed up caption found" }, 404);
+      }
+      const meta = options.captionBackupMeta?.[path];
+      if (meta?.backupUnreadable) {
+        return jsonResponse({ detail: "Could not read the backed up caption" }, 400);
+      }
+      const body = init?.body ? JSON.parse(init.body as string) : {};
+      const current = Object.values(folderResponses)
+        .flatMap((folderData) => folderData?.items ?? [])
+        .find((entry) => entry.file.path === path);
+      if ((current?.caption.revision ?? null) !== (body.base_revision ?? null)) {
+        return jsonResponse(
+          { detail: "The caption changed since it was loaded", code: "caption_conflict" },
+          409,
+        );
+      }
+      const savedRevision = `caption-${nextMockRevision()}`;
+      const captionExtension = meta?.extension ?? current?.caption.extension ?? ".txt";
+      const hasDescription = backup.trim().length > 0;
+      let savedItem: (typeof homeFolder.items)[number] | undefined;
+      for (const folderData of Object.values(folderResponses)) {
+        if (!folderData) continue;
+        const item = folderData.items.find((entry) => entry.file.path === path);
+        if (!item) continue;
+        savedItem = item;
+        item.caption.revision = savedRevision;
+        item.caption.read_error = null;
+        item.caption.extension = captionExtension;
+        item.caption.description = hasDescription ? backup : null;
+        item.caption.has_description = hasDescription;
+        item.caption.has_caption_file = true;
+        item.caption.status = hasDescription ? "text" : "empty";
+      }
+      return jsonResponse({
+        description: hasDescription ? backup : null,
+        has_description: hasDescription,
+        has_caption_file: true,
+        caption_status: hasDescription ? "text" : "empty",
+        caption_revision: savedRevision,
+        caption_read_error: null,
+        caption_extension: captionExtension,
+        caption_file: path.replace(/\.[^.]+$/, captionExtension),
+        issue_fixes: savedItem?.review.issue_fixes ?? [],
+        rule_findings: savedItem?.review.rule_findings ?? [],
+        has_issue_file: savedItem?.review.has_issue_file ?? false,
+      });
+    }
+
     if (url.pathname === "/api/caption" && method === "GET") {
       const path = url.searchParams.get("path") ?? "";
       const folderData =
@@ -1952,46 +2156,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         if (opId === "resize") {
           return jsonResponse({ sources: options.resizeSources ?? {} });
         }
-
-        if (opId === "restore_captions") {
-          const backups = options.captionBackups ?? {};
-          const scopedSet = Array.isArray(body.paths) ? new Set(body.paths) : null;
-          const preview: RestoreCaptionsPreviewResponse = {
-            total: 0,
-            changed: 0,
-            missing: 0,
-            unchanged: 0,
-            unchanged_paths: [],
-            orphaned: 0,
-            updated_at: Object.keys(backups).length > 0 ? "2026-01-01T12:00:00Z" : null,
-            samples: [],
-          };
-          for (const [path, backup] of Object.entries(backups)) {
-            if (scopedSet && !scopedSet.has(path)) continue;
-            const item = scopedItems.find((entry) => entry.file.path === path);
-            if (!item) {
-              if (!scopedSet) preview.orphaned += 1;
-              continue;
-            }
-            preview.total += 1;
-            const current = item.caption.description?.trim() || null;
-            if ((current ?? "") === backup) {
-              preview.unchanged += 1;
-              preview.unchanged_paths.push(item.file.path);
-              continue;
-            }
-            preview[current === null ? "missing" : "changed"] += 1;
-            preview.samples.push({
-              name: item.file.name,
-              path: item.file.path,
-              backup,
-              current,
-              error: null,
-              revision: item.caption.revision ?? null,
-            });
-          }
-          return jsonResponse(preview);
-        }
       }
 
       if (action === "plan" && NATIVE_OPERATION_IDS.has(opId)) {
@@ -2187,14 +2351,21 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         }
 
         if (opId === "backup_captions") {
+          const backups = options.captionBackups ?? {};
+          const overwrite = Boolean(settings.overwrite);
           return jsonResponse(
             buildMockOperationPlan(
               scopedItems,
               [
                 { key: "write", tone: "run", label: "Copy", active: true },
+                { key: "keep", tone: "dim", label: "Already backed up", rare: true },
                 { key: "skip", tone: "dim", label: "Skip, no caption" },
               ],
-              (item) => (item.caption.has_caption_file ? "write" : "skip"),
+              (item) => {
+                if (!item.caption.has_caption_file) return "skip";
+                if (!overwrite && item.file.path in backups) return "keep";
+                return "write";
+              },
               { sharedStem: true },
             ),
           );

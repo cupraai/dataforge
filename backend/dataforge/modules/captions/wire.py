@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from dataforge.assets.wire import MediaType
 from dataforge.modules.captions.constants import (
     MAX_SAVED_SNIPPET_NAME_LENGTH,
     MAX_SAVED_SNIPPET_TEXT_LENGTH,
@@ -204,36 +205,83 @@ class BackupCaptionsJobSettings(BaseModel):
     """Registered so every dialog job travels the same path, with no settings to remember."""
 
 
+class BackupCaptionsRunSettings(BackupCaptionsJobSettings):
+    # Never remembered: overwriting existing backups must be re-chosen every run.
+    overwrite: bool = False
+
+
 class RestoreCaptionsJobSettings(BaseModel):
     """Restore captions takes no per-run settings; backups live in ``.backup``."""
 
 
-class CaptionBackupCompareSample(BaseModel):
+type CaptionBackupEntryKind = Literal["changed", "missing", "unreadable"]
+
+
+class CaptionBackupSummaryResponse(BaseModel):
+    """Folder-wide ``.backup/`` count and timestamp without reading caption contents."""
+
+    exists: bool
+    total: int = 0
+    updated_at: str | None = None
+
+
+class CaptionBackupCompareRequest(BaseModel):
+    """Scope and optional search filter for comparing backed-up captions."""
+
+    paths: list[str] | None = None
+    query: str = ""
+
+
+class CaptionBackupCompareEntry(BaseModel):
+    """Lightweight manifest row for one differing backed-up caption."""
+
     name: str
     #: The media file, for its thumbnail; ``version`` busts the browser cache when it changes.
     path: str
+    kind: CaptionBackupEntryKind
+    media_type: MediaType
     version: str | None = None
-    backup: str
-    #: ``None`` when the file has no caption, so a restore would create it.
-    current: str | None = None
-    #: The current caption's revision: restoring this one caption replaces only what was compared.
-    revision: str | None = None
     error: str | None = None
+    #: False only when the backup sidecar itself cannot be read.
+    can_restore: bool = True
 
 
-class RestoreCaptionsPreviewResponse(BaseModel):
-    """Counts cover every backup in scope; ``samples`` lists every differing one."""
+class CaptionBackupCompareResponse(BaseModel):
+    """Scope-wide backup counts plus lightweight rows matching ``query``."""
 
     total: int = 0
     changed: int = 0
     missing: int = 0
+    unreadable: int = 0
     unchanged: int = 0
     orphaned: int = 0
-    #: Media file paths whose current caption already matches the backup.
-    unchanged_paths: list[str] = Field(default_factory=list)
     #: Newest backup sidecar timestamp in ISO UTC, when any backup file was read.
     updated_at: str | None = None
-    samples: list[CaptionBackupCompareSample] = Field(default_factory=list)
+    items: list[CaptionBackupCompareEntry] = Field(default_factory=list)
+
+
+class CaptionBackupDiffResponse(BaseModel):
+    """Full current and backed-up caption text for comparing a single media file."""
+
+    name: str
+    path: str
+    version: str | None = None
+    #: ``None`` when the file has no readable caption, so a restore creates or repairs it.
+    current: str | None = None
+    backup: str | None = None
+    current_extension: CaptionSidecarExtension | None = None
+    backup_extension: CaptionSidecarExtension | None = None
+    #: Active caption revision: restoring this file replaces only what was compared.
+    revision: str | None = None
+    backup_updated_at: str | None = None
+    error: str | None = None
+    can_restore: bool = True
+
+
+class CaptionBackupRestoreOneRequest(BaseModel):
+    """Revision guard when restoring a single caption from ``.backup/``."""
+
+    base_revision: str | None = None
 
 
 class VerifyCaptionsJobSettings(BaseModel):

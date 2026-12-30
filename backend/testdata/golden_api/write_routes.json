@@ -430,13 +430,15 @@
             "processed": 7,
             "revision": "<job-revision>",
             "seconds_per_step": null,
-            "settings": {},
+            "settings": {
+              "overwrite": false
+            },
             "started_at": "<timestamp>",
             "stats": {
               "cancelled": 0,
-              "sidecars": 5,
-              "skipped": 2,
-              "success": 5,
+              "sidecars": 0,
+              "skipped": 7,
+              "success": 0,
               "total": 7,
               "write_error": 0
             },
@@ -758,13 +760,15 @@
         "processed": 7,
         "revision": "<job-revision>",
         "seconds_per_step": null,
-        "settings": {},
+        "settings": {
+          "overwrite": false
+        },
         "started_at": "<timestamp>",
         "stats": {
           "cancelled": 0,
-          "sidecars": 5,
-          "skipped": 2,
-          "success": 5,
+          "sidecars": 0,
+          "skipped": 7,
+          "success": 0,
           "total": 7,
           "write_error": 0
         },

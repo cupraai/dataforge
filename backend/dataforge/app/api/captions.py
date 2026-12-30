@@ -3,16 +3,28 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from dataforge.app.api.resolve import resolve_captioned_file, resolve_media_file
+from dataforge.app.api.resolve import resolve_captioned_file, resolve_folder, resolve_media_file
 from dataforge.app.context import ContextDep
+from dataforge.engine.operation import Scope
+from dataforge.modules.captions.backup_dir import summarize_caption_backup
 from dataforge.modules.captions.files import (
     backup_caption_path,
     build_caption_response,
     load_backup_caption,
     save_caption,
 )
+from dataforge.modules.captions.operations.restore_captions import (
+    compare_caption_backups,
+    read_caption_backup_diff,
+    restore_single_caption_from_backup,
+)
 from dataforge.modules.captions.wire import (
+    CaptionBackupCompareRequest,
+    CaptionBackupCompareResponse,
+    CaptionBackupDiffResponse,
     CaptionBackupResponse,
+    CaptionBackupRestoreOneRequest,
+    CaptionBackupSummaryResponse,
     CaptionSaveResponse,
     CaptionUpdate,
 )
@@ -144,6 +156,58 @@ def read_caption_backup(
     return CaptionBackupResponse(
         exists=True, description=description, created_at=_backup_time(file_path)
     )
+
+
+@router.get("/caption/backup/summary", response_model=CaptionBackupSummaryResponse)
+def read_caption_backup_summary(
+    path: str = Query(..., description="Absolute path to the folder"),
+) -> CaptionBackupSummaryResponse:
+    folder = resolve_folder(path)
+    return CaptionBackupSummaryResponse.model_validate(summarize_caption_backup(folder))
+
+
+@router.post("/caption/backup/compare", response_model=CaptionBackupCompareResponse)
+def compare_folder_caption_backups(
+    context: ContextDep,
+    path: str = Query(..., description="Absolute path to the folder"),
+    body: CaptionBackupCompareRequest = CaptionBackupCompareRequest(),
+) -> CaptionBackupCompareResponse:
+    folder = resolve_folder(path)
+    folder_view = context.snapshots.folder_view(folder)
+    try:
+        selected_paths = folder_view.resolve_paths(body.paths)
+        scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
+        return compare_caption_backups(folder_view, scope, query=body.query)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/caption/backup/diff", response_model=CaptionBackupDiffResponse)
+def read_caption_backup_diff_route(
+    path: str = Query(..., description="Absolute path to image or video file"),
+) -> CaptionBackupDiffResponse:
+    file_path = resolve_captioned_file(path)
+    return read_caption_backup_diff(file_path)
+
+
+@router.post("/caption/backup/restore", response_model=CaptionSaveResponse)
+def restore_single_caption_route(
+    context: ContextDep,
+    path: str = Query(..., description="Absolute path to image or video file"),
+    body: CaptionBackupRestoreOneRequest = CaptionBackupRestoreOneRequest(),
+) -> CaptionSaveResponse:
+    file_path = resolve_captioned_file(path)
+    try:
+        result = restore_single_caption_from_backup(
+            file_path, base_revision=body.base_revision, changes=context.changes
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Failed to restore caption file") from exc
+    return CaptionSaveResponse.model_validate(result)
 
 
 def _backup_time(media_path: Path) -> str | None:
