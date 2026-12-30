@@ -6,6 +6,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -58,11 +59,23 @@ def watch_key(path: str) -> str:
 class FolderWatchService:
     """Tracks implicit per-tab folder watches and pushes snapshot revision updates."""
 
-    def __init__(self, *, snapshots: SnapshotService, events: EventHub) -> None:
+    def __init__(
+        self,
+        *,
+        snapshots: SnapshotService,
+        events: EventHub,
+        busy_folders: Callable[[], Iterable[str]] | None = None,
+    ) -> None:
         self._snapshots = snapshots
         self._events = events
+        self._busy_folders_fn = busy_folders
         self._lock = threading.Lock()
         self._watches: OrderedDict[str, dict[str, float]] = OrderedDict()
+
+    def _busy_folders(self) -> set[str]:
+        if self._busy_folders_fn is None:
+            return set()
+        return {key for folder in self._busy_folders_fn() if (key := watch_key(folder))}
 
     def _scan(self, folder: str) -> int | None:
         # Runs on an executor thread using this service's explicit snapshots instance.
@@ -87,16 +100,22 @@ class FolderWatchService:
             while len(self._watches) > MAX_WATCHED_TABS:
                 self._watches.popitem(last=False)
 
-    def watchers_by_folder(self) -> dict[str, set[str]]:
+    def watchers_by_folder(self, *, busy: set[str] | None = None) -> dict[str, set[str]]:
         """Only tabs holding a live stream count."""
         connected = self._events.connected_tab_ids()
-        cutoff = time.monotonic() - WATCH_TTL_SECONDS
+        now = time.monotonic()
+        cutoff = now - WATCH_TTL_SECONDS
+        active = self._busy_folders() if busy is None else busy
 
         watchers: dict[str, set[str]] = {}
         with self._lock:
             for tab_id, folders in list(self._watches.items()):
                 for folder, seen in list(folders.items()):
-                    if seen < cutoff:
+                    if tab_id in connected and folder in active:
+                        # Tabs pause folder polling while a job runs, so keep the watch alive.
+                        folders[folder] = now
+                        watchers.setdefault(folder, set()).add(tab_id)
+                    elif seen < cutoff:
                         del folders[folder]
                     elif tab_id in connected:
                         watchers.setdefault(folder, set()).add(tab_id)
@@ -129,6 +148,11 @@ class FolderWatchService:
                 due[folder] = time.monotonic() + BACKOFF_SECONDS
                 return
 
+            if folder in self._busy_folders():
+                # A job started while this scan ran; drop it without advancing ``seen``.
+                due[folder] = time.monotonic() + MIN_INTERVAL_SECONDS
+                return
+
             elapsed = time.monotonic() - started
             if elapsed >= SLOW_SCAN_SECONDS and revision is None:
                 pause = BACKOFF_SECONDS
@@ -157,7 +181,8 @@ class FolderWatchService:
 
         try:
             while True:
-                watchers = self.watchers_by_folder()
+                busy = self._busy_folders()
+                watchers = self.watchers_by_folder(busy=busy)
                 self._snapshots.set_watched_folders(set(watchers.keys()))
                 if not watchers:
                     # The next watcher hydrates over REST.
@@ -168,6 +193,10 @@ class FolderWatchService:
 
                 now = time.monotonic()
                 for folder in watchers:
+                    if folder in busy:
+                        # Give the client's job-completion reload a short head start after finish.
+                        due[folder] = now + MIN_INTERVAL_SECONDS
+                        continue
                     # A blocked scan holds a worker, never a queue.
                     if folder in scanning or due.get(folder, 0.0) > now:
                         continue

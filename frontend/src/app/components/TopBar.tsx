@@ -24,6 +24,7 @@ import { folderChildrenQueryOptions } from "@/entities/folder/folderQuery";
 import { visibleFolders } from "@/entities/folder/hiddenFolders";
 import { WorkflowsMenuContent } from "@/features/operations/workflows/WorkflowsMenu";
 import { formatApiError } from "@/shared/api/http";
+import { useDelayedFlag } from "@/shared/hooks/useDelayedFlag";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { useTabList } from "@/shared/hooks/useTabList";
@@ -72,6 +73,9 @@ interface TopBarProps {
   onRenameFolder?: () => void;
   onDeleteFolder?: () => void;
 }
+
+/** Wait before showing the top-bar refresh sweep so quick reloads do not flicker. */
+export const REFRESH_INDICATOR_DELAY_MS = 250;
 
 const TAB_LABELS: Record<FolderTab, string> = {
   files: "Files",
@@ -407,6 +411,7 @@ export function TopBar({
   const [editingNote, setEditingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const compactQuick = useMediaQuery("(max-width: 1360px)");
+  const showRefresh = useDelayedFlag(refreshing, REFRESH_INDICATOR_DELAY_MS);
   const isTabDisabled = useCallback(
     (id: FolderTab) => folderNotFound && id !== "files",
     [folderNotFound],
@@ -514,7 +519,7 @@ export function TopBar({
 
       {!starredView && folder && <RunJobSplitButton panel={automation} />}
 
-      {refreshing && (
+      {showRefresh && (
         <div
           className="top-bar__refresh"
           role="status"

@@ -425,6 +425,11 @@ class JobManager:
         with self._lock:
             return [copy_job(job) for job in self._jobs.values() if job.status in ACTIVE_STATUSES]
 
+    def running_folders(self) -> set[str]:
+        """Folders with a queued job actively running right now."""
+        with self._lock:
+            return {job.folder for job in self._jobs.values() if job.status == "running"}
+
     def get_active_job_for_folder(
         self,
         folder: str,

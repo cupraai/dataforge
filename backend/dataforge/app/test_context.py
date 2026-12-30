@@ -270,6 +270,32 @@ class AppContextIsolationTests(unittest.TestCase):
             )
 
         self.assertIs(ctx.changes.trash, ctx.trash)
+
+    def test_running_folders_tracks_only_running_jobs_and_wires_watch_service(self) -> None:
+        from dataforge.engine.model import Job
+        from dataforge.library.watch import watch_key
+
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        ctx = create_context(db_path=Path(tmp) / "watch_busy.db")
+        self.addCleanup(ctx.db.close_all_connections)
+        ctx.init_storage()
+
+        running_folder = str((Path(tmp) / "Active").resolve())
+        queued_folder = str((Path(tmp) / "Queued").resolve())
+        done_folder = str((Path(tmp) / "Done").resolve())
+        with ctx.engine._lock:
+            ctx.engine._jobs["j-run"] = Job(
+                id="j-run", folder=running_folder, job_type="auto_caption", status="running"
+            )
+            ctx.engine._jobs["j-queue"] = Job(
+                id="j-queue", folder=queued_folder, job_type="auto_caption", status="queued"
+            )
+            ctx.engine._jobs["j-done"] = Job(
+                id="j-done", folder=done_folder, job_type="auto_caption", status="completed"
+            )
+
+        self.assertEqual(ctx.engine.running_folders(), {running_folder})
+        self.assertEqual(ctx.watch._busy_folders(), {watch_key(running_folder)})
         folder = Path(tmp) / "media"
         folder.mkdir()
         media = write_image(folder, "frame.png")

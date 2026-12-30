@@ -12,6 +12,7 @@ import type {
   FolderTabTarget,
   ReviewQueueId,
 } from "@/entities/navigation/folderHistory";
+import { useHasRunningFolderJob } from "@/entities/operation/jobQueries";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
@@ -103,8 +104,13 @@ export function useLibraryFolder({ requestTransition }: UseLibraryFolderOptions)
   const folderLabel =
     folder?.breadcrumbs[folder.breadcrumbs.length - 1]?.name ?? folder?.path ?? "this folder";
 
+  const hasRunningJob = useHasRunningFolderJob(starredView ? undefined : folder?.path);
   // Kept running while the folder is missing, so it recovers when a drive or folder comes back.
-  const { syncBaseline: syncFolderBaseline } = useFolderChangeDetection(folder?.path);
+  // Paused while a job actively runs on this folder; job completion reloads the folder once.
+  const { syncBaseline: syncFolderBaseline } = useFolderChangeDetection(
+    folder?.path,
+    hasRunningJob,
+  );
   // A Starred change is confirmed by the next read of the listing, not a revision.
   const syncBaseline = useCallback(async () => {
     if (!starredView) await syncFolderBaseline();

@@ -46,7 +46,7 @@ function useThrottled(run: () => void, intervalMs: number) {
 }
 
 /** Keeps the listing current via pushes, a slow poll and tab return, asking for changes since. */
-export function useFolderChangeDetection(folderPath: string | undefined) {
+export function useFolderChangeDetection(folderPath: string | undefined, paused = false) {
   const queryClient = useQueryClient();
   const live = Boolean(folderPath);
   const key = useMemo(() => folderKeys.folder(folderPath), [folderPath]);
@@ -54,10 +54,11 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
   const { data } = useQuery({
     ...folderQueryOptions(folderPath),
     enabled: live,
-    refetchInterval: () =>
-      document.visibilityState === "visible" ? VISIBLE_POLL_MS : HIDDEN_POLL_MS,
+    refetchInterval: paused
+      ? false
+      : () => (document.visibilityState === "visible" ? VISIBLE_POLL_MS : HIDDEN_POLL_MS),
     refetchIntervalInBackground: true,
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: paused ? false : "always",
     notifyOnChangeProps: ["data"],
   });
 
@@ -69,27 +70,93 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
 
   // A push landing during initial load is checked once `held` arrives (`null` = unreadable).
   const pendingRevisionRef = useRef<number | null | undefined>(undefined);
+  // Events arriving while paused are deferred and skipped if a post-job reload lands first.
+  const deferredWhilePausedRef = useRef<{
+    revision: number | null;
+    baselineUpdatedAt: number;
+  } | null>(null);
+  const pendingStarredStatsRef = useRef(false);
+  const wasPausedRef = useRef(paused);
+  const unpauseTimerRef = useRef<number | null>(null);
+
+  const cancelUnpauseCheck = useCallback(() => {
+    if (unpauseTimerRef.current !== null) window.clearTimeout(unpauseTimerRef.current);
+    unpauseTimerRef.current = null;
+  }, []);
 
   useEffect(() => {
     pendingRevisionRef.current = undefined;
+    deferredWhilePausedRef.current = null;
+    pendingStarredStatsRef.current = false;
     cancel();
-  }, [cancel, folderPath, live]);
+    cancelUnpauseCheck();
+  }, [cancel, cancelUnpauseCheck, folderPath, live]);
+
+  useEffect(() => cancelUnpauseCheck, [cancelUnpauseCheck]);
+
+  useEffect(() => {
+    if (paused) {
+      cancel();
+      cancelUnpauseCheck();
+    }
+  }, [cancel, cancelUnpauseCheck, paused]);
 
   const heldRevision = data?.revision;
   useEffect(() => {
+    const resumedFromPause = wasPausedRef.current && !paused;
+    wasPausedRef.current = paused;
+    if (paused) return;
+
+    if (resumedFromPause) {
+      if (pendingStarredStatsRef.current && folderPath) {
+        pendingStarredStatsRef.current = false;
+        if (queryClient.getQueryData(folderKeys.coverOrder(folderPath)) === "starred") {
+          invalidateSubfolderStats(queryClient, folderPath);
+        }
+      }
+      const deferred = deferredWhilePausedRef.current;
+      deferredWhilePausedRef.current = null;
+      if (deferred) {
+        const state = queryClient.getQueryState<FolderResponse>(key);
+        const alreadyUpdated =
+          (state?.dataUpdatedAt ?? 0) > deferred.baselineUpdatedAt ||
+          (deferred.revision !== null && state?.data?.revision === deferred.revision);
+        if (!alreadyUpdated) {
+          cancelUnpauseCheck();
+          // Wait one throttle window so job completion's immediate reload can settle first.
+          unpauseTimerRef.current = window.setTimeout(() => {
+            unpauseTimerRef.current = null;
+            const latest = queryClient.getQueryState<FolderResponse>(key);
+            if ((latest?.dataUpdatedAt ?? 0) > deferred.baselineUpdatedAt) return;
+            if (deferred.revision !== null && latest?.data?.revision === deferred.revision) return;
+            schedule();
+          }, RELOAD_THROTTLE_MS);
+        }
+      }
+    }
+
     const pending = pendingRevisionRef.current;
     if (pending === undefined || heldRevision === undefined) return;
     pendingRevisionRef.current = undefined;
     if (pending === null || pending !== heldRevision) schedule();
-  }, [heldRevision, schedule]);
+  }, [cancelUnpauseCheck, folderPath, heldRevision, key, paused, queryClient, schedule]);
 
   useServerEvent((event) => {
     if (!folderPath || !live) return;
 
     if (event.type === "stars") {
+      if (paused) {
+        pendingStarredStatsRef.current = true;
+        deferredWhilePausedRef.current = {
+          revision: null,
+          baselineUpdatedAt: queryClient.getQueryState(key)?.dataUpdatedAt ?? 0,
+        };
+        return;
+      }
       if (queryClient.getQueryData(folderKeys.coverOrder(folderPath)) === "starred") {
         invalidateSubfolderStats(queryClient, folderPath);
       }
+      cancelUnpauseCheck();
       schedule();
       return;
     }
@@ -98,20 +165,35 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
     // Watcher keys are folded; a just-navigated tab can still get an event for the old folder.
     if (!foldersMatch(event.path, folderPath)) return;
 
+    const incomingRevision = event.revision ?? null;
+    if (paused) {
+      const existing = deferredWhilePausedRef.current;
+      // Preserve `null` (unreadable or star change) so unpausing still re-checks.
+      deferredWhilePausedRef.current = {
+        revision: existing?.revision === null ? null : incomingRevision,
+        baselineUpdatedAt:
+          existing?.baselineUpdatedAt ?? queryClient.getQueryState(key)?.dataUpdatedAt ?? 0,
+      };
+      return;
+    }
+
     // A failed read retries on any news of its folder: it may be back with the same files.
     if (queryClient.getQueryState(key)?.status === "error") {
+      cancelUnpauseCheck();
       schedule();
       return;
     }
 
     const held = queryClient.getQueryData<FolderResponse>(key);
-    const incomingRevision = event.revision ?? null;
     if (!held) {
       pendingRevisionRef.current = incomingRevision;
       return;
     }
     // Check `!==` (not `>`) so a post-restart revision lower than `held.revision` refreshes.
-    if (incomingRevision === null || incomingRevision !== held.revision) schedule();
+    if (incomingRevision === null || incomingRevision !== held.revision) {
+      cancelUnpauseCheck();
+      schedule();
+    }
   });
 
   /** After writing to the folder, re-read; adopting the revision would hide other changes. */

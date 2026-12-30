@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
-import { EMPTY_PATH, HOME_PATH, VACATION_PATH, homeFolder, mediaItem } from "@/test/fixtures";
+import { EMPTY_PATH, HOME_PATH, VACATION_PATH, homeFolder, job, mediaItem } from "@/test/fixtures";
 import { readRecentFolderPaths, touchRecentFolder } from "@/entities/folder/folderPreferences";
+import { installFakeEventSource } from "@/test/fakeEventSource";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 
@@ -401,4 +402,90 @@ describe("App: folder navigation", () => {
       expect(document.querySelector(".files")).toBeNull();
     },
   );
+
+  it("pauses background refreshes while a job runs on the current folder and refreshes once it finishes", async () => {
+    const user = userEvent.setup();
+    const running = job({
+      id: "job-active",
+      folder: HOME_PATH,
+      folder_name: "Photos",
+      status: "running",
+      processed: 1,
+      total: 3,
+      revision: 1,
+    });
+    const stream = installFakeEventSource();
+    const backend = installMockBackend({ jobs: [running] });
+    const countChangesCalls = () =>
+      backend.fetchMock.mock.calls.filter(([input]) => {
+        const requestUrl =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return new URL(requestUrl, "http://localhost").pathname === "/api/folders/changes";
+      }).length;
+    renderApp();
+
+    await screen.findByRole("button", { name: "View sunset.png" });
+    await waitFor(() =>
+      expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("1 / 3"),
+    );
+
+    // Settle stream open resync, then mutate disk state mid-job.
+    act(() => stream.open());
+    await waitFor(() => expect(countChangesCalls()).toBeGreaterThan(0));
+    const changesBefore = countChangesCalls();
+
+    backend.renameItem(HOME_PATH, "sunset.png", "sunrise.png");
+    act(() => stream.push({ type: "folder", path: HOME_PATH, revision: 999 }));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+
+    expect(countChangesCalls()).toBe(changesBefore);
+    expect(screen.queryByRole("status", { name: "Refreshing folder" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+
+    // Manual refresh still works on demand while the job is running.
+    await user.keyboard("{Control>}p{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
+    await user.click(within(palette).getByRole("option", { name: /Refresh folder/ }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "View sunrise.png" })).toBeInTheDocument();
+    });
+    const changesAfterManual = countChangesCalls();
+    expect(changesAfterManual).toBe(changesBefore + 1);
+
+    // Further disk writes stay paused until the job finishes.
+    backend.renameItem(HOME_PATH, "beach.jpg", "coast.jpg");
+    act(() => stream.push({ type: "folder", path: HOME_PATH, revision: 1000 }));
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    expect(countChangesCalls()).toBe(changesAfterManual);
+
+    // Completing the job triggers a single refresh that picks up the remaining folder changes.
+    const completed = {
+      ...running,
+      status: "completed" as const,
+      effective_status: "completed" as const,
+      processed: 3,
+      finished_at: "2026-01-01T00:01:00Z",
+      revision: 2,
+    };
+    act(() =>
+      stream.push({
+        type: "run_progress",
+        kind: "job",
+        id: completed.id,
+        operation: completed.job_type,
+        revision: completed.revision,
+        status: completed.status,
+        folder: completed.folder,
+        progress: 1,
+        error: null,
+        job: completed,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "View coast.jpg" })).toBeInTheDocument();
+    });
+    expect(countChangesCalls()).toBe(changesAfterManual + 1);
+  });
 });

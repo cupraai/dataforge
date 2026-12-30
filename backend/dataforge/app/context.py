@@ -324,7 +324,11 @@ def create_context(
     watch_service = (
         watch
         if watch is not None
-        else FolderWatchService(snapshots=snapshot_service, events=event_hub)
+        else FolderWatchService(
+            snapshots=snapshot_service,
+            events=event_hub,
+            busy_folders=job_engine.running_folders,
+        )
     )
 
     def _service_busy(service: str) -> bool:

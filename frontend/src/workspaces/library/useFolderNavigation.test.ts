@@ -363,6 +363,58 @@ describe("useFolderNavigation", () => {
     expect(result.current.folder).toBe(homeFolder);
   });
 
+  it("keeps refreshing false during silent background cache invalidations", async () => {
+    const { result, client } = await renderAtHome();
+
+    let answer: ((value: FolderChangesResponse) => void) | undefined;
+    vi.spyOn(api, "fetchFolderChanges").mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+
+    act(() => {
+      void client.invalidateQueries({ queryKey: folderKeys.folder(HOME_PATH), exact: true });
+    });
+
+    await waitFor(() =>
+      expect(client.getQueryState(folderKeys.folder(HOME_PATH))?.fetchStatus).toBe("fetching"),
+    );
+    expect(result.current.refreshing).toBe(false);
+
+    await act(async () => {
+      answer?.(unchanged(homeFolder));
+    });
+
+    await waitFor(() =>
+      expect(client.getQueryState(folderKeys.folder(HOME_PATH))?.fetchStatus).toBe("idle"),
+    );
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it("sets refreshing true when revisiting a cached folder and clears it once settled", async () => {
+    const { result } = await renderAtHome();
+    await act(async () => {
+      await result.current.navigateTo(VACATION_PATH);
+    });
+
+    let answer: ((value: FolderChangesResponse) => void) | undefined;
+    vi.spyOn(api, "fetchFolderChanges").mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+
+    act(() => {
+      void result.current.navigateTo(HOME_PATH);
+    });
+
+    await waitFor(() => expect(result.current.refreshing).toBe(true));
+    expect(result.current.loading).toBe(false);
+
+    await act(async () => {
+      answer?.(unchanged(homeFolder));
+    });
+
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+  });
+
   it("patches the listing it shows through setFolder", async () => {
     const { result } = await renderAtHome();
 

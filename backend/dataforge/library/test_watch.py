@@ -104,6 +104,25 @@ class WatchRegistryTests(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(len(self.watch.watchers_by_folder()), folder_watch.MAX_FOLDERS_PER_TAB)
 
+    async def test_a_connected_tab_keeps_its_watch_alive_while_a_folder_is_busy(self) -> None:
+        busy = {"C:\\Photos"}
+        watch = folder_watch.FolderWatchService(
+            snapshots=self.ctx.snapshots,
+            events=self.events,
+            busy_folders=lambda: busy,
+        )
+        with self.events.subscribe("tab-a"):
+            watch.touch("tab-a", "C:\\Photos")
+
+            with patch("dataforge.library.watch.WATCH_TTL_SECONDS", -1.0):
+                watchers = watch.watchers_by_folder()
+                self.assertEqual(list(watchers.values()), [{"tab-a"}])
+
+        # Once disconnected, the watch expires normally even while the folder stays busy.
+        with patch("dataforge.library.watch.WATCH_TTL_SECONDS", -1.0):
+            self.assertEqual(watch.watchers_by_folder(), {})
+        self.assertNotIn("tab-a", watch._watches)
+
 
 class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
@@ -406,6 +425,86 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event and event["revision"], 77)
         self.assertEqual(len(seen_paths), 1)
         global_refresh.assert_not_called()
+
+    async def test_skips_scanning_a_busy_folder_until_its_job_finishes(self) -> None:
+        busy: set[str] = {"C:\\Photos"}
+        scanned: list[str] = []
+
+        def scan(folder: str) -> int:
+            scanned.append(folder)
+            return 202 if "videos" in folder else 101
+
+        service = folder_watch.FolderWatchService(
+            snapshots=self.ctx.snapshots,
+            events=self.events,
+            busy_folders=lambda: busy,
+        )
+        with (
+            self.events.subscribe("tab-a") as subscriber,
+            patch.object(service, "_scan", side_effect=scan),
+            patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
+            patch("dataforge.library.watch.TICK_SECONDS", 0.01),
+        ):
+            service.touch("tab-a", "C:\\Photos")
+            service.touch("tab-a", "C:\\Videos")
+            task = asyncio.create_task(service.run_feed())
+            self.addCleanup(task.cancel)
+
+            first = await subscriber.next_event(2.0)
+            self.assertIsNotNone(first)
+            self.assertTrue(first["path"].endswith("videos"))
+            self.assertIsNone(await subscriber.next_event(0.15))
+            self.assertFalse(any("photos" in folder for folder in scanned))
+
+            busy.clear()
+            second = await subscriber.next_event(2.0)
+            self.assertIsNotNone(second)
+            self.assertTrue(second["path"].endswith("photos"))
+            self.assertEqual(second["revision"], 101)
+
+    async def test_in_flight_scan_does_not_publish_or_advance_seen_if_folder_becomes_busy(
+        self,
+    ) -> None:
+        busy: set[str] = set()
+        scan_started = threading.Event()
+        release_scan = threading.Event()
+        self.addCleanup(release_scan.set)
+        calls = 0
+
+        def scan(_folder: str) -> int:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                scan_started.set()
+                release_scan.wait(5.0)
+            return 55
+
+        service = folder_watch.FolderWatchService(
+            snapshots=self.ctx.snapshots,
+            events=self.events,
+            busy_folders=lambda: busy,
+        )
+        with (
+            self.events.subscribe("tab-a") as subscriber,
+            patch.object(service, "_scan", side_effect=scan),
+            patch("dataforge.library.watch.MIN_INTERVAL_SECONDS", 0.01),
+            patch("dataforge.library.watch.TICK_SECONDS", 0.01),
+        ):
+            service.touch("tab-a", "C:\\Photos")
+            task = asyncio.create_task(service.run_feed())
+            self.addCleanup(task.cancel)
+
+            self.assertTrue(await asyncio.to_thread(scan_started.wait, 2.0))
+            busy.add("C:\\Photos")
+            release_scan.set()
+
+            # The in-flight scan's revision must be dropped, not published or cached as seen.
+            self.assertIsNone(await subscriber.next_event(0.15))
+
+            busy.clear()
+            event = await subscriber.next_event(2.0)
+            self.assertIsNotNone(event)
+            self.assertEqual(event["revision"], 55)
 
 
 if __name__ == "__main__":

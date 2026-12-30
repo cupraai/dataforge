@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { fetchJobs, fetchLatestFolderJob } from "@/entities/operation/api/jobs";
 import { useActivitySeenAtMs } from "@/entities/operation/activityPanelStore";
@@ -19,7 +19,7 @@ import {
 } from "@/entities/operation/jobsCache";
 import { isUnseenJob } from "@/entities/operation/jobSeen";
 import type { JobsQuery } from "@/entities/operation/jobFilters";
-import { folderKey } from "@/shared/lib/folderPath";
+import { folderKey, foldersMatch } from "@/shared/lib/folderPath";
 import { mergedRead } from "@/shared/query/queryClient";
 import type { ExternalTrainer, Job } from "@/shared/types";
 
@@ -93,6 +93,30 @@ export function useLiveJobs(): { jobs: Job[]; jobsLoaded: boolean } {
     jobs: (query.data ?? EMPTY_LIVE_JOBS).jobs,
     jobsLoaded: query.data !== undefined,
   };
+}
+
+/**
+ * True while a queued job is actively running on `folderPath`.
+ * Selects a primitive boolean so SSE progress ticks never re-render the caller.
+ */
+export function useHasRunningFolderJob(folderPath: string | undefined): boolean {
+  const select = useCallback(
+    (live: LiveJobs) =>
+      Boolean(
+        folderPath &&
+        live.jobs.some((job) => job.status === "running" && foldersMatch(job.folder, folderPath)),
+      ),
+    [folderPath],
+  );
+  const { data } = useQuery({
+    queryKey: jobKeys.live,
+    queryFn: readLiveJobs,
+    staleTime: Infinity,
+    meta: { pushFed: true },
+    select,
+    notifyOnChangeProps: ["data"],
+  });
+  return data ?? false;
 }
 
 export function useUnseenJobs(jobs: readonly Job[]) {

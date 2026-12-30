@@ -31,7 +31,10 @@ function delta(revision: number): FolderChangesResponse {
   };
 }
 
-function renderDetection({ seed = true }: { seed?: boolean } = {}) {
+function renderDetection({
+  seed = true,
+  paused = false,
+}: { seed?: boolean; paused?: boolean } = {}) {
   const { client, wrapper: Queries } = queryWrapper();
   if (seed) client.setQueryData(folderKeys.folder(PATH), held);
 
@@ -39,7 +42,10 @@ function renderDetection({ seed = true }: { seed?: boolean } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(Queries, null, createElement(ServerEventsProvider, null, children));
 
-  const view = renderHook(() => useFolderChangeDetection(PATH), { wrapper });
+  const view = renderHook(
+    ({ isPaused }: { isPaused: boolean }) => useFolderChangeDetection(PATH, isPaused),
+    { wrapper, initialProps: { isPaused: paused } },
+  );
   return { ...view, client };
 }
 
@@ -403,5 +409,75 @@ describe("useFolderChangeDetection", () => {
     });
 
     expect(heldRevision(client)).toBe(1);
+  });
+
+  describe("paused during an active job", () => {
+    it("pauses polling, window focus, and pushed folder/star refreshes while paused", async () => {
+      const stream = installFakeEventSource();
+      const { result } = renderDetection({ paused: true });
+      await connect(stream);
+
+      await flush(VISIBLE_POLL_MS * 2);
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      act(() => stream.push({ type: "folder", path: PATH, revision: 11 }));
+      act(() => stream.push({ type: "stars" }));
+      await flush(RELOAD_THROTTLE_MS * 2);
+
+      expect(api.fetchFolderChanges).not.toHaveBeenCalled();
+
+      // Explicit baseline sync after a user edit still runs while paused.
+      await act(async () => {
+        await result.current.syncBaseline();
+      });
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancels an armed throttle timer when paused and skips stale deferred pushes on unpause", async () => {
+      const stream = installFakeEventSource();
+      const { rerender, client } = renderDetection({ paused: false });
+      await connect(stream);
+
+      // Leading push fires immediately; second push arms the trailing throttle timer.
+      act(() => stream.push({ type: "folder", path: PATH, revision: 11 }));
+      await flush();
+      act(() => stream.push({ type: "folder", path: PATH, revision: 12 }));
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
+
+      // Pausing cancels the trailing timer so it does not fire mid-job.
+      rerender({ isPaused: true });
+      await flush(RELOAD_THROTTLE_MS * 2);
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
+
+      // A racing push arrives while paused, then the post-job reload updates cache to rev 15.
+      act(() => stream.push({ type: "folder", path: PATH, revision: 15 }));
+      act(() => {
+        client.setQueryData(folderKeys.folder(PATH), { ...held, revision: 15 });
+      });
+
+      // Unpausing sees held already matches rev 15 and does not fire a duplicate fetch.
+      rerender({ isPaused: false });
+      await flush(RELOAD_THROTTLE_MS * 2);
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it("flushes a deferred star update once unpaused", async () => {
+      const stream = installFakeEventSource();
+      const { rerender, client } = renderDetection({ paused: true });
+      client.setQueryData(folderKeys.coverOrder(PATH), "starred");
+      client.setQueryData(folderKeys.stats(PATH, "starred"), []);
+      await connect(stream);
+      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta(14));
+
+      act(() => stream.push({ type: "stars" }));
+      await flush(RELOAD_THROTTLE_MS);
+      expect(api.fetchFolderChanges).not.toHaveBeenCalled();
+
+      rerender({ isPaused: false });
+      await flush(RELOAD_THROTTLE_MS);
+
+      expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
+      expect(heldRevision(client)).toBe(14);
+      expect(client.getQueryState(folderKeys.stats(PATH, "starred"))?.isInvalidated).toBe(true);
+    });
   });
 });

@@ -23,7 +23,7 @@ import {
   type ReviewQueueId,
 } from "@/entities/navigation/folderHistory";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
-import { foldersMatch } from "@/shared/lib/folderPath";
+import { folderKey, foldersMatch } from "@/shared/lib/folderPath";
 import { getCachedLastFolder, rememberOpenedFolder } from "@/entities/folder/folderPreferences";
 import {
   folderKeys,
@@ -41,6 +41,11 @@ import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { getAppScrollElement } from "@/shared/lib/appScroll";
 import type { FolderResponse } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
+import { useMountedRef } from "@/shared/hooks/useMountedRef";
+
+function refreshSlotKey(path: string | undefined): string {
+  return path === undefined ? "@default" : folderKey(path);
+}
 
 /**
  * The outgoing listing, shown while the next one loads; its note and instructions belong to
@@ -108,6 +113,28 @@ export function useFolderNavigation(
   const scrollIntentIdRef = useRef(0);
   const currentEntryKeyRef = useRef(entryKeyOf(router.history.location));
   const initialHistorySyncedRef = useRef(false);
+  const mountedRef = useMountedRef();
+  const [visibleRefreshCounts, setVisibleRefreshCounts] = useState<Record<string, number>>({});
+  const trackVisibleRefresh = useCallback(
+    async <T>(path: string | undefined, run: () => Promise<T>): Promise<T> => {
+      const slot = refreshSlotKey(path);
+      setVisibleRefreshCounts((counts) => ({ ...counts, [slot]: (counts[slot] ?? 0) + 1 }));
+      try {
+        return await run();
+      } finally {
+        if (mountedRef.current) {
+          setVisibleRefreshCounts((counts) => {
+            const next = (counts[slot] ?? 0) - 1;
+            if (next > 0) return { ...counts, [slot]: next };
+            if (!(slot in counts)) return counts;
+            const { [slot]: _removed, ...rest } = counts;
+            return rest;
+          });
+        }
+      }
+    },
+    [mountedRef],
+  );
   // The Starred gallery reads its own listing; no folder is open meanwhile.
   const starred = requestedPath === STARRED_VIEW_KEY;
   const tab: FolderTab = starred ? "files" : tabOfPathname(location.pathname);
@@ -179,7 +206,9 @@ export function useFolderNavigation(
 
   const shownPath = starred ? STARRED_VIEW_KEY : folder?.path;
   const loading = !starred && !query.isError && (!data || isPlaceholderData);
-  const refreshing = !starred && isFetching && !loading;
+  const hasVisibleRefresh = (visibleRefreshCounts[refreshSlotKey(requestedPath)] ?? 0) > 0;
+  // Background syncs (polls, SSE pushes, focus checks) stay silent; only explicit/nav reads show.
+  const refreshing = !starred && isFetching && !loading && hasVisibleRefresh;
 
   const openFolder = useCallback(
     async (path: string | undefined) => {
@@ -187,14 +216,16 @@ export function useFolderNavigation(
         setRequestedPath(path);
         return;
       }
-      // Started before the view switches over, so the view joins this read, not its own.
-      const read = openFolderQuery(queryClient, path);
-      setRequestedPath(path);
-      await read.catch(() => {
-        // The query's own error state reports this to the view.
+      await trackVisibleRefresh(path, async () => {
+        // Started before the view switches over, so the view joins this read, not its own.
+        const read = openFolderQuery(queryClient, path);
+        setRequestedPath(path);
+        await read.catch(() => {
+          // The query's own error state reports this to the view.
+        });
       });
     },
-    [queryClient],
+    [queryClient, trackVisibleRefresh],
   );
 
   const saveOutgoingScroll = useCallback(() => {
@@ -333,8 +364,10 @@ export function useFolderNavigation(
   /** Re-reads in place: the listing stays on screen while the changes are fetched. */
   const reloadFolder = useCallback(
     () =>
-      queryClient.invalidateQueries({ queryKey: folderKeys.folder(requestedPath), exact: true }),
-    [queryClient, requestedPath],
+      trackVisibleRefresh(requestedPath, () =>
+        queryClient.invalidateQueries({ queryKey: folderKeys.folder(requestedPath), exact: true }),
+      ),
+    [queryClient, requestedPath, trackVisibleRefresh],
   );
 
   /** The user's own Refresh also recounts subfolders, which a re-read alone may not. */
