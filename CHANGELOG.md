@@ -8,6 +8,10 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Added
+
+- Studio's **Paste a story** dialog (replacing **Paste a list** / **Paste prompts...**) can now import a pasted or opened Markdown file (`.md` / `.txt`, also via drag-and-drop) with chapters (`##`), scenes (`###`), and fenced prompt blocks into Studio parts and titled prompts in a single undoable step, with a live storyboard preview and automatic `<Picture N>` / `<Video N>` / `<Audio N>` to `@mention` reference linking while continuing to accept plain paragraph lists.
+
 ### Changed
 
 - The status bar now reports **Vision offline**, **No model loaded**, or **Vision error** instead of showing the configured settings/environment model name whenever the vision server is unreachable, errors, or has no model loaded (including unloaded router/catalog servers), and Vision server, ComfyUI, and training integration status now syncs globally over server events with immediate refreshes when saving settings or testing connections.

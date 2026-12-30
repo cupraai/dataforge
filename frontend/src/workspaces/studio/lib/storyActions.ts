@@ -26,6 +26,7 @@ import {
   removeItem,
   removePartWithPrompts,
   workflowAt,
+  type Item,
   type Part,
   type Prompt,
   type Story,
@@ -78,14 +79,25 @@ export function addPrompt(studio: Studio, at = studio.editor.read().items.length
   reveal(studio, prompt.id, true);
 }
 
-export function addPrompts(studio: Studio, prompts: readonly Prompt[]): boolean {
-  if (!makeRoom(studio, prompts.length)) return false;
+export function addStoryItems(studio: Studio, items: readonly Item[]): boolean {
+  if (items.length === 0 || !makeRoom(studio, items.length)) return false;
   const at = studio.editor.read().items.length;
-  studio.editor.edit(insertItems(at, ...prompts), {
-    done: `${countOf(prompts.length, "prompt")} added at the end.`,
+  const promptCount = items.filter(isPrompt).length;
+  const partCount = items.length - promptCount;
+  const summary =
+    partCount > 0
+      ? `${countOf(promptCount, "prompt")} and ${countOf(partCount, "part")}`
+      : countOf(promptCount, "prompt");
+  studio.editor.edit(insertItems(at, ...items), {
+    done: `${summary} added at the end.`,
   });
-  reveal(studio, prompts[0].id);
+  const first = items.find(isPrompt) ?? items[0];
+  reveal(studio, first.id);
   return true;
+}
+
+export function addPrompts(studio: Studio, prompts: readonly Prompt[]): boolean {
+  return addStoryItems(studio, prompts);
 }
 
 /** The prompts below the new heading, up to the next one, become its own. */

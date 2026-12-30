@@ -49,20 +49,20 @@ export function promptsUnder(story: Story, partId: string): Prompt[] {
   return sectionsOf(story).find(({ part }) => part?.id === partId)?.prompts ?? [];
 }
 
-export function newPrompt(workflowId: string, text = ""): Prompt {
+export function newPrompt(workflowId: string, text = "", title = ""): Prompt {
   return {
     type: "prompt",
     id: newId(),
     workflow_id: workflowId,
-    title: "",
+    title,
     text,
     references: {},
     inputs: {},
   };
 }
 
-export function newPart(): Part {
-  return { type: "part", id: newId(), name: "" };
+export function newPart(name = ""): Part {
+  return { type: "part", id: newId(), name };
 }
 
 /** The workflow a prompt put at this place starts with: its neighbour's, the one above first. */

@@ -119,7 +119,7 @@ export function PromptList({
             Add prompt
           </Button>
           <Button icon={iconClipboardPaste} onClick={onPaste}>
-            Paste prompts...
+            Paste a story...
           </Button>
           <Button icon={iconFlag} onClick={() => addPart(studio)}>
             Add part

@@ -101,7 +101,7 @@ export function FirstPrompt({ keepDraftRef, canUndo, onPaste }: FirstPromptProps
             </Button>
           )}
           <Button variant="text" icon={iconClipboardPaste} onClick={onPaste}>
-            Paste a list
+            Paste a story
           </Button>
           <Button variant="primary" icon={iconPlus} disabled={!ready} onClick={add}>
             Add prompt

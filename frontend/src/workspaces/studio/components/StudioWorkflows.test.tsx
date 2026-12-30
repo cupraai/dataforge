@@ -95,9 +95,9 @@ describe("several workflows", () => {
   it("are offered in Focus and for prompts that are pasted", async () => {
     const { user, saved } = await openStudio({ items: [quay], workflows: both }, presets);
 
-    await user.click(screen.getByRole("button", { name: "Paste prompts..." }));
-    const dialog = screen.getByRole("dialog", { name: "Paste prompts" });
-    await user.click(within(dialog).getByRole("textbox", { name: "Prompts" }));
+    await user.click(screen.getByRole("button", { name: "Paste a story..." }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    await user.click(within(dialog).getByRole("textbox", { name: "Story or prompts" }));
     await user.paste("Rain.");
     await user.selectOptions(within(dialog).getByRole("combobox", { name: "Workflow" }), "stills");
     await user.click(within(dialog).getByRole("button", { name: "Add 1 prompt" }));

@@ -48,9 +48,9 @@ describe("a project without a prompt", () => {
   it("takes a list written elsewhere, one prompt per paragraph", async () => {
     const { user, saved } = await openStudio();
 
-    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
-    const dialog = screen.getByRole("dialog", { name: "Paste prompts" });
-    await user.click(within(dialog).getByRole("textbox", { name: "Prompts" }));
+    await user.click(await screen.findByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    await user.click(within(dialog).getByRole("textbox", { name: "Story or prompts" }));
     await user.paste("@Mara at the quay.\n\nRain, @Storm wind rising.");
     await user.click(within(dialog).getByRole("button", { name: "Add 2 prompts" }));
 
@@ -61,6 +61,137 @@ describe("a project without a prompt", () => {
     expect(within(row(2)).getByRole("button", { name: "Audio 1: Storm wind" })).toBeInTheDocument();
     expect(status()).toHaveTextContent("2 prompts added at the end.");
     expect(promptsIn(await saved())).toHaveLength(2);
+  });
+
+  it("builds a storyboard from pasted Markdown with chapters, scenes, and reference tags", async () => {
+    const { user, saved } = await openStudio();
+
+    await user.click(await screen.findByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    await user.click(within(dialog).getByRole("textbox", { name: "Story or prompts" }));
+    await user.paste(
+      [
+        "## INTRO",
+        "",
+        "### Title — Harbor Watch",
+        "",
+        "```text",
+        "<Subject 1> is Tomas from <Picture 1>.",
+        "",
+        "Wide shot over the quay.",
+        "```",
+        "",
+        "## CHAPTER 1 — DAWN",
+        "",
+        "### 1. First Bell",
+        "",
+        "```text",
+        "<Subject 1> is Tomas from <Picture 1>.",
+        "<Subject 2> is Mara from <Picture 2>.",
+        "```",
+      ].join("\n"),
+    );
+
+    const preview = within(dialog).getByRole("region", { name: "Storyboard preview" });
+    expect(preview).toHaveTextContent("INTRO");
+    expect(preview).toHaveTextContent("Title — Harbor Watch");
+    expect(preview).toHaveTextContent("CHAPTER 1 — DAWN");
+    expect(preview).toHaveTextContent("First Bell");
+
+    // Scrollable body stays separate from the pinned footer so Close/Add never scroll away.
+    const body = dialog.querySelector(".studio-paste-dialog__body");
+    const actions = dialog.querySelector(".dialog__actions");
+    expect(body).not.toBeNull();
+    expect(body).toContainElement(preview);
+    expect(actions).not.toBeNull();
+    expect(body).not.toContainElement(actions as HTMLElement);
+    expect(within(dialog).getByRole("textbox", { name: "Story or prompts" })).toHaveAttribute(
+      "rows",
+      "6",
+    );
+
+    // Shelf order has Mara first and Tomas second, but line context maps Tomas=1 and Mara=2.
+    expect(within(dialog).getByRole("combobox", { name: "Reference for <Picture 1>" })).toHaveValue(
+      "tomas",
+    );
+    expect(within(dialog).getByRole("combobox", { name: "Reference for <Picture 2>" })).toHaveValue(
+      "mara",
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Add 2 prompts, 2 parts" }));
+
+    expect(status()).toHaveTextContent("2 prompts and 2 parts added at the end.");
+    const story = await saved();
+    expect(
+      story.items.map((item) =>
+        item.type === "part" ? `part:${item.name}` : `prompt:${item.title}`,
+      ),
+    ).toEqual([
+      "part:INTRO",
+      "prompt:Title — Harbor Watch",
+      "part:CHAPTER 1 — DAWN",
+      "prompt:First Bell",
+    ]);
+    const [intro, firstBell] = promptsIn(story);
+    expect(intro.text).toBe("<Subject 1> is Tomas from @Tomas.\n\nWide shot over the quay.");
+    expect(intro.references).toEqual({ "Image 1": "tomas" });
+    expect(firstBell.references).toEqual({ "Image 1": "tomas", "Image 2": "mara" });
+  });
+
+  it("undoes an imported Markdown storyboard in a single step", async () => {
+    const { user, saved } = await openStudio();
+
+    await user.click(await screen.findByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    await user.click(within(dialog).getByRole("textbox", { name: "Story or prompts" }));
+    await user.paste("## ACT 1\n\n### 1. Opening\n\n```text\nMist on the water.\n```");
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 prompt, 1 part" }));
+
+    expect(prompts()).toHaveLength(1);
+    await user.click(within(status()).getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("combobox", { name: "First prompt" })).toBeInTheDocument();
+    expect((await saved()).items).toEqual([]);
+  });
+
+  it("loads a Markdown file and lets the user keep a reference tag literal", async () => {
+    const { user, saved } = await openStudio();
+
+    await user.click(await screen.findByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    const markdown = new File(
+      ["## ACT 1\n\n### 1. Foggy Pier\n\n```text\nMara from <Picture 1>.\n```\n"],
+      "harbor.md",
+      { type: "text/markdown" },
+    );
+    await user.upload(fileInput, markdown);
+
+    expect(within(dialog).getByText("harbor.md")).toBeInTheDocument();
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Reference for <Picture 1>" }),
+      "",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 prompt, 1 part" }));
+
+    const [prompt] = promptsIn(await saved());
+    expect(prompt.title).toBe("Foggy Pier");
+    expect(prompt.text).toBe("Mara from <Picture 1>.");
+    expect(prompt.references).toEqual({});
+  });
+
+  it("refuses non-text files picked in the Paste a story dialog", async () => {
+    const { user } = await openStudio();
+
+    await user.click(await screen.findByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "frame.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [png] } });
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Choose a Markdown (.md) or text (.txt) file.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
   });
 });
 
@@ -81,9 +212,9 @@ describe("a first prompt that was not added", () => {
 
     await user.click(await screen.findByRole("combobox", { name: "First prompt" }));
     await user.paste("One");
-    await user.click(screen.getByRole("button", { name: "Paste a list" }));
-    const dialog = screen.getByRole("dialog", { name: "Paste prompts" });
-    await user.click(within(dialog).getByRole("textbox", { name: "Prompts" }));
+    await user.click(screen.getByRole("button", { name: "Paste a story" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste a story" });
+    await user.click(within(dialog).getByRole("textbox", { name: "Story or prompts" }));
     await user.paste("Two\n\nThree");
     await user.click(within(dialog).getByRole("button", { name: "Add 2 prompts" }));
 
