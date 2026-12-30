@@ -21,8 +21,7 @@ interface ReviewQueueSidebarProps {
   activeKey: string | undefined;
   queueCounts: Record<ReviewQueueId, number>;
   scope: ReviewScope | undefined;
-  openCount: number;
-  folderCount: number;
+  folderFileCount: number;
   hasActiveItem: boolean;
   clampedIndex: number;
   busy: boolean;
@@ -40,8 +39,7 @@ export function ReviewQueueSidebar({
   activeKey,
   queueCounts,
   scope,
-  openCount,
-  folderCount,
+  folderFileCount,
   hasActiveItem,
   clampedIndex,
   busy,
@@ -98,7 +96,7 @@ export function ReviewQueueSidebar({
         <div className="folder-review__scope">
           <span>
             {scope.kind === "selected" ? "Selected files" : "Files in view"}:{" "}
-            {formatCount(openCount)} of {formatCount(folderCount)}
+            {formatCount(scope.fileCount)} of {formatCount(folderFileCount)}
           </span>
           {onShowAll && (
             <button type="button" className="folder-review__show-all" onClick={onShowAll}>

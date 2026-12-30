@@ -38,7 +38,7 @@ interface FolderReviewViewProps {
   folderPath: string;
   /** True while the parent folder listing itself is still loading (e.g. opened from Starred). */
   loading?: boolean;
-  /** Every listed media file in the folder (used to pair staged candidates cleanly). */
+  /** Every listed media file in the folder (pairs staged candidates and shows folder totals). */
   allItems: readonly GalleryItem[];
   /** Scoped items to review (selection, filtered/search view, or all folder items). */
   items: readonly GalleryItem[];
@@ -226,8 +226,7 @@ export function FolderReviewView({
         activeKey={activeKey}
         queueCounts={queues.queueCounts}
         scope={scope}
-        openCount={openCount}
-        folderCount={folderCount}
+        folderFileCount={allItems.length}
         hasActiveItem={hasActiveItem}
         clampedIndex={clampedIndex}
         busy={busy}

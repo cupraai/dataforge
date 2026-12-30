@@ -295,8 +295,17 @@ describe("App: gallery item dialog", () => {
 
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
     const review = await screen.findByRole("region", { name: "Review queues" });
+    expect(within(review).getByText("Selected files: 1 of 3")).toBeInTheDocument();
     expect(within(review).getByRole("heading", { name: "beach.jpg" })).toBeInTheDocument();
     expect(within(review).getByText("1 of 1")).toBeInTheDocument();
+
+    // Selecting every flagged file still reports the folder's total file count, not 0.
+    await user.click(screen.getByRole("tab", { name: /^Files/ }));
+    await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
+    const tab = await screen.findByRole("tab", { name: /^Review 2$/ });
+    await user.click(tab);
+    const reviewBoth = await screen.findByRole("region", { name: "Review queues" });
+    expect(within(reviewBoth).getByText("Selected files: 2 of 3")).toBeInTheDocument();
   });
 
   it("reviews only the files the search shows, and says so", async () => {
@@ -337,7 +346,7 @@ describe("App: gallery item dialog", () => {
 
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
     const review = await screen.findByRole("region", { name: "Review queues" });
-    expect(within(review).getByText("Files in view: 1 of 2")).toBeInTheDocument();
+    expect(within(review).getByText("Files in view: 1 of 3")).toBeInTheDocument();
     expect(within(review).getByRole("heading", { name: "beach.jpg" })).toBeInTheDocument();
     expect(within(review).getByText("1 of 1")).toBeInTheDocument();
 

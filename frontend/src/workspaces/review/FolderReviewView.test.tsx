@@ -132,6 +132,8 @@ function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = 
           onEditItem={onEditItem}
           onRequestJob={onRequestJob}
           scope={props.scope}
+          folderCount={props.folderCount}
+          onShowAll={props.onShowAll}
           reviewPaths={props.reviewPaths}
           focusPath={props.focusPath}
           onConsumeFocusPath={props.onConsumeFocusPath}
@@ -930,5 +932,61 @@ describe("FolderReviewView", () => {
     expect(screen.getByText("No caption issues")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next queue" }));
     expect(await screen.findByRole("heading", { name: "soft.png" })).toBeInTheDocument();
+  });
+
+  it("shows selected and total folder file counts in the sidebar even when no findings are hidden", async () => {
+    stubWorkflowCheck();
+    const user = userEvent.setup();
+    const selectedItems = Array.from({ length: 22 }, (_, idx) =>
+      makeIssueItem(`sel_${idx + 1}.png`, "Caption", ['Fix "Caption".']),
+    );
+    const unselectedItems = Array.from({ length: 5 }, (_, idx) =>
+      mediaItem(`plain_${idx + 1}.png`, HOME_PATH),
+    );
+    const onShowAll = vi.fn<() => void>();
+
+    renderReview({
+      allItems: [...selectedItems, ...unselectedItems],
+      items: selectedItems,
+      scope: { kind: "selected", fileCount: selectedItems.length },
+      folderCount: undefined,
+      onShowAll,
+      queue: "issues",
+    });
+
+    const sidebar = screen.getByRole("complementary", { name: "Queues" });
+    expect(within(sidebar).getByText("Selected files: 22 of 27")).toBeInTheDocument();
+    await user.click(within(sidebar).getByRole("button", { name: "Show all" }));
+    expect(onShowAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows scoped file counts in the sidebar while keeping hidden finding counts in the empty state", () => {
+    stubWorkflowCheck();
+    const selectedFlagged = makeIssueItem("a.png", "Caption A", ['Fix "A".']);
+    const selectedClean = mediaItem("b.png", HOME_PATH);
+    const unselectedFlagged = makeIssueItem("c.png", "Caption C", ['Fix "C".']);
+    const unselectedCleanA = mediaItem("d.png", HOME_PATH);
+    const unselectedCleanB = mediaItem("e.png", HOME_PATH);
+    const onShowAll = vi.fn<() => void>();
+
+    renderReview({
+      allItems: [
+        selectedFlagged,
+        selectedClean,
+        unselectedFlagged,
+        unselectedCleanA,
+        unselectedCleanB,
+      ],
+      items: [selectedFlagged, selectedClean],
+      scope: { kind: "selected", fileCount: 2 },
+      folderCount: 2,
+      onShowAll,
+      queue: "quality",
+    });
+
+    const sidebar = screen.getByRole("complementary", { name: "Queues" });
+    expect(within(sidebar).getByText("Selected files: 2 of 5")).toBeInTheDocument();
+    expect(screen.getByText("1 more finding in the rest of the folder.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all 2" })).toBeInTheDocument();
   });
 });
