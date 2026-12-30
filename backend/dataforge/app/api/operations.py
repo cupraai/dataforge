@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from contextlib import nullcontext
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -188,8 +189,12 @@ def sample_operation(
         trash=context.trash,
         media_cache=context.media_cache,
     )
+    activity = (
+        context.service_status.track_activity(op.needs) if op.needs is not None else nullcontext()
+    )
     try:
-        sampled = op.sample(run_ctx, scope, validated)
+        with activity:
+            sampled = op.sample(run_ctx, scope, validated)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return sampled.model_dump(mode="json")

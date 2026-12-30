@@ -10,7 +10,12 @@ import {
   useOperationCatalog,
 } from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
-import { formatModelName } from "@/entities/service/visionLlm";
+import { fetchComfyPresets } from "@/entities/service/comfyPresets";
+import {
+  VISION_MODEL_QUERY_KEY,
+  fetchVisionLlmInfo,
+  formatModelName,
+} from "@/entities/service/visionLlm";
 import { comfyPresetLoads } from "@/features/operations/forms/comfyRunHelpers";
 import { JobList } from "@/features/operations/sheet/JobList";
 import { JobOutcome } from "@/features/operations/sheet/JobOutcome";
@@ -522,6 +527,60 @@ export function JobSheet({
     }
   }, [activeJob, activeServiceState, folderPath, queryClient]);
 
+  const [retryingService, setRetryingService] = useState<"vision" | "comfy" | null>(null);
+  const retryTokenRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const retryService = useCallback(
+    async (service: "vision" | "comfy") => {
+      const token = retryTokenRef.current + 1;
+      retryTokenRef.current = token;
+      setRetryingService(service);
+      try {
+        if (service === "vision") {
+          const fresh = await fetchVisionLlmInfo({ refresh: true });
+          if (!mountedRef.current || retryTokenRef.current !== token) return;
+          queryClient.setQueryData(VISION_MODEL_QUERY_KEY, fresh);
+        } else {
+          const fresh = await fetchComfyPresets(undefined, { refresh: true });
+          if (!mountedRef.current || retryTokenRef.current !== token) return;
+          queryClient.setQueryData(comfyPresetsQueryOptions().queryKey, fresh);
+        }
+        void queryClient.invalidateQueries({
+          queryKey: ["operations", "plan", activeJob, folderPath],
+        });
+      } catch {
+        // Leave existing status in place when the backend itself is unreachable.
+      } finally {
+        if (mountedRef.current && retryTokenRef.current === token) {
+          setRetryingService(null);
+        }
+      }
+    },
+    [activeJob, folderPath, queryClient],
+  );
+  const retryServiceRef = useLatestRef(retryService);
+
+  // Recheck once on open/switch when cached offline, without duplicating cold fetches.
+  const autoRetriedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!activeNeeds || autoRetriedRef.current.has(activeNeeds)) return;
+    if (activeServiceState === "checking") {
+      autoRetriedRef.current.add(activeNeeds);
+      return;
+    }
+    autoRetriedRef.current.add(activeNeeds);
+    if (activeServiceState === "offline") {
+      void retryServiceRef.current(activeNeeds);
+    }
+  }, [activeNeeds, activeServiceState, retryServiceRef]);
+
   const plan = useMemo<JobOutcomePlan>(() => {
     if (!serverPlanHasScope) return emptyOutcomePlan(false);
     if (serverPlanQuery.data) {
@@ -898,6 +957,8 @@ export function JobSheet({
                   state={needsVision ? visionServiceState : comfyServiceState}
                   label={serviceLabel}
                   issue={needsVision ? visionIssue : null}
+                  retrying={retryingService === activeNeeds}
+                  onRetry={() => void retryService(activeNeeds)}
                   onOpenSettings={
                     onOpenSettingsPage
                       ? () => {

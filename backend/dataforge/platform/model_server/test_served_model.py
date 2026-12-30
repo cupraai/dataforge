@@ -192,6 +192,51 @@ class ReadServedModelTests(unittest.TestCase):
             ServedModel(problem="The server did not answer", reachable=False, loaded=False),
         )
 
+    def test_a_timeout_marks_the_result_as_timed_out_with_error_detail(self) -> None:
+        def stall(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("timed out", request=request)
+
+        client = OpenAI(
+            base_url="http://127.0.0.1:8888/v1",
+            api_key="k",
+            max_retries=0,
+            http_client=httpx.Client(transport=httpx.MockTransport(stall)),
+        )
+
+        served = read_served_model(client, "x")
+
+        self.assertEqual(
+            served,
+            ServedModel(
+                problem="The server did not answer",
+                reachable=False,
+                loaded=False,
+                timed_out=True,
+            ),
+        )
+        self.assertIsNotNone(served.error_detail)
+        assert served.error_detail is not None
+        self.assertIn("Timeout", served.error_detail)
+
+    def test_cached_template_skips_props_only_when_loaded_model_is_unchanged(self) -> None:
+        seen_same: list[httpx.Request] = []
+        same = read_served_model(
+            _client([_model("qwen3.8", loaded=True)], seen=seen_same),
+            "qwen38",
+            cached_template=("qwen3.8", ("off", "low")),
+        )
+        self.assertEqual(same, ServedModel("qwen3.8", ("off", "low")))
+        self.assertEqual([request.url.path for request in seen_same], ["/v1/models"])
+
+        seen_changed: list[httpx.Request] = []
+        changed = read_served_model(
+            _client([_model("qwen3.8", loaded=True)], seen=seen_changed),
+            "qwen38",
+            cached_template=("other-model", ("off",)),
+        )
+        self.assertEqual(changed, ServedModel("qwen3.8", ("low", "xhigh")))
+        self.assertEqual([request.url.path for request in seen_changed], ["/v1/models", "/props"])
+
 
 class ResolveThinkingTests(unittest.TestCase):
     def setUp(self) -> None:

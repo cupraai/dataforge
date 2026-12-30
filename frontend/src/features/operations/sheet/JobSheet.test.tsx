@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import jobSheetCss from "@/styles/components/_job-sheet.scss?inline";
 import * as automationQueries from "@/entities/service/automationQueries";
+import { VISION_MODEL_QUERY_KEY, type VisionLlmInfo } from "@/entities/service/visionLlm";
 import { AutoCaptionSample } from "@/features/operations/forms/AutoCaptionForm";
 import type { OperationFormContext } from "@/features/operations/defineOperation";
 import { emptyOutcomePlan } from "@/features/operations/operationPlan";
@@ -10,7 +11,7 @@ import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobShe
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
-import { renderWithQueryClient } from "@/test/queryClient";
+import { createTestQueryClient, queryWrapper, renderWithQueryClient } from "@/test/queryClient";
 import type { GalleryItem } from "@/shared/types";
 
 const FOLDER = HOME_PATH;
@@ -260,6 +261,135 @@ describe("JobSheet", () => {
     expect(readyDialog.querySelector(".job-sheet__est-main")).not.toHaveClass(
       "job-sheet__est-main--warn",
     );
+  });
+
+  it("retries an offline vision server inline and re-enables Run and Dry run", async () => {
+    const user = userEvent.setup();
+    let online = false;
+    const visionRequests: string[] = [];
+    const { fetchMock } = installMockBackend();
+    const baseFetch = fetchMock.getMockImplementation();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const rawUrl =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/system/vision-llm") {
+          visionRequests.push(`${url.pathname}${url.search}`);
+          return new Response(
+            JSON.stringify({
+              model: "qwen38",
+              base_url: "http://127.0.0.1:8888/v1",
+              served_model: online ? "Qwen4-35B.gguf" : null,
+              thinking_choices: online ? ["off", "low", "xhigh"] : null,
+              detail: online ? null : "The server did not answer",
+              reachable: online,
+              loaded: online,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname === "/api/operations/edit_captions/plan") {
+          const base = baseFetch
+            ? await baseFetch(input, init)
+            : new Response("Not found", { status: 404 });
+          const payload = (await base.json()) as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              ...payload,
+              problem: online ? null : "Vision server is not reachable.",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.edit_captions = { ...settings.edit_captions, instruction: "Make it concise." };
+    renderSheet({ initialJob: "edit_captions", settings });
+
+    const dialog = screen.getByRole("dialog", { name: "Edit captions" });
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "The server did not answer",
+    );
+    const retryBtn = within(dialog).getByRole("button", { name: "Retry" });
+    expect(within(dialog).getByRole("button", { name: "Dry run" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeDisabled();
+
+    online = true;
+    await user.click(retryBtn);
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("status")).toHaveTextContent("Qwen4-35B is ready");
+      expect(within(dialog).getByRole("button", { name: "Dry run" })).toBeEnabled();
+      expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeEnabled();
+    });
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(visionRequests).toContain("/api/system/vision-llm?refresh=true");
+  });
+
+  it("auto-rechecks with refresh=true when opened with a cached offline vision status", async () => {
+    const visionRequests: string[] = [];
+    const { fetchMock } = installMockBackend();
+    const baseFetch = fetchMock.getMockImplementation();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const rawUrl =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/system/vision-llm") {
+          visionRequests.push(`${url.pathname}${url.search}`);
+        }
+        return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const client = createTestQueryClient();
+    client.setQueryData<VisionLlmInfo>(VISION_MODEL_QUERY_KEY, {
+      model: "qwen38",
+      baseUrl: "http://127.0.0.1:8888/v1",
+      servedModel: null,
+      thinkingChoices: null,
+      detail: "The server did not answer",
+      reachable: false,
+      loaded: false,
+    });
+    const { wrapper } = queryWrapper(client);
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.edit_captions = { ...settings.edit_captions, instruction: "Make it concise." };
+
+    render(
+      <JobSheet
+        folderPath={FOLDER}
+        folderLabel="Photos"
+        folderItems={[SUNSET, BEACH, WAVES]}
+        viewItems={[SUNSET, BEACH]}
+        selectedItems={[SUNSET]}
+        initialJob="edit_captions"
+        settings={settings}
+        syspromptApplies
+        hasCaptionBackup
+        startingJobType={null}
+        estimate={() => null}
+        onStartJob={vi.fn<JobSheetProps["onStartJob"]>().mockResolvedValue(true)}
+        onClose={vi.fn<() => void>()}
+      />,
+      { wrapper },
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Edit captions" });
+    await waitFor(() => {
+      expect(within(dialog).getByRole("status")).toHaveTextContent("qwen38 is ready");
+      expect(within(dialog).getByRole("button", { name: "Dry run" })).toBeEnabled();
+      expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeEnabled();
+    });
+    expect(visionRequests).toEqual(["/api/system/vision-llm?refresh=true"]);
   });
 
   it("splits narrow picker layout into bounded scrollable main and outcome panes", () => {

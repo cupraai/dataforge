@@ -73,10 +73,11 @@ def delete_comfy_showcase_set(
 
 @router.get("/automation/comfy-process/presets", response_model=ComfyPresetsResponse)
 def list_comfy_process_presets(
+    refresh: bool = Query(False, description="Bypass cache freshness and probe immediately"),
     context: AppContext = Depends(get_context),
 ) -> ComfyPresetsResponse:
     """And whether ComfyUI is answering."""
-    comfy = context.service_status.read_comfy(context.settings.effective())
+    comfy = context.service_status.read_comfy(context.settings.effective(), force=refresh)
     return ComfyPresetsResponse(
         presets=[
             ComfyPresetSummary(

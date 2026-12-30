@@ -47,6 +47,9 @@ describe("fetchVisionLlmInfo", () => {
       loaded: true,
     });
     expect(requestJsonMock).toHaveBeenCalledWith("/api/system/vision-llm");
+
+    await fetchVisionLlmInfo({ refresh: true });
+    expect(requestJsonMock).toHaveBeenLastCalledWith("/api/system/vision-llm?refresh=true");
   });
 
   it("keeps a model that cannot think apart from one whose choices are unknown", async () => {

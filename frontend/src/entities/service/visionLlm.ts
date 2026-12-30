@@ -49,8 +49,9 @@ export function visionLlmInfoFromResponse(data: VisionLlmInfoResponse): VisionLl
 }
 
 /** Asks the vision server, so a model swapped on the server shows on the next read. */
-export async function fetchVisionLlmInfo(): Promise<VisionLlmInfo> {
-  const data = await requestJson<VisionLlmInfoResponse>("/api/system/vision-llm");
+export async function fetchVisionLlmInfo(options?: { refresh?: boolean }): Promise<VisionLlmInfo> {
+  const url = options?.refresh ? "/api/system/vision-llm?refresh=true" : "/api/system/vision-llm";
+  const data = await requestJson<VisionLlmInfoResponse>(url);
   return visionLlmInfoFromResponse(data);
 }
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -23,7 +23,8 @@ from dataforge.platform.wire import Thinking
 
 logger = logging.getLogger(__name__)
 
-PROBE_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
+# 4 s connect clears Windows localhost IPv6->IPv4 fallback (~2 s); 10 s read fits busy servers.
+PROBE_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 MAX_PROPS_BYTES = 1024 * 1024
 
 
@@ -34,6 +35,8 @@ class ServedModel:
     ``problem`` says why no model could be named, for the user to fix; ``reachable`` is false
     only when the server did not answer at all, which no job could get past. ``loaded`` is
     false when no model is currently resident (offline, error, empty list, or unloaded entry).
+    ``timed_out`` separates slow/busy timeouts from hard connection refusals; ``error_detail``
+    carries the raw transport failure for transition logging.
     """
 
     model: str | None = None
@@ -41,6 +44,8 @@ class ServedModel:
     problem: str | None = None
     reachable: bool = True
     loaded: bool = True
+    timed_out: bool = False
+    error_detail: str | None = field(default=None, compare=False)
 
 
 def _server_root(base_url: object) -> str:
@@ -86,8 +91,22 @@ def _chat_template(client: Any, model: str, *, router: bool) -> str | None:
     return template if isinstance(template, str) and template.strip() else None
 
 
-def read_served_model(client: Any, configured: str) -> ServedModel:
-    """A server that answers any id with its loaded model gets that model named instead."""
+def _error_detail(exc: Exception) -> str:
+    text = str(exc).strip()
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def read_served_model(
+    client: Any,
+    configured: str,
+    *,
+    cached_template: tuple[str, tuple[Thinking, ...] | None] | None = None,
+) -> ServedModel:
+    """A server that answers any id with its loaded model gets that model named instead.
+
+    When ``cached_template`` names ``(model_id, thinking)`` and the resolved loaded model matches
+    ``model_id``, ``/props`` is skipped so steady-state polling does not refetch the chat template.
+    """
     try:
         entries = {
             entry.id: entry
@@ -100,6 +119,8 @@ def read_served_model(client: Any, configured: str) -> ServedModel:
             problem=_listing_problem(exc),
             reachable=not isinstance(exc, openai.APIConnectionError),
             loaded=False,
+            timed_out=isinstance(exc, openai.APITimeoutError),
+            error_detail=_error_detail(exc),
         )
 
     if not entries:
@@ -121,6 +142,8 @@ def read_served_model(client: Any, configured: str) -> ServedModel:
     # Reading an unloaded router model's template would load it, and Studio's describes another.
     if loaded_states[model] is False:
         return ServedModel(model, loaded=False)
+    if cached_template is not None and cached_template[0] == model:
+        return ServedModel(model, cached_template[1])
     try:
         template = _chat_template(client, model, router=_router_state(entries[model]) is not None)
     except Exception as exc:

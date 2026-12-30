@@ -5,8 +5,14 @@ import type {
   ComfyWorkflowMapRequest,
 } from "@/shared/types";
 
-export async function fetchComfyPresets(signal?: AbortSignal): Promise<ComfyPresetsResponse> {
-  return requestJson<ComfyPresetsResponse>("/api/automation/comfy-process/presets", { signal });
+export async function fetchComfyPresets(
+  signal?: AbortSignal,
+  options?: { refresh?: boolean },
+): Promise<ComfyPresetsResponse> {
+  const url = options?.refresh
+    ? "/api/automation/comfy-process/presets?refresh=true"
+    : "/api/automation/comfy-process/presets";
+  return requestJson<ComfyPresetsResponse>(url, { signal });
 }
 
 export async function fetchComfyWorkflowMap(

@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from contextvars import copy_context
 from dataclasses import dataclass, replace
 from functools import partial
@@ -27,22 +27,37 @@ from dataforge.platform.model_server.served_model import ServedModel, read_serve
 from dataforge.platform.model_server.settings import get_openai_base_url, get_openai_model
 from dataforge.platform.revisions import RevisionCounter
 from dataforge.platform.settings import EffectiveSettings, SettingsStore, url_origin, validate_url
+from dataforge.platform.wire import Thinking
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_READY_TTL_SECONDS = 15.0
 DEFAULT_OFFLINE_TTL_SECONDS = 5.0
 DEFAULT_POLL_INTERVAL_SECONDS = 4.0
+DEFAULT_READY_POLL_INTERVAL_SECONDS = 8.0
+DEFAULT_RETRY_INTERVAL_SECONDS = 1.5
 DEFAULT_IDLE_INTERVAL_SECONDS = 1.0
 DEFAULT_READ_FRESHNESS_SECONDS = DEFAULT_POLL_INTERVAL_SECONDS
+DEFAULT_OFFLINE_FAILURE_THRESHOLD = 2
+DEFAULT_TIMEOUT_FAILURE_THRESHOLD = 3
+DEFAULT_TEMPLATE_TTL_SECONDS = 60.0
 
 type VisionProbeFn = Callable[[EffectiveSettings], ServedModel]
 type ComfyProbeFn = Callable[[EffectiveSettings], bool]
+type ServiceBusyFn = Callable[[ServiceNeed], bool]
+type CachedTemplate = tuple[str, tuple[Thinking, ...] | None]
 
 
-def _default_vision_probe(effective: EffectiveSettings) -> ServedModel:
+def _default_vision_probe(
+    effective: EffectiveSettings,
+    *,
+    cached_template: CachedTemplate | None = None,
+) -> ServedModel:
     with model_client(effective) as client:
-        return read_served_model(client, get_openai_model(effective))
+        configured = get_openai_model(effective)
+        if cached_template is None:
+            return read_served_model(client, configured)
+        return read_served_model(client, configured, cached_template=cached_template)
 
 
 def _default_comfy_probe(effective: EffectiveSettings) -> bool:
@@ -133,6 +148,8 @@ class _VisionEntry:
     info: VisionLlmInfoResponse | None
     checked_at: float
     needs_refresh: bool = False
+    consecutive_failures: int = 0
+    template_checked_at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -142,6 +159,7 @@ class _ComfyEntry:
     status: ComfyServiceStatus
     checked_at: float
     needs_refresh: bool = False
+    consecutive_failures: int = 0
 
 
 class ServiceStatusCache:
@@ -161,43 +179,127 @@ class ServiceStatusCache:
         revisions: RevisionCounter | None = None,
         vision_probe: VisionProbeFn | None = None,
         comfy_probe: ComfyProbeFn | None = None,
+        is_busy: ServiceBusyFn | None = None,
         clock: Callable[[], float] = monotonic,
         ready_ttl_seconds: float = DEFAULT_READY_TTL_SECONDS,
         offline_ttl_seconds: float = DEFAULT_OFFLINE_TTL_SECONDS,
         poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
+        ready_poll_interval_seconds: float | None = None,
+        retry_interval_seconds: float | None = None,
         idle_interval_seconds: float = DEFAULT_IDLE_INTERVAL_SECONDS,
         read_freshness_seconds: float = DEFAULT_READ_FRESHNESS_SECONDS,
+        offline_failure_threshold: int = DEFAULT_OFFLINE_FAILURE_THRESHOLD,
+        timeout_failure_threshold: int = DEFAULT_TIMEOUT_FAILURE_THRESHOLD,
+        template_ttl_seconds: float = DEFAULT_TEMPLATE_TTL_SECONDS,
     ) -> None:
         self._settings = settings
         self._events = events
         self._revisions = revisions
         self._vision_probe = vision_probe
         self._comfy_probe = comfy_probe
+        self._is_busy = is_busy
         self._clock = clock
         self._ready_ttl = ready_ttl_seconds
         self._offline_ttl = offline_ttl_seconds
         self._poll_interval = poll_interval_seconds
+        self._ready_poll_interval = (
+            ready_poll_interval_seconds
+            if ready_poll_interval_seconds is not None
+            else max(DEFAULT_READY_POLL_INTERVAL_SECONDS, poll_interval_seconds)
+        )
+        self._retry_interval = (
+            retry_interval_seconds
+            if retry_interval_seconds is not None
+            else min(DEFAULT_RETRY_INTERVAL_SECONDS, poll_interval_seconds)
+        )
         self._idle_interval = idle_interval_seconds
         self._read_freshness = read_freshness_seconds
+        self._offline_failure_threshold = max(1, offline_failure_threshold)
+        self._timeout_failure_threshold = max(1, timeout_failure_threshold)
+        self._template_ttl = template_ttl_seconds
         self._lock = threading.Lock()
         self._vision_entry: _VisionEntry | None = None
         self._comfy_entry: _ComfyEntry | None = None
         self._in_flight: dict[ServiceNeed, tuple[tuple[str, ...], threading.Event]] = {}
         self._done_events: dict[ServiceNeed, threading.Event] = {}
         self._generation: dict[ServiceNeed, int] = {}
+        self._active_counts: dict[ServiceNeed, int] = {}
         self._last_published: (
             tuple[VisionLlmInfoResponse | None, ComfyServiceStatus | None] | None
         ) = None
         self._feed_loop: asyncio.AbstractEventLoop | None = None
-        self._feed_wake: asyncio.Event | None = None
+        self._feed_wakes: dict[ServiceNeed, asyncio.Event] = {}
 
-    def _run_vision_probe(self, effective: EffectiveSettings) -> ServedModel:
-        fn = self._vision_probe if self._vision_probe is not None else _default_vision_probe
+    @contextmanager
+    def track_activity(self, service: ServiceNeed) -> Generator[None]:
+        """Mark ``service`` busy for synchronous work such as ``/sample`` previews."""
+        with self._lock:
+            self._active_counts[service] = self._active_counts.get(service, 0) + 1
         try:
-            return fn(effective)
+            yield
+        finally:
+            with self._lock:
+                remaining = self._active_counts.get(service, 0) - 1
+                if remaining > 0:
+                    self._active_counts[service] = remaining
+                else:
+                    self._active_counts.pop(service, None)
+
+    def _is_service_busy(self, service: ServiceNeed) -> bool:
+        with self._lock:
+            if self._active_counts.get(service, 0) > 0:
+                return True
+        if self._is_busy is None:
+            return False
+        try:
+            return bool(self._is_busy(service))
         except Exception:
+            logger.debug("Service busy check failed for %s", service, exc_info=True)
+            return False
+
+    def _cached_template_unlocked(
+        self, config_key: tuple[str, ...], *, force: bool
+    ) -> CachedTemplate | None:
+        if force:
+            return None
+        entry = self._vision_entry
+        if (
+            entry is None
+            or entry.config_key != config_key
+            or entry.state != "ready"
+            or entry.info is None
+            or not entry.info.reachable
+            or not entry.info.loaded
+            or entry.info.served_model is None
+            or entry.template_checked_at <= 0.0
+            or self._clock() - entry.template_checked_at >= self._template_ttl
+        ):
+            return None
+        choices = (
+            None if entry.info.thinking_choices is None else tuple(entry.info.thinking_choices)
+        )
+        return (entry.info.served_model, choices)
+
+    def _run_vision_probe(
+        self,
+        effective: EffectiveSettings,
+        *,
+        cached_template: CachedTemplate | None = None,
+    ) -> ServedModel:
+        try:
+            if self._vision_probe is not None:
+                return self._vision_probe(effective)
+            return _default_vision_probe(effective, cached_template=cached_template)
+        except Exception as exc:
             logger.debug("Vision reachability probe failed", exc_info=True)
-            return ServedModel(problem="The server did not answer", reachable=False, loaded=False)
+            text = str(exc).strip()
+            detail = f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+            return ServedModel(
+                problem="The server did not answer",
+                reachable=False,
+                loaded=False,
+                error_detail=detail,
+            )
 
     def _run_comfy_probe(self, effective: EffectiveSettings) -> bool:
         fn = self._comfy_probe if self._comfy_probe is not None else _default_comfy_probe
@@ -225,14 +327,21 @@ class ServiceStatusCache:
         ).model_dump()
         self._events.publish(event)
 
-    def wake_feed(self) -> None:
+    def _wake_feed_unlocked(self, service: ServiceNeed | None = None) -> None:
+        loop = self._feed_loop
+        if loop is None:
+            return
+        targets: tuple[ServiceNeed, ...] = ("vision", "comfy") if service is None else (service,)
+        for target in targets:
+            wake = self._feed_wakes.get(target)
+            if wake is not None:
+                with suppress(RuntimeError):
+                    loop.call_soon_threadsafe(wake.set)
+
+    def wake_feed(self, service: ServiceNeed | None = None) -> None:
         """Interrupt the background feed sleep so a new setting or probe runs immediately."""
         with self._lock:
-            loop = self._feed_loop
-            wake = self._feed_wake
-        if loop is not None and wake is not None:
-            with suppress(RuntimeError):
-                loop.call_soon_threadsafe(wake.set)
+            self._wake_feed_unlocked(service)
 
     def status(self, service: ServiceNeed, effective: EffectiveSettings) -> ServiceState:
         """Return cached service reachability immediately without blocking on HTTP probes."""
@@ -243,7 +352,10 @@ class ServiceStatusCache:
         with self._lock:
             entry = self._vision_entry if service == "vision" else self._comfy_entry
             if entry is not None and entry.config_key == config_key:
-                ttl = self._ready_ttl if entry.state == "ready" else self._offline_ttl
+                if entry.state == "ready" and entry.consecutive_failures > 0:
+                    ttl = self._retry_interval
+                else:
+                    ttl = self._ready_ttl if entry.state == "ready" else self._offline_ttl
                 if not entry.needs_refresh and self._clock() - entry.checked_at < ttl:
                     return entry.state
                 self._start_probe_unlocked(service, config_key, effective)
@@ -270,10 +382,21 @@ class ServiceStatusCache:
         done = threading.Event()
         self._in_flight[service] = (config_key, done)
         self._done_events[service] = done
+        cached_template = (
+            self._cached_template_unlocked(config_key, force=False) if service == "vision" else None
+        )
         caller_ctx = copy_context()
         thread = threading.Thread(
             target=caller_ctx.run,
-            args=(self._run_background_probe, service, config_key, generation, effective, done),
+            args=(
+                self._run_background_probe,
+                service,
+                config_key,
+                generation,
+                effective,
+                cached_template,
+                done,
+            ),
             name=f"service-status-{service}",
             daemon=True,
         )
@@ -286,20 +409,109 @@ class ServiceStatusCache:
         served: ServedModel,
         *,
         generation: int | None = None,
+        used_cached_template: bool = False,
+        busy: bool = False,
+        force_offline: bool = False,
     ) -> VisionLlmInfoResponse:
         info = vision_info_from_served(effective, served)
         if generation is not None and self._generation.get("vision") != generation:
             return info
-        state: Literal["ready", "offline"] = "ready" if served.reachable else "offline"
-        self._vision_entry = _VisionEntry(
-            config_key=config_key,
-            state=state,
-            info=info,
-            checked_at=self._clock(),
-            needs_refresh=False,
-        )
         if generation is not None:
             self._in_flight.pop("vision", None)
+
+        now = self._clock()
+        existing = self._vision_entry
+        if served.reachable:
+            preserved_template_at = (
+                existing.template_checked_at
+                if (
+                    used_cached_template
+                    and existing is not None
+                    and existing.config_key == config_key
+                    and existing.info is not None
+                    and existing.info.served_model == served.model
+                    and existing.template_checked_at > 0.0
+                )
+                else now
+            )
+            template_checked_at = preserved_template_at if served.loaded and served.model else 0.0
+            self._vision_entry = _VisionEntry(
+                config_key=config_key,
+                state="ready",
+                info=info,
+                checked_at=now,
+                needs_refresh=False,
+                consecutive_failures=0,
+                template_checked_at=template_checked_at,
+            )
+            self._publish_if_changed_unlocked()
+            return info
+
+        # Preserve a healthy entry across transient failures until confirmed offline.
+        if (
+            not force_offline
+            and existing is not None
+            and existing.config_key == config_key
+            and existing.state == "ready"
+            and existing.info is not None
+        ):
+            reason = served.error_detail or served.problem or "unreachable"
+            if busy and served.timed_out:
+                logger.debug(
+                    "Vision server probe timed out while busy (%s); keeping ready status",
+                    reason,
+                )
+                self._vision_entry = replace(existing, checked_at=now, needs_refresh=False)
+                return existing.info
+
+            failures = existing.consecutive_failures + 1
+            threshold = (
+                self._timeout_failure_threshold
+                if served.timed_out
+                else self._offline_failure_threshold
+            )
+            if failures < threshold:
+                logger.info(
+                    "Vision server probe failed (%s; %d/%d); keeping cached ready status",
+                    reason,
+                    failures,
+                    threshold,
+                )
+                self._vision_entry = replace(
+                    existing,
+                    checked_at=now,
+                    needs_refresh=False,
+                    consecutive_failures=failures,
+                )
+                self._wake_feed_unlocked("vision")
+                return existing.info
+
+            logger.warning(
+                "Vision server probe failed %d consecutive times (%s); marking offline",
+                failures,
+                reason,
+            )
+            self._vision_entry = _VisionEntry(
+                config_key=config_key,
+                state="offline",
+                info=info,
+                checked_at=now,
+                needs_refresh=False,
+                consecutive_failures=failures,
+                template_checked_at=0.0,
+            )
+            self._publish_if_changed_unlocked()
+            return info
+
+        self._vision_entry = _VisionEntry(
+            config_key=config_key,
+            state="offline",
+            info=info,
+            checked_at=now,
+            needs_refresh=False,
+            consecutive_failures=1,
+            template_checked_at=0.0,
+        )
         self._publish_if_changed_unlocked()
         return info
 
@@ -310,20 +522,76 @@ class ServiceStatusCache:
         available: bool,
         *,
         generation: int | None = None,
+        busy: bool = False,
+        force_offline: bool = False,
     ) -> ComfyServiceStatus:
         status = _comfy_status(effective, available=available)
         if generation is not None and self._generation.get("comfy") != generation:
             return status
-        state: Literal["ready", "offline"] = "ready" if available else "offline"
-        self._comfy_entry = _ComfyEntry(
-            config_key=config_key,
-            state=state,
-            status=status,
-            checked_at=self._clock(),
-            needs_refresh=False,
-        )
         if generation is not None:
             self._in_flight.pop("comfy", None)
+
+        now = self._clock()
+        existing = self._comfy_entry
+        if available:
+            self._comfy_entry = _ComfyEntry(
+                config_key=config_key,
+                state="ready",
+                status=status,
+                checked_at=now,
+                needs_refresh=False,
+                consecutive_failures=0,
+            )
+            self._publish_if_changed_unlocked()
+            return status
+
+        if (
+            not force_offline
+            and existing is not None
+            and existing.config_key == config_key
+            and existing.state == "ready"
+        ):
+            if busy:
+                self._comfy_entry = replace(existing, checked_at=now, needs_refresh=False)
+                return existing.status
+            failures = existing.consecutive_failures + 1
+            if failures < self._offline_failure_threshold:
+                logger.info(
+                    "ComfyUI probe failed (%d/%d); keeping cached ready status",
+                    failures,
+                    self._offline_failure_threshold,
+                )
+                self._comfy_entry = replace(
+                    existing,
+                    checked_at=now,
+                    needs_refresh=False,
+                    consecutive_failures=failures,
+                )
+                self._wake_feed_unlocked("comfy")
+                return existing.status
+            logger.warning(
+                "ComfyUI probe failed %d consecutive times; marking offline",
+                failures,
+            )
+            self._comfy_entry = _ComfyEntry(
+                config_key=config_key,
+                state="offline",
+                status=status,
+                checked_at=now,
+                needs_refresh=False,
+                consecutive_failures=failures,
+            )
+            self._publish_if_changed_unlocked()
+            return status
+
+        self._comfy_entry = _ComfyEntry(
+            config_key=config_key,
+            state="offline",
+            status=status,
+            checked_at=now,
+            needs_refresh=False,
+            consecutive_failures=1,
+        )
         self._publish_if_changed_unlocked()
         return status
 
@@ -333,32 +601,50 @@ class ServiceStatusCache:
         config_key: tuple[str, ...],
         generation: int,
         effective: EffectiveSettings,
+        cached_template: CachedTemplate | None,
         done: threading.Event,
     ) -> None:
         try:
+            busy = self._is_service_busy(service)
             if service == "vision":
-                served = self._run_vision_probe(effective)
+                served = self._run_vision_probe(effective, cached_template=cached_template)
+                busy = busy or self._is_service_busy("vision")
                 with self._lock:
                     self._commit_vision_unlocked(
-                        config_key, effective, served, generation=generation
+                        config_key,
+                        effective,
+                        served,
+                        generation=generation,
+                        used_cached_template=cached_template is not None,
+                        busy=busy,
                     )
             else:
                 available = self._run_comfy_probe(effective)
+                busy = busy or self._is_service_busy("comfy")
                 with self._lock:
                     self._commit_comfy_unlocked(
-                        config_key, effective, available, generation=generation
+                        config_key,
+                        effective,
+                        available,
+                        generation=generation,
+                        busy=busy,
                     )
         finally:
             done.set()
 
     def _probe_vision_sync(
-        self, config_key: tuple[str, ...], effective: EffectiveSettings
+        self,
+        config_key: tuple[str, ...],
+        effective: EffectiveSettings,
+        *,
+        force: bool = False,
     ) -> VisionLlmInfoResponse:
         with self._lock:
             in_flight = self._in_flight.get("vision")
             if in_flight is not None and in_flight[0] == config_key:
                 wait_event = in_flight[1]
                 claim_generation: int | None = None
+                cached_template: CachedTemplate | None = None
             else:
                 wait_event = None
                 claim_generation = self._generation.get("vision", 0) + 1
@@ -366,6 +652,7 @@ class ServiceStatusCache:
                 done = threading.Event()
                 self._in_flight["vision"] = (config_key, done)
                 self._done_events["vision"] = done
+                cached_template = self._cached_template_unlocked(config_key, force=force)
 
         if wait_event is not None:
             wait_event.wait()
@@ -378,10 +665,17 @@ class ServiceStatusCache:
 
         assert claim_generation is not None
         try:
-            served = self._run_vision_probe(effective)
+            busy = self._is_service_busy("vision")
+            served = self._run_vision_probe(effective, cached_template=cached_template)
+            busy = busy or self._is_service_busy("vision")
             with self._lock:
                 return self._commit_vision_unlocked(
-                    config_key, effective, served, generation=claim_generation
+                    config_key,
+                    effective,
+                    served,
+                    generation=claim_generation,
+                    used_cached_template=cached_template is not None,
+                    busy=busy,
                 )
         finally:
             done.set()
@@ -413,10 +707,16 @@ class ServiceStatusCache:
 
         assert claim_generation is not None
         try:
+            busy = self._is_service_busy("comfy")
             available = self._run_comfy_probe(effective)
+            busy = busy or self._is_service_busy("comfy")
             with self._lock:
                 return self._commit_comfy_unlocked(
-                    config_key, effective, available, generation=claim_generation
+                    config_key,
+                    effective,
+                    available,
+                    generation=claim_generation,
+                    busy=busy,
                 )
         finally:
             done.set()
@@ -444,7 +744,7 @@ class ServiceStatusCache:
                 ):
                     return entry.info
 
-        return self._probe_vision_sync(config_key, effective)
+        return self._probe_vision_sync(config_key, effective, force=force)
 
     def read_comfy(
         self, effective: EffectiveSettings, *, force: bool = False
@@ -481,7 +781,7 @@ class ServiceStatusCache:
             if config_key is None:
                 self._vision_entry = None
                 return _unconfigured_vision_info(effective)
-            return self._commit_vision_unlocked(config_key, effective, served)
+            return self._commit_vision_unlocked(config_key, effective, served, force_offline=True)
 
     def record(
         self,
@@ -516,17 +816,30 @@ class ServiceStatusCache:
                     info = existing.info
                 else:
                     info = None
+                template_checked_at = (
+                    existing.template_checked_at
+                    if (
+                        reachable
+                        and existing is not None
+                        and existing.config_key == config_key
+                        and existing.info is not None
+                        and existing.info.reachable
+                    )
+                    else 0.0
+                )
                 self._vision_entry = _VisionEntry(
                     config_key=config_key,
                     state=state,
                     info=info,
                     checked_at=self._clock(),
                     needs_refresh=False,
+                    consecutive_failures=0 if reachable else 1,
+                    template_checked_at=template_checked_at,
                 )
                 self._publish_if_changed_unlocked()
                 return state
 
-            self._commit_comfy_unlocked(config_key, effective, reachable)
+            self._commit_comfy_unlocked(config_key, effective, reachable, force_offline=True)
             return state
 
     def request_refresh(self, service: ServiceNeed) -> None:
@@ -536,7 +849,7 @@ class ServiceStatusCache:
                 self._vision_entry = replace(self._vision_entry, needs_refresh=True)
             elif service == "comfy" and self._comfy_entry is not None:
                 self._comfy_entry = replace(self._comfy_entry, needs_refresh=True)
-        self.wake_feed()
+            self._wake_feed_unlocked(service)
 
     def invalidate(self, service: ServiceNeed | None = None) -> None:
         """Drop cached state and discard any in-flight probes for ``service`` (or all services)."""
@@ -549,7 +862,7 @@ class ServiceStatusCache:
                 else:
                     self._comfy_entry = None
                 self._in_flight.pop(target, None)
-        self.wake_feed()
+            self._wake_feed_unlocked(service)
 
     def refresh(self, service: ServiceNeed, effective: EffectiveSettings) -> ServiceState:
         """Probe ``service`` synchronously and cache the result."""
@@ -558,7 +871,7 @@ class ServiceStatusCache:
             self.invalidate(service)
             return "unconfigured"
         if service == "vision":
-            info = self._probe_vision_sync(config_key, effective)
+            info = self._probe_vision_sync(config_key, effective, force=True)
             return "ready" if info.reachable else "offline"
         status = self._probe_comfy_sync(config_key, effective)
         return "ready" if status.available else "offline"
@@ -576,24 +889,30 @@ class ServiceStatusCache:
                     self._comfy_entry = None
             return
 
-        if min_age_seconds > 0:
-            with self._lock:
-                now = self._clock()
-                if service == "vision":
-                    v_entry = self._vision_entry
+        busy = self._is_service_busy(service)
+        with self._lock:
+            now = self._clock()
+            if service == "vision":
+                v_entry = self._vision_entry
+                if v_entry is not None and v_entry.config_key == config_key:
+                    if busy and v_entry.state == "ready" and not v_entry.needs_refresh:
+                        return
                     if (
-                        v_entry is not None
-                        and v_entry.config_key == config_key
+                        min_age_seconds > 0
+                        and v_entry.consecutive_failures == 0
                         and not v_entry.needs_refresh
                         and v_entry.info is not None
                         and now - v_entry.checked_at < min_age_seconds
                     ):
                         return
-                else:
-                    c_entry = self._comfy_entry
+            else:
+                c_entry = self._comfy_entry
+                if c_entry is not None and c_entry.config_key == config_key:
+                    if busy and c_entry.state == "ready" and not c_entry.needs_refresh:
+                        return
                     if (
-                        c_entry is not None
-                        and c_entry.config_key == config_key
+                        min_age_seconds > 0
+                        and c_entry.consecutive_failures == 0
                         and not c_entry.needs_refresh
                         and now - c_entry.checked_at < min_age_seconds
                     ):
@@ -604,56 +923,70 @@ class ServiceStatusCache:
         else:
             self._probe_comfy_sync(config_key, effective)
 
+    def _next_poll_delay(self, service: ServiceNeed) -> float:
+        with self._lock:
+            entry = self._vision_entry if service == "vision" else self._comfy_entry
+            if entry is not None and entry.state == "ready":
+                if entry.consecutive_failures > 0:
+                    return self._retry_interval
+                return self._ready_poll_interval
+        return self._poll_interval
+
+    async def _poll_loop(
+        self,
+        service: ServiceNeed,
+        loop: asyncio.AbstractEventLoop,
+        executor: ThreadPoolExecutor,
+        wake: asyncio.Event,
+    ) -> None:
+        min_age = self._poll_interval * 0.5
+        while True:
+            wake.clear()
+            if self._events is None or self._events.subscriber_count() == 0:
+                await _wait_or_sleep(wake, self._idle_interval)
+                continue
+
+            assert self._settings is not None
+            effective = self._settings.effective()
+            try:
+                await loop.run_in_executor(
+                    executor,
+                    partial(
+                        self.poll_service,
+                        service,
+                        effective,
+                        min_age_seconds=min_age,
+                    ),
+                )
+            except Exception:
+                logger.debug("%s status feed poll failed", service, exc_info=True)
+
+            await _wait_or_sleep(wake, self._next_poll_delay(service))
+
     async def run_feed(self) -> None:
-        """Poll Vision and ComfyUI in parallel while any tab is listening, pushing changes."""
+        """Poll Vision and ComfyUI independently while any tab is listening, pushing changes."""
         if self._settings is None or self._events is None:
             return
         loop = asyncio.get_running_loop()
-        wake = asyncio.Event()
+        wakes: dict[ServiceNeed, asyncio.Event] = {
+            "vision": asyncio.Event(),
+            "comfy": asyncio.Event(),
+        }
         with self._lock:
             self._feed_loop = loop
-            self._feed_wake = wake
+            self._feed_wakes = wakes
 
         executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="service-status")
-        min_age = self._poll_interval * 0.5
         try:
-            while True:
-                wake.clear()
-                if self._events.subscriber_count() == 0:
-                    await _wait_or_sleep(wake, self._idle_interval)
-                    continue
-
-                effective = self._settings.effective()
-                try:
-                    await asyncio.gather(
-                        loop.run_in_executor(
-                            executor,
-                            partial(
-                                self.poll_service,
-                                "vision",
-                                effective,
-                                min_age_seconds=min_age,
-                            ),
-                        ),
-                        loop.run_in_executor(
-                            executor,
-                            partial(
-                                self.poll_service,
-                                "comfy",
-                                effective,
-                                min_age_seconds=min_age,
-                            ),
-                        ),
-                    )
-                except Exception:
-                    logger.debug("Service status feed poll failed", exc_info=True)
-
-                await _wait_or_sleep(wake, self._poll_interval)
+            await asyncio.gather(
+                self._poll_loop("vision", loop, executor, wakes["vision"]),
+                self._poll_loop("comfy", loop, executor, wakes["comfy"]),
+            )
         finally:
             with self._lock:
-                if self._feed_wake is wake:
+                if self._feed_wakes is wakes:
                     self._feed_loop = None
-                    self._feed_wake = None
+                    self._feed_wakes = {}
             executor.shutdown(wait=False)
 
     def wait(self, service: ServiceNeed | None = None, *, timeout: float = 2.0) -> bool:

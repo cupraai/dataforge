@@ -16,7 +16,8 @@ from dataforge.modules.training.fizgig_client import (
 )
 from dataforge.platform.settings import EffectiveSettings, url_origin, validate_url
 
-PROBE_TIMEOUT_SECONDS = 5.0
+PROBE_TIMEOUT_SECONDS = 10.0
+PROBE_CONNECT_TIMEOUT_SECONDS = 4.0
 MAX_PROBE_RESPONSE_BYTES = 2 * 1024 * 1024
 
 _HEALTH_PATHS = {"comfy": "/system_stats", "ai_toolkit": "/api/gpu"}
@@ -91,7 +92,7 @@ def probe_service(
             httpx.Client(
                 base_url=base_url,
                 headers=headers,
-                timeout=PROBE_TIMEOUT_SECONDS,
+                timeout=httpx.Timeout(PROBE_TIMEOUT_SECONDS, connect=PROBE_CONNECT_TIMEOUT_SECONDS),
                 follow_redirects=False,
             ) as client,
             client.stream("GET", path) as response,

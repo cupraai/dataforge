@@ -127,6 +127,40 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
                 )
                 self.assertEqual(read.call_args.args[1], "qwen38")
 
+    @patch("dataforge.app.service_status.model_client")
+    @patch(
+        "dataforge.app.service_status.get_openai_base_url", return_value="http://127.0.0.1:8888/v1"
+    )
+    @patch("dataforge.app.service_status.get_openai_model", return_value="qwen38")
+    def test_vision_llm_refresh_bypasses_cache_freshness(self, _model, _base_url, _client) -> None:
+        from dataforge.app.api._test_client import context
+
+        context.service_status.invalidate("vision")
+        answers = iter(
+            [
+                ServedModel(problem="The server did not answer", reachable=False, loaded=False),
+                ServedModel("Qwen4-35B.gguf", ("off", "low"), reachable=True),
+            ]
+        )
+        with patch(
+            "dataforge.app.service_status.read_served_model", side_effect=lambda *_a: next(answers)
+        ) as read:
+            first = client.get("/api/system/vision-llm")
+            self.assertEqual(first.status_code, 200)
+            self.assertFalse(first.json()["reachable"])
+            self.assertEqual(read.call_count, 1)
+
+            cached = client.get("/api/system/vision-llm")
+            self.assertEqual(cached.status_code, 200)
+            self.assertFalse(cached.json()["reachable"])
+            self.assertEqual(read.call_count, 1)
+
+            refreshed = client.get("/api/system/vision-llm?refresh=true")
+            self.assertEqual(refreshed.status_code, 200)
+            self.assertTrue(refreshed.json()["reachable"])
+            self.assertEqual(refreshed.json()["served_model"], "Qwen4-35B.gguf")
+            self.assertEqual(read.call_count, 2)
+
 
 class AboutEndpointTests(unittest.TestCase):
     def test_reports_the_version_and_where_ffmpeg_came_from(self) -> None:

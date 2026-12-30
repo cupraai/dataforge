@@ -413,9 +413,14 @@
     font-size: var(--text-sm);
     cursor: pointer;
 
-    &:hover {
+    &:hover:not(:disabled) {
       text-decoration: underline;
       text-underline-offset: 3px;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
     }
   }
 }

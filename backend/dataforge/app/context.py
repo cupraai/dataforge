@@ -326,6 +326,15 @@ def create_context(
         if watch is not None
         else FolderWatchService(snapshots=snapshot_service, events=event_hub)
     )
+
+    def _service_busy(service: str) -> bool:
+        return any(
+            job.status == "running"
+            and (op := op_catalog.maybe_get(job.job_type)) is not None
+            and op.needs == service
+            for job in job_engine.active_jobs()
+        )
+
     status_cache = (
         service_status
         if service_status is not None
@@ -333,6 +342,7 @@ def create_context(
             settings=settings_store,
             events=event_hub,
             revisions=revision_counter,
+            is_busy=_service_busy,
         )
     )
     app_feeds = (

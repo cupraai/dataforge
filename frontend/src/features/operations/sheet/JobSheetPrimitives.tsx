@@ -8,22 +8,42 @@ interface JobServiceLineProps {
   state: ServiceState;
   label: string;
   issue?: string | null;
+  retrying?: boolean;
+  onRetry?: () => void;
   onOpenSettings?: () => void;
 }
 
-/** Inline service readiness row with direct Settings link, matching the Job sheet header. */
-export function JobServiceLine({ state, label, issue, onOpenSettings }: JobServiceLineProps) {
+/** Inline service readiness row with Retry and Settings actions, matching the Job sheet header. */
+export function JobServiceLine({
+  state,
+  label,
+  issue,
+  retrying = false,
+  onRetry,
+  onOpenSettings,
+}: JobServiceLineProps) {
   const statusText =
     state === "ready"
       ? `${label} is ready`
       : state === "checking"
         ? `Checking ${label}...`
         : issue || `${label} is not reachable`;
+  const canRetry = Boolean(onRetry) && (state === "offline" || state === "warning");
 
   return (
     <div className="job-service-line" role="status">
       <i className={classNames("job-service-line__dot", `job-service-line__dot--${state}`)} />
       <span className="job-service-line__text">{statusText}</span>
+      {canRetry && (
+        <button
+          type="button"
+          className="job-service-line__link"
+          disabled={retrying}
+          onClick={onRetry}
+        >
+          {retrying ? "Checking..." : "Retry"}
+        </button>
+      )}
       {onOpenSettings && (
         <button type="button" className="job-service-line__link" onClick={onOpenSettings}>
           Settings

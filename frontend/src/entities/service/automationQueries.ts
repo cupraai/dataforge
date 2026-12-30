@@ -13,7 +13,7 @@ export function systemSpecsQueryOptions() {
 export function visionModelQueryOptions() {
   return queryOptions({
     queryKey: VISION_MODEL_QUERY_KEY,
-    queryFn: fetchVisionLlmInfo,
+    queryFn: () => fetchVisionLlmInfo(),
     meta: { pushFed: true },
     staleTime: Infinity,
     retry: false,

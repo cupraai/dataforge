@@ -1,6 +1,6 @@
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from dataforge.app.about import describe_installation
 from dataforge.app.context import AppContext, get_context
@@ -28,9 +28,10 @@ def read_system_performance(
 
 @router.get("/system/vision-llm", response_model=VisionLlmInfoResponse)
 def read_vision_llm_info(
+    refresh: bool = Query(False, description="Bypass cache freshness and probe immediately"),
     context: AppContext = Depends(get_context),
 ) -> VisionLlmInfoResponse:
-    return context.service_status.read_vision(context.settings.effective())
+    return context.service_status.read_vision(context.settings.effective(), force=refresh)
 
 
 @router.get("/system/about", response_model=AboutResponse)
