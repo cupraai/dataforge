@@ -559,15 +559,6 @@
           {
             "description": null,
             "message": "Existing caption present",
-            "name": "beach_rays.mp4",
-            "path": "<dataset>/beach_rays.mp4",
-            "preview": null,
-            "shared_with": [],
-            "status": "skipped"
-          },
-          {
-            "description": null,
-            "message": "Existing caption present",
             "name": "city_night.jpg",
             "path": "<dataset>/city_night.jpg",
             "preview": null,
@@ -595,15 +586,6 @@
           {
             "description": "Golden fallback caption.",
             "message": null,
-            "name": "mountains.mp4",
-            "path": "<dataset>/mountains.mp4",
-            "preview": null,
-            "shared_with": [],
-            "status": "success"
-          },
-          {
-            "description": "Golden fallback caption.",
-            "message": null,
             "name": "no_caption.jpg",
             "path": "<dataset>/no_caption.jpg",
             "preview": null,
@@ -618,6 +600,24 @@
             "preview": null,
             "shared_with": [],
             "status": "skipped"
+          },
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "beach_rays.mp4",
+            "path": "<dataset>/beach_rays.mp4",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          },
+          {
+            "description": "Golden fallback caption.",
+            "message": null,
+            "name": "mountains.mp4",
+            "path": "<dataset>/mountains.mp4",
+            "preview": null,
+            "shared_with": [],
+            "status": "success"
           }
         ]
       },
@@ -676,13 +676,13 @@
         "changed": [],
         "failed": [],
         "restored": [
-          "<dataset>/beach_rays.mp4",
           "<dataset>/city_night.jpg",
           "<dataset>/city_night_small.jpg",
           "<dataset>/forest_path.jpg",
-          "<dataset>/mountains.mp4",
           "<dataset>/no_caption.jpg",
-          "<dataset>/sunset.jpg"
+          "<dataset>/sunset.jpg",
+          "<dataset>/beach_rays.mp4",
+          "<dataset>/mountains.mp4"
         ]
       },
       "status": 200

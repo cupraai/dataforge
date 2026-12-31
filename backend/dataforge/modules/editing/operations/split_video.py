@@ -158,7 +158,7 @@ def build_clip_command(
 
 
 def list_split_files(folder: Path) -> list[Path]:
-    return list_folder_media(folder, VIDEO_EXTENSIONS)
+    return list_folder_media(folder, VIDEO_EXTENSIONS, order="mtime")
 
 
 def validate_split_video_folder(folder: Path, selected_paths: list[Path] | None = None) -> None:

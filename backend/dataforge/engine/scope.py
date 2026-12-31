@@ -19,10 +19,10 @@ def list_folder_media(
     folder: Path,
     extensions: set[str],
     *,
-    order: MediaOrder = "name",
+    order: MediaOrder = "mtime",
 ) -> list[Path]:
-    """In a stable processing order."""
-    items: list[tuple[float, str, Path]] = []
+    """In a stable processing order (oldest ``mtime`` first by default, then filename)."""
+    items: list[tuple[int, str, Path]] = []
     try:
         with os.scandir(folder) as entries:
             for entry in entries:
@@ -32,10 +32,10 @@ def list_folder_media(
                 try:
                     if not entry.is_file():
                         continue
-                    mtime = entry.stat().st_mtime if order == "mtime" else 0.0
+                    mtime_ns = entry.stat().st_mtime_ns if order == "mtime" else 0
                 except OSError:
                     continue
-                items.append((mtime, entry.name.lower(), Path(entry.path)))
+                items.append((mtime_ns, entry.name.lower(), Path(entry.path)))
     except OSError:
         return []
 

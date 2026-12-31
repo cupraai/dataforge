@@ -99,7 +99,7 @@ Caption-writing jobs execute **once per caption file**—if `scene.jpg` and `sce
 - **Auto-caption audio.** Enabling **Caption audio** sends the first 15 seconds of a video's primary audio track alongside keyframes to a compatible model; see [Audio input](../integrations/vision-models.md#audio).
 - **Find & replace details.** Supports `$1`–`$99` and `$$` (as well as `\1`) in regex replacements, matches `^`/`$` per line, enforces a 1-second timeout per caption (10-second preview budget), and skips prepend/append on captions that already start/end with that text.
 - **Edit captions guardrails, Dry run, and Saved instructions.**
-  - **Dry run** previews up to 3 readable captions (in filename order) with highlighted diffs without writing to disk.
+  - **Dry run** previews up to 3 readable captions (in `mtime` order, oldest first) with highlighted diffs without writing to disk.
   - **Saved** beside the instruction stores up to 100 reusable instructions (max 80-char name, 8,000-char text) in `backend/data/`, shared across folders (picking one appends after a blank line if the box isn't empty; **Verify captions** and **ComfyUI Prompt** maintain separate lists).
   - Guardrails reject obviously broken model replies (empty, under 25% of original length *and* under 40 chars, or over 4× original length—ceiling raised to at least 1,500 chars with **Send media** on), flagging the file as a warning without modifying its caption.
 

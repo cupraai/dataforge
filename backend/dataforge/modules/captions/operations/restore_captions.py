@@ -81,7 +81,7 @@ _RESTORE_OUTCOMES: tuple[PlanOutcome, ...] = (
 def _media_index(folder: Path) -> dict[str, Path]:
     """Stem-to-media map matching extensions case-insensitively."""
     index: dict[str, Path] = {}
-    for media in list_folder_media(folder, MEDIA_EXTENSIONS, order="name"):
+    for media in list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime"):
         index.setdefault(os.path.normcase(media.stem), media)
     return index
 
@@ -92,16 +92,25 @@ def _media_for(folder: Path, sidecar: Path, index: dict[str, Path] | None = None
     return lookup.get(os.path.normcase(sidecar.stem))
 
 
-def _select_backup_sidecars(folder: Path, selected_paths: list[Path] | None) -> list[Path]:
+def _select_backup_sidecars(
+    folder: Path,
+    selected_paths: list[Path] | None,
+    media_by_stem: dict[str, Path] | None = None,
+) -> list[Path]:
     sidecars = list_backup_sidecars(folder)
-    if selected_paths is None:
-        return sidecars
+    if selected_paths is not None:
+        selected_stems = {os.path.normcase(path.stem) for path in selected_paths}
+        sidecars = [
+            sidecar for sidecar in sidecars if os.path.normcase(sidecar.stem) in selected_stems
+        ]
+        if not sidecars:
+            raise ValueError("No backed up captions found for the selection")
 
-    selected_stems = {os.path.normcase(path.stem) for path in selected_paths}
-    filtered = [sidecar for sidecar in sidecars if os.path.normcase(sidecar.stem) in selected_stems]
-    if not filtered:
-        raise ValueError("No backed up captions found for the selection")
-    return filtered
+    if media_by_stem is not None:
+        rank = {stem: index for index, stem in enumerate(media_by_stem)}
+        tail = len(rank)
+        sidecars.sort(key=lambda sidecar: rank.get(os.path.normcase(sidecar.stem), tail))
+    return sidecars
 
 
 def validate_restore_captions_folder(folder: Path) -> None:
@@ -331,8 +340,8 @@ def run_restore_captions_job(
 ) -> dict[str, object]:
     validate_restore_captions_folder(folder)
 
-    sidecars = _select_backup_sidecars(folder, selected_paths)
     media_by_stem = _media_index(folder)
+    sidecars = _select_backup_sidecars(folder, selected_paths, media_by_stem)
     backup_dir = caption_backup_dir(folder)
 
     def process(sidecar: Path) -> FileOutcome:

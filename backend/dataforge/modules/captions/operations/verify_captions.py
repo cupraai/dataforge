@@ -356,7 +356,7 @@ def verification_caption(caption: str) -> str:
 
 
 def list_verify_captions_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def verify_caption(

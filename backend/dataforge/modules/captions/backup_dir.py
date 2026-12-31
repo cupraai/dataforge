@@ -61,7 +61,7 @@ def back_up_caption(caption: Path, backup_dir: Path, *, changes: Changes) -> boo
 
 def list_backup_sidecars(folder: Path) -> list[Path]:
     sidecars = list_folder_media(
-        caption_backup_dir(folder), set(CAPTION_SIDECAR_EXTENSIONS), order="name"
+        caption_backup_dir(folder), set(CAPTION_SIDECAR_EXTENSIONS), order="mtime"
     )
     return [sidecar for sidecar in sidecars if is_caption_sidecar_name(sidecar.name)]
 

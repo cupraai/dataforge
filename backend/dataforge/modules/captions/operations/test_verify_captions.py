@@ -453,7 +453,7 @@ class VerifyCaptionsMediaListingTests(unittest.TestCase):
 
             names = [path.name for path in list_verify_captions_media(root)]
 
-        self.assertEqual(names, ["clip.mp4", "loop.gif", "photo.png"])
+        self.assertCountEqual(names, ["clip.mp4", "loop.gif", "photo.png"])
 
 
 class VerifyCaptionsFolderValidationTests(unittest.TestCase):

@@ -38,7 +38,7 @@ class SetCaptionsMediaListingTests(unittest.TestCase):
 
             names = [path.name for path in list_set_captions_media(root)]
 
-            self.assertEqual(names, ["clip.mp4", "photo.png"])
+            self.assertCountEqual(names, ["clip.mp4", "photo.png"])
 
     def test_validate_requires_supported_media(self) -> None:
         with TempMediaFolder() as root:

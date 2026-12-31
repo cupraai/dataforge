@@ -136,7 +136,7 @@ class CandidateFacts:
 
 
 def list_comfy_process_files(folder: Path) -> list[Path]:
-    return list_folder_media(folder, COMFY_PROCESS_EXTENSIONS, order="name")
+    return list_folder_media(folder, COMFY_PROCESS_EXTENSIONS, order="mtime")
 
 
 def _is_motion(suffix: str) -> bool:

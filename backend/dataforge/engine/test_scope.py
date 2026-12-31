@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 import unittest
 
-from dataforge.engine.scope import filter_media_list, resolve_selected_media
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.scope import filter_media_list, list_folder_media, resolve_selected_media
 from testing_fixtures import TempMediaFolder, write_media
 
 
@@ -50,6 +52,27 @@ class SelectionHelpersTests(unittest.TestCase):
             second = write_media(root, "two.png")
             with self.assertRaisesRegex(ValueError, "No matching media files"):
                 filter_media_list([first], [second])
+
+    def test_list_folder_media_defaults_to_mtime_order_with_name_tiebreaker(self) -> None:
+        with TempMediaFolder() as root:
+            older = write_media(root, "z_old.png")
+            tie_b = write_media(root, "b_tie.png")
+            tie_a = write_media(root, "a_tie.png")
+            newer = write_media(root, "a_new.png")
+
+            os.utime(older, ns=(1_000_000_000, 1_000_000_000))
+            os.utime(tie_b, ns=(2_000_000_000, 2_000_000_000))
+            os.utime(tie_a, ns=(2_000_000_000, 2_000_000_000))
+            os.utime(newer, ns=(3_000_000_000, 3_000_000_000))
+
+            self.assertEqual(
+                [path.name for path in list_folder_media(root, MEDIA_EXTENSIONS)],
+                ["z_old.png", "a_tie.png", "b_tie.png", "a_new.png"],
+            )
+            self.assertEqual(
+                [path.name for path in list_folder_media(root, MEDIA_EXTENSIONS, order="name")],
+                ["a_new.png", "a_tie.png", "b_tie.png", "z_old.png"],
+            )
 
 
 if __name__ == "__main__":

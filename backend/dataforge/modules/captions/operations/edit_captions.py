@@ -329,7 +329,7 @@ def edit_rejection_reason(original: str, edited: str, *, vision: bool = False) -
 
 
 def list_edit_captions_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_edit_captions_folder(folder: Path, *, instruction: str = "") -> None:

@@ -50,7 +50,7 @@ _LINT_OUTCOMES: tuple[PlanOutcome, ...] = (
 
 
 def list_check_caption_rules_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_check_caption_rules_folder(folder: Path) -> None:

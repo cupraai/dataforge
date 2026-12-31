@@ -203,7 +203,7 @@ def _changed(original: str, edited: str) -> str | None:
 
 
 def list_replace_captions_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_replace_captions_folder(

@@ -153,7 +153,7 @@ def _group_max_distance(group: list[Path], hashes: dict[Path, int]) -> int:
 
 
 def list_find_duplicates_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_find_duplicates_folder(folder: Path, *, threshold: str = DEFAULT_THRESHOLD) -> None:

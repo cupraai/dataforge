@@ -70,7 +70,7 @@ _BACKUP_OUTCOMES: tuple[PlanOutcome, ...] = (
 
 
 def list_backup_captions_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_backup_captions_folder(folder: Path) -> None:

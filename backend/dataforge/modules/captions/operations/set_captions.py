@@ -54,7 +54,7 @@ from dataforge.modules.captions.wire import (
 
 
 def list_set_captions_media(folder: Path) -> list[Path]:
-    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="mtime")
 
 
 def validate_set_captions_folder(folder: Path) -> None:
