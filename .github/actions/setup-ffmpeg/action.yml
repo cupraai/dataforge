@@ -21,7 +21,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/dataforge-ffmpeg
-        key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-${{ inputs.version }}-${{ inputs.sha256 }}-${{ hashFiles('.github/actions/setup-ffmpeg/action.yml') }}
+        key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-ubuntu-26.04-${{ inputs.version }}-${{ inputs.sha256 }}-${{ hashFiles('.github/actions/setup-ffmpeg/action.yml') }}
 
     - name: Build pinned FFmpeg
       if: steps.ffmpeg-cache.outputs.cache-hit != 'true'

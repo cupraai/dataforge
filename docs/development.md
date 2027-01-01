@@ -192,7 +192,7 @@ Package `wire.py` modules under `backend/dataforge/` define the wire format and 
 
 ### Held dependency upgrades
 
-These upgrades were evaluated on 2026-12-26 and intentionally left out so future upgrade rounds do not need to re-investigate them:
+These upgrades were evaluated on 2027-01-01 and intentionally left out so future upgrade rounds do not need to re-investigate them:
 
 | Dependency | Target | Reason held | Unblocked when |
 | --- | --- | --- | --- |
@@ -200,7 +200,7 @@ These upgrades were evaluated on 2026-12-26 and intentionally left out so future
 | `sass` | 1.109 -> 2.3 | `vite-plus-core` 8.4 only allows `sass ^1.70` | Vite 8.5 / `vite-plus-core` supports Sass 2 and passes the 7-day cooldown |
 | FFmpeg | 9.0 -> 9.1 | `imageio-ffmpeg` 0.8.2 still bundles 9.0.x and 9.1 has no point release | `imageio-ffmpeg` bundles 9.1.x and a 9.1 point release ships Windows builds |
 | Python | 3.14 -> 3.15 | 3.14 still gets bug fixes after the recent move | Another venv and setup migration is worthwhile |
-| `@fontsource-variable/*` | 5 -> 6 | Released 2026-12-25, inside the 7-day cooldown | Past 2027-01-01 |
+| `@fontsource-variable/*` | 5 -> 6 | `6.0.x` patch releases through 2027-01-01 are inside the 7-day cooldown | Past 2027-01-08 |
 
 Styles already compile without Sass deprecation warnings, Windows stays on FFmpeg 9.0.2 because Gyan published no 9.0.3 build, and Python 3.15 wheels already exist (no technical blocker).
 

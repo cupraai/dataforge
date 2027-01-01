@@ -1,5 +1,5 @@
 # Edit here, then run scripts/lock_requirements.py to regenerate the hash-locked requirements.txt.
-fastapi==0.168.3
+fastapi==0.168.4
 pydantic==2.14.4
 # Pinned deliberately: media_file_response.MediaFileResponse overrides FileResponse's
 # private _open_file hook, so a starlette bump must be a considered change.
@@ -13,7 +13,7 @@ websockets==17.4
 python-multipart==0.0.37
 python-dotenv==1.2.4
 httpx==0.29.0
-openai==3.74.1
+openai==3.76.1
 Pillow==13.0.0
 # HEIC decoding for Pillow; image_io registers it.
 pillow-heif==1.9.0
@@ -26,7 +26,7 @@ numpy==2.5.5
 PyYAML==6.0.5
 markdown-it-py==4.4.0
 # Caption find-and-replace: `re` syntax with a per-call timeout, which `re` lacks.
-regex==2026.12.19
+regex==2026.12.23
 # Reads the reasoning levels a chat template accepts by rendering it in a sandbox.
 Jinja2==3.1.6
 # Held on 4.x: 5.x headless wheels drop CascadeClassifier and the Haar cascade color_skin needs.

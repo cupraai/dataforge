@@ -42,7 +42,7 @@ class CiFfmpegTests(unittest.TestCase):
         for name in ("backend", "e2e"):
             with self.subTest(job=name):
                 job = workflow["jobs"][name]
-                self.assertEqual(job["runs-on"], "ubuntu-24.04")
+                self.assertEqual(job["runs-on"], "ubuntu-26.04")
                 steps = job["steps"]
                 installation = next(
                     index
