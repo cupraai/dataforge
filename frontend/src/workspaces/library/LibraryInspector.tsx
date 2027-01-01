@@ -5,12 +5,9 @@ import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions
 import { parentFolderPath } from "@/shared/lib/folderPath";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import type { GalleryItemDialog as GalleryItemDialogType } from "@/workspaces/library/GalleryItemDialog";
+import { loadGalleryItemDialog } from "@/workspaces/library/preloadGalleryItemDialog";
 
-const GalleryItemDialog = lazy(() =>
-  import("@/workspaces/library/GalleryItemDialog").then((module) => ({
-    default: module.GalleryItemDialog,
-  })),
-);
+const GalleryItemDialog = lazy(loadGalleryItemDialog);
 
 interface LibraryInspectorProps {
   itemDialog: Omit<

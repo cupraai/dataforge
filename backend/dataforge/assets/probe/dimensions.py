@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import struct
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ _NAMESPACE = "media-info"
 
 #: A `moov` box past this is not a header.
 _MAX_MOOV_BYTES = 8 << 20
+#: Reject nonsensical container rates (mirrors ``assets/probe/video.py``).
+_MAX_PLAUSIBLE_FPS = 1000.0
 
 type Dimensions = tuple[int, int] | None
 
@@ -33,6 +36,7 @@ class MediaInfo:
     width: int | None = None
     height: int | None = None
     duration: float | None = None
+    frame_rate: float | None = None
     #: None outside the MP4 family; never guessed from the extension.
     has_audio: bool | None = None
 
@@ -41,6 +45,7 @@ class MediaInfo:
 class TrackInfo:
     dimensions: Dimensions = None
     duration: float | None = None
+    frame_rate: float | None = None
     is_audio: bool = False
 
 
@@ -148,8 +153,8 @@ def _track_dimensions(data: bytes, start: int, end: int) -> Dimensions:
     return _checked(width, height)
 
 
-def _timescale_duration(data: bytes, start: int, end: int) -> float | None:
-    """``None`` when unreadable."""
+def _timescale_and_duration(data: bytes, start: int, end: int) -> tuple[int, int] | None:
+    """``(timescale, duration_ticks)`` from an ``mvhd``/``mdhd`` box, or ``None``."""
     if start >= end:
         return None
 
@@ -164,9 +169,36 @@ def _timescale_duration(data: bytes, start: int, end: int) -> float | None:
         if wide
         else struct.unpack(">II", data[offset : offset + 8])
     )
-    if timescale <= 0 or duration <= 0:
+    if timescale <= 0:
         return None
-    return duration / timescale
+    return timescale, duration
+
+
+def _timescale_duration(data: bytes, start: int, end: int) -> float | None:
+    """``None`` when unreadable."""
+    parsed = _timescale_and_duration(data, start, end)
+    if parsed is None or parsed[1] <= 0:
+        return None
+    return parsed[1] / parsed[0]
+
+
+def _stts_frame_rate(data: bytes, start: int, end: int, timescale: int) -> float | None:
+    """Average frame rate from a video track's time-to-sample (``stts``) table."""
+    if timescale <= 0 or start + 8 > end:
+        return None
+    entry_count = struct.unpack(">I", data[start + 4 : start + 8])[0]
+    table_end = start + 8 + entry_count * 8
+    if entry_count <= 0 or table_end > end:
+        return None
+    samples = 0
+    ticks = 0
+    for count, delta in struct.iter_unpack(">II", data[start + 8 : table_end]):
+        samples += count
+        ticks += count * delta
+    if samples <= 0 or ticks <= 0:
+        return None
+    fps = samples * timescale / ticks
+    return fps if math.isfinite(fps) and 0 < fps <= _MAX_PLAUSIBLE_FPS else None
 
 
 def _handler_type(data: bytes, start: int, end: int) -> bytes | None:
@@ -180,18 +212,35 @@ def _handler_type(data: bytes, start: int, end: int) -> bytes | None:
 def _track_info(data: bytes, start: int, end: int) -> TrackInfo:
     dimensions: Dimensions = None
     duration: float | None = None
+    frame_rate: float | None = None
     sound = False
     for kind, payload, box_end in _iter_boxes(data, start, end):
         if kind == b"tkhd":
             dimensions = _track_dimensions(data, payload, box_end)
         elif kind == b"mdia":
+            timescale = 0
             header = _find_box(data, payload, box_end, b"mdhd")
             if header is not None:
-                duration = _timescale_duration(data, *header)
+                parsed = _timescale_and_duration(data, *header)
+                if parsed is not None:
+                    timescale, raw_duration = parsed
+                    if raw_duration > 0:
+                        duration = raw_duration / timescale
             handler = _find_box(data, payload, box_end, b"hdlr")
             if handler is not None and _handler_type(data, *handler) == b"soun":
                 sound = True
-    return TrackInfo(dimensions=dimensions, duration=duration, is_audio=sound)
+            elif timescale > 0:
+                minf = _find_box(data, payload, box_end, b"minf")
+                stbl = _find_box(data, *minf, b"stbl") if minf is not None else None
+                stts = _find_box(data, *stbl, b"stts") if stbl is not None else None
+                if stts is not None:
+                    frame_rate = _stts_frame_rate(data, *stts, timescale)
+    return TrackInfo(
+        dimensions=dimensions,
+        duration=duration,
+        frame_rate=None if sound else frame_rate,
+        is_audio=sound,
+    )
 
 
 def _video_info(path: Path, file_size: int) -> MediaInfo:
@@ -208,6 +257,7 @@ def _video_info(path: Path, file_size: int) -> MediaInfo:
     # Largest picture track: a sound track is 0x0.
     largest: Dimensions = None
     track_duration: float | None = None
+    track_frame_rate: float | None = None
     movie_duration: float | None = None
     has_audio = False
     for kind, payload, box_end in _iter_boxes(moov, 0, len(moov)):
@@ -222,12 +272,14 @@ def _video_info(path: Path, file_size: int) -> MediaInfo:
             ):
                 largest = track
                 track_duration = info.duration
+                track_frame_rate = info.frame_rate
 
     width, height = largest or (None, None)
     return MediaInfo(
         width=width,
         height=height,
         duration=track_duration if track_duration is not None else movie_duration,
+        frame_rate=track_frame_rate,
         has_audio=has_audio,
     )
 

@@ -126,6 +126,12 @@ class TrimmedSpecTests(unittest.TestCase):
         self.assertEqual(_trim(spec, 2.0, "middle"), (4.0, 6.0))
         self.assertEqual(trimmed_spec(spec, PROBE, 2.0, "start").crop, spec.crop)
 
+    def test_shortening_a_video_clamps_stored_audio_fades(self) -> None:
+        spec = VideoEditSpec(fade_in=2.5, fade_out=2.5)
+        shortened = trimmed_spec(spec, PROBE, 3.0, "start")
+        self.assertAlmostEqual(shortened.fade_in, 2.5, places=6)
+        self.assertAlmostEqual(shortened.fade_out, 0.5, places=6)
+
     def test_a_video_already_short_enough_is_left_alone(self) -> None:
         with self.assertRaises(AlreadyTrimmedError):
             trimmed_spec(VideoEditSpec(), PROBE, 10.0, "start")

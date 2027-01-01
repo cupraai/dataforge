@@ -36,6 +36,8 @@
             "file": {
               "created_at": "<created_at>",
               "duration": null,
+              "frame_rate": null,
+              "has_audio": null,
               "height": 480,
               "media_type": "image",
               "modified_at": "<timestamp>",
@@ -82,6 +84,8 @@
             "file": {
               "created_at": "<created_at>",
               "duration": null,
+              "frame_rate": null,
+              "has_audio": null,
               "height": 480,
               "media_type": "image",
               "modified_at": "<timestamp>",
@@ -128,6 +132,8 @@
             "file": {
               "created_at": "<created_at>",
               "duration": null,
+              "frame_rate": null,
+              "has_audio": null,
               "height": 480,
               "media_type": "image",
               "modified_at": "<timestamp>",
@@ -1182,6 +1188,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 240,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -1414,6 +1422,8 @@
             "file": {
               "created_at": "<created_at>",
               "duration": null,
+              "frame_rate": null,
+              "has_audio": null,
               "height": 480,
               "media_type": "image",
               "modified_at": "<timestamp>",

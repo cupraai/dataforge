@@ -32,6 +32,12 @@ import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider
 import { VIDEO_EDITOR_ADDRESS } from "@/entities/navigation/editorLocation";
 import { STUDIO_ADDRESS } from "@/entities/navigation/studioLocation";
 import { useEditorRoute } from "@/entities/navigation/useEditorRoute";
+import {
+  resolvedFocusView,
+  successorPath,
+  UNSET_VIEWER_RESET_TOKEN,
+  useViewerStore,
+} from "@/entities/navigation/viewerStore";
 import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
 import { ProjectOpening } from "@/entities/project/ui/ProjectOpening";
@@ -53,6 +59,7 @@ import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { GallerySessionSync } from "@/workspaces/library/GallerySessionSync";
 import { useGallerySessionSnapshot } from "@/workspaces/library/gallerySessionStore";
 import { LibraryWorkspace } from "@/workspaces/library/LibraryWorkspace";
+import type { GallerySession } from "@/workspaces/library/useGallerySession";
 import { useLibraryFolder } from "@/workspaces/library/useLibraryFolder";
 import { useReviewActions } from "@/workspaces/review/useReviewActions";
 import { openNewStudioProject } from "@/workspaces/studio/openNewStudioProject";
@@ -70,10 +77,42 @@ const StudioWorkspace = lazy(() =>
   })),
 );
 
+function activeViewerPath(
+  state: Pick<
+    ReturnType<typeof useViewerStore.getState>,
+    "selectedPath" | "navigationPaths" | "resetToken" | "pendingRename"
+  >,
+  session: GallerySession | null,
+): string | null {
+  if (!session) return null;
+  const isResetting =
+    state.resetToken !== UNSET_VIEWER_RESET_TOKEN &&
+    !Object.is(state.resetToken, session.folderResetToken);
+  const rawSelectedPath = isResetting ? null : state.selectedPath;
+  if (!rawSelectedPath) return null;
+  const present = session.dialogPathSet;
+  const awaitingRename = Boolean(
+    state.pendingRename &&
+    rawSelectedPath === state.pendingRename.to &&
+    !present.has(state.pendingRename.to) &&
+    present.has(state.pendingRename.from),
+  );
+  const paths = isResetting ? null : state.navigationPaths;
+  if (present.has(rawSelectedPath) || awaitingRename) {
+    return paths && paths.includes(rawSelectedPath) ? rawSelectedPath : null;
+  }
+  return successorPath(paths ?? [], rawSelectedPath, (path) => present.has(path));
+}
+
 /** Isolates thumbnail pausing to viewer state without subscribing `AppContent`. */
 function ThumbnailHost({ children }: { children: React.ReactNode }) {
   const session = useGallerySessionSnapshot();
-  const paused = Boolean(session?.selectedPath && (session.focusView || session.editExpanded));
+  const paused = useViewerStore((state) => {
+    const path = activeViewerPath(state, session);
+    if (!path || !session) return false;
+    const focusExpanded = resolvedFocusView(state) && !session.modelPathSet.has(path);
+    return focusExpanded || state.editExpanded;
+  });
   return <ThumbnailProvider paused={paused}>{children}</ThumbnailProvider>;
 }
 
@@ -86,11 +125,13 @@ function WorkspaceViewFrame({
   children: React.ReactNode;
 }) {
   const session = useGallerySessionSnapshot();
-  const showInspector =
-    activeTab === "files" &&
-    Boolean(session?.itemDialog.selectedPath) &&
-    (session?.itemDialog.index ?? -1) >= 0;
-  const inspectorDocked = showInspector && !session?.focusView && !session?.editExpanded;
+  const inspectorDocked = useViewerStore((state) => {
+    if (activeTab !== "files") return false;
+    const path = activeViewerPath(state, session);
+    if (!path || !session) return false;
+    const focusExpanded = resolvedFocusView(state) && !session.modelPathSet.has(path);
+    return !focusExpanded && !state.editExpanded;
+  });
   return (
     <div className={classNames("app__view", inspectorDocked && "app__view--has-inspector")}>
       {children}
@@ -122,11 +163,17 @@ function ActivityPanelHost({
 }) {
   const session = useGallerySessionSnapshot();
   const automation = useFolderAutomationSnapshot();
-  const showInspector =
-    activeTab === "files" &&
-    Boolean(session?.itemDialog.selectedPath) &&
-    (session?.itemDialog.index ?? -1) >= 0;
-  const inspectorDocked = showInspector && !session?.focusView && !session?.editExpanded;
+  const showInspector = useViewerStore((state) => {
+    if (activeTab !== "files") return false;
+    return activeViewerPath(state, session) !== null;
+  });
+  const inspectorDocked = useViewerStore((state) => {
+    if (activeTab !== "files") return false;
+    const path = activeViewerPath(state, session);
+    if (!path || !session) return false;
+    const focusExpanded = resolvedFocusView(state) && !session.modelPathSet.has(path);
+    return !focusExpanded && !state.editExpanded;
+  });
   return (
     <ActivityPanel
       currentFolder={currentFolder}

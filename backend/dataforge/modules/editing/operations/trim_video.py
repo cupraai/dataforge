@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import original_path_for, sweep_edit_temp_files
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.video import SourceProbe, probe_source
 from dataforge.engine.operation import (
     FolderFile,
@@ -25,6 +26,7 @@ from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly
 from dataforge.engine.runner import FileOutcome
 from dataforge.engine.wire import OperationPlan
+from dataforge.modules.editing.audio_effects import IDENTITY_EPSILON
 from dataforge.modules.editing.constants import (
     MAX_TRIM_LENGTH_SECONDS,
     MIN_TRIM_LENGTH_SECONDS,
@@ -35,7 +37,7 @@ from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     save_video_spec,
 )
-from dataforge.modules.editing.video import IDENTITY_EPSILON, read_edit_spec
+from dataforge.modules.editing.video import read_edit_spec
 from dataforge.modules.editing.wire import (
     TrimVideoJobSettings,
     TrimVideoKeep,
@@ -110,12 +112,18 @@ def trimmed_spec(
     # A kept edge stays exactly as stored.
     trim_start = spec.trim_start if start == first else start / fps
     trim_end = spec.trim_end if spec.trim_end is not None and start + frames == end else None
+    resolved_end = trim_end if trim_end is not None else (start + frames) / fps
+    output_length = max(0.0, (resolved_end - trim_start) / spec.speed)
+    fade_in = min(spec.fade_in, output_length)
+    fade_out = min(spec.fade_out, max(0.0, output_length - fade_in))
     # A take below the minimum trim is the file's read error, not a bad sidecar.
     return VideoEditSpec.model_validate(
         {
             **spec.model_dump(),
             "trim_start": trim_start,
-            "trim_end": trim_end if trim_end is not None else (start + frames) / fps,
+            "trim_end": resolved_end,
+            "fade_in": fade_in,
+            "fade_out": fade_out,
         }
     )
 
@@ -135,6 +143,7 @@ def trim_video(
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> None:
     spec = read_edit_spec(media) or VideoEditSpec()
     probe = None
@@ -150,6 +159,7 @@ def trim_video(
         should_cancel=should_cancel,
         probe=probe,
         changes=changes,
+        media_cache=media_cache,
     )
 
 
@@ -227,6 +237,7 @@ def _apply_trim_file(
             ffmpeg=resolved_ffmpeg,
             should_cancel=ctx.should_cancel,
             changes=ctx.changes,
+            media_cache=ctx.media_cache,
         )
     except AlreadyTrimmedError:
         return FileOutcome.counted("unchanged")

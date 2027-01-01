@@ -12,7 +12,7 @@ import {
   useSelectionMode,
   useSelectionStore,
 } from "@/entities/asset/selectionStore";
-import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
+import { useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
@@ -89,7 +89,6 @@ export function GalleryMasonry({
     },
     [itemsRef, selectRange],
   );
-  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const layout = galleryLayoutFor("large");
   const { columnCount, width } = useGalleryColumns(listRef, "large", pictureSize);
@@ -123,7 +122,7 @@ export function GalleryMasonry({
   );
   useInspectedCardAnchor(
     scrollElement,
-    inspectedPath,
+    undefined,
     `${columnCount}:${width}:${pictureSize}`,
     (path) => {
       const card = packed.cards[indexByPath.get(path) ?? -1];

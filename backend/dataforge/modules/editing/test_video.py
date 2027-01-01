@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from dataforge.assets import edit_state as edit_sidecars
 from dataforge.assets.constants import EDIT_TEMP_SUFFIX
+from dataforge.modules.editing import audio_effects
 from dataforge.modules.editing import video as video_edit
 from dataforge.modules.editing.color.adjust import adjust_lut, adjust_pixels
 from dataforge.modules.editing.color.detail import apply_detail
@@ -430,24 +431,24 @@ class MaskFiltergraphTests(unittest.TestCase):
 
 class AtempoChainTests(unittest.TestCase):
     def test_a_single_link_covers_the_documented_range(self) -> None:
-        self.assertEqual(video_edit.atempo_chain(1.5), "atempo=1.500000")
-        self.assertEqual(video_edit.atempo_chain(0.75), "atempo=0.750000")
+        self.assertEqual(audio_effects.atempo_chain(1.5), "atempo=1.500000")
+        self.assertEqual(audio_effects.atempo_chain(0.75), "atempo=0.750000")
 
     def test_the_extremes_are_expressed_as_two_links(self) -> None:
-        self.assertEqual(video_edit.atempo_chain(4.0), "atempo=2.000000,atempo=2.000000")
-        self.assertEqual(video_edit.atempo_chain(0.25), "atempo=0.500000,atempo=0.500000")
+        self.assertEqual(audio_effects.atempo_chain(4.0), "atempo=2.000000,atempo=2.000000")
+        self.assertEqual(audio_effects.atempo_chain(0.25), "atempo=0.500000,atempo=0.500000")
 
     def test_an_uneven_factor_keeps_every_link_in_range(self) -> None:
-        chain = video_edit.atempo_chain(3.0)
+        chain = audio_effects.atempo_chain(3.0)
 
         factors = [float(link.split("=")[1]) for link in chain.split(",")]
         self.assertAlmostEqual(factors[0] * factors[1], 3.0)
         for factor in factors:
-            self.assertGreaterEqual(factor, video_edit.MIN_ATEMPO)
-            self.assertLessEqual(factor, video_edit.MAX_ATEMPO)
+            self.assertGreaterEqual(factor, audio_effects.MIN_ATEMPO)
+            self.assertLessEqual(factor, audio_effects.MAX_ATEMPO)
 
     def test_unchanged_speed_has_no_links(self) -> None:
-        self.assertEqual(video_edit.atempo_chain(1.0), "")
+        self.assertEqual(audio_effects.atempo_chain(1.0), "")
 
 
 class OutputDimensionsTests(unittest.TestCase):
@@ -1222,6 +1223,136 @@ class AdjustRenderParityTests(unittest.TestCase):
                         changes=create_test_changes(),
                     )
             self.assertFalse(edit_sidecars.backup_path_for(clip).exists())
+
+
+class VideoAudioEditingTests(unittest.TestCase):
+    def test_identity_detects_new_audio_fields(self) -> None:
+        from dataforge.modules.editing.wire import AudioEffects
+
+        self.assertTrue(video_edit.is_identity_spec(VideoEditSpec()))
+        self.assertFalse(video_edit.is_identity_spec(VideoEditSpec(fade_in=0.2)))
+        self.assertFalse(video_edit.is_identity_spec(VideoEditSpec(fade_out=0.2)))
+        self.assertFalse(video_edit.is_identity_spec(VideoEditSpec(level="limit")))
+        self.assertFalse(video_edit.is_identity_spec(VideoEditSpec(pitch=2)))
+        self.assertFalse(
+            video_edit.is_identity_spec(VideoEditSpec(audio_effects=AudioEffects(bass=3.0)))
+        )
+
+    def test_command_maps_proxy_and_skips_audio_filters_for_silent_video(self) -> None:
+        from dataforge.modules.editing.wire import AudioEffects
+
+        spec = VideoEditSpec(
+            trim_start=1.0,
+            trim_end=4.0,
+            fade_in=0.2,
+            fade_out=0.3,
+            audio_effects=AudioEffects(low_cut=80, bass=4.0),
+        )
+        cmd = video_edit.build_video_edit_command(
+            Path("in.mp4"),
+            Path("out.mp4"),
+            spec,
+            executable="ffmpeg",
+            muxer="mp4",
+            audio_source=Path("proxy.flac"),
+            output_seconds=3.0,
+        )
+        self.assertIn("1:a:0", cmd)
+        af = cmd[cmd.index("-af") + 1]
+        self.assertIn("highpass=f=80.000:p=2", af)
+        self.assertIn("lowshelf=", af)
+        self.assertIn("afade=t=in:", af)
+        self.assertIn("afade=t=out:", af)
+
+        silent = video_edit.build_video_edit_command(
+            Path("in.mp4"),
+            Path("out.mp4"),
+            spec,
+            executable="ffmpeg",
+            muxer="mp4",
+            has_audio=False,
+        )
+        self.assertNotIn("-af", silent)
+        self.assertIn("0:a:0?", silent)
+
+    def test_fades_exceeding_trim_length_fail_validation(self) -> None:
+        with self.assertRaises(ValidationError):
+            VideoEditSpec(trim_start=0.0, trim_end=1.0, fade_in=0.7, fade_out=0.7)
+
+    def test_real_ffmpeg_audio_shaping_proxy_and_loudness(self) -> None:
+        from dataforge.modules.editing.audio_effects import probe_audio
+        from dataforge.modules.editing.wire import AudioEffects
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
+        from testing_fixtures import create_test_context
+
+        executable = ffmpeg_path()
+        if executable is None:
+            self.skipTest("ffmpeg is not available")
+
+        with TempMediaFolder() as root:
+            media = root / "sounding.mp4"
+            subprocess.run(
+                [
+                    executable,
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=gray:s=64x64:r=24:d=2",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=2",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "128k",
+                    str(media),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            cache = create_test_context().media_cache
+
+            plain = video_edit.measure_video_loudness(
+                media, VideoEditSpec(), ffmpeg=executable, media_cache=cache
+            )
+            halved = video_edit.measure_video_loudness(
+                media, VideoEditSpec(volume=0.5), ffmpeg=executable, media_cache=cache
+            )
+            muted = video_edit.measure_video_loudness(
+                media, VideoEditSpec(volume=0.0), ffmpeg=executable, media_cache=cache
+            )
+            self.assertIsNotNone(plain)
+            self.assertIsNotNone(halved)
+            assert plain is not None and halved is not None
+            self.assertAlmostEqual(plain - halved, 6.02, delta=0.3)
+            self.assertIsNone(muted)
+
+            spec = VideoEditSpec(
+                fade_in=0.2,
+                fade_out=0.2,
+                level="normalize",
+                pitch=2,
+                audio_effects=AudioEffects(low_cut=80, bass=3.0, noise_reduction=0.3),
+            )
+            result = video_edit.apply_video_edit(
+                media,
+                spec,
+                ffmpeg=executable,
+                changes=create_test_changes(),
+                media_cache=cache,
+            )
+            self.assertTrue(result.has_backup)
+            probed = probe_audio(executable, media)
+            self.assertIsNotNone(probed.sample_rate)
+            self.assertEqual(probed.codec, "aac")
 
 
 if __name__ == "__main__":

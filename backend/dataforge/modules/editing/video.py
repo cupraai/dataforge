@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from dataforge.assets.changes import Changes, FileChange
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import SourceProbe, StreamColor, probe_source, probe_stream_color
 from dataforge.engine.operation import (
@@ -28,6 +29,17 @@ from dataforge.engine.operation import (
     Verdict,
 )
 from dataforge.engine.wire import OperationPlan, run_progress_payload
+from dataforge.modules.editing.audio_effects import (
+    IDENTITY_EPSILON,
+    atempo_chain,
+    audio_fade_filters,
+    audio_proxy,
+    eq_filters,
+    is_effects_identity,
+    needs_proxy,
+    probe_audio,
+    volume_filter,
+)
 from dataforge.modules.editing.color.adjust import (
     adjust_lut,
     is_adjust_identity,
@@ -48,6 +60,7 @@ from dataforge.modules.editing.wire import (
     VideoEditSpec,
 )
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
     ProgressCallback,
@@ -67,13 +80,6 @@ logger = logging.getLogger(__name__)
 FFMPEG_MISSING_MESSAGE = "ffmpeg is required to edit a video"
 
 VIDEO_EDIT_TIMEOUT_SECONDS = 1800
-
-#: `atempo` is only documented as well behaved inside this range.
-MIN_ATEMPO = 0.5
-MAX_ATEMPO = 2.0
-
-IDENTITY_EPSILON = 1e-9
-
 
 #: A mosaic block hides about as much as a Gaussian a quarter its size; one strength serves both.
 BLUR_RADIUS_DIVISOR = 4
@@ -100,6 +106,11 @@ def is_identity_spec(spec: VideoEditSpec) -> bool:
         and spec.fit is None
         and spec.frame_rate is None
         and abs(spec.volume - 1.0) < IDENTITY_EPSILON
+        and spec.fade_in < IDENTITY_EPSILON
+        and spec.fade_out < IDENTITY_EPSILON
+        and spec.level == "unchanged"
+        and spec.pitch == 0
+        and is_effects_identity(spec.audio_effects)
         and is_adjust_identity(spec.adjust, spec.effect)
         and spec.trim_start < IDENTITY_EPSILON
         and spec.trim_end is None
@@ -130,23 +141,6 @@ def _seconds(value: float) -> str:
 
 def _fraction(value: float) -> str:
     return f"{value:.6f}"
-
-
-def atempo_chain(speed: float) -> str:
-    links: list[float] = []
-    remaining = speed
-
-    while remaining > MAX_ATEMPO:
-        links.append(MAX_ATEMPO)
-        remaining /= MAX_ATEMPO
-    while remaining < MIN_ATEMPO:
-        links.append(MIN_ATEMPO)
-        remaining /= MIN_ATEMPO
-
-    if abs(remaining - 1.0) > IDENTITY_EPSILON:
-        links.append(remaining)
-
-    return ",".join(f"atempo={_fraction(link)}" for link in links)
 
 
 def _even(value: float) -> int:
@@ -245,13 +239,35 @@ def build_mask_filtergraph(spec: VideoEditSpec, size: tuple[int, int]) -> tuple[
     return links, stage
 
 
-def build_audio_filters(spec: VideoEditSpec) -> str:
-    """atempo for the retime, volume for the gain; muting drops the stream instead of filtering."""
+def _has_audio_processing(spec: VideoEditSpec) -> bool:
+    return (
+        spec.fade_in > IDENTITY_EPSILON
+        or spec.fade_out > IDENTITY_EPSILON
+        or spec.level != "unchanged"
+        or needs_proxy(spec.audio_effects.noise_reduction, spec.pitch)
+        or not is_effects_identity(spec.audio_effects)
+    )
+
+
+def build_audio_filters(
+    spec: VideoEditSpec,
+    output_seconds: float | None = None,
+    *,
+    level: list[str] | None = None,
+) -> str:
+    """atempo, EQ, gain, fades and level; muting drops the stream instead of filtering."""
+    if spec.volume <= IDENTITY_EPSILON:
+        return ""
     links: list[str] = []
     if abs(spec.speed - 1.0) > IDENTITY_EPSILON:
         links.append(atempo_chain(spec.speed))
-    if spec.volume > IDENTITY_EPSILON and abs(spec.volume - 1.0) > IDENTITY_EPSILON:
-        links.append(f"volume={_fraction(spec.volume)}")
+    links += eq_filters(spec.audio_effects)
+    if (gain := volume_filter(spec.volume)) is not None:
+        links.append(gain)
+    if spec.fade_out > IDENTITY_EPSILON and output_seconds is None:
+        raise ValueError("The sound's length could not be read, so it cannot fade out")
+    links += audio_fade_filters(output_seconds or 0.0, spec.fade_in, spec.fade_out, spec.fade_curve)
+    links += level or []
     return ",".join(link for link in links if link)
 
 
@@ -520,6 +536,10 @@ def build_video_edit_command(
     frame_rate: float | None = None,
     source_size: tuple[int, int] | None = None,
     color: StreamColor = StreamColor(),
+    audio_source: Path | None = None,
+    output_seconds: float | None = None,
+    audio_level: list[str] | None = None,
+    has_audio: bool = True,
 ) -> list[str]:
     """One pass; ``-ss``/``-t`` are input options, measured before ``setpts``.
     ``-ss`` sits half a frame early; ``-t`` is the take less half a frame."""
@@ -532,21 +552,25 @@ def build_video_edit_command(
     ]
 
     span = spec.trim_end - spec.trim_start if spec.trim_end is not None else None
-    command += video_seek_args(
+    seek_args = video_seek_args(
         spec.trim_start,
         span,
         frame_rate,
         end_margin="trim_half_frame",
         precision=3,
     )
-
+    command += seek_args
     command += ["-i", str(source)]
+
+    muted = spec.volume <= IDENTITY_EPSILON
+    use_audio_source = not muted and has_audio and audio_source is not None
+    if use_audio_source:
+        command += seek_args
+        command += ["-i", str(audio_source)]
 
     video_filters, complex_graph = build_video_filters(
         spec, frame_rate, source_size=source_size, color=color
     )
-
-    muted = spec.volume <= IDENTITY_EPSILON
 
     # Regions and definition need `split`, which a linear `-vf` chain cannot express.
     if complex_graph:
@@ -558,13 +582,17 @@ def build_video_edit_command(
 
     # Trailing `?`: no ffprobe, and an unmatched optional stream is not an error.
     if not muted:
-        command += ["-map", "0:a:0?"]
+        command += ["-map", "1:a:0" if use_audio_source else "0:a:0?"]
 
     retimed = abs(spec.speed - 1.0) > IDENTITY_EPSILON
     trimmed = spec.trim_start > 0 or spec.trim_end is not None
     revoiced = not muted and abs(spec.volume - 1.0) > IDENTITY_EPSILON
 
-    audio_filters = build_audio_filters(spec)
+    audio_filters = (
+        build_audio_filters(spec, output_seconds, level=audio_level)
+        if not muted and has_audio
+        else ""
+    )
     if not muted and audio_filters:
         command += ["-af", audio_filters]
 
@@ -573,7 +601,9 @@ def build_video_edit_command(
     # Stream copy lands on a packet boundary; only an edit that leaves the audio alone copies it.
     if muted:
         command += ["-an"]
-    elif retimed or trimmed or revoiced or spec.transcode:
+    elif (
+        retimed or trimmed or revoiced or spec.transcode or use_audio_source or bool(audio_filters)
+    ):
         command += AAC_OUTPUT_ARGS
     else:
         command += ["-c:a", "copy"]
@@ -583,6 +613,93 @@ def build_video_edit_command(
 
     command += ["-f", muxer, str(destination)]
     return command
+
+
+def _render_video_audio_source(
+    executable: str,
+    original: Path,
+    spec: VideoEditSpec,
+    *,
+    should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache | None,
+) -> Path | None:
+    if not needs_proxy(spec.audio_effects.noise_reduction, spec.pitch):
+        return None
+    if media_cache is None:
+        raise RuntimeError("Media cache is required to render noise reduction or pitch edits")
+    return audio_proxy(
+        executable,
+        original,
+        noise_reduction=spec.audio_effects.noise_reduction,
+        pitch=spec.pitch,
+        should_cancel=should_cancel,
+        media_cache=media_cache,
+    )
+
+
+def measure_video_loudness(
+    original: Path,
+    spec: VideoEditSpec,
+    *,
+    ffmpeg: str | None = None,
+    should_cancel: ShouldCancel | None = None,
+    media_cache: MediaCache | None = None,
+) -> float | None:
+    """Integrated LUFS before the level stage; ``None`` for silence or muted videos."""
+    if spec.volume <= IDENTITY_EPSILON:
+        return None
+    executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
+    audio_probe = probe_audio(executable, original)
+    if audio_probe.sample_rate is None:
+        return None
+    video_probe = probe_source(original)
+    source_seconds = (
+        video_probe.seconds if video_probe.seconds is not None else audio_probe.duration
+    )
+    output_seconds = expected_output_seconds(spec, source_seconds)
+    proxy = _render_video_audio_source(
+        executable,
+        original,
+        spec,
+        should_cancel=should_cancel,
+        media_cache=media_cache,
+    )
+    span = spec.trim_end - spec.trim_start if spec.trim_end is not None else None
+    seek_args = video_seek_args(
+        spec.trim_start,
+        span,
+        video_probe.frame_rate,
+        end_margin="trim_half_frame",
+        precision=3,
+    )
+    filters = build_audio_filters(spec, output_seconds)
+    filter_chain = f"{filters},{MEASURE_FILTER}" if filters else MEASURE_FILTER
+    log = run_ffmpeg(
+        [
+            executable,
+            "-nostdin",
+            "-hide_banner",
+            "-nostats",
+            "-loglevel",
+            "info",
+            *seek_args,
+            "-i",
+            str(proxy or original),
+            "-map",
+            "0:a:0",
+            "-af",
+            filter_chain,
+            "-f",
+            "null",
+            "-",
+        ],
+        should_cancel=should_cancel,
+        timeout=VIDEO_EDIT_TIMEOUT_SECONDS,
+    )
+    loudness = parse_loudness(log)
+    if loudness is None or loudness.integrated_lufs == float("-inf"):
+        return None
+    return loudness.integrated_lufs
 
 
 def describe_edited(
@@ -610,6 +727,7 @@ def apply_video_edit(
     should_cancel: ShouldCancel | None = None,
     probe: SourceProbe | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
     run_id: str | None = None,
 ) -> VideoEditResponse:
     """Render ``spec`` from the original; on failure the live file is untouched."""
@@ -625,6 +743,7 @@ def apply_video_edit(
             should_cancel=held.cancel_check(should_cancel),
             probe=probe,
             claims=changes.claims,
+            media_cache=media_cache,
             change=change,
         )
 
@@ -638,6 +757,7 @@ def _apply_claimed(
     should_cancel: ShouldCancel,
     probe: SourceProbe | None,
     claims: ClaimRegistry,
+    media_cache: MediaCache | None,
     change: FileChange,
 ) -> VideoEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
@@ -648,6 +768,42 @@ def _apply_claimed(
         # Probed from the backup: the live file may already have been retimed or rescaled.
         probe = probe or probe_source(source)
         adjusted = not is_adjust_identity(spec.adjust, spec.effect)
+
+        has_audio = True
+        audio_source: Path | None = None
+        output_seconds: float | None = None
+        audio_level: list[str] | None = None
+        if spec.volume > IDENTITY_EPSILON and _has_audio_processing(spec):
+            audio_probe = probe_audio(executable, source)
+            has_audio = audio_probe.sample_rate is not None
+            if has_audio and audio_probe.sample_rate is not None:
+                source_seconds = (
+                    probe.seconds if probe.seconds is not None else audio_probe.duration
+                )
+                output_seconds = expected_output_seconds(spec, source_seconds)
+                if (
+                    output_seconds is not None
+                    and spec.fade_in + spec.fade_out > output_seconds + IDENTITY_EPSILON
+                ):
+                    raise ValueError("The fades cannot be longer than the sound they shape")
+                audio_source = _render_video_audio_source(
+                    executable,
+                    source,
+                    spec,
+                    should_cancel=should_cancel,
+                    media_cache=media_cache,
+                )
+                measured = None
+                if spec.level == "normalize":
+                    measured = measure_video_loudness(
+                        source,
+                        spec,
+                        ffmpeg=executable,
+                        should_cancel=should_cancel,
+                        media_cache=media_cache,
+                    )
+                audio_level = audio_level_filters(spec.level, measured, audio_probe.sample_rate)
+
         command = build_video_edit_command(
             source,
             edit.temp_path,
@@ -657,6 +813,10 @@ def _apply_claimed(
             frame_rate=probe.frame_rate,
             source_size=probe.size,
             color=probe_stream_color(executable, source) if adjusted else StreamColor(),
+            audio_source=audio_source,
+            output_seconds=output_seconds,
+            audio_level=audio_level,
+            has_audio=has_audio,
         )
 
         # A cancelled ffmpeg can still hold the cube open on Windows; the folder then goes later.
@@ -775,6 +935,7 @@ def _run_video_edit_direct(
         should_cancel=ctx.should_cancel,
         probe=probe,
         changes=ctx.changes,
+        media_cache=ctx.media_cache,
         run_id=ctx.run_id,
     )
     return RunResult(total=1, processed=1, stats={"success": 1}, details=response)

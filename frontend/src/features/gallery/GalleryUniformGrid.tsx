@@ -5,7 +5,7 @@ import {
   useSelectionMode,
   useSelectionStore,
 } from "@/entities/asset/selectionStore";
-import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
+import { useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { galleryLayoutFor } from "@/entities/folder/layout";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { useGalleryVisiblePrefetch } from "@/features/gallery/lib/visiblePrefetch";
@@ -49,7 +49,6 @@ export function GalleryUniformGrid({
     },
     [itemsRef, selectRange],
   );
-  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const layout = galleryLayoutFor("list");
   const { scrollElement, scrollMargin } = useGalleryScrollMargin(listRef, [items.length]);
@@ -74,7 +73,7 @@ export function GalleryUniformGrid({
   );
   useInspectedCardAnchor(
     scrollElement,
-    inspectedPath,
+    undefined,
     "list",
     (path) => {
       const index = indexByPath.get(path);

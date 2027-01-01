@@ -308,6 +308,38 @@ def validated_masks(masks: list[MaskRegion]) -> list[MaskRegion]:
     return masks
 
 
+#: ``equal_power`` keeps the sum of a crossfade's two sides at a steady loudness.
+type VideoProjectFadeCurve = Literal["linear", "equal_power"]
+
+type EqGain = Annotated[float, Field(ge=-AUDIO_EQ_MAX_DB, le=AUDIO_EQ_MAX_DB, allow_inf_nan=False)]
+
+
+class AudioEffects(_FiniteModel):
+    """Sound shaping, each 0 at rest. Noise reduction runs first, then the bands low to high."""
+
+    #: Hz, 0 for off: a high-pass that removes rumble below it.
+    low_cut: float = 0.0
+    #: Hz, 0 for off: a low-pass that removes hiss above it.
+    high_cut: float = 0.0
+    #: Shelf and peak gains in dB.
+    bass: EqGain = 0.0
+    mid: EqGain = 0.0
+    treble: EqGain = 0.0
+    noise_reduction: float = Field(0.0, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _check(self) -> AudioEffects:
+        if self.low_cut and not AUDIO_LOW_CUT_MIN_HZ <= self.low_cut <= AUDIO_LOW_CUT_MAX_HZ:
+            raise ValueError(
+                f"The low cut runs from {AUDIO_LOW_CUT_MIN_HZ:g} to {AUDIO_LOW_CUT_MAX_HZ:g} Hz"
+            )
+        if self.high_cut and not AUDIO_HIGH_CUT_MIN_HZ <= self.high_cut <= AUDIO_HIGH_CUT_MAX_HZ:
+            raise ValueError(
+                f"The high cut runs from {AUDIO_HIGH_CUT_MIN_HZ:g} to {AUDIO_HIGH_CUT_MAX_HZ:g} Hz"
+            )
+        return self
+
+
 class VideoEditSpec(_FiniteModel):
     """Applied to the untouched original in one pass; every field defaults to identity."""
 
@@ -323,6 +355,14 @@ class VideoEditSpec(_FiniteModel):
     frame_rate: VideoFrameRate | None = None
     #: Audio gain: 1 unchanged, 0 mutes (the track is dropped), up to 2 for a boost.
     volume: float = Field(1.0, ge=MIN_EDIT_VOLUME, le=MAX_EDIT_VOLUME)
+    #: Seconds of the output, so a retime does not stretch them.
+    fade_in: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
+    fade_out: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
+    fade_curve: VideoProjectFadeCurve = "equal_power"
+    level: AudioLevel = "unchanged"
+    #: Semitones; keeps the length.
+    pitch: int = Field(0, ge=-AUDIO_PITCH_MAX_SEMITONES, le=AUDIO_PITCH_MAX_SEMITONES)
+    audio_effects: AudioEffects = Field(default_factory=AudioEffects)
     adjust: ColorAdjust = Field(default_factory=ColorAdjust)
     effect: StyleEffect | None = None
     auto_adjust: AutoAdjust | None = None
@@ -334,8 +374,11 @@ class VideoEditSpec(_FiniteModel):
         if self.trim_end is not None:
             if self.trim_end <= self.trim_start:
                 raise ValueError("The trim end must come after the trim start")
-            if self.trim_end - self.trim_start < MIN_TRIM_SECONDS:
+            kept = self.trim_end - self.trim_start
+            if kept < MIN_TRIM_SECONDS:
                 raise ValueError(f"A trim must keep at least {MIN_TRIM_SECONDS} seconds")
+            if self.fade_in + self.fade_out > kept / self.speed + VIDEO_PROJECT_TIME_EPSILON:
+                raise ValueError("The fades cannot be longer than the sound they shape")
 
         self.crop = validated_crop(self.crop)
         self.masks = validated_masks(self.masks)
@@ -348,6 +391,8 @@ class VideoEditStateResponse(_FiniteModel):
     has_backup: bool
     #: None when no rate could be read; the editor then falls back to an assumed frame grid.
     frame_rate: float | None = None
+    #: Whether the untouched original has an audio track; ``None`` when it could not be probed.
+    has_audio: bool | None = None
     spec: VideoEditSpec | None
 
 
@@ -512,38 +557,6 @@ class FillPresetsResponse(BaseModel):
     presets: list[FillPresetState]
 
 
-#: ``equal_power`` keeps the sum of a crossfade's two sides at a steady loudness.
-type VideoProjectFadeCurve = Literal["linear", "equal_power"]
-
-type EqGain = Annotated[float, Field(ge=-AUDIO_EQ_MAX_DB, le=AUDIO_EQ_MAX_DB, allow_inf_nan=False)]
-
-
-class AudioEffects(_FiniteModel):
-    """Sound shaping, each 0 at rest. Noise reduction runs first, then the bands low to high."""
-
-    #: Hz, 0 for off: a high-pass that removes rumble below it.
-    low_cut: float = 0.0
-    #: Hz, 0 for off: a low-pass that removes hiss above it.
-    high_cut: float = 0.0
-    #: Shelf and peak gains in dB.
-    bass: EqGain = 0.0
-    mid: EqGain = 0.0
-    treble: EqGain = 0.0
-    noise_reduction: float = Field(0.0, ge=0.0, le=1.0)
-
-    @model_validator(mode="after")
-    def _check(self) -> AudioEffects:
-        if self.low_cut and not AUDIO_LOW_CUT_MIN_HZ <= self.low_cut <= AUDIO_LOW_CUT_MAX_HZ:
-            raise ValueError(
-                f"The low cut runs from {AUDIO_LOW_CUT_MIN_HZ:g} to {AUDIO_LOW_CUT_MAX_HZ:g} Hz"
-            )
-        if self.high_cut and not AUDIO_HIGH_CUT_MIN_HZ <= self.high_cut <= AUDIO_HIGH_CUT_MAX_HZ:
-            raise ValueError(
-                f"The high cut runs from {AUDIO_HIGH_CUT_MIN_HZ:g} to {AUDIO_HIGH_CUT_MAX_HZ:g} Hz"
-            )
-        return self
-
-
 class AudioEditSpec(_FiniteModel):
     """Applied to the untouched original in one pass; extra fields are forbidden."""
 
@@ -599,3 +612,16 @@ class AudioEditResponse(_FiniteModel):
 class AudioLoudnessResponse(_FiniteModel):
     #: ``None`` for silence, which loudness gating leaves out entirely.
     integrated_lufs: float | None
+
+
+class MediaAudioInfoResponse(_FiniteModel):
+    """Audio stream summary for a video or audio file inspected in the gallery."""
+
+    path: str
+    has_audio: bool
+    codec: str | None = None
+    channels: str | None = None
+    sample_rate: int | None = None
+    kbps: int | None = None
+    duration: float | None = None
+    frame_rate: float | None = None

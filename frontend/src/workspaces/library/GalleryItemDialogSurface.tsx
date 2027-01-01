@@ -1,5 +1,7 @@
 import type { ComponentProps, CSSProperties, ReactNode, RefObject } from "react";
+import type { MediaAudioInfoState } from "@/entities/asset/model/useMediaAudioInfo";
 import { InspectorFilmstrip } from "@/features/viewer/InspectorFilmstrip";
+import { VideoAudioStrip } from "@/features/viewer/VideoAudioStrip";
 import { classNames } from "@/shared/lib/classNames";
 import type { WorkspaceAction } from "@/shared/hooks/useWorkspaceTransitions";
 import type { GalleryItem } from "@/shared/types";
@@ -30,6 +32,10 @@ interface GalleryItemDialogSurfaceProps {
   mediaStage: ReactNode;
   inspectorBody: ReactNode;
   editorContent: ReactNode;
+  audioInfo: MediaAudioInfoState;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  videoKey: string;
+  videoDuration: number | undefined;
   frameHeaderProps: Omit<
     ComponentProps<typeof GalleryItemFrameHeader>,
     "item" | "index" | "itemCount" | "busy"
@@ -61,6 +67,10 @@ export function GalleryItemDialogSurface({
   mediaStage,
   inspectorBody,
   editorContent,
+  audioInfo,
+  videoRef,
+  videoKey,
+  videoDuration,
   frameHeaderProps,
   frameBarProps,
   onClose,
@@ -71,6 +81,14 @@ export function GalleryItemDialogSurface({
     <div className="gallery-item-dialog__focus">
       <div className="gallery-item-dialog__focus-main">
         {mediaStage}
+        <VideoAudioStrip
+          item={item}
+          videoRef={videoRef}
+          audioInfo={audioInfo}
+          variant="focus"
+          videoKey={videoKey}
+          videoDuration={videoDuration}
+        />
         <InspectorFilmstrip
           items={items}
           index={index}

@@ -226,4 +226,66 @@ describe("VideoEditTimeline", () => {
 
     expect(props.onTrimStartChange).not.toHaveBeenCalled();
   });
+
+  it("stacks the audio waveform lane under the filmstrip with fade ramps and muted state", () => {
+    const { container, rerender } = render(
+      <VideoEditTimeline
+        duration={12}
+        trimStart={2}
+        trimEnd={8}
+        speed={1}
+        frameDuration={FRAME}
+        playheadTime={3}
+        playing={false}
+        ready
+        disabled={false}
+        variant="bar"
+        hideControls
+        frames={{ path: "/clip.mp4", version: "1", aspect: 16 / 9 }}
+        waveformUrl="/api/video-projects/waveform?path=%2Fclip.mp4"
+        fadeIn={1}
+        fadeOut={1.5}
+        onTrimStartChange={vi.fn<(seconds: number) => void>()}
+        onTrimEndChange={vi.fn<(seconds: number) => void>()}
+        onSeek={vi.fn<(seconds: number) => void>()}
+        onTogglePlay={vi.fn<() => void>()}
+      />,
+    );
+
+    expect(container.querySelector(".video-edit-timeline--av")).toBeInTheDocument();
+    expect(container.querySelector(".video-edit-timeline__film-lane")).toBeInTheDocument();
+    const audioLane = container.querySelector(".video-edit-timeline__audio-lane");
+    expect(audioLane).toBeInTheDocument();
+    expect(audioLane?.querySelector(".video-edit-timeline__waveform")).toBeInTheDocument();
+    expect(audioLane?.querySelector(".video-edit-timeline__fade--in")).toBeInTheDocument();
+    expect(audioLane?.querySelector(".video-edit-timeline__fade--out")).toBeInTheDocument();
+
+    rerender(
+      <VideoEditTimeline
+        duration={12}
+        trimStart={2}
+        trimEnd={8}
+        speed={1}
+        frameDuration={FRAME}
+        playheadTime={3}
+        playing={false}
+        ready
+        disabled={false}
+        variant="bar"
+        hideControls
+        frames={{ path: "/clip.mp4", version: "1", aspect: 16 / 9 }}
+        waveformUrl="/api/video-projects/waveform?path=%2Fclip.mp4"
+        fadeIn={1}
+        fadeOut={1.5}
+        audioMuted
+        onTrimStartChange={vi.fn<(seconds: number) => void>()}
+        onTrimEndChange={vi.fn<(seconds: number) => void>()}
+        onSeek={vi.fn<(seconds: number) => void>()}
+        onTogglePlay={vi.fn<() => void>()}
+      />,
+    );
+
+    expect(container.querySelector(".video-edit-timeline__audio-lane--muted")).toBeInTheDocument();
+    expect(container.querySelector(".video-edit-timeline__fade--in")).not.toBeInTheDocument();
+  });
 });

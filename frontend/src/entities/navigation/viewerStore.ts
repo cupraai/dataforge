@@ -10,6 +10,14 @@ export type GalleryItemOpenIntent = { mode: GalleryItemOpenMode };
 const FOCUS_VIEW_STORAGE_KEY = "gallery-focus-view";
 export const UNSET_VIEWER_RESET_TOKEN = Symbol("unset-viewer-reset-token");
 
+function samePathList(current: readonly string[] | null, next: readonly string[]): boolean {
+  if (!current || current.length !== next.length) return false;
+  for (let i = 0; i < current.length; i += 1) {
+    if (current[i] !== next[i]) return false;
+  }
+  return true;
+}
+
 /** The item taking over from `removedPath`: the next survivor, else the nearest one before it. */
 export function successorPath(
   paths: readonly string[],
@@ -60,11 +68,24 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
   pendingRename: null,
 
   open(path, navigationPaths, intent) {
-    set((state) => ({
-      selectedPath: path,
-      navigationPaths,
-      openIntent: intent === undefined ? state.openIntent : intent,
-    }));
+    set((state) => {
+      const nextPaths = samePathList(state.navigationPaths, navigationPaths)
+        ? state.navigationPaths
+        : navigationPaths;
+      const nextIntent = intent === undefined ? state.openIntent : intent;
+      if (
+        state.selectedPath === path &&
+        state.navigationPaths === nextPaths &&
+        state.openIntent === nextIntent
+      ) {
+        return state;
+      }
+      return {
+        selectedPath: path,
+        navigationPaths: nextPaths,
+        openIntent: nextIntent,
+      };
+    });
   },
 
   setSelectedPath(path) {
@@ -168,10 +189,14 @@ export function useIsPathInspected(path: string): boolean {
   return useViewerStore((state) => state.selectedPath === path);
 }
 
+export function resolvedFocusView(
+  state: Pick<ViewerStoreState, "focusView" | "focusViewHydrated">,
+): boolean {
+  return state.focusViewHydrated ? state.focusView : readStored(FOCUS_VIEW_STORAGE_KEY) === "true";
+}
+
 export function useViewerFocusView(): boolean {
-  return useViewerStore((state) =>
-    state.focusViewHydrated ? state.focusView : readStored(FOCUS_VIEW_STORAGE_KEY) === "true",
-  );
+  return useViewerStore(resolvedFocusView);
 }
 
 export function useViewerEditExpanded(): boolean {

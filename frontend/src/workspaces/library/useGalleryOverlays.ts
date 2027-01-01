@@ -1,85 +1,54 @@
-import { useCallback } from "react";
+import { isModel } from "@/entities/asset/model/itemKind";
+import { useGalleryItemDialog } from "@/entities/navigation/useGalleryItemDialog";
 import {
-  galleryItemOpenOutcome,
-  useGalleryItemDialog,
-} from "@/entities/navigation/useGalleryItemDialog";
-import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
-import {
-  useViewerEditExpanded,
   useViewerFocusView,
   useViewerOpenIntent,
   useViewerStore,
-  type GalleryItemOpenMode,
 } from "@/entities/navigation/viewerStore";
 import type { GalleryItem } from "@/shared/types";
-import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 
 type UseGalleryOverlaysArgs = {
   images: GalleryItem[];
   filteredItems: GalleryItem[];
   folderResetToken: number;
-  requestTransition?: WorkspaceTransition;
 };
 
+/** Subscribes to viewer navigation state strictly for the open inspector/focus dialog. */
 export function useGalleryOverlays({
   images,
   filteredItems,
   folderResetToken,
-  requestTransition,
 }: UseGalleryOverlaysArgs) {
-  const focusView = useViewerFocusView();
+  const savedFocusView = useViewerFocusView();
   const setFocusView = useViewerStore((state) => state.setFocusView);
-  const editExpanded = useViewerEditExpanded();
   const setEditExpanded = useViewerStore((state) => state.setEditExpanded);
   const openIntent = useViewerOpenIntent();
-  const setOpenIntent = useViewerStore((state) => state.setOpenIntent);
 
   const {
     selectedPath,
     selectedIndex,
     dialogItems,
-    openGalleryItem: openGalleryItemBase,
     closeGalleryItem,
     goToPrevious,
     goToNext,
     goToIndex,
-    removeGalleryItem,
-    removeGalleryItems,
-    renameGalleryItem,
   } = useGalleryItemDialog(images, filteredItems, folderResetToken);
 
-  /** Decided before any transition, so a caller can say why nothing opened. */
-  const openGalleryItem = useCallback(
-    (path: string, mode?: GalleryItemOpenMode): GalleryItemOpenOutcome => {
-      const outcome = galleryItemOpenOutcome(images, filteredItems, path);
-      if (outcome !== "opened") return outcome;
-      const open = () => {
-        setOpenIntent(mode ? { mode } : null);
-        openGalleryItemBase(path);
-      };
-      if (requestTransition) void requestTransition(open);
-      else open();
-      return outcome;
-    },
-    [filteredItems, images, openGalleryItemBase, requestTransition, setOpenIntent],
-  );
+  // A model has no media to expand, so it stays in the inspector whatever the saved layout.
+  const focusView =
+    savedFocusView && !(selectedIndex >= 0 && isModel(dialogItems[selectedIndex].file));
 
   return {
     selectedPath,
     selectedIndex,
     dialogItems,
     openIntent,
-    openGalleryItem,
     closeGalleryItem,
     goToPrevious,
     goToNext,
     goToIndex,
-    removeGalleryItem,
-    removeGalleryItems,
-    renameGalleryItem,
     focusView,
     setFocusView,
-    editExpanded,
     setEditExpanded,
   };
 }

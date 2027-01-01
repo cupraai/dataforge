@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useInsertionEffect,
   useMemo,
   type ComponentProps,
@@ -22,6 +23,7 @@ import { countFileFilters } from "@/entities/folder/query";
 import { useSelectedPaths } from "@/entities/asset/selectionStore";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { FolderTab, ReviewQueueId } from "@/entities/navigation/folderHistory";
+import { useViewerEditExpanded } from "@/entities/navigation/viewerStore";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useExternalJobs } from "@/entities/operation/externalJobsQuery";
 import { isActiveJobStatus } from "@/entities/operation/jobs";
@@ -35,6 +37,7 @@ import { useSidecarSweep } from "@/features/review/useSidecarSweep";
 import { openSettingsDialog } from "@/features/settings/openSettingsDialog";
 import { openShortcutsDialog } from "@/features/shortcuts/openShortcutsDialog";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import { deferNonCriticalWork } from "@/shared/lib/defer";
 import { parentFolderPath } from "@/shared/lib/folderPath";
 import { useHasOpenOverlay } from "@/shared/overlays/overlayStore";
 import type { FolderResponse, GalleryItem } from "@/shared/types";
@@ -44,6 +47,8 @@ import {
   useGallerySessionStore,
 } from "@/workspaces/library/gallerySessionStore";
 import { LibraryInspector } from "@/workspaces/library/LibraryInspector";
+import { preloadGalleryItemDialog } from "@/workspaces/library/preloadGalleryItemDialog";
+import { useGalleryOverlays } from "@/workspaces/library/useGalleryOverlays";
 import { useGallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 import { ReviewWorkspace } from "@/workspaces/review/ReviewWorkspace";
 import { StatisticsWorkspace } from "@/workspaces/statistics/StatisticsWorkspace";
@@ -367,7 +372,7 @@ export function ReviewEditReturnHost({
   goBack,
   onEditItemRef,
 }: ReviewEditReturnHostProps) {
-  const editing = useGallerySessionStore((state) => state.session?.editExpanded ?? false);
+  const editing = useViewerEditExpanded();
   const openGalleryItem = useCallback(
     (path: string, mode?: "edit" | "frame") =>
       useGallerySessionStore.getState().session?.openGalleryItem(path, mode) ?? "missing",
@@ -551,6 +556,18 @@ export function LibraryInspectorHost({
   const automation = useFolderAutomationSnapshot();
   const hasOpenOverlay = useHasOpenOverlay();
   const { toggleStar } = useStarActions({ starredView, selectedItems: EMPTY_ITEMS });
+  const overlays = useGalleryOverlays({
+    images: session?.dialogImages ?? EMPTY_ITEMS,
+    filteredItems: session?.dialogFilteredItems ?? EMPTY_ITEMS,
+    folderResetToken: session?.folderResetToken ?? 0,
+  });
+
+  const hasItems = Boolean(session && (session.items.length > 0 || session.models.length > 0));
+  useEffect(() => {
+    if (!hasItems) return;
+    return deferNonCriticalWork(preloadGalleryItemDialog);
+  }, [hasItems]);
+
   const showInFolder = useCallback(
     (item: GalleryItem) => onShowInFolder(item.file.path, parentFolderPath(item.file.path)),
     [onShowInFolder],
@@ -572,19 +589,59 @@ export function LibraryInspectorHost({
     [],
   );
 
+  const itemDialog = useMemo(
+    () =>
+      session
+        ? {
+            selectedPath: overlays.selectedPath,
+            items: overlays.dialogItems,
+            index: overlays.selectedIndex,
+            openIntent: overlays.openIntent,
+            searchQuery: session.query.highlightQuery,
+            searchRegex: session.query.searchRegex,
+            focusView: overlays.focusView,
+            onFocusViewChange: overlays.setFocusView,
+            onEditExpandedChange: overlays.setEditExpanded,
+            onClose: overlays.closeGalleryItem,
+            onPrevious: overlays.goToPrevious,
+            onNext: overlays.goToNext,
+            onGoTo: overlays.goToIndex,
+            onDeleted: session.onGalleryItemDeleted,
+            onRenamed: session.onGalleryItemRenamed,
+            onMoved: session.onGalleryItemsMoved,
+            onCopied: session.onGalleryItemsCopied,
+          }
+        : null,
+    [
+      overlays.closeGalleryItem,
+      overlays.dialogItems,
+      overlays.focusView,
+      overlays.goToIndex,
+      overlays.goToNext,
+      overlays.goToPrevious,
+      overlays.openIntent,
+      overlays.selectedIndex,
+      overlays.selectedPath,
+      overlays.setEditExpanded,
+      overlays.setFocusView,
+      session,
+    ],
+  );
+
   if (
     activeTab !== "files" ||
     !session ||
     !automation ||
-    !session.itemDialog.selectedPath ||
-    session.itemDialog.index < 0
+    !itemDialog ||
+    !itemDialog.selectedPath ||
+    itemDialog.index < 0
   ) {
     return null;
   }
 
   return (
     <LibraryInspector
-      itemDialog={session.itemDialog}
+      itemDialog={itemDialog}
       folderPath={folderPath}
       starredView={starredView}
       hasCaptionBackup={hasCaptionBackup}

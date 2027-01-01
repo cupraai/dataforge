@@ -371,6 +371,33 @@ describe("Gallery", () => {
     expect(cardRenderSpy.mock.calls.map(([item]) => item.file.path)).toEqual([imageItem.file.path]);
   });
 
+  it("re-renders only the cards whose inspected state changed when paging items", () => {
+    const onSelect = vi.fn<(path: string) => void>();
+    act(() => {
+      useViewerStore.getState().open(
+        LARGE_ITEMS[0].file.path,
+        LARGE_ITEMS.map((entry) => entry.file.path),
+      );
+    });
+
+    render(
+      <main className="main">
+        <Gallery items={LARGE_ITEMS} onSelect={onSelect} displayMode="large" />
+      </main>,
+    );
+    cardRenderSpy.mockClear();
+
+    // Paging from alpha to bravo must not re-render charlie or delta.
+    act(() => {
+      useViewerStore.getState().setSelectedPath(LARGE_ITEMS[1].file.path);
+    });
+
+    expect(cardRenderSpy.mock.calls.map(([item]) => item.file.path)).toEqual([
+      LARGE_ITEMS[0].file.path,
+      LARGE_ITEMS[1].file.path,
+    ]);
+  });
+
   it("packs large cards into shortest-column masonry without row-height gaps", () => {
     const { container } = render(
       <main className="main">

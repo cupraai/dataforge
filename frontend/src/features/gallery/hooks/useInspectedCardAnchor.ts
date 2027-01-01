@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { useViewerStore } from "@/entities/navigation/viewerStore";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 interface Anchor {
   path: string;
@@ -17,6 +19,9 @@ interface Hold {
  * Keeps the inspected card in place on reflow by scrolling before paint, and holds it there while
  * rows measured afterwards move it, until the user scrolls. `topOf` is read after commit; a scroll
  * goes through `scrollTo`, which must also bring whatever draws from the offset up to date.
+ *
+ * Pass `undefined` for `inspectedPath` to track `useViewerStore.selectedPath` imperatively without
+ * re-rendering the gallery on every item switch.
  */
 export function useInspectedCardAnchor(
   scrollElement: HTMLElement | null,
@@ -30,6 +35,21 @@ export function useInspectedCardAnchor(
   // Where the card was last seen. A shorter layout clamps scrollTop as soon as it is laid out, and a
   // virtualizer corrects it for rows measured this commit; both reach scroll events only later.
   const offsetRef = useRef(0);
+  const topOfRef = useLatestRef(topOf);
+  const layoutKeyRef = useLatestRef(layoutKey);
+  const followStore = inspectedPath === undefined;
+
+  useEffect(() => {
+    if (!followStore) return;
+    return useViewerStore.subscribe((state, previous) => {
+      if (state.selectedPath === previous.selectedPath) return;
+      if (!state.selectedPath) return;
+      const top = topOfRef.current(state.selectedPath);
+      if (top !== null) {
+        anchorRef.current = { path: state.selectedPath, top, layoutKey: layoutKeyRef.current };
+      }
+    });
+  }, [followStore, layoutKeyRef, topOfRef]);
 
   useEffect(() => {
     if (!scrollElement) return;
@@ -56,13 +76,14 @@ export function useInspectedCardAnchor(
 
   // Runs after every commit: the card's top can change without any argument changing.
   useLayoutEffect(() => {
+    const currentPath = followStore ? useViewerStore.getState().selectedPath : inspectedPath;
     const previous = anchorRef.current;
     // The path clears a commit before the gallery widens, so the card stays the anchor.
-    const path = inspectedPath || previous?.path;
+    const path = currentPath || previous?.path;
     const top = path ? topOf(path) : null;
     const reflowed = previous !== null && previous.layoutKey !== layoutKey;
     anchorRef.current =
-      path && top !== null && (inspectedPath || !reflowed) ? { path, top, layoutKey } : null;
+      path && top !== null && (currentPath || !reflowed) ? { path, top, layoutKey } : null;
     if (!scrollElement) return;
 
     const keep = (offset: number) => {
@@ -80,7 +101,7 @@ export function useInspectedCardAnchor(
 
     const hold = holdRef.current;
     if (!hold) return;
-    const heldTop = inspectedPath && inspectedPath !== hold.path ? null : topOf(hold.path);
+    const heldTop = currentPath && currentPath !== hold.path ? null : topOf(hold.path);
     if (heldTop === null) {
       holdRef.current = null;
       return;

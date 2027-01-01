@@ -152,6 +152,12 @@ export function formatDurationPrecise(seconds: number | null | undefined): strin
   return formatLength(seconds, 2);
 }
 
+/** Video frame rate for Details, e.g. ``24 fps`` or ``29.97 fps``. */
+export function formatFrameRate(fps: number | null | undefined): string {
+  if (fps == null || !Number.isFinite(fps) || fps <= 0) return "";
+  return `${Number(fps.toFixed(2))} fps`;
+}
+
 /** A point in a file, whose start is a time like any other; a length of zero is an unknown one. */
 export function formatTimePosition(seconds: number): string {
   return formatDurationPrecise(seconds) || "0.00 s";

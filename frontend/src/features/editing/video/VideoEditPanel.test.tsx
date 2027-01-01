@@ -28,6 +28,7 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     frameDuration: 1 / 30,
     sourceWidth: 1920,
     sourceHeight: 1080,
+    hasAudio: true,
     hasBackup: false,
     dirty: false,
     cropActive: false,
@@ -45,6 +46,11 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     outputWidth: 1920,
     outputHeight: 1080,
     outputSeconds: 12,
+    preparingPreview: false,
+    previewError: null,
+    measuring: false,
+    previewLimited: false,
+    setComparing: vi.fn<(comparing: boolean) => void>(),
     undoDraft: vi.fn<() => boolean>(),
     redoDraft: vi.fn<() => boolean>(),
     canUndo: false,
@@ -78,6 +84,14 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     setScale: vi.fn<(scale: number) => void>(),
     setFit: vi.fn<(fit: SizeFit | null) => void>(),
     setVolume: vi.fn<(volume: number) => void>(),
+    setFadeIn: vi.fn<(seconds: number) => void>(),
+    setFadeOut: vi.fn<(seconds: number) => void>(),
+    resetFades: vi.fn<() => void>(),
+    setFadeCurve: vi.fn<VideoEdit["setFadeCurve"]>(),
+    setLevel: vi.fn<VideoEdit["setLevel"]>(),
+    setPitch: vi.fn<(semitones: number) => void>(),
+    setAudioEffects: vi.fn<VideoEdit["setAudioEffects"]>(),
+    resetEq: vi.fn<() => void>(),
     adjust: makeAdjustControls({ values: draft.adjust }),
     seekTo: vi.fn<(seconds: number) => void>(),
     togglePlay: vi.fn<() => void>(),
@@ -288,7 +302,7 @@ describe("VideoEditPanel", () => {
       const edit = makeEdit();
       renderPanel(edit);
 
-      fireEvent.click(tool("Volume"));
+      fireEvent.click(tool("Audio"));
       fireEvent.change(screen.getByRole("slider", { name: "Volume" }), {
         target: { value: "150" },
       });
@@ -296,6 +310,95 @@ describe("VideoEditPanel", () => {
 
       await user.click(screen.getByRole("switch", { name: /Mute/ }));
       expect(edit.setVolume).toHaveBeenCalledWith(0);
+    });
+
+    it("edits fades, level, EQ, noise reduction in Audio and pitch in Speed", () => {
+      const edit = makeEdit({
+        draft: {
+          ...emptyDraft(12),
+          fadeIn: 0.5,
+          level: "normalize",
+          pitch: 3,
+          audioEffects: {
+            low_cut: 80,
+            high_cut: 0,
+            bass: 4,
+            mid: 0,
+            treble: 0,
+            noise_reduction: 0.4,
+          },
+        },
+      });
+      renderPanel(edit);
+
+      expect(screen.getByRole("tab", { name: "Audio, changed" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Speed, changed" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Normalized" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Fades" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "EQ" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Noise 40%" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Pitch +3" })).toBeInTheDocument();
+
+      fireEvent.click(tool("Audio"));
+      fireEvent.change(screen.getByRole("slider", { name: "Fade in" }), {
+        target: { value: "1.2" },
+      });
+      expect(edit.setFadeIn).toHaveBeenCalledWith(1.2);
+
+      fireEvent.change(screen.getByRole("slider", { name: "Bass" }), {
+        target: { value: "6" },
+      });
+      expect(edit.setAudioEffects).toHaveBeenCalledWith({ bass: 6 });
+
+      fireEvent.change(screen.getByRole("slider", { name: "Noise reduction" }), {
+        target: { value: "60" },
+      });
+      expect(edit.setAudioEffects).toHaveBeenCalledWith({ noise_reduction: 0.6 });
+
+      fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "Reset" }));
+      expect(edit.resetEq).toHaveBeenCalled();
+
+      fireEvent.click(tool("Speed"));
+      fireEvent.change(screen.getByRole("slider", { name: "Pitch" }), {
+        target: { value: "-2" },
+      });
+      expect(edit.setPitch).toHaveBeenCalledWith(-2);
+    });
+
+    it("disables the Audio tab and preview mute for silent videos and falls back to Trim", () => {
+      const sounding = makeEdit({ hasAudio: true });
+      const { rerender } = render(
+        <VideoEditPanel
+          edit={sounding}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+          stage={<div data-testid="stage" />}
+        />,
+      );
+
+      fireEvent.click(tool("Audio"));
+      expect(tool("Audio")).toHaveAttribute("aria-selected", "true");
+
+      rerender(
+        <VideoEditPanel
+          edit={makeEdit({ hasAudio: false })}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+          stage={<div data-testid="stage" />}
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "No audio track" })).toBeDisabled();
+      expect(tool("Audio")).toBeDisabled();
+      expect(tool("Trim")).toHaveAttribute("aria-selected", "true");
+
+      fireEvent.click(tool("Audio"));
+      fireEvent.keyDown(window, { key: "7" });
+      expect(tool("Trim")).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+
+      fireEvent.click(tool("Speed"));
+      expect(screen.queryByRole("slider", { name: "Pitch" })).not.toBeInTheDocument();
     });
 
     it("steps frames from the stage control bar", async () => {

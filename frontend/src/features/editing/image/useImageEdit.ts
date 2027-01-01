@@ -182,7 +182,12 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   } = useMaskRegions(draft.masks, setMasks);
 
   // Keyed on path alone; has_backup, applying and cropActive would race paging.
-  if (useChanged(path)) {
+  // Skip allocating fresh resting state while browsing outside edit mode.
+  const imagePathChanged = useChanged(path);
+  if (
+    imagePathChanged &&
+    (editMode || sourceWidth > 0 || sourceHeight > 0 || stateLoaded || !isIdentityEdit(draft))
+  ) {
     setSourceWidth(0);
     setSourceHeight(0);
     setDraft(emptyDraft());

@@ -1,6 +1,7 @@
 import { postJson, requestJson } from "@/shared/api/http";
 import type {
   AnimationInfoResponse,
+  MediaAudioInfoResponse,
   MediaCleanupRequest,
   MediaDeleteResponse,
   MediaOpenResponse,
@@ -161,6 +162,35 @@ export function animationFrameUrl(mediaPath: string, frame: number, cacheKey?: s
     params.set("v", cacheKey);
   }
   return `/api/animation-frame?${params}`;
+}
+
+export async function fetchMediaAudioInfo(
+  mediaPath: string,
+  signal?: AbortSignal,
+): Promise<MediaAudioInfoResponse> {
+  const params = new URLSearchParams({ path: mediaPath });
+  return requestJson<MediaAudioInfoResponse>(`/api/media/audio-info?${params}`, { signal });
+}
+
+export function mediaWaveformUrl(
+  mediaPath: string,
+  duration: number,
+  width: number,
+  height: number,
+  cacheKey?: string,
+  options?: { original?: boolean; combined?: boolean },
+): string {
+  const params = new URLSearchParams({
+    path: mediaPath,
+    start: "0",
+    duration: String(duration),
+    width: String(width),
+    height: String(height),
+  });
+  if (options?.original) params.set("original", "1");
+  if (options?.combined) params.set("combined", "1");
+  if (cacheKey) params.set("v", cacheKey);
+  return `/api/video-projects/waveform?${params}`;
 }
 
 export function thumbnailUrl(mediaPath: string, width = 400, cacheKey?: string): string {

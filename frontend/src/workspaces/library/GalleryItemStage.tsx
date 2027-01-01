@@ -58,6 +58,7 @@ interface GalleryItemStageProps {
   convertingToPlayable: boolean;
   onConvertToPlayable: () => void;
   onRecordResolution: (width: number, height: number, path: string) => void;
+  onRecordVideoDuration: (duration: number, path: string) => void;
   onVideoCaptureMetadata: (video: HTMLVideoElement) => void;
   videoEdit: ReturnType<typeof useVideoEdit>;
   videoPicture: AdjustedPicture | null;
@@ -96,6 +97,7 @@ export function GalleryItemStage({
   convertingToPlayable,
   onConvertToPlayable,
   onRecordResolution,
+  onRecordVideoDuration,
   onVideoCaptureMetadata,
   videoEdit,
   videoPicture,
@@ -186,16 +188,18 @@ export function GalleryItemStage({
             onLoadedMetadata: (event) => {
               const video = event.currentTarget;
               playback.noteMetadata(video);
+              onRecordVideoDuration(video.duration, item.file.path);
               onVideoCaptureMetadata(video);
               if (!editMode) applyRememberedSound(video);
-              videoEdit.handleLoadedMetadata(video);
+              if (editMode) videoEdit.handleLoadedMetadata(video);
             },
             onVolumeChange: (event) => {
               if (!editMode) rememberSound(event.currentTarget);
             },
             onDurationChange: (event) => {
+              onRecordVideoDuration(event.currentTarget.duration, item.file.path);
               onVideoCaptureMetadata(event.currentTarget);
-              videoEdit.handleLoadedMetadata(event.currentTarget);
+              if (editMode) videoEdit.handleLoadedMetadata(event.currentTarget);
             },
             extras: videoExtras,
           }}
@@ -275,6 +279,7 @@ interface GalleryItemEditorPanelsProps {
   imageEdit: ReturnType<typeof useImageEdit>;
   audioRef: RefObject<HTMLAudioElement | null>;
   audioStageWaveform: string | undefined;
+  videoStageWaveform: string | undefined;
   imageSampleSrc: string | undefined;
   comparingOriginal: boolean;
   onCompareChange: (comparing: boolean) => void;
@@ -298,6 +303,7 @@ export function GalleryItemEditorPanels({
   imageEdit,
   audioRef,
   audioStageWaveform,
+  videoStageWaveform,
   imageSampleSrc,
   comparingOriginal,
   onCompareChange,
@@ -324,6 +330,7 @@ export function GalleryItemEditorPanels({
               }
             : undefined
         }
+        waveformUrl={videoStageWaveform}
         comparing={comparingOriginal}
         onCompareChange={onCompareChange}
         onClose={onClose}

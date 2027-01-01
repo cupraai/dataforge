@@ -6,6 +6,8 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { AUDIO_PITCH_MAX_SEMITONES } from "@/shared/constants";
+import { RESTING_EFFECTS, fittedFades } from "@/entities/edit/audioEffects";
 import {
   applyVideoEdit,
   cancelVideoEdit,
@@ -37,6 +39,7 @@ import {
   type VideoEditDraft,
 } from "@/features/editing/video/videoEdit";
 import { frameDurationFor, frameIndexAt } from "@/shared/geometry/frameGrid";
+import { useVideoAudioPreview } from "@/features/editing/video/useVideoAudioPreview";
 import { useVideoPreviewPlayback } from "@/features/editing/video/useVideoPreviewPlayback";
 import { useColorAdjust, type ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { useMaskRegions, type MaskRegionControls } from "@/entities/edit/useMaskRegions";
@@ -44,11 +47,14 @@ import { hasUsableDuration } from "@/entities/asset/videoFrameCapture";
 import { useEditDraftSetters } from "@/features/editing/useEditDraftSetters";
 import { useEditSession } from "@/features/editing/useEditSession";
 import type {
+  AudioEffects,
+  AudioLevel,
   GalleryItem,
   SizeFit,
   StyleEffect,
   VideoEditSpec,
   VideoFrameRate,
+  VideoProjectFadeCurve,
 } from "@/shared/types";
 import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -82,6 +88,8 @@ export interface VideoEdit extends MaskRegionControls {
   frameDuration: number;
   sourceWidth: number;
   sourceHeight: number;
+  /** Whether the untouched original has an audio stream; null while unknown. */
+  hasAudio: boolean | null;
   hasBackup: boolean;
   dirty: boolean;
   cropActive: boolean;
@@ -95,6 +103,11 @@ export interface VideoEdit extends MaskRegionControls {
   outputWidth: number;
   outputHeight: number;
   outputSeconds: number;
+  preparingPreview: boolean;
+  previewError: string | null;
+  measuring: boolean;
+  previewLimited: boolean;
+  setComparing: (comparing: boolean) => void;
   toggleEditMode: () => void;
   exitEditMode: () => void;
   setTrimStart: (seconds: number) => void;
@@ -117,6 +130,14 @@ export interface VideoEdit extends MaskRegionControls {
   setFit?: (fit: SizeFit | null) => void;
   sizeIntent?: SizeIntent | null;
   setVolume: (volume: number) => void;
+  setFadeIn: (seconds: number) => void;
+  setFadeOut: (seconds: number) => void;
+  resetFades: () => void;
+  setFadeCurve: (curve: VideoProjectFadeCurve) => void;
+  setLevel: (level: AudioLevel) => void;
+  setPitch: (semitones: number) => void;
+  setAudioEffects: (change: Partial<AudioEffects>) => void;
+  resetEq: () => void;
   adjust: ColorAdjustControls;
   seekTo: (seconds: number) => void;
   togglePlay: () => void;
@@ -142,6 +163,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const [sourceFrameRate, setSourceFrameRate] = useState<number | null>(null);
   const [sourceWidth, setSourceWidth] = useState(0);
   const [sourceHeight, setSourceHeight] = useState(0);
+  const [hasAudio, setHasAudio] = useState<boolean | null>(null);
+  const [comparing, setComparingState] = useState(false);
   const [aspectId, setAspectId] = useState(ORIGINAL_ASPECT_ID);
   const [cropActive, setCropActive] = useState(false);
   // Shared with the viewer's controls; remounts pick it up from the muted effect and
@@ -227,24 +250,33 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     [draftRef],
   );
 
-  const { activeMediaRef, playing, playheadTime, playheadRef, seekTo, togglePlay, syncFrom } =
-    useVideoPreviewPlayback({
-      videoRef,
-      standbyVideoRef,
-      active: editMode,
-      itemPath: path,
-      duration,
-      frameDuration: frameSeconds,
-      getRange,
-    });
+  const {
+    activeMediaRef,
+    playing,
+    playheadTime,
+    playheadRef,
+    seekTo,
+    togglePlay: playbackTogglePlay,
+    syncFrom,
+  } = useVideoPreviewPlayback({
+    videoRef,
+    standbyVideoRef,
+    active: editMode,
+    itemPath: path,
+    duration,
+    frameDuration: frameSeconds,
+    getRange,
+  });
 
   // Keyed to the video remount; has_backup, applying and cropActive would race.
   const editModeChanged = useChanged(editMode);
   const pathChanged = useChanged(path);
-  if (editModeChanged || pathChanged) {
+  if (editModeChanged || (pathChanged && editMode)) {
     setDuration(Number.NaN);
     setSourceWidth(0);
     setSourceHeight(0);
+    setHasAudio(item?.file.has_audio ?? null);
+    setComparingState(false);
     setDraft(emptyDraft(Number.NaN));
     setSourceFrameRate(null);
     setSavedSpec(null);
@@ -321,6 +353,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
         if (!mountedRef.current) return;
         if (optionsRef.current.item?.file.path !== forPath) return;
         setHasBackup(state.has_backup);
+        setHasAudio(state.has_audio ?? optionsRef.current.item?.file.has_audio ?? null);
         // Through the ref too: seedDraft runs before this state update is visible.
         frameSecondsRef.current = frameDurationFor(state.frame_rate);
         setSourceFrameRate(state.frame_rate ?? null);
@@ -345,42 +378,60 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setSavedSpec,
   ]);
 
-  // Preview plays every source frame at the chosen rate; setpts drops frames instead.
-  useEffect(() => {
-    if (!editMode) return;
-    for (const ref of [videoRef, standbyVideoRef]) {
-      const video = ref?.current;
-      if (!video) continue;
-      video.playbackRate = draft.speed;
-      // Native media volume cannot amplify; only the rendered output supports a boost.
-      video.volume = Math.min(1, Math.max(0, draft.volume));
-      video.muted = video === activeMediaRef.current ? muted : true;
-    }
-  }, [activeMediaRef, draft.speed, draft.volume, editMode, muted, path, standbyVideoRef, videoRef]);
+  const audioPreview = useVideoAudioPreview({
+    editMode,
+    path,
+    hasAudio,
+    ready,
+    playing,
+    playheadTime,
+    muted,
+    comparing,
+    draft,
+    duration,
+    activeMediaRef,
+    videoRef,
+    standbyVideoRef,
+    mountedRef,
+  });
+  const { activateAudio } = audioPreview;
+
+  const togglePlay = useCallback(() => {
+    activateAudio();
+    playbackTogglePlay();
+  }, [activateAudio, playbackTogglePlay]);
 
   const toggleMuted = useCallback(() => {
     previewMuted.set(!previewMuted.get());
-  }, []);
+    activateAudio();
+  }, [activateAudio]);
+
+  const updateWithFades = useCallback(
+    (change: (current: VideoEditDraft) => VideoEditDraft) => {
+      setDraft((current) => fittedFades(change(current)));
+    },
+    [setDraft],
+  );
 
   // Park the playhead inside the kept frame, as the render does.
   const setTrimStart = useCallback(
     (seconds: number) => {
       const frame = frameSecondsRef.current;
       const next = snapTrimStart(seconds, draftRef.current, durationRef.current, frame);
-      setDraft((current) => ({ ...current, trimStart: next }));
+      updateWithFades((current) => ({ ...current, trimStart: next }));
       seekTo(next + frame / 2);
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
+    [draftRef, durationRef, frameSecondsRef, seekTo, updateWithFades],
   );
 
   const setTrimEnd = useCallback(
     (seconds: number) => {
       const frame = frameSecondsRef.current;
       const next = snapTrimEnd(seconds, draftRef.current, durationRef.current, frame);
-      setDraft((current) => ({ ...current, trimEnd: next }));
+      updateWithFades((current) => ({ ...current, trimEnd: next }));
       seekTo(Math.max(draftRef.current.trimStart + frame / 2, next - frame / 2));
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
+    [draftRef, durationRef, frameSecondsRef, seekTo, updateWithFades],
   );
 
   // The frame on screen becomes the first kept one, or the last: a boundary either side of it.
@@ -403,17 +454,17 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       const frame = frameSecondsRef.current;
       const range = trimForLength(seconds, draftRef.current, durationRef.current, frame);
       if (!range) return;
-      setDraft((current) => ({ ...current, ...range }));
+      updateWithFades((current) => ({ ...current, ...range }));
       seekTo(range.trimStart + frame / 2);
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
+    [draftRef, durationRef, frameSecondsRef, seekTo, updateWithFades],
   );
 
   const setSpeed = useCallback(
     (speed: number) => {
-      setDraft((current) => ({ ...current, speed }));
+      updateWithFades((current) => ({ ...current, speed }));
     },
-    [setDraft],
+    [updateWithFades],
   );
 
   const setFrameRate = useCallback(
@@ -425,16 +476,94 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
 
   const resetTrim = useCallback(() => {
     const full = durationRef.current;
-    setDraft((current) => ({ ...current, trimStart: 0, trimEnd: full }));
+    updateWithFades((current) => ({ ...current, trimStart: 0, trimEnd: full }));
     seekTo(frameSecondsRef.current / 2);
-  }, [durationRef, frameSecondsRef, seekTo, setDraft]);
+  }, [durationRef, frameSecondsRef, seekTo, updateWithFades]);
 
   const setVolume = useCallback(
     (volume: number) => {
       setDraft((current) => ({ ...current, volume }));
+      activateAudio(volume > 1);
     },
-    [setDraft],
+    [activateAudio, setDraft],
   );
+
+  const setFadeIn = useCallback(
+    (seconds: number) => {
+      updateWithFades((current) => {
+        const length = outputDuration(current);
+        const fadeIn = Math.min(seconds, length);
+        return { ...current, fadeIn, fadeOut: Math.min(current.fadeOut, length - fadeIn) };
+      });
+      activateAudio(seconds > 0);
+    },
+    [activateAudio, updateWithFades],
+  );
+
+  const setFadeOut = useCallback(
+    (seconds: number) => {
+      updateWithFades((current) => {
+        const length = outputDuration(current);
+        const fadeOut = Math.min(seconds, length);
+        return { ...current, fadeOut, fadeIn: Math.min(current.fadeIn, length - fadeOut) };
+      });
+      activateAudio(seconds > 0);
+    },
+    [activateAudio, updateWithFades],
+  );
+
+  const resetFades = useCallback(() => {
+    setDraft((current) => ({ ...current, fadeIn: 0, fadeOut: 0 }));
+  }, [setDraft]);
+
+  const setFadeCurve = useCallback(
+    (fadeCurve: VideoProjectFadeCurve) => {
+      setDraft((current) => ({ ...current, fadeCurve }));
+      activateAudio(true);
+    },
+    [activateAudio, setDraft],
+  );
+
+  const setLevel = useCallback(
+    (level: AudioLevel) => {
+      setDraft((current) => ({ ...current, level }));
+      activateAudio(level === "normalize");
+    },
+    [activateAudio, setDraft],
+  );
+
+  const setPitch = useCallback(
+    (semitones: number) => {
+      const clamped = Math.max(
+        -AUDIO_PITCH_MAX_SEMITONES,
+        Math.min(AUDIO_PITCH_MAX_SEMITONES, Math.round(semitones)),
+      );
+      setDraft((current) => ({ ...current, pitch: clamped }));
+      activateAudio(clamped !== 0);
+    },
+    [activateAudio, setDraft],
+  );
+
+  const setAudioEffects = useCallback(
+    (change: Partial<AudioEffects>) => {
+      setDraft((current) => ({
+        ...current,
+        audioEffects: { ...current.audioEffects, ...change },
+      }));
+      activateAudio(true);
+    },
+    [activateAudio, setDraft],
+  );
+
+  const resetEq = useCallback(() => {
+    setDraft((current) => ({
+      ...current,
+      audioEffects: {
+        ...RESTING_EFFECTS,
+        noise_reduction: current.audioEffects.noise_reduction,
+      },
+    }));
+  }, [setDraft]);
 
   const requestSuggestion = useCallback(
     async (mediaPath: string) =>
@@ -454,7 +583,16 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     name: item?.file.name,
     requestSuggestion,
   });
-  const { cancelAuto } = adjust;
+  const { cancelAuto, setComparing: setAdjustComparing } = adjust;
+
+  const setComparing = useCallback(
+    (next: boolean) => {
+      setComparingState(next);
+      setAdjustComparing(next);
+      activateAudio();
+    },
+    [activateAudio, setAdjustComparing],
+  );
 
   useInsertionEffect(() => {
     beforeActionRef.current = cancelAuto;
@@ -514,6 +652,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     frameDuration: frameDurationFor(sourceFrameRate),
     sourceWidth,
     sourceHeight,
+    hasAudio,
     hasBackup,
     dirty: session.dirty,
     cropActive,
@@ -527,6 +666,11 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     outputWidth: output.width,
     outputHeight: output.height,
     outputSeconds: outputDuration(draft),
+    preparingPreview: audioPreview.preparingPreview,
+    previewError: audioPreview.previewError,
+    measuring: audioPreview.measuring,
+    previewLimited: audioPreview.previewLimited,
+    setComparing,
     sizeIntent,
     toggleEditMode,
     exitEditMode,
@@ -548,6 +692,14 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setFit,
     setEffect,
     setVolume,
+    setFadeIn,
+    setFadeOut,
+    resetFades,
+    setFadeCurve,
+    setLevel,
+    setPitch,
+    setAudioEffects,
+    resetEq,
     adjust,
     pending: adjust.autoPending,
     seekTo,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { formatPitch, isEffectsIdentity, isEqIdentity } from "@/entities/edit/audioEffects";
 import { useColorSample } from "@/entities/edit/useColorSample";
 import type { VideoEdit } from "@/features/editing/video/useVideoEdit";
 import { changedAdjustCount, formatEffect, isAdjustIdentity } from "@/entities/edit/colorAdjust";
@@ -21,6 +22,7 @@ import {
 } from "@/features/editing/video/videoEdit";
 import { VIDEO_FRAME_RATES } from "@/shared/constants";
 import {
+  iconAudioLines,
   iconCamera,
   iconChevronLeft,
   iconChevronRight,
@@ -49,6 +51,13 @@ import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { AdjustTools } from "@/entities/edit/ui/AdjustTools";
 import {
+  AudioCleanControls,
+  AudioEqControls,
+  AudioFadeControls,
+  AudioLevelControl,
+  AudioPitchControl,
+} from "@/entities/edit/ui/AudioTools";
+import {
   ApplyProgress,
   CropAndSizeTools,
   EditorField,
@@ -67,7 +76,7 @@ import {
 import { EffectTools } from "@/entities/edit/ui/EffectTools";
 import { VideoEditTimeline, type TrimFramesSource } from "./VideoEditTimeline";
 
-type ToolId = "trim" | "crop" | "color" | "effects" | "masks" | "speed" | "volume";
+type ToolId = "trim" | "crop" | "color" | "effects" | "masks" | "speed" | "audio";
 
 const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
   { id: "trim", railLabel: "Trim", title: "Trim", icon: iconScissors },
@@ -76,7 +85,7 @@ const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
   { id: "effects", railLabel: "Effects", title: "Effects", icon: iconSwatchBook },
   { id: "masks", railLabel: "Masks", title: "Masks", icon: iconOpacity },
   { id: "speed", railLabel: "Speed", title: "Speed", icon: iconGauge },
-  { id: "volume", railLabel: "Volume", title: "Volume", icon: iconVolume2 },
+  { id: "audio", railLabel: "Audio", title: "Audio", icon: iconAudioLines },
 ];
 
 const FRAME_RATE_OPTIONS: ReadonlyArray<SegmentOption<VideoFrameRate | "source">> = [
@@ -92,6 +101,8 @@ interface VideoEditPanelProps {
   stage?: ReactNode;
   /** The untouched clip, for the frames in the trim bar. */
   frames?: TrimFramesSource;
+  /** The untouched clip's audio waveform for the timeline lane when it has sound. */
+  waveformUrl?: string;
   comparing?: boolean;
   onCompareChange?: (comparing: boolean) => void;
   onClose?: () => void;
@@ -107,6 +118,7 @@ export function VideoEditPanel({
   fileName,
   stage,
   frames,
+  waveformUrl,
   comparing = false,
   onCompareChange,
   onClose,
@@ -126,6 +138,30 @@ export function VideoEditPanel({
   const cropped = !isIdentityCrop(edit.draft.crop);
   const resized = edit.draft.fit !== null || Math.abs(edit.draft.scale - 1) > 1e-6;
   const adjustCount = changedAdjustCount(edit.draft.adjust);
+  const audioMuted = edit.draft.volume === 0;
+  const noAudioTrack = edit.ready && edit.hasAudio === false;
+  if (noAudioTrack && activeTool === "audio") {
+    setActiveTool("trim");
+  }
+  const tools = useMemo(
+    () =>
+      TOOLS.map((tool) =>
+        tool.id === "audio" && noAudioTrack
+          ? { ...tool, disabled: true, disabledTitle: "No audio track" }
+          : tool,
+      ),
+    [noAudioTrack],
+  );
+  const faded = !audioMuted && (edit.draft.fadeIn > 0 || edit.draft.fadeOut > 0);
+  const eqChanged = !audioMuted && !isEqIdentity(edit.draft.audioEffects);
+  const cleaned = !audioMuted && edit.draft.audioEffects.noise_reduction > 0;
+  const audioShaped =
+    edit.draft.volume !== 1 ||
+    (!audioMuted &&
+      (edit.draft.fadeIn > 0 ||
+        edit.draft.fadeOut > 0 ||
+        edit.draft.level !== "unchanged" ||
+        !isEffectsIdentity(edit.draft.audioEffects)));
 
   const modified: Record<ToolId, boolean> = {
     trim: trimmed,
@@ -133,12 +169,12 @@ export function VideoEditPanel({
     color: !isAdjustIdentity(edit.draft.adjust),
     effects: Boolean(edit.draft.effect),
     masks: edit.draft.masks.length > 0,
-    speed: edit.draft.speed !== 1 || edit.draft.frameRate !== null,
-    volume: edit.draft.volume !== 1,
+    speed: edit.draft.speed !== 1 || edit.draft.frameRate !== null || edit.draft.pitch !== 0,
+    audio: audioShaped,
   };
 
-  const { setCropActive, setMaskActive } = edit;
-  const { setActive: setAdjustActive, setComparing: setAdjustComparing } = edit.adjust;
+  const { setCropActive, setMaskActive, setComparing: setEditComparing } = edit;
+  const { setActive: setAdjustActive } = edit.adjust;
 
   useEffect(() => {
     setCropActive(activeTool === "crop");
@@ -154,9 +190,9 @@ export function VideoEditPanel({
   const handleCompareChange = useCallback(
     (next: boolean) => {
       onCompareChange?.(next);
-      setAdjustComparing(next);
+      setEditComparing(next);
     },
-    [onCompareChange, setAdjustComparing],
+    [onCompareChange, setEditComparing],
   );
 
   const stepFrame = (direction: -1 | 1) => {
@@ -245,20 +281,81 @@ export function VideoEditPanel({
         onRemove: () => edit.setFrameRate(null),
       });
     }
-    if (edit.draft.volume !== 1) {
+    if (edit.draft.pitch !== 0) {
       list.push({
-        key: "volume",
-        label: edit.draft.volume === 0 ? "Muted" : `Volume ${formatVolume(edit.draft.volume)}`,
-        tool: "volume",
-        onRemove: () => edit.setVolume(1),
+        key: "pitch",
+        label: `Pitch ${formatPitch(edit.draft.pitch)}`,
+        tool: "speed",
+        onRemove: () => edit.setPitch(0),
       });
     }
+    if (audioMuted) {
+      list.push({
+        key: "volume",
+        label: "Muted",
+        tool: "audio",
+        onRemove: () => edit.setVolume(1),
+      });
+    } else {
+      if (edit.draft.volume !== 1 || edit.draft.level !== "unchanged") {
+        const label =
+          edit.draft.level === "normalize"
+            ? edit.measuring
+              ? "Measuring..."
+              : "Normalized"
+            : edit.draft.level === "limit" && edit.draft.volume === 1
+              ? "Peaks limited"
+              : `Volume ${formatVolume(edit.draft.volume)}`;
+        list.push({
+          key: "volume",
+          label,
+          tool: "audio",
+          onRemove: () => {
+            edit.setVolume(1);
+            edit.setLevel("unchanged");
+          },
+        });
+      }
+      if (faded) {
+        list.push({
+          key: "fades",
+          label: "Fades",
+          tool: "audio",
+          onRemove: () => edit.resetFades(),
+        });
+      }
+      if (eqChanged) {
+        list.push({
+          key: "eq",
+          label: "EQ",
+          tool: "audio",
+          onRemove: () => edit.resetEq(),
+        });
+      }
+      if (cleaned) {
+        list.push({
+          key: "clean",
+          label: `Noise ${Math.round(edit.draft.audioEffects.noise_reduction * 100)}%`,
+          tool: "audio",
+          onRemove: () => edit.setAudioEffects({ noise_reduction: 0 }),
+        });
+      }
+    }
     return list;
-  }, [adjustCount, cropped, edit, resized, trimmed]);
+  }, [adjustCount, audioMuted, cleaned, cropped, edit, eqChanged, faded, resized, trimmed]);
 
   const anyChanged = Object.values(modified).some(Boolean);
   const clipFrames =
     edit.ready && edit.frameDuration > 0 ? Math.round(edit.duration / edit.frameDuration) : null;
+  const maxFade = Math.max(0.5, Number(((edit.ready ? edit.outputSeconds : 2) / 2).toFixed(1)));
+  const audioControlsLocked = locked || audioMuted;
+  const previewNote = edit.preparingPreview
+    ? "Preparing preview..."
+    : edit.previewError
+      ? `Preview failed: ${edit.previewError}`
+      : edit.previewLimited && (eqChanged || edit.draft.volume > 1)
+        ? "No live preview in this browser"
+        : null;
 
   const timeline = (
     <VideoEditTimeline
@@ -276,6 +373,10 @@ export function VideoEditPanel({
       hideControls={Boolean(stage)}
       variant={stage ? "bar" : "default"}
       frames={frames}
+      waveformUrl={waveformUrl}
+      fadeIn={edit.draft.fadeIn}
+      fadeOut={edit.draft.fadeOut}
+      audioMuted={audioMuted}
       onTrimStartChange={edit.setTrimStart}
       onTrimEndChange={edit.setTrimEnd}
       onSeek={edit.seekTo}
@@ -311,10 +412,11 @@ export function VideoEditPanel({
         onClick={() => stepFrame(1)}
       />
       <IconButton
-        icon={edit.muted ? iconVolumeX : iconVolume2}
-        label={edit.muted ? "Unmute preview" : "Mute preview"}
-        tooltip={edit.muted ? "Unmute preview" : "Mute preview"}
+        icon={noAudioTrack || edit.muted ? iconVolumeX : iconVolume2}
+        label={noAudioTrack ? "No audio track" : edit.muted ? "Unmute preview" : "Mute preview"}
+        tooltip={noAudioTrack ? "No audio track" : edit.muted ? "Unmute preview" : "Mute preview"}
         variant="ghost"
+        disabled={noAudioTrack}
         onClick={edit.toggleMuted}
       />
       {edit.ready ? (
@@ -335,7 +437,7 @@ export function VideoEditPanel({
     <EditorWorkspace
       label="Video editing"
       fileName={fileName}
-      tools={TOOLS}
+      tools={tools}
       activeTool={activeTool}
       onSelectTool={setActiveTool}
       modified={modified}
@@ -362,6 +464,7 @@ export function VideoEditPanel({
               from={formatDurationPrecise(edit.duration)}
               to={formatDurationPrecise(edit.outputSeconds)}
             />
+            {previewNote && <OutputNote>{previewNote}</OutputNote>}
           </>
         ) : (
           <OutputNote>The timeline loads with the video.</OutputNote>
@@ -570,45 +673,94 @@ export function VideoEditPanel({
               onChange={(rate) => edit.setFrameRate(rate === "source" ? null : rate)}
             />
           </EditorField>
+          {!noAudioTrack && (
+            <AudioPitchControl
+              value={edit.draft.pitch}
+              disabled={audioControlsLocked}
+              onChange={edit.setPitch}
+            />
+          )}
           <p className="editor-hint">
             {edit.draft.frameRate !== null
               ? `Saves ${Math.round(edit.outputSeconds * edit.draft.frameRate)} frames at ${edit.draft.frameRate} fps; the preview plays the source's rate.`
-              : "The sound keeps its pitch."}
+              : noAudioTrack
+                ? "Changes how fast the clip plays."
+                : "Speed keeps the pitch, and pitch keeps the length."}
           </p>
         </>
       )}
 
-      {activeTool === "volume" && (
-        <>
-          <EditorSliderRow
-            label="Volume"
-            min={0}
-            max={200}
-            step={5}
-            origin={100}
-            value={Math.round(edit.draft.volume * 100)}
-            unit={volumePercent}
-            disabled={locked}
-            onChange={(percent) => {
-              const next = percent / 100;
-              if (next > 0) lastAudibleVolumeRef.current = next;
-              edit.setVolume(next);
-            }}
-          />
-          <Switch
-            label="Mute"
-            hint="Saves the clip without sound."
-            checked={edit.draft.volume === 0}
-            disabled={locked}
-            onChange={(muted) => {
-              if (muted && edit.draft.volume > 0) {
-                lastAudibleVolumeRef.current = edit.draft.volume;
-              }
-              edit.setVolume(muted ? 0 : lastAudibleVolumeRef.current || 1);
-            }}
-          />
-        </>
-      )}
+      {activeTool === "audio" &&
+        (noAudioTrack ? (
+          <p className="editor-hint">This video has no audio track.</p>
+        ) : (
+          <>
+            <Switch
+              label="Mute"
+              hint="Saves the clip without sound."
+              checked={audioMuted}
+              disabled={locked}
+              onChange={(muted) => {
+                if (muted && edit.draft.volume > 0) {
+                  lastAudibleVolumeRef.current = edit.draft.volume;
+                }
+                edit.setVolume(muted ? 0 : lastAudibleVolumeRef.current || 1);
+              }}
+            />
+            <EditorSliderRow
+              label="Volume"
+              min={0}
+              max={200}
+              step={5}
+              origin={100}
+              value={Math.round(edit.draft.volume * 100)}
+              unit={volumePercent}
+              disabled={locked}
+              onChange={(percent) => {
+                const next = percent / 100;
+                if (next > 0) lastAudibleVolumeRef.current = next;
+                edit.setVolume(next);
+              }}
+            />
+            <AudioLevelControl
+              value={edit.draft.level}
+              disabled={audioControlsLocked}
+              onChange={edit.setLevel}
+            />
+
+            <hr className="editor__rule" />
+
+            <AudioFadeControls
+              fadeIn={edit.draft.fadeIn}
+              fadeOut={edit.draft.fadeOut}
+              fadeCurve={edit.draft.fadeCurve}
+              maxFade={maxFade}
+              disabled={audioControlsLocked}
+              onFadeInChange={edit.setFadeIn}
+              onFadeOutChange={edit.setFadeOut}
+              onFadeCurveChange={edit.setFadeCurve}
+            />
+
+            <hr className="editor__rule" />
+
+            <AudioEqControls
+              effects={edit.draft.audioEffects}
+              disabled={audioControlsLocked}
+              showHeader
+              onChange={edit.setAudioEffects}
+              onReset={edit.resetEq}
+            />
+
+            <hr className="editor__rule" />
+
+            <AudioCleanControls
+              noiseReduction={edit.draft.audioEffects.noise_reduction}
+              disabled={audioControlsLocked}
+              hint="Learns the noise from the clip's quietest moment, then lowers it everywhere."
+              onChange={(strength) => edit.setAudioEffects({ noise_reduction: strength })}
+            />
+          </>
+        ))}
     </EditorWorkspace>
   );
 }

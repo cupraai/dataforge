@@ -1,5 +1,5 @@
 import { isEqAnimated } from "@/workspaces/timeline/lib/clipTabs";
-import { eqCurve, eqPosition } from "@/entities/edit/eqCurve";
+import { EqCurve } from "@/entities/edit/ui/EqCurve";
 import { effectsAt, timeOnClip } from "@/workspaces/timeline/lib/keyframes";
 import { decibels, highCut, lowCut, strength } from "@/entities/edit/sliderUnits";
 import type { Clip } from "@/workspaces/timeline/lib/timeline";
@@ -187,50 +187,5 @@ function CleanUp({ effects, mixed, preparing, onChange }: DialProps & { preparin
       />
       {preparing && <Hint>Preparing noise reduction...</Hint>}
     </Section>
-  );
-}
-
-const CURVE_WIDTH = 256;
-const CURVE_HEIGHT = 80;
-const CURVE_POINTS = 97;
-/** A little more than the bands reach, so a full boost stays inside the picture. */
-const CURVE_DB = AUDIO_EQ_MAX_DB + 3;
-const CURVE_MARKS = [
-  { hertz: 100, label: "100 Hz" },
-  { hertz: 1000, label: "1 kHz" },
-  { hertz: 10000, label: "10 kHz" },
-] as const;
-
-/** What the settings do to low, middle and high tones, as one line. */
-function EqCurve({ effects }: { effects: AudioEffects }) {
-  const middle = CURVE_HEIGHT / 2;
-  const line = eqCurve(effects, CURVE_POINTS)
-    .map((level, index) => {
-      const x = (index / (CURVE_POINTS - 1)) * CURVE_WIDTH;
-      const y = middle - (level / CURVE_DB) * middle;
-      return `${x.toFixed(1)} ${Math.min(CURVE_HEIGHT + 4, Math.max(1, y)).toFixed(1)}`;
-    })
-    .join("L");
-  const marks = CURVE_MARKS.map(({ hertz }) => `M${eqPosition(hertz) * CURVE_WIDTH} 0V80`);
-  return (
-    <div className="video-editor__eq" aria-hidden="true">
-      <svg viewBox={`0 0 ${CURVE_WIDTH} ${CURVE_HEIGHT}`} preserveAspectRatio="none">
-        <path
-          className="video-editor__eq-grid"
-          d={`M0 ${middle}H${CURVE_WIDTH}${marks.join("")}`}
-        />
-        <path className="video-editor__eq-line" d={`M${line}`} />
-      </svg>
-      {CURVE_MARKS.map(({ hertz, label }) => {
-        const share = eqPosition(hertz) * 100;
-        // The last one has no room on the far side of its line.
-        const style = share > 80 ? { right: `${100 - share}%` } : { left: `${share}%` };
-        return (
-          <span key={hertz} style={style}>
-            {label}
-          </span>
-        );
-      })}
-    </div>
   );
 }

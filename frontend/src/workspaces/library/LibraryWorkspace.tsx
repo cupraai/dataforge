@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSelectedPaths } from "@/entities/asset/selectionStore";
 import { useHasActiveFilters, useHasActiveSearch } from "@/entities/folder/searchFilterStore";
-import { useInspectedPath } from "@/entities/navigation/viewerStore";
+import { useInspectedPath, useViewerStore } from "@/entities/navigation/viewerStore";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderDropZone } from "@/features/files/useFolderFileDrop";
@@ -97,6 +97,36 @@ function SelectionBarHost({
   );
 }
 
+/** Isolates the active-item strip tick so paging never re-renders the gallery grid. */
+function GalleryStripHost({
+  filteredItems,
+  viewportRange,
+  onSeek,
+}: {
+  filteredItems: GalleryItem[];
+  viewportRange: readonly [number, number];
+  onSeek: (index: number) => void;
+}) {
+  const inspectedPath = useInspectedPath();
+  const inspectedFilteredIndex = useMemo(() => {
+    if (!inspectedPath) return null;
+    const found = filteredItems.findIndex((entry) => entry.file.path === inspectedPath);
+    return found >= 0 ? found : null;
+  }, [filteredItems, inspectedPath]);
+
+  return (
+    <Strip
+      items={filteredItems}
+      tick={galleryItemToStripTick}
+      windowRange={filteredItems.length > 0 ? viewportRange : undefined}
+      activeIndex={inspectedFilteredIndex}
+      height={26}
+      label="Files in gallery order. Height is caption length, color is state."
+      onSeek={onSeek}
+    />
+  );
+}
+
 /**
  * Self-composed Library workspace reading the active gallery session store directly.
  * Does not subscribe to `selectedPaths`, so toggling a card never re-renders the grid.
@@ -125,7 +155,6 @@ export function LibraryWorkspace({
   const { galleryCards, gallerySnowfall } = useUiSettings();
   const updateUiSettings = useUpdateUiSettings();
   const { pictureSize, setPictureSize } = usePictureSize();
-  const inspectedPath = useInspectedPath();
   const hasActiveSearch = useHasActiveSearch();
   const hasActiveFilters = useHasActiveFilters();
   const galleryScrollRef = useRef<GalleryScrollHandle>(null);
@@ -139,7 +168,6 @@ export function LibraryWorkspace({
   const filteredItems = query?.filteredItems ?? EMPTY_ITEMS;
   const displayMode = session?.displayMode ?? "large";
   const openGalleryItem = session?.openGalleryItem;
-  const setFocusView = session?.itemDialog.onFocusViewChange;
   const resetFilters = query?.resetFilters;
   const setSearchQuery = query?.setSearchQuery;
 
@@ -161,10 +189,10 @@ export function LibraryWorkspace({
   const { toggleStar } = useStarActions({ starredView, selectedItems: EMPTY_ITEMS });
   const openFocusItem = useCallback(
     (path: string) => {
-      setFocusView?.(true);
+      useViewerStore.getState().setFocusView(true);
       openGalleryItem?.(path);
     },
-    [openGalleryItem, setFocusView],
+    [openGalleryItem],
   );
   const handleResetAllFilters = useCallback(() => {
     resetFilters?.();
@@ -196,12 +224,6 @@ export function LibraryWorkspace({
     models.length === 0 &&
     subfolders.length > 0 &&
     !isFiltered;
-
-  const inspectedFilteredIndex = useMemo(() => {
-    if (!inspectedPath) return null;
-    const found = filteredItems.findIndex((entry) => entry.file.path === inspectedPath);
-    return found >= 0 ? found : null;
-  }, [filteredItems, inspectedPath]);
 
   const handleStripSeek = useCallback((index: number) => {
     galleryScrollRef.current?.scrollToIndex(index);
@@ -260,13 +282,9 @@ export function LibraryWorkspace({
             />
           </div>
           <div className="files-stripbar">
-            <Strip
-              items={filteredItems}
-              tick={galleryItemToStripTick}
-              windowRange={filteredItems.length > 0 ? viewportRange : undefined}
-              activeIndex={inspectedFilteredIndex}
-              height={26}
-              label="Files in gallery order. Height is caption length, color is state."
+            <GalleryStripHost
+              filteredItems={filteredItems}
+              viewportRange={viewportRange}
               onSeek={handleStripSeek}
             />
           </div>

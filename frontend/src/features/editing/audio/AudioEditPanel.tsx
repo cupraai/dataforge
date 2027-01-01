@@ -1,11 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { AudioEdit } from "@/features/editing/audio/useAudioEdit";
-import {
-  AUDIO_LEVELS,
-  AUDIO_TRIM_STEP,
-  formatPitch,
-  semitones,
-} from "@/features/editing/audio/audioEdit";
+import { AUDIO_TRIM_STEP } from "@/features/editing/audio/audioEdit";
 import {
   MIN_TRIM_SECONDS,
   TRIM_LENGTH_PRESETS,
@@ -16,14 +11,6 @@ import {
   volumePercent,
 } from "@/features/editing/video/videoEdit";
 import { formatDurationPrecise } from "@/shared/lib/format";
-import type { ValueUnit } from "@/shared/lib/numberText";
-import {
-  AUDIO_EQ_MAX_DB,
-  AUDIO_HIGH_CUT_MAX_HZ,
-  AUDIO_HIGH_CUT_MIN_HZ,
-  AUDIO_LOW_CUT_MAX_HZ,
-  AUDIO_PITCH_MAX_SEMITONES,
-} from "@/shared/constants";
 import {
   iconAudioLines,
   iconBroom,
@@ -34,18 +21,17 @@ import {
   iconSlidersVertical,
   iconVolume2,
 } from "@/shared/icons";
-import {
-  FADE_CURVES,
-  highCutDial,
-  highCutFromDial,
-  isEqIdentity,
-  lowCutFromDial,
-} from "@/entities/edit/audioEffects";
-import { decibels, highCut, lowCut, seconds, wholeStrength } from "@/entities/edit/sliderUnits";
+import { formatPitch, isEqIdentity } from "@/entities/edit/audioEffects";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
-import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import {
+  AudioCleanControls,
+  AudioEqControls,
+  AudioFadeControls,
+  AudioLevelControl,
+  AudioPitchControl,
+} from "@/entities/edit/ui/AudioTools";
 import {
   ApplyProgress,
   EditorField,
@@ -63,12 +49,6 @@ import {
 import { VideoEditTimeline } from "@/features/editing/video/VideoEditTimeline";
 
 type ToolId = "trim" | "fades" | "volume" | "speed" | "eq" | "clean";
-
-/** Fades move in tenths, so a second decimal would always be zero. */
-const FADE_SECONDS: ValueUnit = {
-  format: (value) => `${value.toFixed(1)} s`,
-  parse: seconds.parse,
-};
 
 const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
   { id: "trim", railLabel: "Trim", title: "Trim", icon: iconScissors },
@@ -118,7 +98,6 @@ export function AudioEditPanel({
     clean: cleaned,
   };
 
-  const levelHint = AUDIO_LEVELS.find((level) => level.value === draft.level)?.hint;
   const maxFade = Math.max(0.5, Number(((edit.ready ? edit.duration : 2) / 2).toFixed(1)));
 
   const chips = useMemo<EditorChangeChip<ToolId>[]>(() => {
@@ -384,43 +363,16 @@ export function AudioEditPanel({
       )}
 
       {activeTool === "fades" && (
-        <>
-          <EditorSliderRow
-            label="Fade in"
-            min={0}
-            max={maxFade}
-            step={0.1}
-            origin={0}
-            value={Math.min(draft.fadeIn, maxFade)}
-            unit={FADE_SECONDS}
-            disabled={locked}
-            onChange={edit.setFadeIn}
-          />
-          <EditorSliderRow
-            label="Fade out"
-            min={0}
-            max={maxFade}
-            step={0.1}
-            origin={0}
-            value={Math.min(draft.fadeOut, maxFade)}
-            unit={FADE_SECONDS}
-            disabled={locked}
-            onChange={edit.setFadeOut}
-          />
-          <EditorField
-            label="Curve"
-            hint={draft.fadeCurve === "equal_power" ? "Sounds even." : "Dips in the middle."}
-          >
-            <SegmentedControl
-              label="Curve"
-              stretch
-              value={draft.fadeCurve}
-              options={FADE_CURVES}
-              disabled={locked}
-              onChange={edit.setFadeCurve}
-            />
-          </EditorField>
-        </>
+        <AudioFadeControls
+          fadeIn={draft.fadeIn}
+          fadeOut={draft.fadeOut}
+          fadeCurve={draft.fadeCurve}
+          maxFade={maxFade}
+          disabled={locked}
+          onFadeInChange={edit.setFadeIn}
+          onFadeOutChange={edit.setFadeOut}
+          onFadeCurveChange={edit.setFadeCurve}
+        />
       )}
 
       {activeTool === "volume" && (
@@ -436,117 +388,28 @@ export function AudioEditPanel({
             disabled={locked}
             onChange={(percent) => edit.setVolume(percent / 100)}
           />
-          <EditorField label="Level" hint={levelHint}>
-            <SegmentedControl
-              label="Level"
-              stretch
-              value={draft.level}
-              options={AUDIO_LEVELS.map((level) => ({
-                value: level.value,
-                label: level.label === "Unchanged" ? "As is" : level.label,
-              }))}
-              disabled={locked}
-              onChange={edit.setLevel}
-            />
-          </EditorField>
+          <AudioLevelControl value={draft.level} disabled={locked} onChange={edit.setLevel} />
         </>
       )}
 
       {activeTool === "speed" && (
         <>
           <SpeedControls value={draft.speed} disabled={locked} onChange={edit.setSpeed} />
-          <EditorSliderRow
-            label="Pitch"
-            min={-AUDIO_PITCH_MAX_SEMITONES}
-            max={AUDIO_PITCH_MAX_SEMITONES}
-            step={1}
-            origin={0}
-            value={draft.pitch}
-            unit={semitones}
-            disabled={locked}
-            onChange={edit.setPitch}
-          />
+          <AudioPitchControl value={draft.pitch} disabled={locked} onChange={edit.setPitch} />
           <p className="editor-hint">Speed keeps the pitch, and pitch keeps the length.</p>
         </>
       )}
 
       {activeTool === "eq" && (
-        <>
-          <EditorSliderRow
-            label="Low cut"
-            min={0}
-            max={AUDIO_LOW_CUT_MAX_HZ}
-            step={5}
-            origin={0}
-            value={draft.effects.low_cut}
-            unit={lowCut}
-            disabled={locked}
-            onChange={(value) => edit.setEffects({ low_cut: lowCutFromDial(value) })}
-          />
-          <EditorSliderRow
-            label="High cut"
-            min={AUDIO_HIGH_CUT_MIN_HZ}
-            max={AUDIO_HIGH_CUT_MAX_HZ}
-            step={100}
-            origin={AUDIO_HIGH_CUT_MAX_HZ}
-            value={highCutDial(draft.effects)}
-            unit={highCut}
-            disabled={locked}
-            onChange={(value) => edit.setEffects({ high_cut: highCutFromDial(value) })}
-          />
-          <EditorSliderRow
-            label="Bass"
-            min={-AUDIO_EQ_MAX_DB}
-            max={AUDIO_EQ_MAX_DB}
-            step={0.5}
-            origin={0}
-            value={draft.effects.bass}
-            unit={decibels}
-            disabled={locked}
-            onChange={(bass) => edit.setEffects({ bass })}
-          />
-          <EditorSliderRow
-            label="Mid"
-            min={-AUDIO_EQ_MAX_DB}
-            max={AUDIO_EQ_MAX_DB}
-            step={0.5}
-            origin={0}
-            value={draft.effects.mid}
-            unit={decibels}
-            disabled={locked}
-            onChange={(mid) => edit.setEffects({ mid })}
-          />
-          <EditorSliderRow
-            label="Treble"
-            min={-AUDIO_EQ_MAX_DB}
-            max={AUDIO_EQ_MAX_DB}
-            step={0.5}
-            origin={0}
-            value={draft.effects.treble}
-            unit={decibels}
-            disabled={locked}
-            onChange={(treble) => edit.setEffects({ treble })}
-          />
-        </>
+        <AudioEqControls effects={draft.effects} disabled={locked} onChange={edit.setEffects} />
       )}
 
       {activeTool === "clean" && (
-        <>
-          <EditorSliderRow
-            label="Noise reduction"
-            min={0}
-            max={100}
-            step={1}
-            origin={0}
-            value={Math.round(draft.effects.noise_reduction * 100)}
-            unit={wholeStrength}
-            disabled={locked}
-            onChange={(value) => edit.setEffects({ noise_reduction: value / 100 })}
-          />
-          <p className="editor-hint">
-            Learns the noise from the file&apos;s quietest moment, then lowers it everywhere.
-          </p>
-        </>
+        <AudioCleanControls
+          noiseReduction={draft.effects.noise_reduction}
+          disabled={locked}
+          onChange={(strength) => edit.setEffects({ noise_reduction: strength })}
+        />
       )}
     </EditorWorkspace>
   );

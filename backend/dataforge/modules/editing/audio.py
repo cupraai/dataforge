@@ -25,7 +25,9 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.wire import OperationPlan, run_progress_payload
 from dataforge.modules.editing.audio_effects import (
+    IDENTITY_EPSILON,
     AudioProbe,
+    atempo_chain,
     audio_fade_filters,
     audio_proxy,
     eq_filters,
@@ -35,7 +37,6 @@ from dataforge.modules.editing.audio_effects import (
     volume_filter,
 )
 from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
-from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
 from dataforge.modules.editing.wire import AudioEditResponse, AudioEditSpec
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness

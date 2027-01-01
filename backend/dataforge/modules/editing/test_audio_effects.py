@@ -340,6 +340,38 @@ class ProxyTests(CacheFolderTestCase):
     def test_denoise_links_handles_zero_length_audio(self) -> None:
         self.assertEqual(denoise_links(0.5, 100, (0, 0), 48000, "out"), ["[0:a:0]anull[out]"])
 
+    def test_parse_audio_probe_captures_channels_and_skips_video_container_bitrate(self) -> None:
+        video_summary = (
+            "Duration: 00:00:05.00, start: 0.000000, bitrate: 8500 kb/s\n"
+            "  Stream #0:0[0x1]: Video: h264, yuv420p, 1920x1080, 24 fps\n"
+            "  Stream #0:1[0x2]: Audio: opus, 48000 Hz, 5.1(side), fltp\n"
+        )
+        video_probe = parse_audio_probe(video_summary)
+        self.assertEqual(video_probe.codec, "opus")
+        self.assertEqual(video_probe.channels, "5.1(side)")
+        self.assertEqual(video_probe.sample_rate, 48000)
+        self.assertIsNone(video_probe.kbps)
+        self.assertEqual(video_probe.frame_rate, 24.0)
+
+        silent_video_summary = (
+            "Duration: 00:00:04.00, start: 0.000000, bitrate: 4200 kb/s\n"
+            "  Stream #0:0: Video: vp9, yuv420p, 1280x720, 29.97 fps, 29.97 tbr\n"
+        )
+        silent_probe = parse_audio_probe(silent_video_summary)
+        self.assertIsNone(silent_probe.sample_rate)
+        self.assertEqual(silent_probe.frame_rate, 29.97)
+
+        cover_summary = (
+            "Duration: 00:00:05.00, start: 0.000000, bitrate: 192 kb/s\n"
+            "  Stream #0:0: Audio: opus, 48000 Hz, stereo, fltp\n"
+            "  Stream #0:1: Video: mjpeg, yuvj420p, 500x500 (attached pic)\n"
+        )
+        cover_probe = parse_audio_probe(cover_summary)
+        self.assertEqual(cover_probe.channels, "stereo")
+        self.assertEqual(cover_probe.kbps, 192)
+        self.assertIsNone(cover_probe.frame_rate)
+        self.assertTrue(cover_probe.has_picture)
+
 
 if __name__ == "__main__":
     unittest.main()

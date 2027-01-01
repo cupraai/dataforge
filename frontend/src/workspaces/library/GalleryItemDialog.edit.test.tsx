@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HOME_PATH, type MediaItemOverrides } from "@/test/fixtures";
+import { HOME_PATH, homeFolder, type MediaItemOverrides } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -15,6 +15,7 @@ import {
   transcodeVideo,
 } from "@/features/editing/video/api/videoEdit";
 import { GalleryItemDialog } from "./GalleryItemDialog";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { previewMuted, previewVolume } from "@/features/editing/video/videoSound";
 import type { cancelVideoEdit } from "@/features/editing/video/api/videoEdit";
@@ -42,6 +43,15 @@ const fetchStateMock = vi.mocked(fetchVideoEditState);
 const applyMock = vi.mocked(applyVideoEdit);
 const revertMock = vi.mocked(revertVideoEdit);
 const transcodeMock = vi.mocked(transcodeVideo);
+
+const RESTING_AUDIO_SPEC = {
+  fade_in: 0,
+  fade_out: 0,
+  fade_curve: "equal_power" as const,
+  level: "unchanged" as const,
+  pitch: 0,
+  audio_effects: { ...RESTING_EFFECTS },
+};
 
 const EDITED = {
   path: `${HOME_PATH}\\clip.mp4`,
@@ -320,6 +330,7 @@ describe("GalleryItemDialog", () => {
               speed: 2,
               scale: 1,
               volume: 1,
+              ...RESTING_AUDIO_SPEC,
               transcode: false,
               adjust: { ...RESTING_ADJUST },
             }
@@ -364,6 +375,7 @@ describe("GalleryItemDialog", () => {
           speed: 1,
           scale: 1,
           volume: 1,
+          ...RESTING_AUDIO_SPEC,
           transcode: false,
           adjust: { ...RESTING_ADJUST },
         },
@@ -438,6 +450,7 @@ describe("GalleryItemDialog", () => {
           speed: 2,
           scale: 1,
           volume: 1,
+          ...RESTING_AUDIO_SPEC,
           transcode: false,
           adjust: { ...RESTING_ADJUST },
         },
@@ -589,6 +602,7 @@ describe("GalleryItemDialog", () => {
         adjust: { ...RESTING_ADJUST },
         auto_adjust: null,
         effect: null,
+        ...RESTING_AUDIO_SPEC,
       });
       await waitFor(() => expect(props.onCopied).toHaveBeenCalled());
       // The editor already plays the original, so nothing swaps back.
@@ -697,6 +711,62 @@ describe("GalleryItemDialog", () => {
       expect(revertMock).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Restore" }));
       await waitFor(() => expect(revertMock).toHaveBeenCalledWith(`${HOME_PATH}\\clip.mp4`));
+    });
+
+    it("shows the video audio waveform strip, Frame rate, and Audio details in Focus view and Inspector, and hides the strip for silent videos", async () => {
+      const sounding = videoItem({ file: { duration: 12, frame_rate: 29.97, has_audio: true } });
+      installMockBackend({
+        folderByPath: {
+          [HOME_PATH]: {
+            ...homeFolder,
+            items: [sounding],
+            item_count: 1,
+          },
+        },
+      });
+
+      const view = renderWithProviders(
+        <GalleryItemDialog
+          items={[sounding]}
+          index={0}
+          currentFolder={HOME_PATH}
+          focusView
+          onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        />,
+      );
+
+      expect(
+        await screen.findByRole("slider", { name: "Audio track position" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("29.97 fps")).toBeInTheDocument();
+      expect(await screen.findByText("AAC · Stereo · 48 kHz · 192 kb/s")).toBeInTheDocument();
+
+      const silent = videoItem({
+        file: { name: "silent.mp4", duration: 12, frame_rate: 24, has_audio: false },
+      });
+      view.rerender(
+        <GalleryItemDialog
+          items={[silent]}
+          index={0}
+          currentFolder={HOME_PATH}
+          focusView={false}
+          onFocusViewChange={vi.fn<(focus: boolean) => void>()}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("slider", { name: "Audio track position" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("24 fps")).toBeInTheDocument();
+      expect(await screen.findByText("None")).toBeInTheDocument();
     });
 
     it("drops the mode when navigation lands on something it cannot edit", async () => {

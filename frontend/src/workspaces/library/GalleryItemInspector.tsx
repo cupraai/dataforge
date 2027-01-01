@@ -1,8 +1,10 @@
 import { useId, type RefObject } from "react";
 import { formatAspectRatio } from "@/entities/asset/model/aspectRatio";
+import { formatAudioSummary } from "@/entities/asset/model/audioSummary";
 import { isAudio, isMotion, isVideo } from "@/entities/asset/model/itemKind";
 import { modelKindLabel } from "@/entities/asset/model/modelKind";
 import { galleryItemMediaUrl, galleryItemWaveformUrl } from "@/entities/asset/model/thumbnail";
+import type { MediaAudioInfoState } from "@/entities/asset/model/useMediaAudioInfo";
 import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
 import type { IdeogramBox } from "@/entities/caption/ideogramCaption";
@@ -17,6 +19,7 @@ import type { useQualityKeep } from "@/features/review/useQualityKeep";
 import { InspectorComfySummary } from "@/features/viewer/InspectorComfySummary";
 import { ModelFactRows, ModelMetadata, ModelSummary } from "@/features/viewer/ModelInfoPanel";
 import { QualityFindings } from "@/features/viewer/QualityFindings";
+import { VideoAudioStrip } from "@/features/viewer/VideoAudioStrip";
 import { useInspectorSection } from "@/features/viewer/useInspectorSection";
 import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import type { useMediaPlaybackProblem } from "@/shared/hooks/useMediaPlaybackProblem";
@@ -46,6 +49,7 @@ import {
   formatDimensions,
   formatDurationPrecise,
   formatFileSize,
+  formatFrameRate,
   formatMegapixelsPrecise,
   formatModifiedAt,
 } from "@/shared/lib/format";
@@ -262,6 +266,8 @@ interface GalleryItemInspectorBodyProps {
   itemCount: number;
   inline: boolean;
   itemIsModel: boolean;
+  audioInfo: MediaAudioInfoState;
+  videoDuration: number | undefined;
   itemIsAnimated: boolean;
   modelArchitecture: string | null;
   resolution: { width: number; height: number } | undefined;
@@ -276,6 +282,7 @@ interface GalleryItemInspectorBodyProps {
   convertingToPlayable: boolean;
   onConvertToPlayable: () => void;
   onRecordResolution: (width: number, height: number, path: string) => void;
+  onRecordVideoDuration: (duration: number, path: string) => void;
   onFocusViewChange: ((focus: boolean) => void) | undefined;
   captionBoxes: readonly IdeogramBox[];
   activeBox: number | null;
@@ -335,6 +342,8 @@ export function GalleryItemInspectorBody({
   itemCount,
   inline,
   itemIsModel,
+  audioInfo,
+  videoDuration,
   itemIsAnimated,
   modelArchitecture,
   resolution,
@@ -349,6 +358,7 @@ export function GalleryItemInspectorBody({
   convertingToPlayable,
   onConvertToPlayable,
   onRecordResolution,
+  onRecordVideoDuration,
   onFocusViewChange,
   captionBoxes,
   activeBox,
@@ -401,7 +411,15 @@ export function GalleryItemInspectorBody({
 
   const itemIsAudio = isAudio(item);
   const itemIsVideo = isVideo(item);
-  const durationText = formatDurationPrecise(item.file.duration);
+  const durationText = formatDurationPrecise(
+    item.file.duration ?? (audioInfo.status === "ready" ? audioInfo.info.duration : null),
+  );
+  const frameRateText = itemIsVideo
+    ? formatFrameRate(
+        item.file.frame_rate ?? (audioInfo.status === "ready" ? audioInfo.info.frame_rate : null),
+      )
+    : "";
+  const audioSummary = audioInfo.status === "ready" ? formatAudioSummary(audioInfo.info) : null;
   const sizeText = item.file.size ? formatFileSize(item.file.size) : null;
   const modifiedText = item.file.modified_at ? formatModifiedAt(item.file.modified_at) : null;
   const subtitleParts = [
@@ -431,42 +449,56 @@ export function GalleryItemInspectorBody({
           />
         </div>
       ) : itemIsVideo ? (
-        <div className="inspector__preview inspector__preview--video">
-          <video
-            key={`${item.file.path}#${playback.retryKey}`}
-            ref={videoRef}
-            className="inspector__video"
-            src={videoSrc}
-            {...playback.mediaProps}
-            controls
-            autoPlay
-            loop
-            muted
-            playsInline
-            onLoadedMetadata={(event) => {
-              const video = event.currentTarget;
-              playback.noteMetadata(video);
-              onRecordResolution(video.videoWidth, video.videoHeight, item.file.path);
-              applyRememberedSound(video);
-            }}
-            onVolumeChange={(event) => rememberSound(event.currentTarget)}
-          />
-          {playback.problem && (
-            <MediaProblemNotice
-              problem={playback.problem}
-              onRetry={playback.retry}
-              action={
-                canEditVideoItem && canTranscodeAway(playback.problem) ? (
-                  <Tooltip content="Re-encodes it in place; Revert original brings it back">
-                    <Button size="xs" onClick={onConvertToPlayable} disabled={busy}>
-                      {convertingToPlayable ? "Converting..." : "Convert to H.264"}
-                    </Button>
-                  </Tooltip>
-                ) : undefined
-              }
+        <>
+          <div className="inspector__preview inspector__preview--video">
+            <video
+              key={`${item.file.path}#${playback.retryKey}`}
+              ref={videoRef}
+              className="inspector__video"
+              src={videoSrc}
+              {...playback.mediaProps}
+              controls
+              autoPlay
+              loop
+              muted
+              playsInline
+              onLoadedMetadata={(event) => {
+                const video = event.currentTarget;
+                playback.noteMetadata(video);
+                onRecordResolution(video.videoWidth, video.videoHeight, item.file.path);
+                onRecordVideoDuration(video.duration, item.file.path);
+                applyRememberedSound(video);
+              }}
+              onDurationChange={(event) => {
+                onRecordVideoDuration(event.currentTarget.duration, item.file.path);
+              }}
+              onVolumeChange={(event) => rememberSound(event.currentTarget)}
             />
-          )}
-        </div>
+            {playback.problem && (
+              <MediaProblemNotice
+                problem={playback.problem}
+                onRetry={playback.retry}
+                action={
+                  canEditVideoItem && canTranscodeAway(playback.problem) ? (
+                    <Tooltip content="Re-encodes it in place; Revert original brings it back">
+                      <Button size="xs" onClick={onConvertToPlayable} disabled={busy}>
+                        {convertingToPlayable ? "Converting..." : "Convert to H.264"}
+                      </Button>
+                    </Tooltip>
+                  ) : undefined
+                }
+              />
+            )}
+          </div>
+          <VideoAudioStrip
+            item={item}
+            videoRef={videoRef}
+            audioInfo={audioInfo}
+            variant="inspector"
+            videoKey={`${item.file.path}#${playback.retryKey}`}
+            videoDuration={videoDuration}
+          />
+        </>
       ) : (
         <button
           type="button"
@@ -663,6 +695,18 @@ export function GalleryItemInspectorBody({
                     <div className="inspector__fact">
                       <dt>Duration</dt>
                       <dd>{durationText}</dd>
+                    </div>
+                  )}
+                  {frameRateText && (
+                    <div className="inspector__fact">
+                      <dt>Frame rate</dt>
+                      <dd>{frameRateText}</dd>
+                    </div>
+                  )}
+                  {audioSummary && (
+                    <div className="inspector__fact">
+                      <dt>Audio</dt>
+                      <dd>{audioSummary}</dd>
                     </div>
                   )}
                   {sizeText && (

@@ -334,3 +334,43 @@ $sound-track-height: 2.5rem;
     box-shadow: 0 0 0 1px var(--bg-media);
   }
 }
+
+// Stacked video filmstrip + audio waveform lane in the video quick editor.
+.video-edit-timeline--bar.video-edit-timeline--av {
+  .video-edit-timeline__track {
+    height: 4rem;
+  }
+
+  .video-edit-timeline__film-lane {
+    position: absolute;
+    inset: 0 0 1.75rem 0;
+    overflow: hidden;
+    border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+    pointer-events: none;
+  }
+
+  .video-edit-timeline__audio-lane {
+    position: absolute;
+    inset: 2.25rem 0 0 0;
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 var(--radius-xs) var(--radius-xs);
+    background: var(--clip-audio-soft);
+    pointer-events: none;
+    transition: opacity var(--transition);
+
+    &--muted {
+      opacity: 0.35;
+      background-image: repeating-linear-gradient(-45deg, var(--border) 0 2px, transparent 2px 6px);
+    }
+  }
+
+  .video-edit-timeline__waveform {
+    inset: 0.125rem 0;
+    background: var(--clip-audio);
+  }
+
+  .video-edit-timeline__fade {
+    background: var(--clip-fade);
+  }
+}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import { useSelectionStore } from "@/entities/asset/selectionStore";
 import { useGalleryView } from "@/entities/folder/useGalleryView";
-import { useGalleryOverlays } from "@/workspaces/library/useGalleryOverlays";
+import { galleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
+import { useViewerStore, type GalleryItemOpenMode } from "@/entities/navigation/viewerStore";
+import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
 import { useGalleryQuery } from "@/features/gallery/hooks/useGalleryQuery";
 import {
   applyFolderCaptionSave,
@@ -96,6 +98,22 @@ export function useGallerySession({
     () => [...query.filteredItems, ...filteredModels],
     [query.filteredItems, filteredModels],
   );
+  const dialogPathSet = useMemo(
+    () => new Set(dialogImages.map((item) => item.file.path)),
+    [dialogImages],
+  );
+  const modelPathSet = useMemo(
+    () => new Set(dialogImages.filter((item) => isModel(item.file)).map((item) => item.file.path)),
+    [dialogImages],
+  );
+  const mediaNavigationPaths = useMemo(
+    () => dialogFilteredItems.filter((item) => !isModel(item.file)).map((item) => item.file.path),
+    [dialogFilteredItems],
+  );
+  const modelNavigationPaths = useMemo(
+    () => dialogFilteredItems.filter((item) => isModel(item.file)).map((item) => item.file.path),
+    [dialogFilteredItems],
+  );
 
   const getVisibleSelectedPaths = useCallback((): Set<string> => {
     const selected = useSelectionStore.getState().selectedPaths;
@@ -121,29 +139,34 @@ export function useGallerySession({
 
   const issueCount = countResolvableIssues(items);
 
-  const {
-    selectedPath,
-    selectedIndex,
-    dialogItems,
-    openIntent,
-    openGalleryItem,
-    closeGalleryItem,
-    goToPrevious,
-    goToNext,
-    goToIndex,
-    removeGalleryItem,
-    removeGalleryItems,
-    renameGalleryItem,
-    focusView: savedFocusView,
-    setFocusView,
-    editExpanded,
-    setEditExpanded,
-  } = useGalleryOverlays({
-    images: dialogImages,
-    filteredItems: dialogFilteredItems,
-    folderResetToken,
-    requestTransition,
-  });
+  /** Decided before any transition, so a caller can say why nothing opened. */
+  const openGalleryItem = useCallback(
+    (path: string, mode?: GalleryItemOpenMode): GalleryItemOpenOutcome => {
+      const outcome = galleryItemOpenOutcome(dialogImages, dialogFilteredItems, path);
+      if (outcome !== "opened") return outcome;
+      const navigationPaths = modelPathSet.has(path) ? modelNavigationPaths : mediaNavigationPaths;
+      const open = () => {
+        const viewer = useViewerStore.getState();
+        viewer.setOpenIntent(mode ? { mode } : null);
+        viewer.open(path, navigationPaths);
+      };
+      if (requestTransition) void requestTransition(open);
+      else open();
+      return outcome;
+    },
+    [
+      dialogFilteredItems,
+      dialogImages,
+      mediaNavigationPaths,
+      modelNavigationPaths,
+      modelPathSet,
+      requestTransition,
+    ],
+  );
+
+  const closeGalleryItem = useCallback(() => {
+    useViewerStore.getState().close();
+  }, []);
 
   const onCaptionSaved = useCallback(
     (path: string, update: CaptionSaveResponse) => {
@@ -167,17 +190,17 @@ export function useGallerySession({
 
   const onGalleryItemDeleted = useCallback(
     (path: string) => {
-      removeGalleryItem(path);
+      useViewerStore.getState().removePaths([path]);
       void refreshFolder();
     },
-    [removeGalleryItem, refreshFolder],
+    [refreshFolder],
   );
 
   const onGalleryItemRenamed = useCallback(
     (path: string, renamedPath: string) => {
       // The old path is gone, so the open item and the selection follow before the reload.
       patchItems((listing) => applyFolderItemRename(listing, path, renamedPath));
-      renameGalleryItem(path, renamedPath);
+      useViewerStore.getState().renamePath(path, renamedPath);
       const selected = useSelectionStore.getState().selectedPaths;
       if (selected.has(path)) {
         replaceSelectedPaths(
@@ -186,17 +209,17 @@ export function useGallerySession({
       }
       void refreshFolder();
     },
-    [patchItems, refreshFolder, renameGalleryItem, replaceSelectedPaths],
+    [patchItems, refreshFolder, replaceSelectedPaths],
   );
 
   // Deleted and moved files both leave the folder.
   const onGalleryItemsRemoved = useCallback(
     async (paths: string[]) => {
-      removeGalleryItems(paths);
+      useViewerStore.getState().removePaths(paths);
       removeSelectedPaths(paths);
       await refreshFolder();
     },
-    [removeGalleryItems, removeSelectedPaths, refreshFolder],
+    [removeSelectedPaths, refreshFolder],
   );
 
   const handleSelectAllPaths = useCallback(() => {
@@ -211,68 +234,25 @@ export function useGallerySession({
     [replaceSelectedPaths],
   );
 
-  // A model has no media to expand, so it stays in the inspector whatever the saved layout.
-  const focusView =
-    savedFocusView && !(selectedIndex >= 0 && isModel(dialogItems[selectedIndex].file));
-
   const handleInvertSelection = useCallback(() => {
     if (useSelectionStore.getState().selectedPaths.size === 0) return;
     invertSelectedPaths(query.filteredItems.map((item) => item.file.path));
   }, [invertSelectedPaths, query.filteredItems]);
-
-  const itemDialog = useMemo(
-    () => ({
-      selectedPath,
-      items: dialogItems,
-      index: selectedIndex,
-      openIntent,
-      searchQuery: query.highlightQuery,
-      searchRegex: query.searchRegex,
-      focusView,
-      onFocusViewChange: setFocusView,
-      onEditExpandedChange: setEditExpanded,
-      onClose: closeGalleryItem,
-      onPrevious: goToPrevious,
-      onNext: goToNext,
-      onGoTo: goToIndex,
-      onDeleted: onGalleryItemDeleted,
-      onRenamed: onGalleryItemRenamed,
-      onMoved: onGalleryItemsRemoved,
-      onCopied: refreshFolder,
-    }),
-    [
-      closeGalleryItem,
-      dialogItems,
-      focusView,
-      goToIndex,
-      goToNext,
-      goToPrevious,
-      onGalleryItemDeleted,
-      onGalleryItemRenamed,
-      onGalleryItemsRemoved,
-      openIntent,
-      query.highlightQuery,
-      query.searchRegex,
-      refreshFolder,
-      selectedIndex,
-      selectedPath,
-      setEditExpanded,
-      setFocusView,
-    ],
-  );
 
   return useMemo(
     () => ({
       items,
       models,
       filteredModels,
+      dialogImages,
+      dialogFilteredItems,
+      dialogPathSet,
+      modelPathSet,
+      folderResetToken,
       query,
       displayMode,
       setDisplayMode,
       issueCount,
-      selectedPath,
-      focusView,
-      editExpanded,
       getJobPaths,
       getJobScopeKind,
       handleSelectAllPaths,
@@ -282,27 +262,30 @@ export function useGallerySession({
       closeGalleryItem,
       onCaptionSaved,
       onInstructionsSaved,
+      onGalleryItemDeleted,
       onGalleryItemRenamed,
       onGalleryItemsDeleted: onGalleryItemsRemoved,
       onGalleryItemsMoved: onGalleryItemsRemoved,
       onGalleryItemsCopied: refreshFolder,
-      itemDialog,
     }),
     [
       closeGalleryItem,
+      dialogFilteredItems,
+      dialogImages,
+      dialogPathSet,
       displayMode,
-      editExpanded,
       filteredModels,
-      focusView,
+      folderResetToken,
       getJobPaths,
       getJobScopeKind,
       handleInvertSelection,
       handleSelectAllPaths,
       issueCount,
-      itemDialog,
       items,
+      modelPathSet,
       models,
       onCaptionSaved,
+      onGalleryItemDeleted,
       onGalleryItemRenamed,
       onGalleryItemsRemoved,
       onInstructionsSaved,
@@ -310,7 +293,6 @@ export function useGallerySession({
       query,
       refreshFolder,
       selectOnlyPaths,
-      selectedPath,
       setDisplayMode,
     ],
   );

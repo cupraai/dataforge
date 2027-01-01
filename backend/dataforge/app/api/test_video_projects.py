@@ -137,6 +137,24 @@ class ProjectEndpointTests(unittest.TestCase):
             self.assertEqual(drawn.call_args_list[0].args[1], sound)
             self.assertEqual(drawn.call_args_list[1].args[1], backup_path_for(sound))
 
+    def test_waveform_accepts_non_mp4_video_containers_and_rejects_images(self) -> None:
+        with TempMediaFolder() as root:
+            clip = root / "clip.webm"
+            clip.write_bytes(b"stub")
+            still = write_image(root, "still.png")
+
+            with patch("dataforge.app.api.video_projects.waveform", return_value=still) as drawn:
+                ok = client.get(
+                    f"/api/video-projects/waveform?path={quote(str(clip))}&duration=2&width=200"
+                )
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(drawn.call_args.args[1], clip)
+
+            bad = client.get(
+                f"/api/video-projects/waveform?path={quote(str(still))}&duration=2&width=200"
+            )
+            self.assertEqual(bad.status_code, 400)
+
     def test_the_filmstrip_of_an_edited_clip_can_show_its_original(self) -> None:
         """The video edit trims against the original."""
         with TempMediaFolder() as root:

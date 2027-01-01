@@ -5,7 +5,11 @@ import {
   applyVideoEdit,
   fetchVideoAutoAdjust,
   fetchVideoEditState,
+  measureVideoLoudness,
 } from "@/features/editing/video/api/videoEdit";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
+import type * as audioProxyApi from "@/entities/edit/audioProxy";
+import { prepareAudioProxy } from "@/entities/edit/audioProxy";
 import { useVideoEdit, type UseVideoEditOptions } from "./useVideoEdit";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
@@ -19,14 +23,34 @@ vi.mock("@/features/editing/video/api/videoEdit", () => ({
   videoOriginalUrl: (path: string) => `/api/media?path=${path}&original=1`,
   fetchVideoEditState: vi.fn<typeof fetchVideoEditState>(),
   fetchVideoAutoAdjust: vi.fn<typeof fetchVideoAutoAdjust>(),
+  measureVideoLoudness: vi.fn<typeof measureVideoLoudness>(),
   applyVideoEdit: vi.fn<typeof applyVideoEdit>(),
   cancelVideoEdit: vi.fn<typeof cancelVideoEdit>(),
   revertVideoEdit: vi.fn<typeof revertVideoEdit>(),
 }));
 
+const RESTING_AUDIO_SPEC = {
+  fade_in: 0,
+  fade_out: 0,
+  fade_curve: "equal_power" as const,
+  level: "unchanged" as const,
+  pitch: 0,
+  audio_effects: { ...RESTING_EFFECTS },
+};
+
+vi.mock("@/entities/edit/audioProxy", async (importOriginal) => {
+  const actual = await importOriginal<typeof audioProxyApi>();
+  return {
+    ...actual,
+    prepareAudioProxy: vi.fn<typeof prepareAudioProxy>(),
+  };
+});
+
 const fetchStateMock = vi.mocked(fetchVideoEditState);
 const applyMock = vi.mocked(applyVideoEdit);
 const autoMock = vi.mocked(fetchVideoAutoAdjust);
+const loudnessMock = vi.mocked(measureVideoLoudness);
+const proxyMock = vi.mocked(prepareAudioProxy);
 
 const CLIP = `${HOME_PATH}\\clip.mp4`;
 
@@ -105,9 +129,12 @@ beforeEach(() => {
   fetchStateMock.mockReset().mockResolvedValue({
     path: CLIP,
     has_backup: false,
+    has_audio: true,
     spec: null,
   } satisfies VideoEditStateResponse);
   applyMock.mockReset().mockResolvedValue(EDITED);
+  loudnessMock.mockReset().mockResolvedValue({ integrated_lufs: -18 });
+  proxyMock.mockReset().mockResolvedValue(undefined);
 });
 
 beforeEach(() => {
@@ -190,6 +217,7 @@ describe("useVideoEdit", () => {
         speed: 1,
         scale: 1,
         volume: 1,
+        ...RESTING_AUDIO_SPEC,
         transcode: false,
         adjust: { ...RESTING_ADJUST },
       },
@@ -217,6 +245,7 @@ describe("useVideoEdit", () => {
         speed: 1,
         scale: 1,
         volume: 0,
+        ...RESTING_AUDIO_SPEC,
         transcode: false,
         adjust: { ...RESTING_ADJUST },
       },
@@ -247,6 +276,7 @@ describe("useVideoEdit", () => {
         speed: 1,
         scale: 1,
         volume: 1,
+        ...RESTING_AUDIO_SPEC,
         transcode: false,
         adjust: { ...RESTING_ADJUST, warmth: 0.4, hue: 30 },
       },
@@ -295,6 +325,7 @@ describe("useVideoEdit", () => {
         speed: 1,
         scale: 1,
         volume: 1,
+        ...RESTING_AUDIO_SPEC,
         transcode: false,
         adjust: { ...RESTING_ADJUST, shadows: 0.2 },
         effect,
@@ -341,6 +372,7 @@ describe("useVideoEdit", () => {
         speed: 1,
         scale: 1,
         volume: 1,
+        ...RESTING_AUDIO_SPEC,
         transcode: false,
         adjust: { ...RESTING_ADJUST },
       },
@@ -387,6 +419,7 @@ describe("useVideoEdit", () => {
         path: CLIP,
         has_backup: false,
         frame_rate: 25,
+        has_audio: true,
         spec: null,
       } satisfies VideoEditStateResponse);
       const { video, fire } = fakeVideo();
@@ -460,6 +493,34 @@ describe("useVideoEdit", () => {
       act(() => result.current.selectAspect("1:1"));
       expect(result.current.outputWidth).toBe(1024);
       expect(result.current.outputHeight).toBe(1024);
+    });
+
+    it("tracks hasAudio, clamps fades on trim, and prepares loudness and audio proxies", async () => {
+      const { result } = await renderOnGrid();
+
+      expect(result.current.hasAudio).toBe(true);
+
+      act(() => {
+        result.current.setFadeIn(3);
+        result.current.setFadeOut(3);
+      });
+      act(() => result.current.setTrimEnd(4));
+      expect(result.current.draft.fadeIn).toBe(3);
+      expect(result.current.draft.fadeOut).toBeCloseTo(1, 5);
+
+      act(() => {
+        result.current.setLevel("normalize");
+        result.current.setPitch(2);
+      });
+
+      await waitFor(() => expect(loudnessMock).toHaveBeenCalled(), { timeout: 2000 });
+      await waitFor(() => expect(proxyMock).toHaveBeenCalled(), { timeout: 2000 });
+      expect(proxyMock.mock.calls[0][0]).toMatchObject({
+        path: CLIP,
+        pitch: 2,
+        noiseReduction: 0,
+        original: true,
+      });
     });
 
     it("makes the frame on screen the first one kept when the in point is set", async () => {

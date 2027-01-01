@@ -1,3 +1,10 @@
+import { AUDIO_PITCH_MAX_SEMITONES } from "@/shared/constants";
+import {
+  RESTING_EFFECTS,
+  effectsEqual,
+  fittedFades,
+  isEffectsIdentity,
+} from "@/entities/edit/audioEffects";
 import { IDENTITY_CROP, isIdentityCrop, type CropRect, type Size } from "@/shared/geometry/crop";
 import { snapToFrame } from "@/shared/geometry/frameGrid";
 import {
@@ -28,12 +35,15 @@ import { wholePercent } from "@/entities/edit/sliderUnits";
 import { formatDurationPrecise } from "@/shared/lib/format";
 import type { ValueUnit } from "@/shared/lib/numberText";
 import type {
+  AudioEffects,
+  AudioLevel,
   AutoAdjust,
   ColorAdjust,
   SizeFit,
   StyleEffect,
   VideoEditSpec,
   VideoFrameRate,
+  VideoProjectFadeCurve,
 } from "@/shared/types";
 
 /** Output lengths in seconds, the clip lengths video trainers commonly take. */
@@ -70,6 +80,12 @@ export interface VideoEditDraft {
   /** The saved file's frame rate; null keeps the source's. Applied on save, not in preview. */
   frameRate: VideoFrameRate | null;
   volume: number;
+  fadeIn: number;
+  fadeOut: number;
+  fadeCurve: VideoProjectFadeCurve;
+  level: AudioLevel;
+  pitch: number;
+  audioEffects: AudioEffects;
   adjust: ColorAdjust;
   effect: StyleEffect | null;
   /** The wand's last reading, so its dial can rescale it; never rendered. */
@@ -118,6 +134,12 @@ export function emptyDraft(duration: number): VideoEditDraft {
     fit: null,
     frameRate: null,
     volume: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    fadeCurve: "equal_power",
+    level: "unchanged",
+    pitch: 0,
+    audioEffects: { ...RESTING_EFFECTS },
     adjust: { ...RESTING_ADJUST },
     autoAdjust: null,
     effect: null,
@@ -134,7 +156,7 @@ export function draftForDuration(
   const trimEnd =
     draft.trimEnd >= previous - TRIM_END_EPSILON ? duration : Math.min(draft.trimEnd, duration);
   if (trimEnd === draft.trimEnd) return draft;
-  return { ...draft, trimStart: Math.min(draft.trimStart, trimEnd), trimEnd };
+  return fittedFades({ ...draft, trimStart: Math.min(draft.trimStart, trimEnd), trimEnd });
 }
 
 export function isIdentityEdit(draft: VideoEditDraft, duration: number): boolean {
@@ -148,6 +170,11 @@ export function isIdentityEdit(draft: VideoEditDraft, duration: number): boolean
     draft.fit === null &&
     draft.frameRate === null &&
     Math.abs(draft.volume - 1) < IDENTITY_EPSILON &&
+    draft.fadeIn < IDENTITY_EPSILON &&
+    draft.fadeOut < IDENTITY_EPSILON &&
+    draft.level === "unchanged" &&
+    draft.pitch === 0 &&
+    isEffectsIdentity(draft.audioEffects) &&
     isAdjustIdentity(draft.adjust, draft.effect) &&
     !draft.transcode
   );
@@ -299,6 +326,12 @@ export function toVideoEditSpec(draft: VideoEditDraft, duration: number): VideoE
     fit: draft.fit,
     frame_rate: draft.frameRate,
     volume: draft.volume,
+    fade_in: draft.fadeIn,
+    fade_out: draft.fadeOut,
+    fade_curve: draft.fadeCurve,
+    level: draft.level,
+    pitch: draft.pitch,
+    audio_effects: { ...draft.audioEffects },
     adjust: clampAdjust(draft.adjust),
     auto_adjust: draft.autoAdjust,
     effect: draft.effect,
@@ -310,7 +343,7 @@ export function draftFromSpec(spec: VideoEditSpec | null, duration: number): Vid
   const draft = emptyDraft(duration);
   if (!spec) return draft;
 
-  return {
+  return fittedFades({
     trimStart: Math.min(spec.trim_start, draft.trimEnd),
     trimEnd: spec.trim_end == null ? draft.trimEnd : Math.min(spec.trim_end, draft.trimEnd),
     masks: maskDraftsFromSpec(spec.masks),
@@ -320,11 +353,20 @@ export function draftFromSpec(spec: VideoEditSpec | null, duration: number): Vid
     fit: spec.fit ?? null,
     frameRate: spec.frame_rate ?? null,
     volume: spec.volume,
+    fadeIn: spec.fade_in ?? 0,
+    fadeOut: spec.fade_out ?? 0,
+    fadeCurve: spec.fade_curve ?? "equal_power",
+    level: spec.level ?? "unchanged",
+    pitch: Math.max(
+      -AUDIO_PITCH_MAX_SEMITONES,
+      Math.min(AUDIO_PITCH_MAX_SEMITONES, spec.pitch ?? 0),
+    ),
+    audioEffects: spec.audio_effects ? { ...spec.audio_effects } : { ...RESTING_EFFECTS },
     adjust: { ...spec.adjust },
     autoAdjust: spec.auto_adjust ?? null,
     effect: spec.effect ?? null,
     transcode: spec.transcode,
-  };
+  });
 }
 
 /** Compared as specs, not drafts: toVideoEditSpec normalizes trim-to-end and full crops. */
@@ -341,11 +383,42 @@ export function specsEqual(a: VideoEditSpec, b: VideoEditSpec): boolean {
     sizeFitsEqual(a.fit, b.fit) &&
     (a.frame_rate ?? null) === (b.frame_rate ?? null) &&
     sameNumber(a.volume, b.volume) &&
+    sameNumber(a.fade_in ?? 0, b.fade_in ?? 0) &&
+    sameNumber(a.fade_out ?? 0, b.fade_out ?? 0) &&
+    (a.fade_curve ?? "equal_power") === (b.fade_curve ?? "equal_power") &&
+    (a.level ?? "unchanged") === (b.level ?? "unchanged") &&
+    (a.pitch ?? 0) === (b.pitch ?? 0) &&
+    effectsEqual(a.audio_effects ?? RESTING_EFFECTS, b.audio_effects ?? RESTING_EFFECTS) &&
     effectEqual(a.effect, b.effect) &&
     adjustEqual(a.adjust, b.adjust) &&
     autoAdjustEqual(a.auto_adjust ?? null, b.auto_adjust ?? null) &&
     a.transcode === b.transcode
   );
+}
+
+/** Audio-affecting subset for normalize measurement so visual edits do not re-measure loudness. */
+export function videoLoudnessKey(spec: VideoEditSpec): VideoEditSpec {
+  return {
+    trim_start: spec.trim_start,
+    trim_end: spec.trim_end ?? null,
+    masks: [],
+    crop: null,
+    speed: spec.speed,
+    scale: 1,
+    fit: null,
+    frame_rate: null,
+    volume: spec.volume,
+    fade_in: spec.fade_in,
+    fade_out: spec.fade_out,
+    fade_curve: spec.fade_curve,
+    level: "unchanged",
+    pitch: spec.pitch,
+    audio_effects: { ...spec.audio_effects },
+    adjust: { ...RESTING_ADJUST },
+    effect: null,
+    auto_adjust: null,
+    transcode: false,
+  };
 }
 
 export function formatVolume(volume: number): string {

@@ -391,6 +391,8 @@
               "file": {
                 "created_at": "<created_at>",
                 "duration": null,
+                "frame_rate": null,
+                "has_audio": null,
                 "height": 480,
                 "media_type": "image",
                 "modified_at": "<timestamp>",
@@ -437,6 +439,8 @@
               "file": {
                 "created_at": "<created_at>",
                 "duration": null,
+                "frame_rate": null,
+                "has_audio": null,
                 "height": 240,
                 "media_type": "image",
                 "modified_at": "<timestamp>",
@@ -670,6 +674,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": 1.625,
+            "frame_rate": 24.0,
+            "has_audio": false,
             "height": 478,
             "media_type": "video",
             "modified_at": "<timestamp>",
@@ -718,6 +724,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 480,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -764,6 +772,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 240,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -821,6 +831,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 480,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -869,6 +881,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": 1.625,
+            "frame_rate": 24.0,
+            "has_audio": false,
             "height": 478,
             "media_type": "video",
             "modified_at": "<timestamp>",
@@ -915,6 +929,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 480,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -961,6 +977,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": null,
+            "frame_rate": null,
+            "has_audio": null,
             "height": 480,
             "media_type": "image",
             "modified_at": "<timestamp>",
@@ -1007,6 +1025,8 @@
           "file": {
             "created_at": "<created_at>",
             "duration": 1.48,
+            "frame_rate": null,
+            "has_audio": null,
             "height": null,
             "media_type": "audio",
             "modified_at": "<timestamp>",
@@ -1176,6 +1196,32 @@
     },
     "status": 200
   },
+  "GET /api/media/audio-info (audio)": {
+    "body": {
+      "channels": "mono",
+      "codec": "pcm_s16le",
+      "duration": 1.48,
+      "frame_rate": null,
+      "has_audio": true,
+      "kbps": 384,
+      "path": "<dataset>/test.wav",
+      "sample_rate": 24000
+    },
+    "status": 200
+  },
+  "GET /api/media/audio-info (silent video)": {
+    "body": {
+      "channels": null,
+      "codec": null,
+      "duration": 1.625,
+      "frame_rate": 24.0,
+      "has_audio": false,
+      "kbps": null,
+      "path": "<dataset>/beach_rays.mp4",
+      "sample_rate": null
+    },
+    "status": 200
+  },
   "GET /api/media/audio-proxy": {
     "content_type": "audio/flac",
     "magic": "fLaC",
@@ -1267,6 +1313,7 @@
   "GET /api/media/video-edit": {
     "body": {
       "frame_rate": 24.0,
+      "has_audio": false,
       "has_backup": true,
       "path": "<dataset>/mountains.mp4",
       "spec": {
@@ -1286,6 +1333,14 @@
           "vibrance": 0.25,
           "warmth": 0.0,
           "white_point": 0.0
+        },
+        "audio_effects": {
+          "bass": 0.0,
+          "high_cut": 0.0,
+          "low_cut": 0.0,
+          "mid": 0.0,
+          "noise_reduction": 0.0,
+          "treble": 0.0
         },
         "auto_adjust": {
           "amount": 0.5,
@@ -1326,9 +1381,14 @@
         },
         "crop": null,
         "effect": null,
+        "fade_curve": "equal_power",
+        "fade_in": 0.0,
+        "fade_out": 0.0,
         "fit": null,
         "frame_rate": null,
+        "level": "unchanged",
         "masks": [],
+        "pitch": 0,
         "scale": 1.0,
         "speed": 1.0,
         "transcode": false,
@@ -3188,6 +3248,12 @@
         "warmth": 0.0,
         "white_point": 0.5
       }
+    },
+    "status": 200
+  },
+  "POST /api/media/video-edit/loudness (silent video)": {
+    "body": {
+      "integrated_lufs": null
     },
     "status": 200
   },

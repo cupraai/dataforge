@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
+import { fadeGainAt, fittedFades, formatPitch } from "@/entities/edit/audioEffects";
 import {
   audioDraftFromSpec,
   audioOutputDuration,
   audioSpecsEqual,
   emptyAudioDraft,
-  fadeGainAt,
-  fittedFades,
-  formatPitch,
   isIdentityAudioEdit,
   loudnessKey,
   toAudioEditSpec,

@@ -9,7 +9,7 @@ Crop, color-grade, apply looks, mask regions, run AI generative fill, trim video
 - [Non-destructive editing model](#non-destructive-editing-model)
 - [Quick editor workspace](#quick-editor-workspace)
 - [Image and video tools](#image-and-video-tools)
-  - [Crop and size](#crop-and-size) · [Color and Auto](#color-and-auto) · [Effects and Masks](#effects-and-masks) · [Video Trim, Speed, and Volume](#video-trim-speed-and-volume)
+  - [Crop and size](#crop-and-size) · [Color and Auto](#color-and-auto) · [Effects and Masks](#effects-and-masks) · [Video Trim, Speed, and Audio](#video-trim-speed-and-audio)
 - [Generative fill](#generative-fill)
 - [Audio editor](#audio-editor)
 - [Frame capture and animation conversion](#frame-capture-and-animation-conversion)
@@ -45,7 +45,7 @@ Supported formats per quick editor (see the full [format matrix](../reference/fo
 | Media | Editable formats | Tools |
 | --- | --- | --- |
 | **Images** | `.jpg`, `.jpeg`, `.png`, `.webp` (still), `.bmp` | Crop and size, Color, Effects, Masks, Fill |
-| **Videos** | `.mp4`, `.mov`, `.m4v` playable in the browser | Trim, Crop and size, Color, Effects, Masks, Speed, Volume |
+| **Videos** | `.mp4`, `.mov`, `.m4v` playable in the browser | Trim, Crop and size, Color, Effects, Masks, Speed, Audio |
 | **Audio** | `.wav`, `.mp3`, `.flac`, `.aac`, `.m4a`, `.ogg`, `.opus` | Trim, Fades, Volume, Speed, EQ, Clean |
 
 > [!TIP]
@@ -71,11 +71,11 @@ Combines framing, rotation/flips, and saved output resolution in one tool:
 - **Effects.** Displays live graded thumbnail previews of every built-in look applied to your own picture, with a **Strength** slider blending the look with your color adjustments.
 - **Masks.** Drag directly on the stage to draw a region (or click **Add region**), resize with 8 handles, nudge with arrow keys (`Shift` for larger steps), remove with `Delete` or `Backspace`, and choose **Blur**, **Pixelate**, or **Black** per region.
 
-### Video Trim, Speed, and Volume
+### Video Trim, Speed, and Audio
 
-- **Trim.** Drag waveform/timeline handles, click **Start here** / **End here**, nudge one frame with `←`/`→` (one second with `Shift`), jump with `Home`/`End`, or pick trainer frame-count presets (**Keep this many frames**, such as `49f`, `81f`, `121f`). Also includes **Save frame as JPG** (`C`).
-- **Speed.** Adjust playback speed and optionally set **Frame rate** (`Keep`, `16`, `24`, `25`, or `30` fps).
-- **Volume.** Adjust clip loudness from `0%` to `200%`, or toggle **Mute** to save the clip without an audio stream.
+- **Trim.** Drag handles across the stacked video filmstrip and audio waveform timeline (showing fade ramps and muted state when the clip has sound), click **Start here** / **End here**, nudge one frame with `←`/`→` (one second with `Shift`), jump with `Home`/`End`, or pick trainer frame-count presets (**Keep this many frames**, such as `49f`, `81f`, `121f`). Also includes **Save frame as JPG** (`C`).
+- **Speed.** Adjust playback speed (`0.25×`–`4×`), optionally set **Frame rate** (`Keep`, `16`, `24`, `25`, or `30` fps), and shift audio **Pitch** (`-12` to `+12` semitones, preserving duration) when the clip has an audio track.
+- **Audio.** Shape a video's sound with live Web Audio and server-proxy preview (matching the audio quick editor): toggle **Mute** to save the clip without an audio stream, adjust **Volume** (`0%`–`200%`) and **Level** (**As is**, **Limit peaks** at `-1 dB`, or **Normalize** to `-14 LUFS`), add **Fade in** / **Fade out** with **Equal power** or **Linear** curves, dial the 5-band **Equalizer** (**Low cut**, **High cut**, **Bass**, **Mid**, **Treble**) with a live response curve, and apply **Noise reduction**. Silent videos disable the **Audio** tab and preview mute. Holding **Hold for original** compares both the untouched picture and untouched sound.
 
 ## Generative fill
 

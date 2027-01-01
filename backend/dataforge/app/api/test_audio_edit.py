@@ -145,5 +145,74 @@ class AudioProxyRouteTests(CacheFolderTestCase):
             )
 
 
+class MediaAudioInfoRouteTests(unittest.TestCase):
+    def test_reports_audio_details_for_audio_and_sounding_video_and_fast_paths_silent_mp4(
+        self,
+    ) -> None:
+        from unittest.mock import patch
+
+        from testing_fixtures import write_mp4_video
+
+        executable = ffmpeg_path()
+        assert executable
+
+        with TempMediaFolder() as root:
+            sound = write_wav(root, "voice.wav", seconds=1.2)
+            silent = write_mp4_video(root, "silent.mp4")
+            still = write_image(root, "still.png")
+            sounding = root / "sounding.mp4"
+            subprocess.run(
+                [
+                    executable,
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=64x64:r=24:d=1",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=1",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "128k",
+                    str(sounding),
+                ],
+                check=True,
+                capture_output=True,
+            )
+
+            audio_resp = client.get(url("/api/media/audio-info", sound))
+            self.assertEqual(audio_resp.status_code, 200, audio_resp.text)
+            self.assertTrue(audio_resp.json()["has_audio"])
+            self.assertEqual(audio_resp.json()["sample_rate"], 8000)
+            self.assertEqual(audio_resp.json()["channels"], "mono")
+
+            video_resp = client.get(url("/api/media/audio-info", sounding))
+            self.assertEqual(video_resp.status_code, 200, video_resp.text)
+            self.assertTrue(video_resp.json()["has_audio"])
+            self.assertEqual(video_resp.json()["codec"], "aac")
+            self.assertEqual(video_resp.json()["channels"], "mono")
+            self.assertEqual(video_resp.json()["sample_rate"], 48000)
+
+            with patch(
+                "dataforge.app.api.audio_edits.probe_audio",
+                side_effect=AssertionError("silent mp4 should not invoke ffmpeg"),
+            ):
+                silent_resp = client.get(url("/api/media/audio-info", silent))
+            self.assertEqual(silent_resp.status_code, 200, silent_resp.text)
+            self.assertFalse(silent_resp.json()["has_audio"])
+            self.assertIsNone(silent_resp.json()["codec"])
+
+            self.assertEqual(client.get(url("/api/media/audio-info", still)).status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

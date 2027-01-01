@@ -2,11 +2,10 @@ import { AUDIO_PITCH_MAX_SEMITONES } from "@/shared/constants";
 import {
   RESTING_EFFECTS,
   effectsEqual,
-  fadeCurveLevel,
+  fittedFades,
   isEffectsIdentity,
 } from "@/entities/edit/audioEffects";
 import { IDENTITY_EPSILON, sameNumber } from "@/shared/geometry/editSpec";
-import { readScaled, type ValueUnit } from "@/shared/lib/numberText";
 import type {
   AudioEditSpec,
   AudioEffects,
@@ -15,12 +14,6 @@ import type {
 } from "@/shared/types";
 
 /** The audio edit's draft and its wire form; trimming shares the video edit's rules. */
-
-export const AUDIO_LEVELS: ReadonlyArray<{ value: AudioLevel; label: string; hint: string }> = [
-  { value: "unchanged", label: "As is", hint: "Keeps the level; a boost can clip." },
-  { value: "limit", label: "Limit peaks", hint: "Holds peaks under -1 dB." },
-  { value: "normalize", label: "Normalize", hint: "Brings it to -14 LUFS, then limits peaks." },
-];
 
 /** Trims land on a 10 ms grid: no frames to snap to, and finer is past what a handle can hit. */
 export const AUDIO_TRIM_STEP = 0.01;
@@ -71,15 +64,6 @@ export function isIdentityAudioEdit(draft: AudioEditDraft, duration: number): bo
     draft.pitch === 0 &&
     isEffectsIdentity(draft.effects)
   );
-}
-
-/** Fades fit the output; a trim or retime that shortens it shortens them, out side first. */
-export function fittedFades(draft: AudioEditDraft): AudioEditDraft {
-  const length = audioOutputDuration(draft);
-  const fadeIn = Math.min(draft.fadeIn, length);
-  const fadeOut = Math.min(draft.fadeOut, length - fadeIn);
-  if (fadeIn === draft.fadeIn && fadeOut === draft.fadeOut) return draft;
-  return { ...draft, fadeIn, fadeOut };
 }
 
 export function toAudioEditSpec(draft: AudioEditDraft, duration: number): AudioEditSpec {
@@ -137,27 +121,3 @@ export function audioSpecsEqual(a: AudioEditSpec, b: AudioEditSpec): boolean {
 export function loudnessKey(spec: AudioEditSpec): AudioEditSpec {
   return { ...spec, level: "unchanged" };
 }
-
-/** What the fades leave of the gain at source second `time`, as afade draws them. */
-export function fadeGainAt(draft: AudioEditDraft, time: number): number {
-  const into = (time - draft.trimStart) / draft.speed;
-  const left = audioOutputDuration(draft) - into;
-  let level = 1;
-  if (draft.fadeIn > IDENTITY_EPSILON) {
-    level = Math.min(level, fadeCurveLevel(draft.fadeCurve, into / draft.fadeIn));
-  }
-  if (draft.fadeOut > IDENTITY_EPSILON) {
-    level = Math.min(level, fadeCurveLevel(draft.fadeCurve, left / draft.fadeOut));
-  }
-  return level;
-}
-
-export function formatPitch(semitones: number): string {
-  if (semitones === 0) return "0";
-  return semitones > 0 ? `+${semitones}` : `−${-semitones}`;
-}
-
-export const semitones: ValueUnit = {
-  format: (value) => `${formatPitch(value)} st`,
-  parse: readScaled(1),
-};

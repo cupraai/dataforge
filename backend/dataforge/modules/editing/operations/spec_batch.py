@@ -8,6 +8,7 @@ from pathlib import Path
 from dataforge.assets.changes import Changes
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.edit_state import sweep_edit_temp_files
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.video import SourceProbe
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
@@ -56,13 +57,20 @@ def save_video_spec(
     should_cancel: ShouldCancel | None,
     probe: SourceProbe | None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> None:
     """An identity spec restores the original, so the file no longer reads as edited."""
     if is_identity_spec(spec):
         revert_video_edit(media, changes=changes)
     else:
         apply_video_edit(
-            media, spec, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe, changes=changes
+            media,
+            spec,
+            ffmpeg=ffmpeg,
+            should_cancel=should_cancel,
+            probe=probe,
+            changes=changes,
+            media_cache=media_cache,
         )
 
 

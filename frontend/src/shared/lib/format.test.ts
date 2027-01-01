@@ -7,6 +7,7 @@ import {
   formatCount,
   formatDayLabel,
   formatDurationSeconds,
+  formatFrameRate,
   formatModifiedAt,
   formatRelativeTime,
 } from "./format";
@@ -117,6 +118,18 @@ describe("formatDurationSeconds", () => {
     expect(formatDurationSeconds(59.96)).toBe("1:00");
     expect(formatDurationSeconds(75)).toBe("1:15");
     expect(formatDurationSeconds(605)).toBe("10:05");
+  });
+});
+
+describe("formatFrameRate", () => {
+  it("formats whole and fractional frame rates and omits invalid values", () => {
+    expect(formatFrameRate(24)).toBe("24 fps");
+    expect(formatFrameRate(29.97003)).toBe("29.97 fps");
+    expect(formatFrameRate(23.97602)).toBe("23.98 fps");
+    expect(formatFrameRate(60)).toBe("60 fps");
+    expect(formatFrameRate(0)).toBe("");
+    expect(formatFrameRate(null)).toBe("");
+    expect(formatFrameRate(undefined)).toBe("");
   });
 
   it("adds hours for long recordings", () => {

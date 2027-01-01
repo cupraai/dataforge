@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import ValidationError
 
 from dataforge.app.api.project_errors import project_open_errors, project_write_errors
-from dataforge.app.api.resolve import resolve_folder, resolve_media_file
+from dataforge.app.api.resolve import resolve_folder, resolve_media_file, resolve_sounding_file
 from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.edit_state import original_path_for
@@ -470,9 +470,7 @@ def video_project_waveform(
     v: str | None = Query(None, description="Client cache-busting token"),
 ) -> Response:
     """One stretch of a file's sound, one lane per channel or all in one."""
-    media = _editor_source(path)
-    if source_kind_for(media) == "image":
-        raise HTTPException(status_code=400, detail="An image has no sound")
+    media = resolve_sounding_file(path)
     drawn = original_path_for(media) if original else media
     return _timeline_picture(
         lambda executable: waveform(

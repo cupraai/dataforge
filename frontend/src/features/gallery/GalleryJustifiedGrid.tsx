@@ -12,7 +12,7 @@ import {
   useSelectionMode,
   useSelectionStore,
 } from "@/entities/asset/selectionStore";
-import { useInspectedPath, useIsPathInspected } from "@/entities/navigation/viewerStore";
+import { useIsPathInspected } from "@/entities/navigation/viewerStore";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
@@ -72,7 +72,6 @@ export function GalleryJustifiedGrid({
     },
     [itemsRef, selectRange],
   );
-  const inspectedPath = useInspectedPath();
   const listRef = useRef<HTMLDivElement>(null);
   const { width } = useGalleryColumns(listRef, "small", pictureSize);
   const { scrollElement, scrollMargin } = useGalleryScrollMargin(listRef, [
@@ -94,7 +93,7 @@ export function GalleryJustifiedGrid({
   );
   useInspectedCardAnchor(
     scrollElement,
-    inspectedPath,
+    undefined,
     `${width}:${pictureSize}`,
     (path) => {
       const cell = packed.positions[indexByPath.get(path) ?? -1];

@@ -21,6 +21,7 @@ export interface TrimFramesSource {
 }
 
 const FRAMES_HEIGHT = 50;
+const STACKED_FRAMES_HEIGHT = 36;
 const MIN_FRAMES = 4;
 const MAX_FRAMES = 16;
 
@@ -29,18 +30,20 @@ function TrimFrames({
   source,
   duration,
   trackRef,
+  height = FRAMES_HEIGHT,
 }: {
   source: TrimFramesSource;
   duration: number;
   trackRef: RefObject<HTMLDivElement | null>;
+  height?: number;
 }) {
   const width = useElementWidth(trackRef);
   if (width === 0) return null;
-  const fitting = Math.round(width / (FRAMES_HEIGHT * source.aspect));
+  const fitting = Math.round(width / (height * source.aspect));
   const count = Math.min(MAX_FRAMES, Math.max(MIN_FRAMES, fitting));
   return (
     <img
-      src={filmstripUrl(source.path, 0, duration, count, FRAMES_HEIGHT, source.version, true)}
+      src={filmstripUrl(source.path, 0, duration, count, height, source.version, true)}
       alt=""
       draggable={false}
       className="video-edit-timeline__frames"
@@ -76,6 +79,8 @@ interface VideoEditTimelineProps {
   /** Output seconds, drawn as ramps at the ends of the kept band. */
   fadeIn?: number;
   fadeOut?: number;
+  /** Dims the audio waveform lane when the clip is muted in the edit. */
+  audioMuted?: boolean;
   /** Omits play/mute buttons when the surrounding editor bar hosts playback controls. */
   hideControls?: boolean;
   /** Visual variant inside the new editor workspace. */
@@ -103,6 +108,7 @@ export function VideoEditTimeline({
   frames,
   fadeIn = 0,
   fadeOut = 0,
+  audioMuted = false,
   hideControls = false,
   variant = "default",
 }: VideoEditTimelineProps) {
@@ -181,12 +187,14 @@ export function VideoEditTimeline({
   );
 
   const percent = (seconds: number) => trackPercent(seconds, span);
+  const stackedAv = Boolean(frames && waveformUrl);
 
   return (
     <div
       className={classNames(
         "video-edit-timeline",
-        waveformUrl && "video-edit-timeline--sound",
+        waveformUrl && !frames && "video-edit-timeline--sound",
+        stackedAv && "video-edit-timeline--av",
         variant === "bar" && "video-edit-timeline--bar",
         variant === "stage-audio" && "video-edit-timeline--stage-audio",
       )}
@@ -229,13 +237,48 @@ export function VideoEditTimeline({
         role="group"
         aria-label="Trim range"
       >
-        {waveformUrl && (
-          <AudioWaveform src={waveformUrl} className="video-edit-timeline__waveform" />
-        )}
-        {frames && ready && <TrimFrames source={frames} duration={duration} trackRef={trackRef} />}
-        {fadeIn > 0 && <div className="video-edit-timeline__fade video-edit-timeline__fade--in" />}
-        {fadeOut > 0 && (
-          <div className="video-edit-timeline__fade video-edit-timeline__fade--out" />
+        {stackedAv && frames && waveformUrl ? (
+          <>
+            <div className="video-edit-timeline__film-lane">
+              {ready && (
+                <TrimFrames
+                  source={frames}
+                  duration={duration}
+                  trackRef={trackRef}
+                  height={STACKED_FRAMES_HEIGHT}
+                />
+              )}
+            </div>
+            <div
+              className={classNames(
+                "video-edit-timeline__audio-lane",
+                audioMuted && "video-edit-timeline__audio-lane--muted",
+              )}
+            >
+              <AudioWaveform src={waveformUrl} className="video-edit-timeline__waveform" />
+              {!audioMuted && fadeIn > 0 && (
+                <div className="video-edit-timeline__fade video-edit-timeline__fade--in" />
+              )}
+              {!audioMuted && fadeOut > 0 && (
+                <div className="video-edit-timeline__fade video-edit-timeline__fade--out" />
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {waveformUrl && (
+              <AudioWaveform src={waveformUrl} className="video-edit-timeline__waveform" />
+            )}
+            {frames && ready && (
+              <TrimFrames source={frames} duration={duration} trackRef={trackRef} />
+            )}
+            {fadeIn > 0 && (
+              <div className="video-edit-timeline__fade video-edit-timeline__fade--in" />
+            )}
+            {fadeOut > 0 && (
+              <div className="video-edit-timeline__fade video-edit-timeline__fade--out" />
+            )}
+          </>
         )}
         <div className="video-edit-timeline__dropped video-edit-timeline__dropped--head" />
         <div className="video-edit-timeline__dropped video-edit-timeline__dropped--tail" />

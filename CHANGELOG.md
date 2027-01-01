@@ -10,6 +10,7 @@ version heading when a minor or major version is cut.
 
 ### Added
 
+- Videos can now have their audio track inspected and edited directly in the gallery without opening the multi-track video editor: the docked **Inspector** and **Focus** view display a playhead-synced interactive audio waveform scrubber under videos with sound and report **Frame rate** and audio stream details (codec, channels, sample rate, bitrate, or **None**) in **Details**, while the video quick editor stacks an audio waveform lane with fade ramps and muted state beneath the trim filmstrip and expands **Volume** into a full **Audio** tool (**Mute**, **Volume**, **Level** peak limiting / `-14 LUFS` normalization, **Fade in** / **Fade out** curves, 5-band **Equalizer** with a live response curve, and **Noise reduction**, plus **Pitch** under **Speed**) with live preview and **Hold for original** comparison.
 - Studio's **Paste a story** dialog (replacing **Paste a list** / **Paste prompts...**) can now import a pasted or opened Markdown file (`.md` / `.txt`, also via drag-and-drop) with chapters (`##`), scenes (`###`), and fenced prompt blocks into Studio parts and titled prompts in a single undoable step, with a live storyboard preview and automatic `<Picture N>` / `<Video N>` / `<Audio N>` to `@mention` reference linking while continuing to accept plain paragraph lists.
 
 ### Changed
@@ -31,6 +32,11 @@ version heading when a minor or major version is cut.
 ### Removed
 
 - Removed the **Preserve thinking** switch from **Auto-caption**, **Verify captions**, and **Edit captions**; all vision jobs send single-turn prompts, so the toggle had no effect (existing saved workflows continue to work).
+
+### Fixed
+
+- Fixed videos occasionally showing a false **Not loading** warning after 15 seconds while playing normally (when metadata loaded before the stall timer effect ran or after a slow load recovered).
+- Eliminated noticeable input lag when clicking gallery items or paging with **Previous** / **Next** by keeping viewer selection out of the folder-wide gallery session and avoiding redundant grid re-renders and caption-vocabulary rebuilds.
 
 ### Fixed
 

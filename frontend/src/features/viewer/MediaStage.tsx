@@ -17,7 +17,10 @@ export interface MediaStageVideoProps {
   controls?: boolean;
   loop?: boolean;
   /** Extra props spread onto the `<video>` element (e.g. playback-problem handlers). */
-  mediaProps?: Pick<VideoHTMLAttributes<HTMLVideoElement>, "onError" | "onPlaying">;
+  mediaProps?: Pick<
+    VideoHTMLAttributes<HTMLVideoElement>,
+    "onError" | "onLoadedData" | "onCanPlay" | "onPlaying"
+  >;
   usePlaybackCheck?: boolean;
   onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>;
   onVolumeChange?: ReactEventHandler<HTMLVideoElement>;

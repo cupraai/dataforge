@@ -179,7 +179,15 @@ class VideoDurationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             video = write_mp4_video(root, sample_count=54, timescale=10, sample_delta=1)
 
-            self.assertEqual(_info(video, "video").duration, 5.4)
+            info = _info(video, "video")
+            self.assertEqual(info.duration, 5.4)
+            self.assertEqual(info.frame_rate, 10.0)
+
+    def test_reads_ntsc_frame_rate_from_stts(self) -> None:
+        with TempMediaFolder() as root:
+            video = write_mp4_video(root, sample_count=120, timescale=30_000, sample_delta=1_001)
+
+            self.assertAlmostEqual(_info(video, "video").frame_rate or 0, 30_000 / 1_001, places=5)
 
 
 class AudioTrackTests(unittest.TestCase):

@@ -6,7 +6,7 @@ import {
   AUDIO_EQ_MID_Q,
   AUDIO_EQ_TREBLE_HZ,
 } from "@/shared/constants";
-import type { AudioEffects, VideoProjectFadeCurve } from "@/shared/types";
+import type { AudioEffects, AudioLevel, VideoProjectFadeCurve } from "@/shared/types";
 
 /** Preview sound shaping; the bands mirror backend `eq_filters`; NR comes from a server proxy. */
 
@@ -205,6 +205,54 @@ export function formatDecibels(value: number): string {
 export function formatHertz(value: number): string {
   if (!value) return "Off";
   return value >= 1000 ? `${Math.round(value / 100) / 10} kHz` : `${Math.round(value)} Hz`;
+}
+
+/** Level options shared by the audio and video quick editors. */
+export const AUDIO_LEVELS: ReadonlyArray<{ value: AudioLevel; label: string; hint: string }> = [
+  { value: "unchanged", label: "As is", hint: "Keeps the level; a boost can clip." },
+  { value: "limit", label: "Limit peaks", hint: "Holds peaks under -1 dB." },
+  { value: "normalize", label: "Normalize", hint: "Brings it to -14 LUFS, then limits peaks." },
+];
+
+export interface FadeRangeDraft {
+  trimStart: number;
+  trimEnd: number;
+  speed: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export interface FadeEnvelopeDraft extends FadeRangeDraft {
+  fadeCurve: VideoProjectFadeCurve;
+}
+
+/** Fades fit the output; a trim or retime that shortens it shortens them, out side first. */
+export function fittedFades<T extends FadeRangeDraft>(draft: T): T {
+  const length = Math.max(0, draft.trimEnd - draft.trimStart) / draft.speed;
+  const fadeIn = Math.min(draft.fadeIn, length);
+  const fadeOut = Math.min(draft.fadeOut, length - fadeIn);
+  if (fadeIn === draft.fadeIn && fadeOut === draft.fadeOut) return draft;
+  return { ...draft, fadeIn, fadeOut };
+}
+
+/** What the fades leave of the gain at source second `time`, as afade draws them. */
+export function fadeGainAt(draft: FadeEnvelopeDraft, time: number): number {
+  const into = (time - draft.trimStart) / draft.speed;
+  const length = Math.max(0, draft.trimEnd - draft.trimStart) / draft.speed;
+  const left = length - into;
+  let level = 1;
+  if (draft.fadeIn > EPSILON) {
+    level = Math.min(level, fadeCurveLevel(draft.fadeCurve, into / draft.fadeIn));
+  }
+  if (draft.fadeOut > EPSILON) {
+    level = Math.min(level, fadeCurveLevel(draft.fadeCurve, left / draft.fadeOut));
+  }
+  return level;
+}
+
+export function formatPitch(semitones: number): string {
+  if (semitones === 0) return "0";
+  return semitones > 0 ? `+${semitones}` : `\u2212${-semitones}`;
 }
 
 export function formatHighCut(value: number): string {

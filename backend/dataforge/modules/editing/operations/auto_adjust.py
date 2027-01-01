@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import original_path_for
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.video import probe_source
 from dataforge.engine.operation import (
     FolderFile,
@@ -112,6 +113,7 @@ def auto_adjust_video(
     should_cancel: ShouldCancel | None = None,
     pool: ComputeExecutor | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> None:
     spec = read_edit_spec(media) or VideoEditSpec()
     probe = None
@@ -138,6 +140,7 @@ def auto_adjust_video(
         should_cancel=should_cancel,
         probe=probe,
         changes=changes,
+        media_cache=media_cache,
     )
 
 
@@ -150,6 +153,7 @@ def auto_adjust_file(
     should_cancel: ShouldCancel | None = None,
     pool: ComputeExecutor | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> str:
     """Returns ``image`` or ``video``."""
     if media.suffix.lower() in VIDEO_EDIT_EXTENSIONS:
@@ -161,6 +165,7 @@ def auto_adjust_file(
             should_cancel=should_cancel,
             pool=pool,
             changes=changes,
+            media_cache=media_cache,
         )
         return "video"
 
@@ -179,6 +184,7 @@ def run_auto_adjust_job(
     reset_adjustments: bool = False,
     pool: ComputeExecutor | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> dict[str, object]:
     media_files = edit_job_files(folder, selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
@@ -193,6 +199,7 @@ def run_auto_adjust_job(
             should_cancel=should_cancel,
             pool=pool,
             changes=changes,
+            media_cache=media_cache,
         ),
         unchanged=AlreadyAdjustedError,
         skipped=(NothingToAnalyseError, AnimatedImageError),
@@ -273,6 +280,7 @@ def _run_auto_adjust(
         reset_adjustments=settings.reset_adjustments,
         pool=ctx.compute,
         changes=ctx.changes,
+        media_cache=ctx.media_cache,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

@@ -3,6 +3,7 @@ import { applyVideoEdit, cancelVideoEdit, transcodeVideo } from "./videoEdit";
 import { postJson, requestJson } from "@/shared/api/http";
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import type { VideoEditSpec } from "@/shared/types";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 vi.mock("@/shared/api/http", () => ({
@@ -23,6 +24,12 @@ const SPEC: VideoEditSpec = {
   speed: 2,
   scale: 0.5,
   volume: 1,
+  fade_in: 0,
+  fade_out: 0,
+  fade_curve: "equal_power",
+  level: "unchanged",
+  pitch: 0,
+  audio_effects: { ...RESTING_EFFECTS },
   transcode: false,
   adjust: { ...RESTING_ADJUST },
 };

@@ -508,6 +508,24 @@ class SnapshotMetadataTests(unittest.TestCase):
             model = FolderResponse.model_validate_json(encoded)
             self.assertEqual(json.loads(encoded), model.model_dump())
 
+    def test_video_items_expose_has_audio_and_frame_rate_from_mp4_headers(self) -> None:
+        from testing_fixtures import write_mp4_video
+
+        service = _new_service()
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            write_mp4_video(root, "silent.mp4", sample_count=48, timescale=24, sample_delta=1)
+            write_mp4_video(root, "sounding.mp4", audio=True)
+
+            snap = service.refresh(root)
+            assert snap is not None
+            self.assertIsNone(snap.entries["photo.png"].item["file"]["has_audio"])
+            self.assertIsNone(snap.entries["photo.png"].item["file"]["frame_rate"])
+            self.assertIs(snap.entries["silent.mp4"].item["file"]["has_audio"], False)
+            self.assertEqual(snap.entries["silent.mp4"].item["file"]["frame_rate"], 24.0)
+            self.assertIs(snap.entries["sounding.mp4"].item["file"]["has_audio"], True)
+            self.assertEqual(snap.entries["sounding.mp4"].item["file"]["frame_rate"], 30.0)
+
 
 if __name__ == "__main__":
     unittest.main()

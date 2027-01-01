@@ -76,6 +76,10 @@ class GalleryItemFile(_FiniteModel):
     height: int | None = None
     #: Empty for stills, GIFs, non-MP4-family containers, and audio mutagen cannot read.
     duration: float | None = None
+    #: Average video frame rate from fast MP4-family header scan; ``None`` elsewhere.
+    frame_rate: float | None = None
+    #: Present on MP4-family videos from fast header scan; ``None`` for other containers/media.
+    has_audio: bool | None = None
     size: int | None = None
     #: Filesystem creation time; unknown when the filesystem does not expose birthtime.
     created_at: str | None = None

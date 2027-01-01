@@ -1,5 +1,10 @@
 import { AUDIO_HIGH_CUT_MAX_HZ } from "@/shared/constants";
-import { formatDecibels, formatHertz, formatHighCut } from "@/entities/edit/audioEffects";
+import {
+  formatDecibels,
+  formatHertz,
+  formatHighCut,
+  formatPitch,
+} from "@/entities/edit/audioEffects";
 import { formatAdjustValue, type AdjustTool } from "@/entities/edit/colorAdjust";
 import { parseNumber, readScaled, type ValueUnit } from "@/shared/lib/numberText";
 
@@ -35,6 +40,17 @@ export const speed: ValueUnit = {
 
 export const seconds: ValueUnit = {
   format: (value) => `${value.toFixed(2)} s`,
+  parse: readScaled(1),
+};
+
+/** Fades move in tenths, so a second decimal would always be zero. */
+export const fadeSeconds: ValueUnit = {
+  format: (value) => `${value.toFixed(1)} s`,
+  parse: seconds.parse,
+};
+
+export const semitones: ValueUnit = {
+  format: (value) => `${formatPitch(value)} st`,
   parse: readScaled(1),
 };
 

@@ -3,6 +3,7 @@ import { mediaUrl } from "@/entities/asset/api/media";
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import { emptyDraft, toVideoEditSpec } from "@/features/editing/video/videoEdit";
 import type {
+  AudioLoudnessResponse,
   AutoAdjustResponse,
   VideoEditResponse,
   VideoEditSpec,
@@ -43,6 +44,18 @@ export async function fetchVideoAutoAdjust(
 ): Promise<AutoAdjustResponse> {
   const params = new URLSearchParams({ path: mediaPath });
   return postJson<AutoAdjustResponse>(`/api/media/video-edit/auto?${params}`, spec);
+}
+
+/** Loudness before the level stage, so the preview plays a normalize at the render's gain. */
+export async function measureVideoLoudness(
+  mediaPath: string,
+  spec: VideoEditSpec,
+  signal?: AbortSignal,
+): Promise<AudioLoudnessResponse> {
+  const params = new URLSearchParams({ path: mediaPath });
+  return postJson<AudioLoudnessResponse>(`/api/media/video-edit/loudness?${params}`, spec, {
+    signal,
+  });
 }
 
 export async function cancelVideoEdit(mediaPath: string): Promise<void> {

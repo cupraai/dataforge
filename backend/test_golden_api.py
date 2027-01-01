@@ -1320,6 +1320,20 @@ class GoldenApiTests(unittest.TestCase):
                 ),
                 norm,
             )
+            results["GET /api/media/audio-info (audio)"] = self._json_entry(
+                get(
+                    "/api/media/audio-info",
+                    _query("/api/media/audio-info", path=dataset / "test.wav"),
+                ),
+                norm,
+            )
+            results["GET /api/media/audio-info (silent video)"] = self._json_entry(
+                get(
+                    "/api/media/audio-info",
+                    _query("/api/media/audio-info", path=dataset / "beach_rays.mp4"),
+                ),
+                norm,
+            )
             proxy_resp = get(
                 "/api/media/audio-proxy",
                 _query("/api/media/audio-proxy", path=dataset / "test.wav", pitch=2),
@@ -1722,6 +1736,13 @@ class GoldenApiTests(unittest.TestCase):
                 "status": loudness_resp.status_code,
                 "body": {"integrated_lufs": round(float(loudness_body["integrated_lufs"]), 1)},
             }
+            results["POST /api/media/video-edit/loudness (silent video)"] = self._json_entry(
+                client.post(
+                    _query("/api/media/video-edit/loudness", path=dataset / "beach_rays.mp4"),
+                    json={},
+                ),
+                norm,
+            )
             results["POST /api/video-projects/auto-adjust"] = self._json_entry(
                 client.post(
                     "/api/video-projects/auto-adjust",

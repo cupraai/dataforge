@@ -47,6 +47,17 @@ describe("useGalleryItemDialog", () => {
     expect(result.current.selectedPath).toBe(images[2].file.path);
   });
 
+  it("keeps dialogItems stable when opening another item from the same listing", () => {
+    const { result } = renderDialog();
+
+    act(() => result.current.openGalleryItem(images[0].file.path));
+    const firstItems = result.current.dialogItems;
+
+    act(() => result.current.openGalleryItem(images[2].file.path));
+    expect(result.current.selectedPath).toBe(images[2].file.path);
+    expect(result.current.dialogItems).toBe(firstItems);
+  });
+
   it("hands the slot to whichever item slides into the removed one's index", () => {
     const { result } = renderDialog();
 

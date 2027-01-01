@@ -1793,6 +1793,25 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       });
     }
 
+    if (url.pathname === "/api/media/audio-info" && method === "GET") {
+      const path = url.searchParams.get("path") ?? "";
+      const item = Object.values(folderResponses)
+        .flatMap((folderData) => folderData?.items ?? [])
+        .find((entry) => entry.file.path === path);
+      const isAudioFile = /\.(wav|mp3|flac|ogg|m4a|opus|aac)$/i.test(path);
+      const hasAudio = isAudioFile ? true : (item?.file.has_audio ?? false);
+      return jsonResponse({
+        path,
+        has_audio: hasAudio,
+        codec: hasAudio ? (isAudioFile ? "wav" : "aac") : null,
+        channels: hasAudio ? "stereo" : null,
+        sample_rate: hasAudio ? 48000 : null,
+        kbps: hasAudio ? 192 : null,
+        duration: item?.file.duration ?? (hasAudio ? 12 : null),
+        frame_rate: isAudioFile ? null : (item?.file.frame_rate ?? 24),
+      });
+    }
+
     if (url.pathname === "/api/media/open" && method === "POST") {
       const path = url.searchParams.get("path") ?? "";
       const fileName = path.split(/[/\\]/).pop() ?? "";

@@ -11,9 +11,11 @@ from dataforge.app.api._media_helpers import (
 from dataforge.app.api.resolve import resolve_editable_audio, resolve_sounding_file
 from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
+from dataforge.assets.constants import ISOBMFF_EXTENSIONS
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.audio_info import audio_duration
+from dataforge.assets.probe.dimensions import media_info
 from dataforge.modules.editing.audio import (
     AUDIO_EDIT_DIRECT_OPERATION_ID,
     AudioEditDirectRequest,
@@ -30,6 +32,7 @@ from dataforge.modules.editing.wire import (
     AudioEditSpec,
     AudioEditStateResponse,
     AudioLoudnessResponse,
+    MediaAudioInfoResponse,
 )
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.run import FfmpegCancelled
@@ -40,6 +43,43 @@ _RENDER_EDIT_ERRORS: dict[type[Exception], ErrorStatus] = {
     FfmpegCancelled: (409, "The edit was cancelled"),
     ValueError: 400,
 }
+
+
+@router.get("/media/audio-info", response_model=MediaAudioInfoResponse)
+def read_media_audio_info(
+    path: str = Query(..., description="Absolute path to a video or audio file"),
+) -> MediaAudioInfoResponse:
+    """Audio stream summary for the gallery inspector and viewer."""
+    media = resolve_sounding_file(path)
+    if media.suffix.lower() in ISOBMFF_EXTENSIONS:
+        try:
+            stat = media.stat()
+        except OSError:
+            stat = None
+        if stat is not None:
+            info = media_info(media, "video", stat.st_mtime_ns, stat.st_size)
+            if info.has_audio is False:
+                return MediaAudioInfoResponse(
+                    path=str(media),
+                    has_audio=False,
+                    duration=info.duration,
+                    frame_rate=info.frame_rate,
+                )
+
+    executable = ffmpeg_path()
+    if not executable:
+        raise HTTPException(status_code=503, detail=AUDIO_FFMPEG_MISSING_MESSAGE)
+    probe = probe_audio(executable, media)
+    return MediaAudioInfoResponse(
+        path=str(media),
+        has_audio=probe.sample_rate is not None,
+        codec=probe.codec,
+        channels=probe.channels,
+        sample_rate=probe.sample_rate,
+        kbps=probe.kbps,
+        duration=probe.duration,
+        frame_rate=probe.frame_rate,
+    )
 
 
 @router.get("/media/audio-edit", response_model=AudioEditStateResponse)

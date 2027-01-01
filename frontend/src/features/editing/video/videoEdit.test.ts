@@ -23,8 +23,10 @@ import {
   specsEqual,
   toVideoEditSpec,
   trimForLength,
+  videoLoudnessKey,
   type VideoEditDraft,
 } from "./videoEdit";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { newMaskDraft } from "@/entities/edit/mask";
 import type { MaskRegion } from "@/shared/types";
 import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
@@ -246,6 +248,12 @@ describe("wire conversion", () => {
       scale: 0.5,
       frameRate: 24,
       volume: 0.5,
+      fadeIn: 0.5,
+      fadeOut: 0.4,
+      fadeCurve: "linear",
+      level: "normalize",
+      pitch: -3,
+      audioEffects: { ...RESTING_EFFECTS, low_cut: 100, bass: 3, noise_reduction: 0.4 },
       adjust: { ...RESTING_ADJUST, warmth: 0.4, hue: 30, noise_reduction: 0.5 },
       autoAdjust: { amount: 0.5, suggestion: { ...RESTING_ADJUST, warmth: 0.2 } },
       crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
@@ -253,6 +261,34 @@ describe("wire conversion", () => {
     });
 
     expect(draftFromSpec(toVideoEditSpec(original, 12), 12)).toEqual(original);
+  });
+
+  it("treats audio shaping fields as non-identity edits and isolates loudness keys from picture edits", () => {
+    expect(isIdentityEdit(draft({ fadeIn: 0.2 }), 12)).toBe(false);
+    expect(isIdentityEdit(draft({ level: "limit" }), 12)).toBe(false);
+    expect(isIdentityEdit(draft({ pitch: 2 }), 12)).toBe(false);
+    expect(isIdentityEdit(draft({ audioEffects: { ...RESTING_EFFECTS, treble: 2 } }), 12)).toBe(
+      false,
+    );
+
+    const a = toVideoEditSpec(
+      draft({
+        level: "normalize",
+        volume: 1.2,
+        crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+      }),
+      12,
+    );
+    const b = toVideoEditSpec(
+      draft({
+        level: "normalize",
+        volume: 1.2,
+        adjust: { ...RESTING_ADJUST, exposure: 0.5 },
+      }),
+      12,
+    );
+    expect(videoLoudnessKey(a)).toEqual(videoLoudnessKey(b));
+    expect(videoLoudnessKey(a).level).toBe("unchanged");
   });
 
   it("sends every region across with its style and strength", () => {

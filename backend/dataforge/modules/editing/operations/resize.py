@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dataforge.assets.changes import Changes
 from dataforge.assets.edit_state import has_backup, original_path_for
+from dataforge.assets.media_cache import MediaCache
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import probe_source
 from dataforge.assets.stat_cache import cached_by_stat
@@ -174,6 +175,7 @@ def resize_video(
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> None:
     """``None`` leaves the stored rate alone."""
     spec = read_edit_spec(media) or VideoEditSpec()
@@ -199,6 +201,7 @@ def resize_video(
         should_cancel=should_cancel,
         probe=probe,
         changes=changes,
+        media_cache=media_cache,
     )
 
 
@@ -211,6 +214,7 @@ def resize_file(
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> str:
     """Returns ``image`` or ``video``; images ignore ``frame_rate``."""
     if _is_video(media):
@@ -222,6 +226,7 @@ def resize_file(
             ffmpeg=ffmpeg,
             should_cancel=should_cancel,
             changes=changes,
+            media_cache=media_cache,
         )
         return "video"
 
@@ -242,6 +247,7 @@ def run_resize_job(
     reset_size: bool = False,
     frame_rate: VideoFrameRate | None = None,
     changes: Changes,
+    media_cache: MediaCache | None = None,
 ) -> dict[str, object]:
     fit = SizeFit(megapixels=megapixels, multiple=multiple, mode=mode)
     media_files = edit_job_files(folder, selected_paths)
@@ -257,6 +263,7 @@ def run_resize_job(
             ffmpeg=resolved_ffmpeg,
             should_cancel=should_cancel,
             changes=changes,
+            media_cache=media_cache,
         ),
         unchanged=AlreadyResizedError,
         skipped=(TooSmallToResizeError, AnimatedImageError),
@@ -453,6 +460,7 @@ def _run_resize(
         reset_size=settings.reset_size,
         frame_rate=settings.frame_rate,
         changes=ctx.changes,
+        media_cache=ctx.media_cache,
     )
     raw_total = raw.get("total")
     raw_processed = raw.get("processed")

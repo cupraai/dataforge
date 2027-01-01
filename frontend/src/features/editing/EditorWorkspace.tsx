@@ -24,6 +24,10 @@ export interface EditorRailTool<T extends string> {
   /** Full tool name shown in the right panel header and rail tooltip. */
   title: string;
   icon: AppIcon;
+  /** Disables the tool tab and ignores its number shortcut. */
+  disabled?: boolean;
+  /** Tooltip text shown while the tool is disabled. */
+  disabledTitle?: string;
 }
 
 export interface EditorChangeChip<T extends string> {
@@ -119,7 +123,8 @@ export function EditorWorkspace<T extends string>({
   const railRef = useRef<HTMLDivElement>(null);
   const compact = stage === undefined;
   const toolIds = tools.map((entry) => entry.id);
-  const tabs = useTabList(toolIds, activeTool, onSelectTool, "vertical");
+  const isToolDisabled = (id: T) => Boolean(tools.find((entry) => entry.id === id)?.disabled);
+  const tabs = useTabList(toolIds, activeTool, onSelectTool, "vertical", isToolDisabled);
   const activeMeta = tools.find((entry) => entry.id === activeTool) ?? tools[0];
 
   // Number keys 1..7 jump straight to the matching rail tool when not typing.
@@ -132,8 +137,10 @@ export function EditorWorkspace<T extends string>({
       const digit = Number(event.key);
       if (!Number.isInteger(digit) || digit < 1 || digit > tools.length) return;
       if (reservedDigits?.has(digit)) return;
+      const target = tools[digit - 1];
+      if (target.disabled) return;
       event.preventDefault();
-      onSelectTool(tools[digit - 1].id);
+      onSelectTool(target.id);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -201,23 +208,28 @@ export function EditorWorkspace<T extends string>({
       <nav ref={railRef} className="editor__rail" aria-label="Edit tools" {...tabs.tabListProps}>
         {tools.map((tool, index) => {
           const changed = modified[tool.id];
+          const toolDisabled = Boolean(tool.disabled);
           const tabLabel = changed ? `${tool.railLabel}, changed` : tool.railLabel;
           return (
             <Tooltip
               key={tool.id}
-              content={tool.title}
-              shortcut={{
-                label: tool.title,
-                group: "editors",
-                chords: [{ key: String(index + 1) }],
-              }}
+              content={toolDisabled && tool.disabledTitle ? tool.disabledTitle : tool.title}
+              shortcut={
+                toolDisabled
+                  ? undefined
+                  : {
+                      label: tool.title,
+                      group: "editors",
+                      chords: [{ key: String(index + 1) }],
+                    }
+              }
               placement="left"
             >
               <button
                 {...tabs.tabProps(tool.id)}
                 className={classNames("editor__rail-btn", changed && "editor__rail-btn--changed")}
                 aria-label={tabLabel}
-                disabled={locked}
+                disabled={locked || toolDisabled}
               >
                 <Icon icon={tool.icon} className="editor__rail-icon" />
                 <span className="editor__rail-label">{tool.railLabel}</span>

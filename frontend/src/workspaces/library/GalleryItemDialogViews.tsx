@@ -1,6 +1,7 @@
 import type { ComponentProps, RefObject } from "react";
 import { isCandidateItem } from "@/entities/asset/model/candidateReview";
 import { isDuplicateItem } from "@/entities/asset/model/duplicates";
+import type { MediaAudioInfoState } from "@/entities/asset/model/useMediaAudioInfo";
 import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import type { useGalleryItemCaption } from "@/features/captions/useGalleryItemCaption";
@@ -32,6 +33,9 @@ interface GalleryItemDialogContentProps {
   inline: boolean;
   isFocusView: boolean;
   itemIsModel: boolean;
+  audioInfo: MediaAudioInfoState;
+  videoDuration: number | undefined;
+  onRecordVideoDuration: (duration: number, path: string) => void;
   modelArchitecture: string | null;
   resolution: MediaResolution | undefined;
   starred: boolean;
@@ -160,6 +164,7 @@ export function GalleryItemDialogContent(args: GalleryItemDialogContentProps) {
       convertingToPlayable={fileActions.converting}
       onConvertToPlayable={() => void fileActions.convertToPlayable()}
       onRecordResolution={args.onRecordResolution}
+      onRecordVideoDuration={args.onRecordVideoDuration}
       onVideoCaptureMetadata={media.videoCapture.handleLoadedMetadata}
       videoEdit={media.videoEdit}
       videoPicture={media.videoPicture}
@@ -182,6 +187,8 @@ export function GalleryItemDialogContent(args: GalleryItemDialogContentProps) {
       itemCount={itemCount}
       inline={args.inline}
       itemIsModel={args.itemIsModel}
+      audioInfo={args.audioInfo}
+      videoDuration={args.videoDuration}
       itemIsAnimated={media.itemIsAnimated}
       modelArchitecture={args.modelArchitecture}
       resolution={args.resolution}
@@ -196,6 +203,7 @@ export function GalleryItemDialogContent(args: GalleryItemDialogContentProps) {
       convertingToPlayable={fileActions.converting}
       onConvertToPlayable={() => void fileActions.convertToPlayable()}
       onRecordResolution={args.onRecordResolution}
+      onRecordVideoDuration={args.onRecordVideoDuration}
       onFocusViewChange={args.onFocusViewChange}
       captionBoxes={boxes.captionBoxes}
       activeBox={boxes.activeBox}
@@ -268,6 +276,7 @@ export function GalleryItemDialogContent(args: GalleryItemDialogContentProps) {
       imageEdit={media.imageEdit}
       audioRef={media.audioRef}
       audioStageWaveform={media.audioStageWaveform}
+      videoStageWaveform={media.videoStageWaveform}
       imageSampleSrc={media.imageSampleSrc}
       comparingOriginal={media.comparingOriginal}
       onCompareChange={media.setComparingOriginal}
@@ -299,6 +308,10 @@ export function GalleryItemDialogContent(args: GalleryItemDialogContentProps) {
       mediaStage={mediaStage}
       inspectorBody={inspectorBody}
       editorContent={editorContent}
+      audioInfo={args.audioInfo}
+      videoRef={media.videoRef}
+      videoKey={`${item.file.path}#${media.playback.retryKey}`}
+      videoDuration={args.videoDuration}
       frameHeaderProps={{
         onRenameClick: args.onRenameClick,
         itemIsAnimated: media.itemIsAnimated,

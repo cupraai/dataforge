@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { mediaWaveformUrl } from "@/entities/asset/api/media";
 import type { FrameCapture } from "@/entities/asset/frameCapture";
 import {
   isEditableAudio,
@@ -29,6 +30,7 @@ import type { GalleryItem } from "@/shared/types";
 /** The edited sound's waveform resolution in pixels. */
 const AUDIO_STAGE_WAVEFORM_WIDTH = 1200;
 const AUDIO_STAGE_WAVEFORM_HEIGHT = 240;
+const VIDEO_TIMELINE_WAVEFORM_HEIGHT = 96;
 
 interface UseGalleryItemEditingOptions {
   item: GalleryItem | undefined;
@@ -68,7 +70,6 @@ export function useGalleryItemEditing({
         ? videoOriginalUrl(item.file.path)
         : galleryItemMediaUrl(item.file)
       : undefined;
-  const playback = useMediaPlaybackProblem(videoSrc);
 
   const { videoRef, ...videoCapture } = useVideoFrameCapture({
     item,
@@ -77,6 +78,7 @@ export function useGalleryItemEditing({
     frameMode,
     setFrameMode,
   });
+  const playback = useMediaPlaybackProblem(videoSrc, videoRef);
   const animationCapture = useAnimationFrameCapture({
     item,
     frameCount: animationFrameCount,
@@ -114,8 +116,9 @@ export function useGalleryItemEditing({
         ? ("image" as const)
         : null;
 
-  if (useChanged(item?.file.path)) setComparingOriginal(false);
-  if (useChanged(editMode)) setComparingOriginal(false);
+  const itemPathChanged = useChanged(item?.file.path);
+  const editModeChanged = useChanged(editMode);
+  if ((itemPathChanged || editModeChanged) && comparingOriginal) setComparingOriginal(false);
   if (useChanged(openIntent) && openIntent) {
     setFrameMode(openIntent.mode === "frame");
     setEditMode(openIntent.mode === "edit");
@@ -148,6 +151,18 @@ export function useGalleryItemEditing({
           AUDIO_STAGE_WAVEFORM_WIDTH,
           AUDIO_STAGE_WAVEFORM_HEIGHT,
           `${mediaCacheKey(item.file.modified_at, item.file.size) ?? ""}-${audioEdit.hasBackup ? 1 : 0}`,
+        )
+      : undefined;
+
+  const videoStageWaveform =
+    item && canEditVideoItem && videoEdit.ready && videoEdit.hasAudio === true
+      ? mediaWaveformUrl(
+          item.file.path,
+          videoEdit.duration,
+          AUDIO_STAGE_WAVEFORM_WIDTH,
+          VIDEO_TIMELINE_WAVEFORM_HEIGHT,
+          `${mediaCacheKey(item.file.modified_at, item.file.size) ?? ""}-${videoEdit.hasBackup ? 1 : 0}`,
+          { original: true, combined: true },
         )
       : undefined;
 
@@ -194,6 +209,7 @@ export function useGalleryItemEditing({
     editExpanded,
     unsavedEdits,
     audioStageWaveform,
+    videoStageWaveform,
     imageSampleSrc,
     applyEditFromKeys,
   };

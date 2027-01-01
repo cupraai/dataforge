@@ -11,9 +11,10 @@ import {
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
 } from "@/entities/asset/mediaActionMessages";
-import { isModel, isVideoProjectVideo } from "@/entities/asset/model/itemKind";
+import { isAudio, isModel, isVideo, isVideoProjectVideo } from "@/entities/asset/model/itemKind";
 import { isStarred } from "@/entities/asset/model/starPatch";
 import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
+import { useMediaAudioInfo } from "@/entities/asset/model/useMediaAudioInfo";
 import { useModelInfo } from "@/entities/asset/model/useModelInfo";
 import { reviewProgressLabel } from "@/entities/asset/reviewJump";
 import { buildCaptionVocabulary } from "@/entities/caption/captionVocabulary";
@@ -160,8 +161,26 @@ export function GalleryItemDialog({
   const { leaving, flushAndLeave: saveAndLeave } = saveLeave;
 
   const itemIsModel = item ? isModel(item.file) : false;
+  const itemHasAudioInfo = item ? isVideo(item) || isAudio(item) : false;
+  const audioInfo = useMediaAudioInfo(item && itemHasAudioInfo ? item.file : null);
   const modelInfo = useModelInfo(item && itemIsModel ? item.file : null);
   const modelArchitecture = modelInfo.status === "ready" ? modelInfo.info.architecture : null;
+  const [videoDurationState, setVideoDurationState] = useState<{
+    path: string;
+    duration: number;
+  } | null>(null);
+  const videoDuration =
+    videoDurationState && videoDurationState.path === item?.file.path
+      ? videoDurationState.duration
+      : undefined;
+  const recordVideoDuration = useCallback((duration: number, path: string) => {
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    setVideoDurationState((current) =>
+      current && current.path === path && current.duration === duration
+        ? current
+        : { path, duration },
+    );
+  }, []);
   const starred = item ? isStarred(item) : false;
   const toggleStar = onToggleStar && item && !itemIsModel ? () => onToggleStar(item) : undefined;
   const {
@@ -176,9 +195,10 @@ export function GalleryItemDialog({
   const showingBackupDiff = comparingBackup && (backupCaption !== null || backupPending);
   const [comfyWorkflowOpen, setComfyWorkflowOpen] = useState(false);
   const [focusCaptionOf, setFocusCaptionOf] = useState<string | null>(null);
-  if (useChanged(item?.file.path)) {
-    if (item?.file.path !== focusCaptionOf) setFocusCaptionOf(null);
-    setComfyWorkflowOpen(false);
+  const itemPathChanged = useChanged(item?.file.path);
+  if (itemPathChanged) {
+    if (focusCaptionOf !== null && item?.file.path !== focusCaptionOf) setFocusCaptionOf(null);
+    if (comfyWorkflowOpen) setComfyWorkflowOpen(false);
   }
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -383,6 +403,9 @@ export function GalleryItemDialog({
         inline={inline}
         isFocusView={isFocusView}
         itemIsModel={itemIsModel}
+        audioInfo={audioInfo}
+        videoDuration={videoDuration}
+        onRecordVideoDuration={recordVideoDuration}
         modelArchitecture={modelArchitecture ?? null}
         resolution={getResolution(item)}
         starred={starred}

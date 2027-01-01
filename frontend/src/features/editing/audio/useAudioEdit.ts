@@ -21,8 +21,6 @@ import {
   audioOutputDuration,
   audioSpecsEqual,
   emptyAudioDraft,
-  fadeGainAt,
-  fittedFades,
   isIdentityAudioEdit,
   loudnessKey,
   toAudioEditSpec,
@@ -38,6 +36,8 @@ import { useEditSession } from "@/features/editing/useEditSession";
 import {
   RESTING_EFFECTS,
   createEffectsChain,
+  fadeGainAt,
+  fittedFades,
   type EffectsChain,
 } from "@/entities/edit/audioEffects";
 import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/shared/types";
@@ -217,7 +217,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
 
   const editModeChanged = useChanged(editMode);
   const pathChanged = useChanged(path);
-  if (editModeChanged || pathChanged) {
+  if (editModeChanged || (pathChanged && editMode)) {
     setDuration(Number.NaN);
     setDraft(emptyAudioDraft(Number.NaN));
     setSavedSpec(null);

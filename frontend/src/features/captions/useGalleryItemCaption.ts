@@ -5,6 +5,7 @@ import { isCaptionable } from "@/entities/asset/model/itemKind";
 import type { CaptionReadError, CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { isApiErrorCode } from "@/shared/api/http";
 import { deferNonCriticalWork } from "@/shared/lib/defer";
+import { useChanged } from "@/shared/hooks/useChanged";
 import { useDebouncedSave } from "@/shared/hooks/useDebouncedSave";
 import { useStaleRequest } from "@/shared/hooks/useStaleRequest";
 
@@ -53,10 +54,24 @@ export function useGalleryItemCaption({
   onCaptionSaved,
   autoSave = true,
 }: UseGalleryItemCaptionOptions) {
-  const [caption, setCaption] = useState("");
-  const [readError, setReadError] = useState<CaptionReadError | null>(null);
-  // An unreadable caption stays locked until the user chooses to write a new one over it.
-  const [replacingUnreadable, setReplacingUnreadable] = useState(false);
+  const [captionOverride, setCaptionOverride] = useState<{ path: string; text: string } | null>(
+    null,
+  );
+  const [readErrorOverride, setReadErrorOverride] = useState<{
+    path: string;
+    error: CaptionReadError | null;
+  } | null>(null);
+  // Path whose unreadable caption the user chose to replace; clears automatically on item change.
+  const [replacingPath, setReplacingPath] = useState<string | undefined>(undefined);
+  const itemPath = item?.file.path;
+  const caption =
+    captionOverride !== null && captionOverride.path === itemPath
+      ? captionOverride.text
+      : (item?.caption.description ?? "");
+  const readError =
+    readErrorOverride !== null && readErrorOverride.path === itemPath
+      ? readErrorOverride.error
+      : (item?.caption.read_error ?? null);
   const { next, isCurrent } = useStaleRequest();
   const captionRef = useRef(caption);
   const captionRevisionRef = useRef<string | null>(null);
@@ -82,7 +97,6 @@ export function useGalleryItemCaption({
     serverRevisionsRef.current.set(path, fields.caption_revision ?? null);
   }, []);
 
-  const itemPath = item?.file.path;
   const itemPathRef = useRef(itemPath);
   // Read by effects and async saves; layout effects run before any effect of this render.
   useLayoutEffect(() => {
@@ -90,12 +104,9 @@ export function useGalleryItemCaption({
     itemPathRef.current = itemPath;
   });
 
-  // Every opened file starts locked again, adjusted while rendering rather than in an effect.
-  const [replacingPath, setReplacingPath] = useState(itemPath);
-  if (replacingPath !== itemPath) {
-    setReplacingPath(itemPath);
-    setReplacingUnreadable(false);
-  }
+  const pathChanged = useChanged(itemPath);
+  if (pathChanged && replacingPath !== undefined) setReplacingPath(undefined);
+  const replacingUnreadable = replacingPath !== undefined && replacingPath === itemPath;
   const itemRevision = item ? itemCaptionRevision(captionFieldsOf(item)) : null;
 
   const persistCaption = useCallback(
@@ -110,13 +121,20 @@ export function useGalleryItemCaption({
         return;
       }
 
-      setReadError(null);
-      setCaption((current) => {
-        if (current.trim() !== payload.text) return current;
-        if (current === result.description || current.trim() === (result.description ?? "")) {
+      setReadErrorOverride((current) =>
+        current === null
+          ? null
+          : current.path === payload.path
+            ? { path: payload.path, error: null }
+            : null,
+      );
+      setCaptionOverride((current) => {
+        const text = current?.path === payload.path ? current.text : captionRef.current;
+        if (text.trim() !== payload.text) return current;
+        if (text === result.description || text.trim() === (result.description ?? "")) {
           return current;
         }
-        return result.description ?? "";
+        return { path: payload.path, text: result.description ?? "" };
       });
       // Match the folder revision from onCaptionSaved so background sync does not wipe a save.
       const saved = itemCaptionRevision(result);
@@ -149,11 +167,21 @@ export function useGalleryItemCaption({
 
   /** Shows the server's caption as the clean state; `fields` is a listing item or a fresh read. */
   const adoptServerCaption = useCallback(
-    (path: string, fields: CaptionFields & Pick<CaptionSaveResponse, "caption_read_error">) => {
+    (
+      path: string,
+      fields: CaptionFields & Pick<CaptionSaveResponse, "caption_read_error">,
+      fromListing = false,
+    ) => {
       const text = fields.description ?? "";
-      setCaption(text);
+      const error = fields.caption_read_error ?? null;
+      if (fromListing) {
+        setCaptionOverride((current) => (current === null ? null : null));
+        setReadErrorOverride((current) => (current === null ? null : null));
+      } else {
+        setCaptionOverride({ path, text });
+        setReadErrorOverride({ path, error });
+      }
       setBaseline({ path, text });
-      setReadError(fields.caption_read_error ?? null);
       rememberServerRevision(path, fields);
       markRevision(itemCaptionRevision(fields));
     },
@@ -171,7 +199,7 @@ export function useGalleryItemCaption({
     staleRevisionsRef.current = null;
     // The listing's caption shows at once; the read below replaces it, so this is server sync.
     // oxlint-disable-next-line react-hooks/set-state-in-effect -- adopts server state with the fetch
-    adoptServerCaption(itemPath, captionFieldsOf(item));
+    adoptServerCaption(itemPath, captionFieldsOf(item), true);
     // A model file takes no caption; the server refuses to read one for it.
     if (!isCaptionable(item.file)) return;
 
@@ -235,11 +263,14 @@ export function useGalleryItemCaption({
     if (current === incomingCaption || current.trim() === incomingCaption) {
       // Our own save echoed back: keep the buffer, take the revision.
       rememberServerRevision(itemPath, captionFieldsOf(item));
-      setReadError(item.caption.read_error ?? null);
+      const incomingError = item.caption.read_error ?? null;
+      setReadErrorOverride((cur) =>
+        cur === null ? null : { path: itemPath, error: incomingError },
+      );
       return;
     }
 
-    adoptServerCaption(itemPath, captionFieldsOf(item));
+    adoptServerCaption(itemPath, captionFieldsOf(item), true);
   }, [
     adoptServerCaption,
     hasUnsavedChanges,
@@ -255,7 +286,7 @@ export function useGalleryItemCaption({
   const handleCaptionChange = useCallback(
     (value: string) => {
       if (!item || captionLocked) return;
-      setCaption(value);
+      setCaptionOverride({ path: item.file.path, text: value });
       if (!autoSave) return;
       // Persist trimmed so server echoes match backend normalization; the local buffer keeps exact input.
       scheduleSave({ path: item.file.path, text: value.trim() });
@@ -276,7 +307,7 @@ export function useGalleryItemCaption({
     if (itemPathRef.current !== path) return false;
 
     discardPendingSave();
-    setReplacingUnreadable(false);
+    setReplacingPath(undefined);
     adoptServerCaption(path, fresh);
     onCaptionSaved(path, fresh);
     return true;
@@ -350,9 +381,10 @@ export function useGalleryItemCaption({
     saveState,
     saveError,
     conflict: saveState === "conflict",
-    hasUnsavedChanges: item
-      ? hasUnsavedChanges({ path: item.file.path, text: caption.trim() })
-      : false,
+    hasUnsavedChanges:
+      item && captionOverride?.path === item.file.path
+        ? hasUnsavedChanges({ path: item.file.path, text: caption.trim() })
+        : false,
     handleCaptionChange,
     retrySave,
     saving,
@@ -363,12 +395,12 @@ export function useGalleryItemCaption({
     /** Why the caption file could not be shown; `null` once it can be, or is being replaced. */
     readError: captionLocked ? readError : null,
     captionLocked,
-    replaceUnreadableCaption: () => setReplacingUnreadable(true),
+    replaceUnreadableCaption: () => setReplacingPath(itemPath),
     /** What a save made outside this hook must name as its base. */
     baseRevisionFor: (path: string) => serverRevisionsRef.current.get(path) ?? null,
     discardCaptionChanges: () => {
       discardPendingSave();
-      if (item) adoptServerCaption(item.file.path, captionFieldsOf(item));
+      if (item) adoptServerCaption(item.file.path, captionFieldsOf(item), true);
     },
   };
 }

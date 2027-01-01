@@ -434,5 +434,105 @@ class AutoAdjustVideoTests(unittest.TestCase):
             self.assertGreater(response.json()["suggestion"]["exposure"], 0)
 
 
+class VideoAudioEditApiTests(unittest.TestCase):
+    def test_state_reports_original_has_audio_even_after_live_video_is_muted(self) -> None:
+        import subprocess
+
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
+
+        executable = ffmpeg_path()
+        if executable is None:
+            self.skipTest("ffmpeg is not available")
+
+        with TempMediaFolder() as root:
+            silent = write_mp4_video(root, "silent.mp4")
+            sounding = root / "sounding.mp4"
+            subprocess.run(
+                [
+                    executable,
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=64x64:r=24:d=1",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=1",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    str(sounding),
+                ],
+                check=True,
+                capture_output=True,
+            )
+
+            self.assertFalse(client.get(edit_url(silent)).json()["has_audio"])
+            self.assertTrue(client.get(edit_url(sounding)).json()["has_audio"])
+
+            muted = client.post(edit_url(sounding), json={"volume": 0.0})
+            self.assertEqual(muted.status_code, 200, muted.text)
+
+            # Live file is now silent, but edit state inspects the untouched `.bak` original.
+            self.assertFalse(
+                client.get(f"/api/media/audio-info?path={quote(str(sounding))}").json()["has_audio"]
+            )
+            reopened = client.get(edit_url(sounding)).json()
+            self.assertTrue(reopened["has_backup"])
+            self.assertTrue(reopened["has_audio"])
+            self.assertEqual(reopened["spec"]["volume"], 0.0)
+
+    def test_video_loudness_endpoint_measures_audio_and_returns_none_when_muted(self) -> None:
+        import subprocess
+
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
+
+        executable = ffmpeg_path()
+        if executable is None:
+            self.skipTest("ffmpeg is not available")
+
+        with TempMediaFolder() as root:
+            sounding = root / "sounding.mp4"
+            subprocess.run(
+                [
+                    executable,
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=64x64:r=24:d=1.5",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=1.5",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    str(sounding),
+                ],
+                check=True,
+                capture_output=True,
+            )
+
+            plain = client.post(edit_url(sounding, "/loudness"), json={})
+            self.assertEqual(plain.status_code, 200, plain.text)
+            self.assertIsNotNone(plain.json()["integrated_lufs"])
+
+            muted = client.post(edit_url(sounding, "/loudness"), json={"volume": 0.0})
+            self.assertEqual(muted.status_code, 200, muted.text)
+            self.assertIsNone(muted.json()["integrated_lufs"])
+
+
 if __name__ == "__main__":
     unittest.main()

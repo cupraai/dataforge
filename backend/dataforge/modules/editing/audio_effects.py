@@ -27,9 +27,31 @@ from dataforge.modules.editing.constants import (
     AUDIO_EQ_TREBLE_HZ,
     AUDIO_NOISE_REDUCTION_MAX_DB,
 )
-from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
 from dataforge.modules.editing.wire import AudioEffects, VideoProjectFadeCurve
 from dataforge.platform.ffmpeg.run import ShouldCancel, run_ffmpeg, stream_ffmpeg
+
+IDENTITY_EPSILON = 1e-9
+#: `atempo` is only documented as well behaved inside this range.
+MIN_ATEMPO = 0.5
+MAX_ATEMPO = 2.0
+
+
+def atempo_chain(speed: float) -> str:
+    links: list[float] = []
+    remaining = speed
+
+    while remaining > MAX_ATEMPO:
+        links.append(MAX_ATEMPO)
+        remaining /= MAX_ATEMPO
+    while remaining < MIN_ATEMPO:
+        links.append(MIN_ATEMPO)
+        remaining /= MIN_ATEMPO
+
+    if abs(remaining - 1.0) > IDENTITY_EPSILON:
+        links.append(remaining)
+
+    return ",".join(f"atempo={link:.6f}" for link in links)
+
 
 #: afftdn takes no less.
 MIN_NOISE_REDUCTION_DB = 0.01
@@ -98,23 +120,42 @@ class AudioProbe:
 
     codec: str | None = None
     sample_rate: int | None = None
+    channels: str | None = None
     sample_format: str | None = None
     #: The stored depth when it differs from the format's, as in ``s32 (24 bit)``.
     bits: int | None = None
     kbps: int | None = None
     duration: float | None = None
+    frame_rate: float | None = None
     has_picture: bool = False
 
 
 _AUDIO_STREAM = re.compile(
-    r"^\s*Stream #\S+: Audio: (?P<codec>\w+)[^,]*, (?P<rate>\d+) Hz, [^,]+, (?P<format>\w+)"
+    r"^\s*Stream #\S+: Audio: (?P<codec>\w+)[^,]*, (?P<rate>\d+) Hz, "
+    r"(?P<channels>[^,]+), (?P<format>\w+)"
     r"(?: \((?P<bits>\d+) bit\))?(?:, (?P<kbps>\d+) kb/s)?",
     re.MULTILINE,
 )
 _DURATION = re.compile(r"Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)")
 #: The whole file's rate: the fallback for a stream that states none, as Opus never does.
 _CONTAINER_KBPS = re.compile(r"Duration: .*, bitrate: (\d+) kb/s")
-_PICTURE = re.compile(r"^\s*Stream #\S+: Video: ", re.MULTILINE)
+_PICTURE = re.compile(r"^\s*Stream #\S+: Video: (?P<rest>.*)$", re.MULTILINE)
+_VIDEO_FPS = re.compile(r",\s*(\d+(?:\.\d+)?)\s+fps\b")
+_MAX_PLAUSIBLE_FPS = 1000.0
+
+
+def _video_frame_rate(video_streams: list[re.Match[str]]) -> float | None:
+    for match in video_streams:
+        rest = match["rest"]
+        if "(attached pic)" in rest:
+            continue
+        fps_match = _VIDEO_FPS.search(rest)
+        if fps_match is None:
+            continue
+        fps = float(fps_match.group(1))
+        if math.isfinite(fps) and 0 < fps <= _MAX_PLAUSIBLE_FPS:
+            return fps
+    return None
 
 
 def parse_audio_probe(summary: str) -> AudioProbe:
@@ -124,17 +165,25 @@ def parse_audio_probe(summary: str) -> AudioProbe:
     if duration:
         hours, minutes, rest = duration.groups()
         seconds = int(hours) * 3600 + int(minutes) * 60 + float(rest)
+    video_streams = list(_PICTURE.finditer(summary))
+    frame_rate = _video_frame_rate(video_streams)
     if stream is None:
-        return AudioProbe(duration=seconds)
-    kbps = stream["kbps"] or ((container := _CONTAINER_KBPS.search(summary)) and container[1])
+        return AudioProbe(duration=seconds, frame_rate=frame_rate, has_picture=bool(video_streams))
+    # Container bitrate includes video streams; only fall back to it on audio-only files.
+    has_video = any("(attached pic)" not in match["rest"] for match in video_streams)
+    kbps = stream["kbps"] or (
+        None if has_video else ((container := _CONTAINER_KBPS.search(summary)) and container[1])
+    )
     return AudioProbe(
         codec=stream["codec"],
         sample_rate=int(stream["rate"]),
+        channels=stream["channels"].strip(),
         sample_format=stream["format"],
         bits=int(stream["bits"]) if stream["bits"] else None,
         kbps=int(kbps) if kbps else None,
         duration=seconds,
-        has_picture=_PICTURE.search(summary) is not None,
+        frame_rate=frame_rate,
+        has_picture=bool(video_streams),
     )
 
 
